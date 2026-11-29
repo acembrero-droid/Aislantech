@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
-  <title>Perfiles de neopor a medida · Presupuesto online | Aislantech</title>
-  <meta name="description" content="Sube tu DXF y obtén al instante el precio de tus perfiles de neopor (EPS grafito) cortados a medida. Pago seguro y envío.">
-  <link rel="canonical" href="https://www.aislantech.es/presupuesto-perfiles-neopor.html">
+  <title>Perfiles de EPS grafitado a medida · Presupuesto online | Aislantech</title>
+  <meta name="description" content="Sube tu DXF y obtén al instante el precio de tus perfiles de EPS grafitado cortados a medida. Pago seguro y envío.">
+  <link rel="canonical" href="https://www.aislantech.es/presupuesto-eps-grafitado.html">
   <link rel="icon" type="image/x-icon" href="favicon.ico" />
   <link rel="icon" type="image/png" sizes="96x96" href="images/favicon-96x96.png" />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Open+Sans:wght@300;400;600;700&display=swap" rel="stylesheet" />
@@ -142,8 +142,8 @@
 
 <section class="hero-tool">
   <div class="container">
-    <h1><i class="fas fa-calculator"></i> Perfiles de neopor a medida</h1>
-    <p>Carga tus archivos DXF de EPS grafito (<strong>máximo 1 MB por archivo</strong>), obtén un presupuesto detallado y realiza el pedido con pago seguro.</p>
+    <h1><i class="fas fa-calculator"></i> Perfiles de EPS grafitado a medida</h1>
+    <p>Carga tus archivos DXF de EPS grafitado (<strong>máximo 1 MB por archivo</strong>), obtén un presupuesto detallado y realiza el pedido con pago seguro.</p>
     <p style="font-size:0.85rem; opacity:0.8;">Tus archivos se procesan en tu navegador: no se envían a nuestros servidores hasta que confirmas el pedido.</p>
   </div>
 </section>
@@ -196,7 +196,7 @@
           </div>
           <div class="table-wrapper">
             <table id="tablaPresupuesto">
-              <thead><tr><th>Miniatura</th><th>Perfil</th><th>Cantidad</th><th>Precio unitario (€)</th><th>Subtotal (€)</th><th>Acción</th></tr></thead>
+              <thead><tr><th>Miniatura</th><th>Perfil</th><th>Cantidad</th><th>Precio unitario (€, sin IVA)</th><th>Subtotal (€, sin IVA)</th><th>Acción</th></tr></thead>
               <tbody></tbody>
               <tfoot>
                 <tr class="fijo-row"><td colspan="5">Subtotal líneas</td><td id="subtotalPresupuesto">0.00</td></tr>
@@ -205,16 +205,19 @@
                   <td colspan="5">
                     <label for="portesSelect" style="display:inline; text-transform:none; font-size:0.8rem;">Portes:</label>
                     <select id="portesSelect" style="width:auto; padding:4px 8px; border-radius:6px; border:1px solid #D3D3D3;">
-                      <option value="75">2 metros – 75 €</option>
-                      <option value="19">1 metro – 19 €</option>
+                      <option value="75">Piezas de 2 m – 75 € (España peninsular)</option>
+                      <option value="19">Piezas de 1 m – 19 € (España peninsular)</option>
                     </select>
                   </td>
                   <td id="portesPresupuesto">75.00</td>
                 </tr>
-                <tr class="total-row"><td colspan="5">Total</td><td id="totalPresupuesto">0.00</td></tr>
+                <tr class="fijo-row"><td colspan="5">Base imponible</td><td id="basePresupuesto">0.00</td></tr>
+                <tr class="fijo-row"><td colspan="5">IVA (21 %)</td><td id="ivaPresupuesto">0.00</td></tr>
+                <tr class="total-row"><td colspan="5">Total (IVA incluido)</td><td id="totalPresupuesto">0.00</td></tr>
               </tfoot>
             </table>
           </div>
+          <p class="help-text">Envíos solo a España peninsular (no Baleares, Canarias, Ceuta, Melilla ni extranjero). Tolerancia de fabricación: ±1 mm.</p>
         </div>
       </div>
     </div>
@@ -232,7 +235,8 @@
       <div class="form-group"><label for="clienteNombre">Nombre completo *</label><input type="text" id="clienteNombre" name="name" autocomplete="name" required placeholder="Ej: Juan Pérez"></div>
       <div class="form-group"><label for="clienteEmail">Correo electrónico *</label><input type="email" id="clienteEmail" name="email" autocomplete="email" required placeholder="ejemplo@correo.com"></div>
       <div class="form-group"><label for="clienteTelefono">Teléfono * <span style="text-transform:none; font-weight:400;">(para coordinar la entrega)</span></label><input type="tel" id="clienteTelefono" name="tel" autocomplete="tel" required placeholder="+34 600 000 000"></div>
-      <div class="form-group"><label for="clienteDireccion">Dirección de entrega *</label><input type="text" id="clienteDireccion" name="address" autocomplete="street-address" required placeholder="Calle, número, código postal, ciudad"></div>
+      <div class="form-group"><label for="clienteDireccion">Dirección de entrega *</label><input type="text" id="clienteDireccion" name="address" autocomplete="street-address" required placeholder="Calle, número, piso, población"></div>
+      <div class="form-group"><label for="clienteCP">Código postal * <span style="text-transform:none; font-weight:400;">(solo España peninsular)</span></label><input type="text" id="clienteCP" name="postal-code" autocomplete="postal-code" inputmode="numeric" maxlength="5" required placeholder="08393"></div>
       <div class="form-group"><label for="clienteFactura">Razón social y NIF para la factura (opcional)</label><input type="text" id="clienteFactura" placeholder="Solo si necesitas factura a nombre de una empresa"></div>
 
       <p class="aviso-desist"><i class="fas fa-info-circle"></i> Los perfiles se fabrican según tu archivo DXF, por lo que <strong>no tienen derecho de desistimiento</strong> (art. 103.c TRLGDCU). Comprueba la geometría y las cotas en el visor antes de confirmar. Tu garantía legal por falta de conformidad no se ve afectada.</p>
@@ -247,7 +251,7 @@
         <strong>Responsable:</strong> Aislantes Técnicos del Mediterraneo S.L. (B27624477).
         <strong>Finalidad:</strong> gestionar tu pedido, fabricarlo a partir de tus DXF, enviarlo, facturarlo y atender la garantía.
         <strong>Legitimación:</strong> ejecución del contrato y obligaciones legales.
-        <strong>Destinatarios:</strong> Redsys (pago), empresa de transporte y proveedores tecnológicos (Cloudflare, Resend), con transferencias a EE.UU. amparadas en el Data Privacy Framework o cláusulas contractuales tipo. No cedemos tus datos a terceros salvo obligación legal.
+        <strong>Destinatarios:</strong> Redsys (pago), empresa de transporte y proveedores tecnológicos (Cloudflare, para recibir el pedido, y Resend, para el email de confirmación), con transferencias a EE.UU. amparadas en el Data Privacy Framework o cláusulas contractuales tipo. No cedemos tus datos a terceros salvo obligación legal.
         <strong>Derechos:</strong> acceso, rectificación, supresión, oposición, limitación y portabilidad en info@aislantech.es, y reclamación ante la AEPD.
         <strong>Más información:</strong> <a href="politica-privacidad.html" target="_blank" rel="noopener">Política de Privacidad</a>.
       </div>
@@ -267,7 +271,7 @@
     <div class="footer-content">
       <div class="footer-about">
         <div class="footer-logo"><span class="logo-aislan">AISLAN</span><span class="logo-tech">TECH</span></div>
-        <p class="footer-description">Herramienta de presupuestación para perfiles de EPS grafito. Optimización de anidamiento y cálculo de costes.</p>
+        <p class="footer-description">Herramienta de presupuestación para perfiles de EPS grafitado. Optimización de anidamiento y cálculo de costes.</p>
       </div>
       <div class="footer-about">
         <p class="footer-description"><i class="fas fa-envelope" style="color:var(--color-primary);"></i> <a href="mailto:info@aislantech.es" style="color:inherit;">info@aislantech.es</a><br>
@@ -309,6 +313,7 @@ const TOLERANCIA_DISCRET = 0.2;
 const TOLERANCIA_SIMPLIFICA = 0.3;
 const MIN_DIST = 0.01;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB
+const IVA = 0.21;
 const CONDICIONES_VERSION = '2026-11'; // actualizar al cambiar condiciones-contratacion.html
 
 // ⚠️⚠️⚠️ IMPORTANTE: SUSTITUYE ESTA URL POR LA DE TU WORKER REAL ⚠️⚠️⚠️
@@ -881,9 +886,26 @@ function actualizarTabla() {
   });
   subtotal = lineasPresupuesto.reduce((acc,l)=>acc+l.subtotal,0);
   els.subtotalPresupuesto.textContent = subtotal.toFixed(2);
-  const costePortes = parseFloat(els.portesSelect.value);
-  const totalFinal = subtotal + COSTE_PREPARACION + costePortes;
-  els.totalPresupuesto.textContent = totalFinal.toFixed(2);
+  const t = calcularTotales();
+  els.totalPresupuesto.textContent = t.total.toFixed(2);
+  document.getElementById('basePresupuesto').textContent = t.base.toFixed(2);
+  document.getElementById('ivaPresupuesto').textContent = t.iva.toFixed(2);
+}
+const redondear2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
+// Base imponible = líneas + preparación + portes. IVA 21 % sobre la base.
+function calcularTotales() {
+  const subtotal = redondear2(lineasPresupuesto.reduce((acc,l)=>acc+l.subtotal,0));
+  const preparacion = COSTE_PREPARACION;
+  const portes = parseFloat(els.portesSelect.value);
+  const base = redondear2(subtotal + preparacion + portes);
+  const iva = redondear2(base * IVA);
+  return { subtotal, preparacion, portes, base, iva, total: redondear2(base + iva) };
+}
+// España peninsular: provincias 01-50 salvo 07 (Baleares), 35 y 38 (Canarias)
+function esCPPeninsular(cp) {
+  if (!/^\d{5}$/.test(cp)) return false;
+  const prov = parseInt(cp.slice(0, 2), 10);
+  return prov >= 1 && prov <= 50 && ![7, 35, 38].includes(prov);
 }
 function actualizarVisor(perfil) {
   if (!perfil) return;
@@ -1049,6 +1071,11 @@ els.clienteForm.addEventListener('submit', async (e) => {
     alert('Por favor, completa todos los campos obligatorios (nombre, email, teléfono y dirección de entrega).');
     return;
   }
+  const cp = document.getElementById('clienteCP').value.trim();
+  if (!esCPPeninsular(cp)) {
+    alert('Solo realizamos envíos a España peninsular. Introduce un código postal válido (no Baleares, Canarias, Ceuta ni Melilla).');
+    return;
+  }
   if (!document.getElementById('aceptoCondiciones').checked) {
     alert('Debes aceptar las Condiciones Generales de Contratación para continuar.');
     return;
@@ -1061,7 +1088,9 @@ els.clienteForm.addEventListener('submit', async (e) => {
   }
 
   const clienteData = {
-    nombre, email, telefono, direccion,
+    nombre, email, telefono,
+    direccion: `${direccion}, ${cp}`,
+    codigoPostal: cp,
     facturacion: document.getElementById('clienteFactura').value.trim() || '',
     aceptaCondiciones: true,
     versionCondiciones: CONDICIONES_VERSION,
@@ -1077,17 +1106,17 @@ els.clienteForm.addEventListener('submit', async (e) => {
     perfilId: linea.perfilId
   }));
 
-  const subtotal = parseFloat(els.subtotalPresupuesto.textContent);
-  const preparacion = parseFloat(els.preparacionPresupuesto.textContent);
-  const portes = parseFloat(els.portesSelect.value);
-  const total = subtotal + preparacion + portes;
+  const { subtotal, preparacion, portes, base, iva, total } = calcularTotales();
 
   const formData = new FormData();
   formData.append('items', JSON.stringify(items));
   formData.append('subtotal', subtotal.toFixed(2));
   formData.append('preparacion', preparacion.toFixed(2));
   formData.append('portes', portes.toFixed(2));
-  formData.append('total', total.toFixed(2));
+  formData.append('baseImponible', base.toFixed(2));
+  formData.append('ivaPorcentaje', '21');
+  formData.append('iva', iva.toFixed(2));
+  formData.append('total', total.toFixed(2)); // IVA incluido: importe a cobrar
   formData.append('cliente', JSON.stringify(clienteData));
 
   lineasPresupuesto.forEach((linea) => {
@@ -1150,10 +1179,13 @@ function renderResumenPedido() {
     const b = document.createElement('span'); b.textContent = val;
     d.appendChild(a); d.appendChild(b); cont.appendChild(d);
   };
-  lineasPresupuesto.forEach(l => fila(`${l.cantidad} × ${l.descripcion}`, `${l.subtotal.toFixed(2)} €`));
+  lineasPresupuesto.forEach(l => fila(`${l.cantidad} × ${l.descripcion} (sin IVA)`, `${l.subtotal.toFixed(2)} €`));
   fila('Preparación de pedido', `${parseFloat(els.preparacionPresupuesto.textContent).toFixed(2)} €`);
-  fila('Portes', `${parseFloat(els.portesSelect.value).toFixed(2)} €`);
-  fila('Total a pagar', `${els.totalPresupuesto.textContent} €`, 'total');
+  const t = calcularTotales();
+  fila('Portes (España peninsular)', `${t.portes.toFixed(2)} €`);
+  fila('Base imponible', `${t.base.toFixed(2)} €`);
+  fila('IVA (21 %)', `${t.iva.toFixed(2)} €`);
+  fila('Total a pagar (IVA incluido)', `${t.total.toFixed(2)} €`, 'total');
 }
 
 // ============================================================

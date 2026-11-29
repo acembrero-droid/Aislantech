@@ -454,24 +454,24 @@
         .scroll-indicator { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); animation: bounce 2s infinite; }
         .scroll-indicator i { color: var(--color-primary); font-size: 1.5rem; }
 
-        /* ========== DESTACADO: NEOPOR A MEDIDA ========== */
-        .neopor-destacado { padding: 80px 0; background: linear-gradient(135deg, var(--color-secondary) 0%, #262626 100%); color: var(--color-white); position: relative; overflow: hidden; }
-        .neopor-destacado::after { content: ''; position: absolute; right: -120px; top: -120px; width: 380px; height: 380px; border-radius: 50%; border: 40px solid rgba(237, 208, 14, 0.08); pointer-events: none; }
-        .neopor-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 50px; align-items: center; position: relative; z-index: 1; }
-        .neopor-badge { display: inline-block; background: var(--color-primary); color: var(--color-dark); font-family: 'Montserrat', sans-serif; font-weight: 700; font-size: 0.75rem; letter-spacing: 1px; text-transform: uppercase; padding: 5px 14px; border-radius: 20px; margin-bottom: 18px; }
-        .neopor-destacado h2 { color: var(--color-white); font-size: 2.5rem; margin-bottom: 18px; }
-        .neopor-destacado h2 span { color: var(--color-primary); }
-        .neopor-destacado p.lead { color: rgba(255, 255, 255, 0.88); font-size: 1.1rem; margin-bottom: 28px; }
-        .neopor-ctas { display: flex; gap: 15px; flex-wrap: wrap; align-items: center; }
-        .neopor-ctas .btn-outline { color: var(--color-white); border-color: rgba(255, 255, 255, 0.6); }
-        .neopor-ctas .btn-outline:hover { background: var(--color-white); color: var(--color-dark); }
-        .neopor-pasos { display: grid; gap: 16px; list-style: none; }
-        .neopor-paso { display: flex; gap: 16px; align-items: flex-start; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: var(--border-radius); padding: 18px 20px; }
-        .neopor-paso .num { flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; background: var(--color-primary); color: var(--color-dark); display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
-        .neopor-paso h3 { color: var(--color-white); font-size: 1.05rem; margin-bottom: 4px; }
-        .neopor-paso p { color: rgba(255, 255, 255, 0.75); font-size: 0.92rem; margin: 0; }
+        /* ========== DESTACADO: EPS GRAFITADO A MEDIDA ========== */
+        .eps-destacado { padding: 80px 0; background: linear-gradient(135deg, var(--color-secondary) 0%, #262626 100%); color: var(--color-white); position: relative; overflow: hidden; }
+        .eps-destacado::after { content: ''; position: absolute; right: -120px; top: -120px; width: 380px; height: 380px; border-radius: 50%; border: 40px solid rgba(237, 208, 14, 0.08); pointer-events: none; }
+        .eps-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 50px; align-items: center; position: relative; z-index: 1; }
+        .eps-badge { display: inline-block; background: var(--color-primary); color: var(--color-dark); font-family: 'Montserrat', sans-serif; font-weight: 700; font-size: 0.75rem; letter-spacing: 1px; text-transform: uppercase; padding: 5px 14px; border-radius: 20px; margin-bottom: 18px; }
+        .eps-destacado h2 { color: var(--color-white); font-size: 2.5rem; margin-bottom: 18px; }
+        .eps-destacado h2 span { color: var(--color-primary); }
+        .eps-destacado p.lead { color: rgba(255, 255, 255, 0.88); font-size: 1.1rem; margin-bottom: 28px; }
+        .eps-ctas { display: flex; gap: 15px; flex-wrap: wrap; align-items: center; }
+        .eps-ctas .btn-outline { color: var(--color-white); border-color: rgba(255, 255, 255, 0.6); }
+        .eps-ctas .btn-outline:hover { background: var(--color-white); color: var(--color-dark); }
+        .eps-pasos { display: grid; gap: 16px; list-style: none; }
+        .eps-paso { display: flex; gap: 16px; align-items: flex-start; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: var(--border-radius); padding: 18px 20px; }
+        .eps-paso .num { flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; background: var(--color-primary); color: var(--color-dark); display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
+        .eps-paso h3 { color: var(--color-white); font-size: 1.05rem; margin-bottom: 4px; }
+        .eps-paso p { color: rgba(255, 255, 255, 0.75); font-size: 0.92rem; margin: 0; }
         nav a.nav-destacado { color: var(--color-primary-dark); font-weight: 700; }
-        @media (max-width: 900px) { .neopor-grid { grid-template-columns: 1fr; gap: 35px; } .neopor-destacado h2 { font-size: 2rem; } }
+        @media (max-width: 900px) { .eps-grid { grid-template-columns: 1fr; gap: 35px; } .eps-destacado h2 { font-size: 2rem; } }
 
         /* ========== SERVICES SECTION ========== */
         .services { padding: 100px 0; background-color: var(--color-light); }
@@ -647,7 +647,7 @@
                     <strong>Cookies técnicas (necesarias)</strong>
                     <span class="always-active">Siempre activas</span>
                 </div>
-                <p>Imprescindibles para el funcionamiento del sitio web (recordar tu elección de cookies y seguridad). No se pueden desactivar.</p>
+                <p>Imprescindibles para el funcionamiento del sitio web (recordar tu elección sobre las cookies). No se pueden desactivar.</p>
             </div>
 
             <div class="cookie-category">
@@ -689,7 +689,7 @@
                 <ul id="mainMenu">
                     <li><a href="#inicio">Inicio</a></li>
                     <li><a href="#servicios">Servicios</a></li>
-                    <li><a href="presupuesto-perfiles-neopor.html" class="nav-destacado"><i class="fas fa-calculator"></i> Neopor a medida</a></li>
+                    <li><a href="presupuesto-eps-grafitado.html" class="nav-destacado"><i class="fas fa-calculator"></i> EPS a medida</a></li>
                     <li><a href="#proceso">Proceso</a></li>
                     <li><a href="#innovacion">I+D+i</a></li>
                     <li><a href="#software">Software</a></li>
@@ -707,7 +707,7 @@
             <p>Consultoría industrial y oficina técnica. Desarrollamos sistemas de precercos avanzados y soluciones integrales de cajón túnel con la máxima eficiencia térmica.</p>
             <div class="hero-btns">
                 <a href="#servicios" class="btn btn-yellow">Explora Nuestros Servicios</a>
-                <a href="#neopor-a-medida" class="btn btn-outline" style="margin-left: 12px;">Presupuesto de neopor a medida</a>
+                <a href="#eps-a-medida" class="btn btn-outline" style="margin-left: 12px;">Presupuesto de EPS grafitado a medida</a>
             </div>
         </div>
         <div class="scroll-indicator">
@@ -715,28 +715,28 @@
         </div>
     </section>
 
-    <!-- Destacado: perfiles de neopor a medida -->
-    <section class="neopor-destacado" id="neopor-a-medida">
-        <div class="container neopor-grid">
+    <!-- Destacado: perfiles de EPS grafitado a medida -->
+    <section class="eps-destacado" id="eps-a-medida">
+        <div class="container eps-grid">
             <div>
-                <span class="neopor-badge"><i class="fas fa-bolt"></i> Nuevo · Compra online</span>
-                <h2>Perfiles de <span>neopor a medida</span>, con precio al instante</h2>
-                <p class="lead">Sube el DXF de tu perfil y el presupuestador calcula el precio en segundos. Cortamos EPS grafito en piezas de 2 metros con tu geometría exacta: precercos, cajones, remates o cualquier sección de hasta 1.200 × 1.000 mm.</p>
-                <div class="neopor-ctas">
-                    <a href="presupuesto-perfiles-neopor.html" class="btn btn-yellow"><i class="fas fa-calculator" style="margin-right: 8px;"></i> Calcular mi presupuesto</a>
+                <span class="eps-badge"><i class="fas fa-bolt"></i> Nuevo · Compra online</span>
+                <h2>Perfiles de <span>EPS grafitado a medida</span>, con precio al instante</h2>
+                <p class="lead">Sube el DXF de tu perfil y el presupuestador calcula el precio en segundos. Cortamos EPS grafitado en piezas de 2 metros con tu geometría exacta: precercos, cajones, remates o cualquier sección de hasta 1.200 × 1.000 mm.</p>
+                <div class="eps-ctas">
+                    <a href="presupuesto-eps-grafitado.html" class="btn btn-yellow"><i class="fas fa-calculator" style="margin-right: 8px;"></i> Calcular mi presupuesto</a>
                     <a href="condiciones-contratacion.html" class="btn btn-outline">Condiciones de compra</a>
                 </div>
             </div>
-            <ol class="neopor-pasos">
-                <li class="neopor-paso">
+            <ol class="eps-pasos">
+                <li class="eps-paso">
                     <div class="num"><i class="fas fa-file-upload"></i></div>
                     <div><h3>1. Sube tu archivo DXF</h3><p>Contorno cerrado en milímetros. Lo ves dibujado con sus cotas antes de pedir.</p></div>
                 </li>
-                <li class="neopor-paso">
+                <li class="eps-paso">
                     <div class="num"><i class="fas fa-euro-sign"></i></div>
                     <div><h3>2. Precio inmediato</h3><p>Elige cantidades y portes; el total se actualiza al momento, sin esperar a un comercial.</p></div>
                 </li>
-                <li class="neopor-paso">
+                <li class="eps-paso">
                     <div class="num"><i class="fas fa-truck"></i></div>
                     <div><h3>3. Paga y fabricamos</h3><p>Pago seguro con tarjeta (Redsys). Cortamos tus perfiles y te los enviamos.</p></div>
                 </li>
@@ -1057,7 +1057,7 @@
                         <li><a href="#servicios">Consultoría Industrial</a></li>
                         <li><a href="#servicios">Precerco Avanzado</a></li>
                         <li><a href="#servicios">Soluciones de Cajón Túnel</a></li>
-                        <li><a href="presupuesto-perfiles-neopor.html">Perfiles de neopor a medida</a></li>
+                        <li><a href="presupuesto-eps-grafitado.html">Perfiles de EPS grafitado a medida</a></li>
                         <li><a href="#innovacion">I+D+i</a></li>
                         <li><a href="#software">Software</a></li>
                     </ul>
