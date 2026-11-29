@@ -32,6 +32,7 @@ import { createCipheriv, createHmac, timingSafeEqual } from 'node:crypto';
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
+const VERSION_WORKER = '2026-11-29b';
 const IVA = 0.21;
 const PORTES_VALIDOS = [75, 19];
 const MAX_ARCHIVOS = 20;
@@ -539,6 +540,7 @@ export default {
     if (path === '/api/order' && request.method === 'POST') return handleOrder(request, env, corsHeaders);
     if (path === '/api/notify' && request.method === 'POST') return handleNotification(request, env, corsHeaders);
     if (path.startsWith('/descargar/') && request.method === 'GET') return handleDownload(request, env, corsHeaders);
+    if (path === '/api/estado' && request.method === 'GET') return handleEstado(env, corsHeaders, url.searchParams.get('pedido'));
 
     return new Response('Not Found', { status: 404, headers: corsHeaders });
   }
@@ -546,6 +548,36 @@ export default {
 
 const textoError = (msg, status, corsHeaders) =>
   new Response(msg, { status, headers: { ...corsHeaders, 'Content-Type': 'text/plain; charset=utf-8' } });
+
+// ============================================================================
+//  ESTADO (diagnóstico): solo dice qué está configurado, nunca los valores
+// ============================================================================
+async function handleEstado(env, corsHeaders, pedido) {
+  const hay = (v) => (v ? 'sí' : 'NO');
+  const json = (o) => new Response(JSON.stringify(o, null, 2), { headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+  if (pedido) {
+    // Estado de un pedido concreto (sin datos personales)
+    if (!/^\d{4}[0-9A-Za-z]{0,8}$/.test(pedido)) return json({ error: 'número de pedido no válido' });
+    const raw = await env.ORDERS.get(pedido);
+    if (!raw) return json({ pedido, encontrado: false, nota: 'No existe, caducó (sin pagar > 3 días) o la notificación de Redsys nunca llegó' });
+    const o = JSON.parse(raw);
+    return json({
+      pedido, encontrado: true, estado: o.status, total: o.total, codigoRedsys: o.responseCode || null,
+      creado: new Date(o.createdAt).toISOString(), pagado: o.paidAt ? new Date(o.paidAt).toISOString() : null,
+      archivos: o.fileCount, emails: o.emails || 'no enviados (el pago no se ha notificado como autorizado)',
+    });
+  }
+  const estado = {
+    version: VERSION_WORKER,
+    r2_BUCKET: hay(env.BUCKET), kv_ORDERS: hay(env.ORDERS),
+    RESEND_API_KEY: hay(env.RESEND_API_KEY), EMAIL_TO: hay(env.EMAIL_TO),
+    REDSYS_MERCHANT_CODE: hay(env.REDSYS_MERCHANT_CODE), REDSYS_SECRET_KEY: hay(env.REDSYS_SECRET_KEY),
+    REDSYS_URL: env.REDSYS_URL ? (env.REDSYS_URL.includes('sis-t') ? 'pruebas (sis-t)' : 'REAL') : 'pruebas (por defecto)',
+    WORKER_URL: env.WORKER_URL || 'NO', FRONTEND_URL: env.FRONTEND_URL || 'NO',
+    DOWNLOAD_SECRET: hay(env.DOWNLOAD_SECRET),
+  };
+  return json(estado);
+}
 
 // ============================================================================
 //  CREAR PEDIDO
@@ -782,11 +814,14 @@ async function handleNotification(request, env, corsHeaders) {
       order.autorizacion = params.Ds_AuthorisationCode || '';
       await env.ORDERS.put(orderId, JSON.stringify(order)); // sin caducidad: pedido pagado
 
-      // Cada email por separado: si falla uno, no impide el otro
-      try { await enviarEmailCliente(orderId, order, env); }
-      catch (e) { console.error(`Email al cliente del pedido ${orderId} falló:`, e); }
-      try { await enviarEmailInterno(orderId, order, env); }
-      catch (e) { console.error(`Email interno del pedido ${orderId} falló:`, e); }
+      // Cada email por separado: si falla uno, no impide el otro.
+      // El resultado queda guardado en el pedido (KV) para poder diagnosticar.
+      order.emails = {};
+      try { await enviarEmailCliente(orderId, order, env); order.emails.cliente = 'enviado'; }
+      catch (e) { order.emails.cliente = `ERROR: ${e.message}`; console.error(`Email al cliente del pedido ${orderId} falló:`, e); }
+      try { await enviarEmailInterno(orderId, order, env); order.emails.interno = 'enviado'; }
+      catch (e) { order.emails.interno = `ERROR: ${e.message}`; console.error(`Email interno del pedido ${orderId} falló:`, e); }
+      await env.ORDERS.put(orderId, JSON.stringify(order));
       console.log(`Pedido ${orderId} pagado correctamente`);
     } else {
       if (autorizado && !importeOk) console.error(`Pedido ${orderId}: importe notificado ${params.Ds_Amount} no coincide con ${order.total}`);
@@ -855,7 +890,8 @@ const eur = (n) => `${Number(n).toFixed(2).replace('.', ',')} €`;
 const fechaES = (ms) => new Date(ms).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', dateStyle: 'long', timeStyle: 'short' });
 
 async function enviarResend(env, payload) {
-  if (!env.RESEND_API_KEY) { console.log('RESEND_API_KEY no configurada, no se envía correo'); return; }
+  if (!env.RESEND_API_KEY) throw new Error('RESEND_API_KEY no configurada');
+  if (!payload.to || !payload.to[0]) throw new Error('destinatario vacío (¿falta EMAIL_TO?)');
   const resp = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
@@ -958,6 +994,19 @@ function construirEmailCliente(orderId, order) {
 
 async function enviarEmailCliente(orderId, order, env) {
   const { asunto, html, texto } = construirEmailCliente(orderId, order);
+  // El Worker descarga el PDF y lo adjunta él mismo (no depende de que Resend lo descargue)
+  const attachments = [];
+  try {
+    const pdf = await fetch(URL_CONDICIONES_PDF);
+    if (!pdf.ok) throw new Error(`HTTP ${pdf.status}`);
+    attachments.push({
+      filename: `Condiciones-contratacion-Aislantech-${order.cliente.versionCondiciones || 'vigente'}.pdf`,
+      content: Buffer.from(await pdf.arrayBuffer()).toString('base64'),
+    });
+  } catch (e) {
+    // Mejor enviar la confirmación sin adjunto que no enviarla: el email incluye el enlace a las condiciones
+    console.error(`Pedido ${orderId}: no se pudo descargar el PDF de condiciones (${e.message}); se envía sin adjunto`);
+  }
   await enviarResend(env, {
     from: FROM,
     to: [order.cliente.email],
@@ -965,10 +1014,7 @@ async function enviarEmailCliente(orderId, order, env) {
     subject: asunto,
     html,
     text: texto,
-    attachments: [{
-      filename: `Condiciones-contratacion-Aislantech-${order.cliente.versionCondiciones || 'vigente'}.pdf`,
-      path: URL_CONDICIONES_PDF,
-    }],
+    attachments,
   });
 }
 
@@ -994,13 +1040,26 @@ async function enviarEmailInterno(orderId, order, env) {
     <p>Preparación: ${eur(order.preparacion)} · Portes: ${eur(order.portes)}<br>
     Base imponible: ${eur(order.baseImponible)} · IVA ${order.ivaPorcentaje} %: ${eur(order.iva)}<br>
     <strong>Total cobrado: ${eur(order.total)}</strong></p>
-    <h2>Archivos DXF (${order.fileCount})</h2><ul>${links}</ul>
+    <h2>Archivos DXF (${order.fileCount})</h2>
+    <p>Van adjuntos a este email. Enlaces de descarga de respaldo:</p><ul>${links}</ul>
     <p style="font-size:12px;color:#888;">Los enlaces de descarga son privados: no reenvíes este email.</p>`;
+
+  // Adjuntar los DXF directamente (máx. 20 archivos de 1 MB: dentro del límite de Resend)
+  const attachments = [];
+  for (const nombre of order.fileNames) {
+    const obj = (await env.BUCKET.get(`pedidos/${orderId}/${nombre}`)) || (await env.BUCKET.get(`pendientes/${orderId}/${nombre}`));
+    if (obj) {
+      attachments.push({ filename: nombre, content: Buffer.from(await obj.arrayBuffer()).toString('base64') });
+    } else {
+      console.error(`Pedido ${orderId}: no se encontró ${nombre} en R2 para adjuntarlo`);
+    }
+  }
   await enviarResend(env, {
     from: FROM,
     to: [env.EMAIL_TO],
     reply_to: c.email,
     subject: `Nuevo pedido pagado #${orderId} – ${eur(order.total)}`,
     html,
+    attachments,
   });
 }
