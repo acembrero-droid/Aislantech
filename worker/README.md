@@ -11,7 +11,7 @@
 5. En R2 → bucket → *Settings* → *Object lifecycle rules*: crea una regla con el prefijo **`pendientes/`** que borre los objetos a los **7 días**. Así se eliminan los DXF de pedidos abandonados sin pagar, como indica la política de privacidad. No apliques la regla a `pedidos/`.
 6. Haz un pedido de prueba con el entorno de pruebas de Redsys (`sis-t`) y comprueba:
    - que el importe en Redsys es igual al total con IVA mostrado;
-   - que llegan dos emails: la confirmación al cliente (con el PDF de condiciones adjunto) y el aviso interno (con los enlaces a los DXF).
+   - que llegan dos emails: la confirmación al cliente (con el PDF de condiciones adjunto) y el aviso interno (con los DXF adjuntos).
 
 ## Si no llegan los emails: diagnóstico
 
