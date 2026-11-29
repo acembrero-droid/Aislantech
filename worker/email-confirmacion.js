@@ -33,7 +33,7 @@ const COPIA_INTERNA = 'info@aislantech.es';
 const URL_CONDICIONES_PDF = 'https://www.aislantech.es/condiciones-contratacion.pdf';
 const URL_CONDICIONES = 'https://www.aislantech.es/condiciones-contratacion.html';
 const URL_PRIVACIDAD = 'https://www.aislantech.es/politica-privacidad.html';
-const PLAZO_ENTREGA = '30 días naturales desde la confirmación del pago';
+const PLAZO_ENTREGA = 'de 3 a 5 días laborables desde la confirmación del pago (máximo 2 semanas) para material en stock';
 
 // ---------------------------------------------------------------------------
 //  Construir el objeto pedido a partir del FormData que envía la web
@@ -148,7 +148,7 @@ export function construirEmailConfirmacion(pedido, pago = {}) {
 
     ${h2('Entrega')}
     <p style="margin:0;"><strong>${esc(c.nombre)}</strong><br>${esc(c.direccion)}<br>Tel. ${esc(c.telefono)}</p>
-    <p style="margin:8px 0 0;">Plazo máximo de entrega: ${PLAZO_ENTREGA}. Te avisaremos por email del plazo estimado. Al recibirlo, revisa el embalaje y anota cualquier daño en el albarán del transportista.</p>
+    <p style="margin:8px 0 0;">Plazo de entrega: ${PLAZO_ENTREGA}. Si el material no estuviera en stock, te avisaremos por email del plazo antes de fabricar. Al recibirlo, revisa el embalaje y anota cualquier daño en el albarán del transportista.</p>
     ${c.facturacion ? `<p style="margin:8px 0 0;"><strong>Datos de facturación:</strong> ${esc(c.facturacion)}</p>` : ''}
 
     ${h2('Derecho de desistimiento')}
@@ -183,7 +183,7 @@ export function construirEmailConfirmacion(pedido, pago = {}) {
     `TOTAL PAGADO (IVA incluido): ${eur(pedido.total)}`,
     pago.autorizacion ? `Código de autorización Redsys: ${pago.autorizacion}` : null,
     '',
-    `ENTREGA: ${c.nombre}, ${c.direccion}, tel. ${c.telefono}. Plazo máximo: ${PLAZO_ENTREGA}.`,
+    `ENTREGA: ${c.nombre}, ${c.direccion}, tel. ${c.telefono}. Plazo de entrega: ${PLAZO_ENTREGA}.`,
     c.facturacion ? `Facturación: ${c.facturacion}` : null,
     '',
     'DESISTIMIENTO: no aplicable a productos fabricados según las especificaciones del cliente (art. 103.c RDL 1/2007).',
