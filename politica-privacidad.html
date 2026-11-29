@@ -241,8 +241,9 @@
                 <ul>
                     <li><strong>Gestión de consultas y solicitudes de información</strong> recibidas a través de nuestros formularios o correo electrónico.</li>
                     <li><strong>Gestión y tramitación de pedidos</strong> de presupuestos y productos, incluyendo el proceso de pago a través de la pasarela Redsys.</li>
+                    <li><strong>Fabricación de perfiles de neopor a medida</strong> a partir de los archivos DXF que subes en el <a href="presupuesto-perfiles-neopor.html" style="color: var(--color-primary-dark);">presupuestador online</a>, envío del pedido a la dirección indicada, facturación y atención de la garantía.</li>
                     <li><strong>Envío de comunicaciones comerciales</strong> sobre productos, servicios y novedades de Aislantech, siempre que hayas otorgado tu consentimiento expreso.</li>
-                    <li><strong>Análisis del tráfico web</strong> para mejorar nuestros servicios, mediante herramientas de analítica.</li>
+                    <li><strong>Análisis del tráfico web</strong> para mejorar nuestros servicios, mediante Google Analytics 4, únicamente si lo aceptas en el banner de cookies.</li>
                     <li><strong>Gestión de currículums</strong> y procesos de selección de personal, si nos envías tu candidatura.</li>
                 </ul>
             </section>
@@ -262,11 +263,15 @@
                     <tbody>
                         <tr>
                             <td>Gestión de consultas y solicitudes de información</td>
-                            <td>Interés legítimo (Art. 6.1.f RGPD)</td>
+                            <td>Aplicación de medidas precontractuales a petición del interesado (Art. 6.1.b RGPD) o, en consultas generales, interés legítimo en responder (Art. 6.1.f RGPD)</td>
                         </tr>
                         <tr>
-                            <td>Gestión y tramitación de pedidos</td>
+                            <td>Gestión y tramitación de pedidos (incluidos los pedidos de perfiles a medida y sus archivos DXF)</td>
                             <td>Ejecución de contrato (Art. 6.1.b RGPD)</td>
+                        </tr>
+                        <tr>
+                            <td>Facturación y conservación de la documentación del pedido</td>
+                            <td>Cumplimiento de obligaciones legales fiscales y mercantiles (Art. 6.1.c RGPD)</td>
                         </tr>
                         <tr>
                             <td>Envío de comunicaciones comerciales</td>
@@ -310,8 +315,18 @@
                         </tr>
                         <tr>
                             <td><strong>Cloudflare, Inc.</strong></td>
-                            <td>Infraestructura, CDN y seguridad web</td>
+                            <td>Infraestructura, CDN, seguridad web y servidor que recibe los pedidos del presupuestador (datos del cliente y archivos DXF)</td>
                             <td>EE.UU.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Google Ireland Ltd. / Google LLC</strong></td>
+                            <td>Analítica web (Google Analytics 4), solo con tu consentimiento</td>
+                            <td>UE / EE.UU.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Empresa de transporte</strong></td>
+                            <td>Entrega del pedido (nombre, dirección y teléfono de contacto)</td>
+                            <td>España (UE)</td>
                         </tr>
                     </tbody>
                 </table>
@@ -354,7 +369,15 @@
                         </tr>
                         <tr>
                             <td>Datos vinculados a pedidos y facturación</td>
-                            <td>5 años (obligaciones fiscales y mercantiles)</td>
+                            <td>Durante la relación contractual y, después, los plazos legales: 4 años (normativa tributaria), 6 años (documentación mercantil, art. 30 Código de Comercio) y, en su caso, el plazo de prescripción de las acciones derivadas del contrato</td>
+                        </tr>
+                        <tr>
+                            <td>Archivos DXF de pedidos</td>
+                            <td>Hasta la entrega del pedido y durante el plazo de garantía legal (3 años desde la entrega), para poder atender reclamaciones o repetir la fabricación. Transcurrido ese plazo se suprimen</td>
+                        </tr>
+                        <tr>
+                            <td>Archivos DXF cargados sin finalizar el pedido</td>
+                            <td>No se conservan: se procesan únicamente en tu navegador y no se envían a nuestros servidores hasta que confirmas el pedido</td>
                         </tr>
                         <tr>
                             <td>Datos para comunicaciones comerciales</td>
@@ -402,7 +425,7 @@
                             <p><strong>Dirección postal:</strong> Carrer Santa Teresa, 14 Fase A 1, 08393 Caldes d'Estrac, Barcelona</p>
                         </div>
                     </div>
-                    <p style="margin-top:15px;">Deberás acreditar tu identidad mediante documento oficial en vigor. Atenderemos tu solicitud en el plazo máximo de un mes.</p>
+                    <p style="margin-top:15px;">Si escribes desde el correo electrónico que utilizaste en tu pedido o consulta, normalmente no necesitaremos más información. Solo si tenemos dudas razonables sobre tu identidad podremos pedirte información adicional para confirmarla (art. 12.6 RGPD). Atenderemos tu solicitud en el plazo máximo de un mes, prorrogable dos meses más en casos complejos, informándote de ello.</p>
                 </div>
             </section>
 
@@ -424,6 +447,7 @@
                 <ul>
                     <li>El formulario de contacto de nuestra página web.</li>
                     <li>El formulario de pedido de presupuestos.</li>
+                    <li>El presupuestador online de perfiles de neopor a medida (datos de cliente y archivos DXF).</li>
                     <li>El proceso de compra y pago.</li>
                     <li>Comunicaciones por correo electrónico o teléfono.</li>
                     <li>Envío de currículums para procesos de selección.</li>
@@ -438,7 +462,7 @@
                 
                 <div class="highlight-box">
                     <h3>Información Adicional</h3>
-                    <p><strong>Fecha de última actualización:</strong> Abril de 2026</p>
+                    <p><strong>Fecha de última actualización:</strong> Noviembre de 2026</p>
                 </div>
             </section>
 
@@ -453,6 +477,9 @@
                     </a>
                     <a href="politica-cookies.html" class="btn">
                         <i class="fas fa-cookie-bite" style="margin-right: 8px;"></i> Política de Cookies
+                    </a>
+                    <a href="condiciones-contratacion.html" class="btn">
+                        <i class="fas fa-file-signature" style="margin-right: 8px;"></i> Condiciones de Contratación
                     </a>
                     <a href="index.html" class="btn btn-outline">
                         <i class="fas fa-home" style="margin-right: 8px;"></i> Volver al Inicio
@@ -474,6 +501,7 @@
                             <li><a href="aviso-legal.html">Aviso Legal</a></li>
                             <li><a href="politica-privacidad.html">Política de Privacidad</a></li>
                             <li><a href="politica-cookies.html">Política de Cookies</a></li>
+                            <li><a href="condiciones-contratacion.html">Condiciones de Contratación</a></li>
                         </ul>
                     </div>
                     

@@ -207,10 +207,17 @@
                 <p>Son aquellas que permiten al usuario navegar por el sitio web y utilizar sus funcionalidades básicas. <strong>No requieren consentimiento</strong>, ya que son imprescindibles para el funcionamiento del sitio.</p>
 
                 <h3>Cookies de personalización o preferencias</h3>
-                <p>Permiten recordar las opciones del usuario (idioma, moneda, etc.). En nuestro caso, solo se usa la cookie de consentimiento, que es <strong>técnica</strong> porque su única función es recordar tu decisión sobre las cookies.</p>
+                <p>Permiten recordar las opciones del usuario (idioma, moneda, etc.). En nuestro caso, solo se guarda tu decisión sobre las cookies (en el almacenamiento local del navegador), lo que se considera <strong>técnico</strong> porque su única función es recordar esa decisión.</p>
 
-                <h3>Cookies de análisis o publicitarias</h3>
-                <p>Actualmente <strong>no utilizamos cookies de análisis (como Google Analytics) ni cookies publicitarias o de redes sociales</strong>. Si en el futuro las incorporamos, se informará previamente y se solicitará el consentimiento del usuario.</p>
+                <h3>Cookies de análisis</h3>
+                <p>En la página principal utilizamos <strong>Google Analytics 4</strong> (Google Ireland Ltd.) para medir de forma agregada el uso del sitio. <strong>Solo se cargan si las aceptas</strong> en el banner; mientras no des tu consentimiento, el script de Google Analytics no se descarga y no se instala ninguna cookie de análisis. Hemos desactivado las señales de Google y la personalización de anuncios.</p>
+                <p>Google puede tratar estos datos en Estados Unidos; Google LLC está adherida al Marco de Privacidad de Datos UE-EE.UU. (Data Privacy Framework). Más información: <a href="https://policies.google.com/privacy?hl=es" target="_blank" rel="noopener">política de privacidad de Google</a>.</p>
+
+                <h3>Cookies publicitarias o de redes sociales</h3>
+                <p><strong>No utilizamos cookies publicitarias ni de redes sociales.</strong></p>
+
+                <h3>Presupuestador de perfiles de neopor</h3>
+                <p>El <a href="presupuesto-perfiles-neopor.html">presupuestador online</a> no instala cookies propias ni de análisis. Los archivos DXF se procesan en tu navegador y solo se envían a nuestro servidor si confirmas el pedido.</p>
             </section>
 
             <!-- Detalle de las cookies utilizadas -->
@@ -230,11 +237,25 @@
                     </thead>
                     <tbody>
                         <tr>
-                            <td><code>cookie_consent</code></td>
+                            <td><code>cookieConsentAislantech</code>, <code>cookieConsentDate</code>, <code>cookieConsentDetails</code> (almacenamiento local)</td>
                             <td>Aislantech (propia)</td>
-                            <td>Almacenar la elección del usuario sobre el uso de cookies en el sitio</td>
+                            <td>Recordar tu elección sobre las cookies y la fecha en que la hiciste</td>
                             <td>Técnica / Necesaria</td>
-                            <td>12 meses</td>
+                            <td>12 meses (después se vuelve a preguntar)</td>
+                        </tr>
+                        <tr>
+                            <td><code>_ga</code></td>
+                            <td>Google Ireland Ltd. (tercero)</td>
+                            <td>Distinguir usuarios de forma seudonimizada para estadísticas de uso. <strong>Solo con consentimiento</strong></td>
+                            <td>Análisis</td>
+                            <td>2 años</td>
+                        </tr>
+                        <tr>
+                            <td><code>_ga_100G9QWNGY</code></td>
+                            <td>Google Ireland Ltd. (tercero)</td>
+                            <td>Mantener el estado de la sesión de Google Analytics 4. <strong>Solo con consentimiento</strong></td>
+                            <td>Análisis</td>
+                            <td>2 años</td>
                         </tr>
                         <tr>
                             <td><code>__cf_bm</code></td>
@@ -264,7 +285,7 @@
                 <p>El uso de cookies está regulado por:</p>
                 <ul>
                     <li><strong>Artículo 22.2 de la Ley 34/2002 (LSSI-CE)</strong>: establece la obligación de informar y obtener consentimiento para las cookies no esenciales.</li>
-                    <li><strong>Reglamento General de Protección de Datos (RGPD)</strong>: cuando las cookies tratan datos personales, se aplican las bases legales correspondientes (interés legítimo para las técnicas, consentimiento para las no esenciales).</li>
+                    <li><strong>Reglamento General de Protección de Datos (RGPD)</strong>: cuando las cookies tratan datos personales, se aplican las bases legales correspondientes (las técnicas están exentas de consentimiento por el art. 22.2 LSSI; las de análisis requieren tu consentimiento, art. 6.1.a RGPD).</li>
                     <li><strong>Guía sobre el uso de cookies de la AEPD</strong>: criterios técnicos y legales sobre el uso de cookies.</li>
                 </ul>
             </section>
@@ -312,15 +333,15 @@
                 <h2><i class="fas fa-check-circle"></i> Consentimiento y Cómo Revocarlo</h2>
                 <p>Al acceder por primera vez a nuestro sitio web, verás un <strong>banner de cookies</strong> donde podrás:</p>
                 <ul>
-                    <li><strong>Aceptar todas las cookies</strong> (aunque actualmente todas son técnicas).</li>
-                    <li><strong>Rechazar las cookies no esenciales</strong> (actualmente no hay ninguna, por lo que rechazar tiene el mismo efecto que aceptar).</li>
+                    <li><strong>Aceptar todas</strong> (técnicas y de análisis).</li>
+                    <li><strong>Rechazar todas</strong> las no esenciales, con la misma facilidad que aceptarlas.</li>
                     <li><strong>Configurar tus preferencias</strong> de forma granular.</li>
                 </ul>
 
-                <p>Tu decisión se almacenará en la cookie <code>cookie_consent</code> durante 12 meses. Puedes <strong>revocar tu consentimiento en cualquier momento</strong>:</p>
+                <p>Tu decisión se guarda en el almacenamiento local de tu navegador durante 12 meses; pasado ese plazo te volveremos a preguntar. Puedes <strong>retirar tu consentimiento en cualquier momento</strong>, con la misma facilidad con la que lo diste:</p>
                 <ul>
-                    <li>Eliminando las cookies de tu navegador.</li>
-                    <li>Volviendo a configurar tus preferencias en el banner de cookies (puedes acceder a él de nuevo borrando las cookies).</li>
+                    <li>Pulsando <strong>«Cambiar preferencias»</strong> en el pie de la página principal: al retirarlo, eliminamos las cookies de Google Analytics de nuestro dominio.</li>
+                    <li>Eliminando las cookies y los datos del sitio desde la configuración de tu navegador.</li>
                     <li>Escribiéndonos a <a href="mailto:info@aislantech.es" style="color: var(--color-primary-dark); text-decoration: none;">info@aislantech.es</a>.</li>
                 </ul>
 
@@ -334,7 +355,7 @@
                 
                 <div class="highlight-box">
                     <h3>Información Adicional</h3>
-                    <p><strong>Fecha de última actualización:</strong> Abril de 2026</p>
+                    <p><strong>Fecha de última actualización:</strong> Noviembre de 2026</p>
                 </div>
             </section>
 
@@ -402,6 +423,7 @@
                             <li><a href="aviso-legal.html">Aviso Legal</a></li>
                             <li><a href="politica-privacidad.html">Política de Privacidad</a></li>
                             <li><a href="politica-cookies.html">Política de Cookies</a></li>
+                            <li><a href="condiciones-contratacion.html">Condiciones de Contratación</a></li>
                         </ul>
                     </div>
                     
