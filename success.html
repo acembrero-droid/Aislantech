@@ -267,7 +267,14 @@
   <script>
     // Mostrar el número de pedido si viene en la URL (?order=...)
     const params = new URLSearchParams(window.location.search);
-    const orderId = params.get('order') || params.get('Ds_Order');
+    let orderId = params.get('order') || params.get('Ds_Order');
+    // Redsys devuelve los datos en Ds_MerchantParameters (Base64, a veces URL-safe)
+    if (!orderId && params.get('Ds_MerchantParameters')) {
+      try {
+        const b64 = params.get('Ds_MerchantParameters').replace(/-/g, '+').replace(/_/g, '/');
+        orderId = JSON.parse(atob(b64)).Ds_Order || null;
+      } catch (e) { orderId = null; }
+    }
     if (orderId) {
       document.getElementById('orderId').textContent = orderId;
     } else {

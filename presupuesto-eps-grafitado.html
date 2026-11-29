@@ -671,7 +671,7 @@ function removeClosePoints(points, minDist) {
   return result;
 }
 
-function importarDXF(texto) {
+function importarDXF(texto, toleranciaUnion) {
   const entities = parseDXF(texto);
   if (entities.length === 0) return null;
   const segments = buildSegments(entities);
@@ -957,13 +957,14 @@ function agregarPerfiles(files) {
   const loadingMsg = document.createElement('div');
   loadingMsg.id='loadingMsg'; loadingMsg.textContent='Procesando archivos...'; loadingMsg.style.padding='8px'; loadingMsg.style.color='#666';
   els.perfilesContainer.prepend(loadingMsg);
+  const tolCarga = toleranciaUnion; // la tolerancia con la que se interpreta el contorno (el servidor la reutiliza)
   const promises = Array.from(files).map((file) => {
     return new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = (e) => {
         try {
           const texto = e.target.result;
-          const puntos = importarDXF(texto);
+          const puntos = importarDXF(texto, tolCarga);
           if (!puntos) {
             alert(`Error al procesar ${file.name}: no se pudo extraer el contorno.`);
             resolve(null); return;
@@ -971,7 +972,7 @@ function agregarPerfiles(files) {
           const area = polygonArea(puntos);
           const perimetro = calcularPerimetro(puntos);
           const id = crypto.randomUUID ? crypto.randomUUID() : Date.now()+'_'+Math.random().toString(36);
-          resolve({ id, nombre: file.name, puntos, file, area, perimetro });
+          resolve({ id, nombre: file.name, puntos, file, area, perimetro, tolerancia: tolCarga });
         } catch(err) { alert(`Error al procesar ${file.name}: ${err.message}`); resolve(null); }
       };
       reader.onerror = ()=>{ alert(`Error al leer ${file.name}`); resolve(null); };
@@ -1042,6 +1043,7 @@ els.calcularBtn.addEventListener('click', ()=>{
     manejo: resultado.manejo,
     subtotal: resultado.subtotal,
     perfil: perfil.puntos.slice(),
+    tolerancia: perfil.tolerancia,
     file: perfil.file
   };
   lineasPresupuesto.push(nuevaLinea);
@@ -1103,7 +1105,8 @@ els.clienteForm.addEventListener('submit', async (e) => {
     cantidad: linea.cantidad,
     precioUnitario: (linea.subtotal / linea.cantidad).toFixed(2),
     subtotal: linea.subtotal.toFixed(2),
-    perfilId: linea.perfilId
+    perfilId: linea.perfilId,
+    tolerancia: linea.tolerancia
   }));
 
   const { subtotal, preparacion, portes, base, iva, total } = calcularTotales();
@@ -1139,7 +1142,7 @@ els.clienteForm.addEventListener('submit', async (e) => {
 
     if (!response.ok) {
       const errText = await response.text();
-      throw new Error(`Error del servidor: ${response.status} - ${errText}`);
+      throw new Error(errText || `Error del servidor (${response.status})`);
     }
 
     const html = await response.text();
@@ -1165,7 +1168,7 @@ els.clienteForm.addEventListener('submit', async (e) => {
     els.btnPagar.disabled = false;
     els.btnPagar.innerHTML = textoOriginal;
     enviandoPedido = false;
-    alert('Error al comunicarse con el servidor: ' + err.message + '\n\nPor favor, inténtalo de nuevo en unos minutos.');
+    alert('No se ha podido iniciar el pago: ' + err.message + '\n\nSi el problema continúa, escríbenos a info@aislantech.es.');
     console.error(err);
   }
 });
