@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.27</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.28</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1077,7 +1077,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.27
+   CAD Pro + CNC — v12.28
+   v12.28: FIX mover figuras deformaba la pieza: pinchar cerca de un vértice (agarre) y temblar el ratón desplazaba el vértice; ahora el agarre exige 6 px de arrastre y avisa de que edita la forma
    v12.27: FIX tirones en curvas (microretrocesos de 0.001 mm del offset) · corrección de cota robusta en curvas
    v12.26: corrección de cota de pieza por eje (error medido X/Y) en contornos exteriores
    v12.21: lista de elementos por operación (ver/quitar/resaltar), clic sobre un elemento ya incluido lo quita,
@@ -1121,7 +1122,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.27';
+const APP_VERSION = '12.28';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -1351,7 +1352,7 @@ const state = {
   trimBoundary:null, extendBoundary:null, startAngle:0, referencePoint:null,
   waitingForNumber:false, offsetDistance:0, offsetTarget:null,
   lastCommand:null, shiftKeyDown:false, trackGuides:null, pendingCommand:null,
-  copySourceItems:[], gripDrag:null, gripDragStart:null, gripOriginalSegments:null,
+  copySourceItems:[], gripDrag:null, gripDragStart:null, gripOriginalSegments:null, gripArmed:false,
   hoveredItem:null, acquiredPoints:[], trackHoverPoint:null,
   pickingPrintWindow:false, printPickStart:null, printPickRect:null,
   circleDiameterMode:false, lineSegmentPaths:[],
@@ -6532,9 +6533,9 @@ function onMouseDown(event){
     const gripHit = gripLayer.hitTest(event.point, { fill: true, stroke: true, tolerance: gripTol });
     if (gripHit && gripHit.item && gripHit.item.data && gripHit.item.data.grip){
       const grip = gripHit.item.data.grip;
-      saveState();
-      state.gripDrag = grip; state.gripDragStart = event.point;
-      if (grip.type === 'move') state.gripOriginalSegments = grip.item.segments.map(s => s.point.clone());
+      // v12.28: el agarre NO modifica nada hasta superar 6 px de arrastre (antes un temblor
+      // del ratón al pinchar cerca de un vértice lo desplazaba 0.3-0.5 mm y deformaba la pieza)
+      state.gripDrag = grip; state.gripDragStart = event.point; state.gripArmed = false;
       renderGrips(); return;
     }
   }
@@ -6630,6 +6631,14 @@ function onMouseDrag(event){
   if (state.gripDrag){
     const grip = state.gripDrag;
     const item = grip.item;
+    if (!state.gripArmed){
+      const dpx = view.projectToView(event.point).getDistance(view.projectToView(state.gripDragStart));
+      if (dpx < 6) return;
+      saveState(); state.gripArmed = true;
+      if (grip.type === 'move') state.gripOriginalSegments = item.segments.map(s => s.point.clone());
+      setPrompt(grip.type === 'segment' ? 'Editando VÉRTICE (la figura cambia de forma) · para mover la pieza entera arrastra desde un lado' :
+                grip.type === 'circle-radius' ? 'Editando RADIO del círculo' : 'Moviendo');
+    }
     if (grip.type === 'segment'){
       let base = null;
       if (item.segments.length === 2) base = item.segments[1 - grip.index].point;
@@ -6690,7 +6699,9 @@ function onMouseUp(event){
   }
   if (state.panning){ state.panning = false; drawGrid(); return; }
   if (state.gripDrag){
-    state.gripDrag = null; state.gripDragStart = null; state.gripOriginalSegments = null;
+    const wasArmed = state.gripArmed;
+    state.gripDrag = null; state.gripDragStart = null; state.gripOriginalSegments = null; state.gripArmed = false;
+    if (!wasArmed){ renderGrips(); return; }   // clic sin arrastre: no se toca la geometría
     guideLayer.removeChildren();
     const dt = document.getElementById('dynamic-tooltip');
     if (dt) dt.style.display = 'none';
