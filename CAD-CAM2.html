@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.26</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.27</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1077,7 +1077,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.26
+   CAD Pro + CNC — v12.27
+   v12.27: FIX tirones en curvas (microretrocesos de 0.001 mm del offset) · corrección de cota robusta en curvas
    v12.26: corrección de cota de pieza por eje (error medido X/Y) en contornos exteriores
    v12.21: lista de elementos por operación (ver/quitar/resaltar), clic sobre un elemento ya incluido lo quita,
            Shift+ventana quita varios cortes
@@ -1120,7 +1121,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.26';
+const APP_VERSION = '12.27';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -4137,6 +4138,8 @@ function resolveCutContours(op, tool){
           rough = cncHybridRoughLoop(l, allowance, matIn ? 1 : -1, toolR);
           roughPartial = !!rough;
         }
+        l = cncCleanLoop(l);
+        if (rough) rough = cncCleanLoop(rough);
         if (matIn && cncDimCorrActive()){
           const kx = -cncState.dimCorr.x / 2, ky = -cncState.dimCorr.y / 2;
           l = cncAxisCorrLoop(l, kx, ky);
@@ -4166,45 +4169,88 @@ function cncDimCorrActive(){
   const d = cncState.dimCorr;
   return !!d && (Math.abs(d.x) > 1e-6 || Math.abs(d.y) > 1e-6);
 }
+// Limpieza de un lazo cerrado: el offset (Clipper, enteros de 0.001 mm) deja tramos de 0.001 mm
+// que retroceden; el control los ve como esquinas cerradas y frena en cada uno ("tirones").
+// Quita puntos a menos de minLen del anterior y picos (giro > 100° con un tramo < spikeLen).
+function cncCleanLoop(pts, minLen = 0.01, spikeLen = 0.05){
+  if (!pts || pts.length < 4) return pts;
+  let cur = pts.slice();
+  for (let it = 0; it < 4; it++){
+    const out = [cur[0]];
+    for (let i = 1; i < cur.length; i++){
+      const q = out[out.length - 1];
+      if (Math.hypot(cur[i].x - q.x, cur[i].y - q.y) >= minLen) out.push(cur[i]);
+    }
+    while (out.length > 3 && Math.hypot(out[out.length - 1].x - out[0].x, out[out.length - 1].y - out[0].y) < minLen) out.pop();
+    const n = out.length, keep = [];
+    let removed = n !== cur.length;
+    for (let i = 0; i < n; i++){
+      const a = out[(i - 1 + n) % n], p = out[i], c = out[(i + 1) % n];
+      const ux = p.x - a.x, uy = p.y - a.y, vx = c.x - p.x, vy = c.y - p.y;
+      const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+      const cosT = (lu > 0 && lv > 0) ? (ux * vx + uy * vy) / (lu * lv) : 1;
+      if (i > 0 && cosT < -0.17 && Math.min(lu, lv) < spikeLen){ removed = true; continue; }
+      keep.push(p);
+    }
+    cur = keep.length >= 3 ? keep : out;
+    if (!removed) break;
+  }
+  return cur.length >= 3 ? cur : pts;
+}
+/* Corrección de cota por eje. Cada pared se aleja de la pieza d(n) = kx·nx² + ky·ny² (n = normal hacia fuera).
+   - Tramos suaves (curvas o alineados): el punto se mueve d(n) a lo largo de su normal, calculada con
+     las direcciones medias de ~0.3 mm a cada lado (inmune al ruido de 0.001 mm).
+   - Esquinas reales (giro ≥ 15°): intersección de las dos paredes desplazadas (esquina viva exacta). */
 function cncAxisCorrLoop(pts0, kx, ky){
-  // Quita vértices alineados (tramo recto partido en dos): si no, un vértice cerca de una esquina
-  // se desplazaría sobre su propia pared y podría quedar más allá de la esquina corregida.
-  const keep = [], m = pts0.length;
+  // Sin vértices alineados (tramo recto partido): uno cerca de una esquina quedaría más allá de la esquina corregida
+  const cl = cncCleanLoop(pts0), keep = [], m = cl.length;
   for (let i = 0; i < m; i++){
-    const a = pts0[(i - 1 + m) % m], p = pts0[i], c = pts0[(i + 1) % m];
+    const a = cl[(i - 1 + m) % m], p = cl[i], c = cl[(i + 1) % m];
     const ux = p.x - a.x, uy = p.y - a.y, vx = c.x - p.x, vy = c.y - p.y;
     const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
-    if (lu < 1e-9) continue;                                     // repetido
-    if (lv > 1e-9 && Math.abs(ux * vy - uy * vx) / (lu * lv) < 1e-4 && ux * vx + uy * vy > 0) continue;
+    if (lu > 0 && lv > 0 && Math.abs(ux * vy - uy * vx) / (lu * lv) < 1e-4 && ux * vx + uy * vy > 0) continue;
     keep.push(p);
   }
   if (keep.length < 3) return pts0;
   const pts = rotatePointsToStart(keep, pts0[0].x, pts0[0].y);
   const n = pts.length;
   const outSign = signedArea(pts) > 0 ? 1 : -1;     // interior a la izquierda si área > 0
-  const N = new Array(n), D = new Array(n);
-  let last = null;
-  for (let pass = 0; pass < 2; pass++){              // 2 vueltas: tramos nulos heredan la normal anterior
-    for (let i = 0; i < n; i++){
-      const a = pts[i], b = pts[(i + 1) % n];
-      const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
-      if (len > 1e-9){ last = { x: outSign * dy / len, y: -outSign * dx / len }; }
-      if (pass === 1 || len > 1e-9) N[i] = last;
+  const SPAN = 0.3;
+  // dirección media hacia atrás / adelante desde el vértice i (al menos un tramo, hasta SPAN mm)
+  const dirFrom = (i, step) => {
+    let acc = 0, k = i, sx = 0, sy = 0;
+    for (let c = 0; c < n; c++){
+      const k2 = (k + step + n) % n;
+      const dx = (pts[k2].x - pts[k].x) * step, dy = (pts[k2].y - pts[k].y) * step;
+      const l = Math.hypot(dx, dy);
+      if (c > 0 && acc + l > SPAN * 1.5 && acc >= SPAN * 0.5) break;
+      sx += dx; sy += dy; acc += l; k = k2;
+      if (acc >= SPAN) break;
     }
-  }
-  if (!last) return pts;
-  for (let i = 0; i < n; i++) D[i] = kx * N[i].x * N[i].x + ky * N[i].y * N[i].y;
+    const l = Math.hypot(sx, sy) || 1;
+    return { x: sx / l, y: sy / l };
+  };
+  const nrm = t => ({ x: outSign * t.y, y: -outSign * t.x });
+  const dOf = v => kx * v.x * v.x + ky * v.y * v.y;
   const cap = 4 * Math.max(Math.abs(kx), Math.abs(ky));
   return pts.map((p, i) => {
-    const j = (i - 1 + n) % n, n1 = N[j], n2 = N[i], d1 = D[j], d2 = D[i];
-    const det = n1.x * n2.y - n1.y * n2.x;
+    // en esquina: dirección del tramo inmediato si es largo; si no, la media
+    const prev = pts[(i - 1 + n) % n], next = pts[(i + 1) % n];
+    const tIn = dirFrom(i, -1), tOut = dirFrom(i, 1);
+    const cosT = tIn.x * tOut.x + tIn.y * tOut.y;
     let ax, ay;
-    if (Math.abs(det) < 1e-3){
-      const mx = n1.x + n2.x, my = n1.y + n2.y, ml = Math.hypot(mx, my) || 1, dm = (d1 + d2) / 2;
-      ax = mx / ml * dm; ay = my / ml * dm;
+    if (cosT > Math.cos(15 * Math.PI / 180)){
+      const bx = tIn.x + tOut.x, by = tIn.y + tOut.y, bl = Math.hypot(bx, by) || 1;
+      const nv = nrm({ x: bx / bl, y: by / bl }), d = dOf(nv);
+      ax = nv.x * d; ay = nv.y * d;
     } else {
-      ax = (d1 * n2.y - d2 * n1.y) / det;
-      ay = (n1.x * d2 - n2.x * d1) / det;
+      const li = Math.hypot(p.x - prev.x, p.y - prev.y), lo = Math.hypot(next.x - p.x, next.y - p.y);
+      const t1 = li >= 0.2 ? { x: (p.x - prev.x) / li, y: (p.y - prev.y) / li } : tIn;
+      const t2 = lo >= 0.2 ? { x: (next.x - p.x) / lo, y: (next.y - p.y) / lo } : tOut;
+      const n1 = nrm(t1), n2 = nrm(t2), d1 = dOf(n1), d2 = dOf(n2);
+      const det = n1.x * n2.y - n1.y * n2.x;
+      if (Math.abs(det) < 1e-6){ ax = n2.x * d2; ay = n2.y * d2; }
+      else { ax = (d1 * n2.y - d2 * n1.y) / det; ay = (n1.x * d2 - n2.x * d1) / det; }
     }
     const al = Math.hypot(ax, ay);
     if (al > cap && al > 0){ ax *= cap / al; ay *= cap / al; }
