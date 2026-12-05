@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.25</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.26</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -978,6 +978,13 @@ details.cnc-more[open] > summary::before{content:'▾ '}
         <div class="cnc-hint">En cada cambio de sentido se añade un pequeño movimiento que recoge la holgura antes de seguir cortando. Haz siempre el cero acercándote en el sentido indicado. Es un parche: lo correcto es ajustar husillo/tuerca o correas.</div>
         <div class="cnc-tabs-info" id="cnc-bl-info" style="display:none"></div>
       </div>
+      <div class="cnc-bl" id="cnc-dim-box">
+        <div class="cnc-bl-title">Corrección de cota de pieza</div>
+        <div class="cnc-row" title="Medida real − medida del dibujo, en X (ej.: dibujo 60, mide 59 → −1). 0 = sin corregir."><label>Error medido X mm</label><input type="number" id="cnc-dimX" step="0.05" min="-5" max="5"></div>
+        <div class="cnc-row" title="Medida real − medida del dibujo, en Y (ej.: dibujo 60, mide 61 → +1). 0 = sin corregir."><label>Error medido Y mm</label><input type="number" id="cnc-dimY" step="0.05" min="-5" max="5"></div>
+        <div class="cnc-hint">Corta una pieza de medida conocida y anota cuánto se pasa (+) o se queda corta (−) en cada eje. Se corrige la mitad en cada lado, solo en contornos <b>exteriores</b> Interior/Exterior (no en agujeros, centro ni taladros). Pon antes el diámetro real de la fresa.</div>
+        <div class="cnc-tabs-info" id="cnc-dim-info" style="display:none"></div>
+      </div>
     </div>
     <div data-sec="hm" class="cnc-section cnc-hm-panel" id="cnc-hm-section">
       <h3 class="cnc-collapse-h"><svg class="h-ico" viewBox="0 0 24 24"><path d="M3 17l5-4 4 3 4-6 5 4"/><path d="M3 21h18"/><circle cx="8" cy="13" r="1"/><circle cx="16" cy="10" r="1"/></svg>Mapa de alturas · Z0 virtual <span class="mini" id="cnc-hm-badge">OFF</span></h3>
@@ -1070,7 +1077,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.21
+   CAD Pro + CNC — v12.26
+   v12.26: corrección de cota de pieza por eje (error medido X/Y) en contornos exteriores
    v12.21: lista de elementos por operación (ver/quitar/resaltar), clic sobre un elemento ya incluido lo quita,
            Shift+ventana quita varios cortes
    v12.20: guardar/abrir trabajos completos (.cadcnc) + autoguardado y recuperación; identificador estable
@@ -1112,7 +1120,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.25';
+const APP_VERSION = '12.26';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -1367,6 +1375,7 @@ const cncState = {
   rapidZ: 3000,
   tabs: { enabled:false, count:3, width:1.0, height:1.0, seed:12345 },
   finishAllowance: 0.2,
+  dimCorr: { x: 0, y: 0 },   // error medido en la pieza (real − dibujo, mm de diámetro) por eje
   plateFilter: '',
   backlash: { x: 0, y: 0, refX: 1, refY: 1 },   // compensación de holgura por inversión de sentido (mm)
   drillMode: 'explicit',  // 'explicit' = G0/G1 (cualquier controladora, GRBL incluido) · 'cycle' = G81/G83
@@ -4128,6 +4137,11 @@ function resolveCutContours(op, tool){
           rough = cncHybridRoughLoop(l, allowance, matIn ? 1 : -1, toolR);
           roughPartial = !!rough;
         }
+        if (matIn && cncDimCorrActive()){
+          const kx = -cncState.dimCorr.x / 2, ky = -cncState.dimCorr.y / 2;
+          l = cncAxisCorrLoop(l, kx, ky);
+          if (rough) rough = cncAxisCorrLoop(rough, kx, ky);
+        }
         results.push({
           srcLayer: r.srcLayer,
           points: l, closed: true, rough, roughPartial,
@@ -4141,6 +4155,75 @@ function resolveCutContours(op, tool){
     }
   });
   return results;
+}
+
+/* ── Corrección de cota por eje ──────────────────────────────────────────
+   Cada tramo del recorrido se aleja de la pieza kx·nx² + ky·ny² (n = normal
+   unitaria hacia fuera): paredes verticales kx, horizontales ky, inclinadas
+   y curvas un reparto suave. Los vértices se recolocan en la intersección de
+   los tramos desplazados (esquinas vivas exactas). */
+function cncDimCorrActive(){
+  const d = cncState.dimCorr;
+  return !!d && (Math.abs(d.x) > 1e-6 || Math.abs(d.y) > 1e-6);
+}
+function cncAxisCorrLoop(pts0, kx, ky){
+  // Quita vértices alineados (tramo recto partido en dos): si no, un vértice cerca de una esquina
+  // se desplazaría sobre su propia pared y podría quedar más allá de la esquina corregida.
+  const keep = [], m = pts0.length;
+  for (let i = 0; i < m; i++){
+    const a = pts0[(i - 1 + m) % m], p = pts0[i], c = pts0[(i + 1) % m];
+    const ux = p.x - a.x, uy = p.y - a.y, vx = c.x - p.x, vy = c.y - p.y;
+    const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+    if (lu < 1e-9) continue;                                     // repetido
+    if (lv > 1e-9 && Math.abs(ux * vy - uy * vx) / (lu * lv) < 1e-4 && ux * vx + uy * vy > 0) continue;
+    keep.push(p);
+  }
+  if (keep.length < 3) return pts0;
+  const pts = rotatePointsToStart(keep, pts0[0].x, pts0[0].y);
+  const n = pts.length;
+  const outSign = signedArea(pts) > 0 ? 1 : -1;     // interior a la izquierda si área > 0
+  const N = new Array(n), D = new Array(n);
+  let last = null;
+  for (let pass = 0; pass < 2; pass++){              // 2 vueltas: tramos nulos heredan la normal anterior
+    for (let i = 0; i < n; i++){
+      const a = pts[i], b = pts[(i + 1) % n];
+      const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+      if (len > 1e-9){ last = { x: outSign * dy / len, y: -outSign * dx / len }; }
+      if (pass === 1 || len > 1e-9) N[i] = last;
+    }
+  }
+  if (!last) return pts;
+  for (let i = 0; i < n; i++) D[i] = kx * N[i].x * N[i].x + ky * N[i].y * N[i].y;
+  const cap = 4 * Math.max(Math.abs(kx), Math.abs(ky));
+  return pts.map((p, i) => {
+    const j = (i - 1 + n) % n, n1 = N[j], n2 = N[i], d1 = D[j], d2 = D[i];
+    const det = n1.x * n2.y - n1.y * n2.x;
+    let ax, ay;
+    if (Math.abs(det) < 1e-3){
+      const mx = n1.x + n2.x, my = n1.y + n2.y, ml = Math.hypot(mx, my) || 1, dm = (d1 + d2) / 2;
+      ax = mx / ml * dm; ay = my / ml * dm;
+    } else {
+      ax = (d1 * n2.y - d2 * n1.y) / det;
+      ay = (n1.x * d2 - n2.x * d1) / det;
+    }
+    const al = Math.hypot(ax, ay);
+    if (al > cap && al > 0){ ax *= cap / al; ay *= cap / al; }
+    return Object.assign({}, p, { x: p.x + ax, y: p.y + ay });
+  });
+}
+function dimSave(){ try { localStorage.setItem('cadcnc.dimcorr.v1', JSON.stringify(cncState.dimCorr)); } catch (e){} }
+function dimSyncFields(){
+  const d = cncState.dimCorr;
+  const set = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
+  set('cnc-dimX', d.x); set('cnc-dimY', d.y);
+  const el = document.getElementById('cnc-dim-info');
+  if (el){
+    if (cncDimCorrActive()){
+      const f = v => (v >= 0 ? '+' : '') + v.toFixed(2);
+      el.style.display = '';
+      el.textContent = `Activa · paredes X ${f(-d.x / 2)} mm y paredes Y ${f(-d.y / 2)} mm por lado (+ = la pieza crece)`;
+    } else el.style.display = 'none';
+  }
 }
 
 /* ── Sobreespesor de desbaste: utilidades ─────────────────────────────── */
@@ -5453,6 +5536,11 @@ function buildCNCProgram(){
     cncState.gcodeLines.splice(3, 0, ...head);
     cncState.gcodeBlock.splice(3, 0, ...head.map(() => -1));
   }
+  if (cncDimCorrActive()){
+    const d = cncState.dimCorr, head = [`(CORRECCION DE COTA: error medido X ${d.x.toFixed(2)} Y ${d.y.toFixed(2)} mm - aplicada en contornos exteriores)`];
+    cncState.gcodeLines.splice(3, 0, ...head);
+    cncState.gcodeBlock.splice(3, 0, ...head.map(() => -1));
+  }
   // ★ Holgura (backlash): último paso, sobre el programa ya compensado en Z
   cncState.blStats = null;
   const bl = cncState.backlash;
@@ -6272,6 +6360,12 @@ document.getElementById('cnc-group-tool').addEventListener('change', e => { cncS
   [['cnc-blX', 'x'], ['cnc-blY', 'y']].forEach(([id, k]) => document.getElementById(id).addEventListener('change', e => { cncState.backlash[k] = num(e.target.value); e.target.value = cncState.backlash[k]; blSave(); cncRebuildAndRegen(); }));
   [['cnc-blRefX', 'refX'], ['cnc-blRefY', 'refY']].forEach(([id, k]) => document.getElementById(id).addEventListener('change', e => { cncState.backlash[k] = e.target.value === '-1' ? -1 : 1; blSave(); cncRebuildAndRegen(); }));
   blSyncFields();
+})();
+(function(){
+  try { const sv = JSON.parse(localStorage.getItem('cadcnc.dimcorr.v1') || 'null'); if (sv) cncState.dimCorr = Object.assign({ x: 0, y: 0 }, sv); } catch (e){}
+  const num = v => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? Math.max(-5, Math.min(5, n)) : 0; };
+  [['cnc-dimX', 'x'], ['cnc-dimY', 'y']].forEach(([id, k]) => document.getElementById(id).addEventListener('change', e => { cncState.dimCorr[k] = num(e.target.value); dimSave(); dimSyncFields(); cncRebuildAndRegen(); }));
+  dimSyncFields();
 })();
 document.getElementById('cnc-drillMode').addEventListener('change', e => { cncState.drillMode = e.target.value === 'cycle' ? 'cycle' : 'explicit'; cncRebuildAndRegen(); });
 document.getElementById('cnc-plate').addEventListener('change', e => {
@@ -7817,6 +7911,7 @@ function cncSyncFields(){
   document.getElementById('cnc-finishAllowance').value = cncState.finishAllowance;
   document.getElementById('cnc-drillMode').value = cncState.drillMode;
   blSyncFields();
+  dimSyncFields();
   document.getElementById('cnc-group-tool').checked = !!cncState.groupByTool;
   hmRenderUI();
   cncRefreshOriginUI();
@@ -7851,6 +7946,7 @@ function jobSerialize(){
       spindlePause: cncState.spindlePause, rapidXY: cncState.rapidXY, rapidZ: cncState.rapidZ,
       drillMode: cncState.drillMode, groupByTool: !!cncState.groupByTool, plateFilter: cncState.plateFilter,
       backlash: Object.assign({}, cncState.backlash),
+      dimCorr: Object.assign({}, cncState.dimCorr),
       workOrigin: { mode: wo.mode, ref: wo.ref, pos: wo.pos, x: nanToNull(wo.x), y: nanToNull(wo.y) },
       heightMap: Object.assign({}, hm, { values: hm.values.map(nanToNull) })
     }
@@ -7878,6 +7974,7 @@ function jobApply(job){
   for (const k of ['finishAllowance', 'spindlePause', 'rapidXY', 'rapidZ']) if (typeof c[k] === 'number') cncState[k] = c[k];
   cncState.drillMode = c.drillMode === 'cycle' ? 'cycle' : 'explicit';
   if (c.backlash && typeof c.backlash === 'object'){ cncState.backlash = Object.assign({ x: 0, y: 0, refX: 1, refY: 1 }, c.backlash); blSave(); }
+  if (c.dimCorr && typeof c.dimCorr === 'object'){ cncState.dimCorr = Object.assign({ x: 0, y: 0 }, c.dimCorr); dimSave(); try { dimSyncFields(); } catch (e){} }
   cncState.groupByTool = !!c.groupByTool;
   cncState.plateFilter = typeof c.plateFilter === 'string' ? c.plateFilter : '';
   if (c.workOrigin){ const w = c.workOrigin; cncState.workOrigin = { mode: w.mode || 'auto', ref: w.ref || 'parts', pos: w.pos || 'bl', x: w.x == null ? NaN : w.x, y: w.y == null ? NaN : w.y }; }
