@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.28</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.29</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1077,7 +1077,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.28
+   CAD Pro + CNC — v12.29
+   v12.29: modo MOVER fijo: sigue activo tras cada movimiento hasta elegir otra herramienta; sin agarres de vértice (solo traslación rígida, nunca deforma); arrastrar una pieza la mueve directamente; ESC cancela, ESC otra vez sale
    v12.28: FIX mover figuras deformaba la pieza: pinchar cerca de un vértice (agarre) y temblar el ratón desplazaba el vértice; ahora el agarre exige 6 px de arrastre y avisa de que edita la forma
    v12.27: FIX tirones en curvas (microretrocesos de 0.001 mm del offset) · corrección de cota robusta en curvas
    v12.26: corrección de cota de pieza por eje (error medido X/Y) en contornos exteriores
@@ -1122,7 +1123,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.28';
+const APP_VERSION = '12.29';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -1352,7 +1353,7 @@ const state = {
   trimBoundary:null, extendBoundary:null, startAngle:0, referencePoint:null,
   waitingForNumber:false, offsetDistance:0, offsetTarget:null,
   lastCommand:null, shiftKeyDown:false, trackGuides:null, pendingCommand:null,
-  copySourceItems:[], gripDrag:null, gripDragStart:null, gripOriginalSegments:null, gripArmed:false,
+  copySourceItems:[], gripDrag:null, gripDragStart:null, gripOriginalSegments:null, gripArmed:false, moveMode:false, moveClick:null,
   hoveredItem:null, acquiredPoints:[], trackHoverPoint:null,
   pickingPrintWindow:false, printPickStart:null, printPickRect:null,
   circleDiameterMode:false, lineSegmentPaths:[],
@@ -1420,6 +1421,7 @@ document.querySelectorAll('#ribbon-tabs button').forEach(tab => {
     document.querySelectorAll('#ribbon-tabs button').forEach(t => t.classList.remove('active'));
     tab.classList.add('active');
     const tabName = tab.dataset.tab;
+    if (state.moveMode) exitMoveMode();
     document.querySelectorAll('.ribbon-group').forEach(g => {
       g.style.display = (g.dataset.tab === tabName) ? 'flex' : 'none';
     });
@@ -1750,6 +1752,7 @@ function addGripMarker(point, data){
 const GRIP_OBJECT_LIMIT = 150;
 function renderGrips(){
   gripLayer.removeChildren();
+  if (state.moveMode) return;          // v12.29: en modo MOVER no hay agarres → imposible deformar
   if (state.currentCommand || state.pendingCommand) return;
   if (!state.selectedItems.length) return;
   if (state.selectedItems.length > GRIP_OBJECT_LIMIT) return;
@@ -1769,6 +1772,23 @@ function renderGrips(){
   });
 }
 
+/* v12.29 · Modo MOVER fijo: sigue activo tras cada movimiento hasta elegir otra herramienta.
+   Sin agarres de vértice/radio: solo traslación rígida. ESC cancela; ESC sin nada en curso sale. */
+const MOVE_MODE_PROMPT = 'MOVER: arrastra una pieza · o selecciona y pulsa Intro para punto base exacto · ESC sale';
+function moveModeRestart(msg){
+  clearSelection(); resetStateCmd();
+  state.currentCommand = 'MOVE'; state.pendingCommand = 'MOVE'; state.expectingPoint = false;
+  const b = document.querySelector('.ribbon-btn[data-cmd="MOVE"]'); if (b) b.classList.add('active');
+  setPrompt(msg ? `${msg} · ${MOVE_MODE_PROMPT}` : MOVE_MODE_PROMPT);
+}
+function exitMoveMode(msg){
+  state.moveMode = false; state.moveClick = null; resetStateCmd();
+  setPrompt(msg || 'Mover terminado · Comando:');
+}
+function moveModeEscape(){
+  const busy = state.step > 0 || state.selectedItems.length > 0 || state.isDragging;
+  if (busy) moveModeRestart('Cancelado (sigues en MOVER)'); else exitMoveMode();
+}
 function beginModifyCommand(cmd, promptText){
   if (state.selectedItems.length){ proceedModifyCommand(cmd); }
   else {
@@ -1781,6 +1801,7 @@ function finalizePendingSelection(){
   const cmd = state.pendingCommand;
   if (!cmd) return false;
   state.pendingCommand = null;
+  if (!state.selectedItems.length && state.moveMode && cmd === 'MOVE'){ moveModeRestart('Nada seleccionado'); return true; }
   if (!state.selectedItems.length){
     resetStateCmd();
     setPrompt(cmd === 'OFFSET' ? 'OFFSET terminado · Comando:' : '0 objetos seleccionados. Comando cancelado.');
@@ -2064,7 +2085,8 @@ cmdInputElement.addEventListener('keydown', e => {
     const v = e.target.value; e.target.value = '';
     cmdSubmit(v);
   } else if (e.key === 'Escape'){
-    if (state.currentCommand === 'PLINE' && state.collectedPoints.length >= 2) plineFinish(false);   // como AutoCAD: ESC conserva lo dibujado
+    if (state.moveMode){ moveModeEscape(); e.stopPropagation(); }
+    else if (state.currentCommand === 'PLINE' && state.collectedPoints.length >= 2) plineFinish(false);   // como AutoCAD: ESC conserva lo dibujado
     else resetStateCmd();
     e.target.blur();
   }
@@ -2312,6 +2334,8 @@ function executeCommand(cmd){
     'PL':'PLINE','PLINE':'PLINE','POL':'POLYGON','POLYGON':'POLYGON','X':'EXPLODE','EXPLODE':'EXPLODE'
   };
   const fullCmd = cmdMap[cmd.toUpperCase()] || cmd.toUpperCase();
+  if (fullCmd === 'MOVE') state.moveMode = true;
+  else if (!['UNDO','REDO','ZOOMEXT'].includes(fullCmd)) state.moveMode = false;   // otra herramienta: sale de MOVER
   const repeatableCmds = ['LINE','CIRCLE','RECTANG','ARC','MOVE','COPY','ROTATE','SCALE','OFFSET','TRIM','EXTEND','JOIN','ERASE','MIRROR','CHAMFER','FILLET','PLINE','POLYGON','EXPLODE'];
   if (repeatableCmds.includes(fullCmd)) state.lastCommand = fullCmd;
   switch (fullCmd){
@@ -2319,7 +2343,10 @@ function executeCommand(cmd){
     case 'CIRCLE': startCommand('CIRCLE', 'CIRCLE: Centro'); break;
     case 'RECTANG': startCommand('RECTANG', 'RECTANG: Primera esquina'); break;
     case 'ARC': startCommand('ARC', 'ARC: Punto inicial'); break;
-    case 'MOVE': beginModifyCommand('MOVE', 'MOVE'); break;
+    case 'MOVE':
+      if (state.selectedItems.length) beginModifyCommand('MOVE', 'MOVE');
+      else moveModeRestart();
+      break;
     case 'COPY': beginModifyCommand('COPY', 'COPY'); break;
     case 'ROTATE': beginModifyCommand('ROTATE', 'ROTATE'); break;
     case 'SCALE': beginModifyCommand('SCALE', 'SCALE'); break;
@@ -2437,6 +2464,7 @@ function undo(){
   if (state.redoStack.length > 50) state.redoStack.shift();
   restoreState(prev);
   setPrompt('Deshacer');
+  if (state.moveMode) moveModeRestart('Deshecho');
   view.update(); updateProperties(); renderLayerList();
 }
 function redo(){
@@ -2446,6 +2474,7 @@ function redo(){
   if (state.history.length > 50) state.history.shift();
   restoreState(next);
   setPrompt('Rehacer');
+  if (state.moveMode) moveModeRestart('Rehecho');
   view.update(); updateProperties(); renderLayerList();
 }
 
@@ -2529,6 +2558,7 @@ function handlePointInput(point){
       const delta = point.subtract(state.basePoint);
       state.selectedItems.forEach((item, idx) => item.position = state.originalPositions[idx].add(delta));
       resetStateCmd();
+      if (state.moveMode) moveModeRestart('Movido');
       if (cncState.mode !== 'off') cncRefreshOpsOverlay();
     }
   } else if (cmd === 'COPY'){
@@ -6528,7 +6558,7 @@ function onMouseDown(event){
     return;
   }
 
-  if (!state.currentCommand && state.selectedItems.length){
+  if (!state.currentCommand && !state.moveMode && state.selectedItems.length){
     const gripTol = 6 / view.zoom;
     const gripHit = gripLayer.hitTest(event.point, { fill: true, stroke: true, tolerance: gripTol });
     if (gripHit && gripHit.item && gripHit.item.data && gripHit.item.data.grip){
@@ -6559,6 +6589,16 @@ function onMouseDown(event){
   const hit = hitTestContent(event.point);
   if (hit && hit.item){
     const item = hit.item;
+    if (state.pendingCommand === 'MOVE' && state.moveMode){
+      // Pinchar y arrastrar mueve (rígido) la pieza + lo ya seleccionado; un clic sin arrastre alterna la selección
+      const was = state.selectedItems.includes(item);
+      if (!was) addToSelection(item);
+      state.moveClick = { item, was };
+      state.isDragging = true; state.dragStartPoint = event.point;
+      state.originalPositions = state.selectedItems.map(it => it.position.clone());
+      state.hasMoved = false; state.dynamicLastPoint = event.point;
+      return;
+    }
     if (state.pendingCommand){
       if (state.selectedItems.includes(item)) removeFromSelection(item);
       else addToSelection(item);
@@ -6710,6 +6750,7 @@ function onMouseUp(event){
     return;
   }
   if (state.isDragging){
+    const mc = state.moveClick, moved = state.hasMoved; state.moveClick = null;
     state.isDragging = false; state.dragStartPoint = null;
     state.originalPositions = []; state.hasMoved = false; state.dynamicLastPoint = null;
     guideLayer.removeChildren();
@@ -6717,6 +6758,14 @@ function onMouseUp(event){
     if (dt) dt.style.display = 'none';
     previewLayer.removeChildren();
     if (cncState.mode !== 'off') cncRefreshOpsOverlay();
+    if (state.moveMode && mc){
+      if (moved) moveModeRestart('Pieza movida');
+      else {
+        if (mc.was) removeFromSelection(mc.item);
+        refreshSelectionHighlight();
+        setPrompt(`MOVER: ${state.selectedItems.length} seleccionado(s) · arrastra uno para mover el grupo · Intro: punto base exacto · ESC cancela`);
+      }
+    }
     return;
   }
   
@@ -7640,6 +7689,7 @@ window.addEventListener('keydown', e => {
       exitMeasureMode();
       e.preventDefault(); return;
     }
+    if (state.moveMode){ moveModeEscape(); e.preventDefault(); return; }
     if (cncState.mode !== 'off'){
       cncSetMode('off'); setPrompt('CNC: navegar'); e.preventDefault(); return;
     }
