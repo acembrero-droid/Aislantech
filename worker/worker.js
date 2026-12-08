@@ -32,7 +32,7 @@ import { createCipheriv, createHmac, timingSafeEqual } from 'node:crypto';
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-11-29b';
+const VERSION_WORKER = '2026-12-08';
 const IVA = 0.21;
 const PORTES_VALIDOS = [75, 19];
 const MAX_ARCHIVOS = 20;
@@ -714,6 +714,13 @@ async function handleOrder(request, env, corsHeaders) {
 // ============================================================================
 //  FORMULARIO Y FIRMA REDSYS
 // ============================================================================
+// Redsys necesita URLs completas: añade https:// si falta y quita la barra final.
+// (Evita el fallo de una variable WORKER_URL escrita sin https://.)
+function urlBase(u) {
+  const limpia = String(u || '').trim().replace(/\/+$/, '');
+  return /^https?:\/\//i.test(limpia) ? limpia : `https://${limpia}`;
+}
+
 function generateRedsysForm(orderId, total, env) {
   const merchantCode = env.REDSYS_MERCHANT_CODE;
   const secretKey = env.REDSYS_SECRET_KEY;
@@ -724,12 +731,12 @@ function generateRedsysForm(orderId, total, env) {
     `"Ds_Merchant_Amount":"${Math.round(total * 100)}"`,
     `"Ds_Merchant_Currency":"978"`,
     `"Ds_Merchant_MerchantCode":"${merchantCode}"`,
-    `"Ds_Merchant_MerchantURL":"${env.WORKER_URL}/api/notify"`,
+    `"Ds_Merchant_MerchantURL":"${urlBase(env.WORKER_URL)}/api/notify"`,
     `"Ds_Merchant_Order":"${orderId}"`,
     `"Ds_Merchant_Terminal":"${terminal}"`,
     `"Ds_Merchant_TransactionType":"0"`,
-    `"Ds_Merchant_UrlOK":"${env.FRONTEND_URL}/success"`,
-    `"Ds_Merchant_UrlKO":"${env.FRONTEND_URL}/error"`
+    `"Ds_Merchant_UrlOK":"${urlBase(env.FRONTEND_URL)}/success?order=${orderId}"`,
+    `"Ds_Merchant_UrlKO":"${urlBase(env.FRONTEND_URL)}/error?order=${orderId}"`
   ].join(',');
 
   const paramsBase64 = btoa(`{${paramsStr}}`);
@@ -853,7 +860,7 @@ function tokenDescarga(env, orderId, filename) {
 }
 
 function urlDescarga(env, orderId, filename) {
-  return `${env.WORKER_URL}/descargar/${encodeURIComponent(orderId)}/${encodeURIComponent(filename)}?t=${tokenDescarga(env, orderId, filename)}`;
+  return `${urlBase(env.WORKER_URL)}/descargar/${encodeURIComponent(orderId)}/${encodeURIComponent(filename)}?t=${tokenDescarga(env, orderId, filename)}`;
 }
 
 async function handleDownload(request, env, corsHeaders) {
