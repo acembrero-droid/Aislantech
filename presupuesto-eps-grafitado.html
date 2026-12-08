@@ -200,16 +200,15 @@
               <tbody></tbody>
               <tfoot>
                 <tr class="fijo-row"><td colspan="5">Subtotal líneas</td><td id="subtotalPresupuesto">0.00</td></tr>
-                <tr class="fijo-row"><td colspan="5">Preparación de pedido</td><td id="preparacionPresupuesto">11.00</td></tr>
+                <tr class="fijo-row"><td colspan="5">Preparación de pedido</td><td id="preparacionPresupuesto">—</td></tr>
                 <tr class="fijo-row">
                   <td colspan="5">
                     <label for="portesSelect" style="display:inline; text-transform:none; font-size:0.8rem;">Portes:</label>
                     <select id="portesSelect" style="width:auto; padding:4px 8px; border-radius:6px; border:1px solid #D3D3D3;">
-                      <option value="75">Piezas de 2 m – 75 € (España peninsular)</option>
-                      <option value="19">Piezas de 1 m – 19 € (España peninsular)</option>
+                      <option value="" disabled selected>Cargando precios…</option>
                     </select>
                   </td>
-                  <td id="portesPresupuesto">75.00</td>
+                  <td id="portesPresupuesto">—</td>
                 </tr>
                 <tr class="fijo-row"><td colspan="5">Base imponible</td><td id="basePresupuesto">0.00</td></tr>
                 <tr class="fijo-row"><td colspan="5">IVA (21 %)</td><td id="ivaPresupuesto">0.00</td></tr>
@@ -300,12 +299,6 @@
 
 // -------- CONSTANTES --------
 const LONGITUD_MM = 2000;
-const PRECIO_FIG = 600;
-const PRECIO_DESP = 250;
-const DIVISOR = 0.7;
-const COSTE_MANEJO = 11;
-const COSTE_PREPARACION = 11;
-const COSTE_CORTE_POR_M = 4;
 const MARGEN = 5;
 const BLOQUE_MAX_ANCHO = 1200;
 const BLOQUE_MAX_ALTO = 1000;
@@ -318,6 +311,9 @@ const CONDICIONES_VERSION = '2026-11'; // actualizar al cambiar condiciones-cont
 
 // ⚠️⚠️⚠️ IMPORTANTE: SUSTITUYE ESTA URL POR LA DE TU WORKER REAL ⚠️⚠️⚠️
 const WORKER_URL = 'https://aislantech-payment.a-cembrero.workers.dev/api/order';
+// Los precios se editan en el panel https://pagos.aislantech.es/admin y se leen al cargar la página
+const PRECIOS_URL = WORKER_URL.replace(/\/api\/order$/, '/api/precios');
+let PRECIOS = null;
 
 // -------- DOM ELEMENTS --------
 const els = {
@@ -359,330 +355,447 @@ let enviandoPedido = false;
 // ============================================================
 //  PARSER DXF  (LINE / ARC / CIRCLE / LWPOLYLINE / POLYLINE)
 // ============================================================
-function parseDXF(texto) {
-  const lines = texto.split(/\r?\n/);
-  let i = 0;
+// ===================== INICIO BLOQUE IMPORTACIÓN DXF =====================
+// Este bloque es IDÉNTICO en presupuesto-eps-grafitado.html y en worker/worker.js.
+// Si se cambia en uno, hay que copiarlo en el otro (worker/test-dxf.mjs lo comprueba).
+//
+// Reglas: el DXF debe contener UN ÚNICO contorno cerrado, sin nada dentro ni
+// al lado (ni agujeros, ni otras figuras, ni líneas sueltas, ni bloques).
+// Textos, cotas, rayados y puntos se ignoran.
+// Devuelve { puntos } si es válido, o { error: 'mensaje para el cliente' }.
 
-  // Buscar la sección ENTITIES de forma robusta
-  let foundEntities = false;
+const DXF_TIPOS_GEOMETRIA = ['LINE', 'ARC', 'CIRCLE', 'LWPOLYLINE', 'POLYLINE', 'ELLIPSE', 'SPLINE'];
+const DXF_TIPOS_IGNORADOS = ['TEXT', 'MTEXT', 'DIMENSION', 'ATTRIB', 'ATTDEF', 'POINT', 'HATCH', 'LEADER',
+  'MLEADER', 'MULTILEADER', 'VIEWPORT', 'XLINE', 'RAY', 'SOLID', 'WIPEOUT', 'IMAGE', 'TOLERANCE',
+  'VERTEX', 'SEQEND', 'ACAD_TABLE', 'TABLE', 'OLE2FRAME', 'ARC_DIMENSION', 'LARGE_RADIAL_DIMENSION'];
+const DXF_MAX_PUNTOS_CURVA = 4000;
+
+// --- Lectura del archivo: lista de entidades crudas de la sección ENTITIES ---
+function dxfLeerEntidades(texto) {
+  const lines = String(texto).split(/\r?\n/);
+  let i = 0, encontrada = false;
+  while (i < lines.length - 3) {
+    if (lines[i].trim() === '0' && lines[i + 1].trim() === 'SECTION' &&
+        lines[i + 2].trim() === '2' && lines[i + 3].trim() === 'ENTITIES') { i += 4; encontrada = true; break; }
+    i++;
+  }
+  if (!encontrada) return null;
+  const ents = [];
+  let cur = null;
   while (i < lines.length - 1) {
-    const code = parseInt((lines[i] || '').trim(), 10);
-    const value = (lines[i + 1] || '').trim();
-    if (code === 0 && value === 'SECTION') {
-      const nc = parseInt((lines[i + 2] || '').trim(), 10);
-      const nv = (lines[i + 3] || '').trim();
-      if (nc === 2 && nv === 'ENTITIES') { i += 4; foundEntities = true; break; }
-    }
+    const code = parseInt(lines[i].trim(), 10);
+    const value = lines[i + 1].trim();
     i += 2;
-  }
-  if (!foundEntities) return [];
-
-  // Parsear preservando el ORDEN de códigos repetidos (10/20/42...)
-  const rawEntities = [];
-  let current = null;
-  while (i < lines.length) {
-    const codeStr = (lines[i] || '').trim();
-    const valueStr = (lines[i + 1] || '').trim();
-    i += 2;
-    if (codeStr === '') continue;
-    const code = parseInt(codeStr, 10);
     if (isNaN(code)) continue;
-
     if (code === 0) {
-      if (valueStr === 'ENDSEC') break;
-      if (current) rawEntities.push(current);
-      current = { type: valueStr, pairs: [] };
-    } else if (current) {
-      current.pairs.push([code, valueStr]);
-    }
+      if (cur) ents.push(cur);
+      if (value === 'ENDSEC' || value === 'EOF') { cur = null; break; }
+      cur = { type: value.toUpperCase(), pairs: [] };
+    } else if (cur) cur.pairs.push([code, value]);
   }
-  if (current) rawEntities.push(current);
-
-  return interpretarEntidades(rawEntities);
+  if (cur) ents.push(cur);
+  return ents;
 }
 
-function interpretarEntidades(rawEntities) {
-  const result = [];
-  let i = 0;
-  while (i < rawEntities.length) {
-    const ent = rawEntities[i];
+const dxfNum = (pairs, code, def) => {
+  for (const [c, v] of pairs) if (c === code) { const n = parseFloat(v); return isNaN(n) ? def : n; }
+  return def;
+};
+const dxfTodos = (pairs, code) => pairs.filter(([c]) => c === code).map(([, v]) => parseFloat(v));
 
-    if (ent.type === 'LWPOLYLINE') {
-      // Polilínea ligera: pares 10/20 consecutivos, bulge opcional 42
-      const vertices = [];
-      let closed = false;
-      let curV = null;
-      for (const [code, value] of ent.pairs) {
-        if (code === 70) {
-          closed = (parseInt(value, 10) & 1) === 1;
-        } else if (code === 10) {
-          if (curV) vertices.push(curV);
-          curV = { x: parseFloat(value), y: 0, bulge: 0 };
-        } else if (code === 20) {
-          if (curV) curV.y = parseFloat(value);
-        } else if (code === 42) {
-          if (curV) curV.bulge = parseFloat(value);
-        }
-      }
-      if (curV) vertices.push(curV);
-      if (vertices.length >= 2) result.push({ type: 'POLYLINE_JOINED', vertices, closed });
-      i++;
-
-    } else if (ent.type === 'POLYLINE') {
-      // Polilínea clásica: seguida de N VERTEX y un SEQEND
-      let closed = false;
-      for (const [code, value] of ent.pairs) {
-        if (code === 70) closed = (parseInt(value, 10) & 1) === 1;
-      }
-      const vertices = [];
-      let k = i + 1;
-      while (k < rawEntities.length && rawEntities[k].type === 'VERTEX') {
-        const v = { x: 0, y: 0, bulge: 0 };
-        for (const [code, value] of rawEntities[k].pairs) {
-          if (code === 10) v.x = parseFloat(value);
-          else if (code === 20) v.y = parseFloat(value);
-          else if (code === 42) v.bulge = parseFloat(value);
-        }
-        vertices.push(v);
-        k++;
-      }
-      if (k < rawEntities.length && rawEntities[k].type === 'SEQEND') k++;
-      if (vertices.length >= 2) result.push({ type: 'POLYLINE_JOINED', vertices, closed });
-      i = k;
-
-    } else if (ent.type === 'LINE' || ent.type === 'ARC' || ent.type === 'CIRCLE') {
-      const d = {};
-      for (const [code, value] of ent.pairs) d[code] = parseFloat(value);
-      result.push({ type: ent.type, data: d });
-      i++;
-
-    } else {
-      i++;
-    }
-  }
-  return result;
-}
-
-// Convierte un tramo con "bulge" (arco) en una lista de puntos
-function bulgeToPoints(p1, p2, bulge, tolerance) {
+// Arco por "bulge" (tramos curvos de polilínea) → puntos
+function dxfBulgeAPuntos(p1, p2, bulge) {
   if (Math.abs(bulge) < 1e-12) return [p1, p2];
   const dx = p2.x - p1.x, dy = p2.y - p1.y;
-  const chord = Math.hypot(dx, dy);
-  if (chord < 1e-12) return [p1, p2];
-
-  const theta = 4 * Math.atan(bulge); // ángulo incluido firmado
-  const radius = chord / (2 * Math.sin(Math.abs(theta) / 2));
-
+  const cuerda = Math.hypot(dx, dy);
+  if (cuerda < 1e-12) return [p1, p2];
+  const theta = 4 * Math.atan(bulge);
+  const radio = cuerda / (2 * Math.sin(Math.abs(theta) / 2));
   const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
-  const lx = -dy / chord, ly = dx / chord;
-  const dSigned = (chord / 2) / Math.tan(theta / 2);
-  const cx = mx + dSigned * lx;
-  const cy = my + dSigned * ly;
+  const d = (cuerda / 2) / Math.tan(theta / 2);
+  const cx = mx - d * dy / cuerda, cy = my + d * dx / cuerda;
+  const a0 = Math.atan2(p1.y - cy, p1.x - cx);
+  const pasos = Math.min(DXF_MAX_PUNTOS_CURVA, Math.max(2, Math.ceil(Math.abs(theta) * radio / TOLERANCIA_DISCRET)));
+  const pts = [p1];
+  for (let k = 1; k < pasos; k++) {
+    const a = a0 + theta * k / pasos;
+    pts.push({ x: cx + radio * Math.cos(a), y: cy + radio * Math.sin(a) });
+  }
+  pts.push(p2);
+  return pts;
+}
 
-  const startAngle = Math.atan2(p1.y - cy, p1.x - cx);
-  const sweep = theta;
-  const arcLen = Math.abs(sweep) * radius;
-  const steps = Math.max(2, Math.ceil(arcLen / tolerance));
-
+function dxfArcoAPuntos(cx, cy, r, a0, barrido) {
+  const pasos = Math.min(DXF_MAX_PUNTOS_CURVA, Math.max(8, Math.ceil(Math.abs(barrido) * r / TOLERANCIA_DISCRET)));
   const pts = [];
-  for (let k = 0; k <= steps; k++) {
-    const a = startAngle + (sweep * k) / steps;
-    pts.push({ x: cx + radius * Math.cos(a), y: cy + radius * Math.sin(a) });
+  for (let k = 0; k <= pasos; k++) {
+    const a = a0 + barrido * k / pasos;
+    pts.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) });
   }
   return pts;
 }
 
-// Convierte los vértices de una polilínea (con bulges) en segmentos
-function polylineToSegments(vertices, closed) {
-  if (vertices.length < 2) return [];
-  const segments = [];
-  const n = vertices.length;
-  const numSeg = closed ? n : n - 1;
-  for (let k = 0; k < numSeg; k++) {
-    const v1 = vertices[k];
-    const v2 = vertices[(k + 1) % n];
-    const pts = bulgeToPoints(v1, v2, v1.bulge || 0, TOLERANCIA_DISCRET);
-    if (pts.length >= 2) segments.push(pts);
+// B-spline (racional) por el algoritmo de De Boor
+function dxfSplineAPuntos(pairs) {
+  const grado = Math.round(dxfNum(pairs, 71, 3));
+  const nudos = dxfTodos(pairs, 40);
+  const pesos = dxfTodos(pairs, 41);
+  const ctrl = [], ajuste = [];
+  let ultimo = null;
+  for (const [c, v] of pairs) {
+    if (c === 10) { ultimo = { x: parseFloat(v), y: 0 }; ctrl.push(ultimo); }
+    else if (c === 20 && ultimo) ultimo.y = parseFloat(v);
   }
-  return segments;
-}
-
-// Devuelve SIEMPRE un array de segmentos (o null)
-function entityToSegment(ent) {
-  if (ent.type === 'POLYLINE_JOINED') {
-    return polylineToSegments(ent.vertices, ent.closed);
+  ultimo = null;
+  for (const [c, v] of pairs) {
+    if (c === 11) { ultimo = { x: parseFloat(v), y: 0 }; ajuste.push(ultimo); }
+    else if (c === 21 && ultimo) ultimo.y = parseFloat(v);
   }
-  const d = ent.data;
-  switch (ent.type) {
-    case 'LINE': {
-      const x1 = d[10], y1 = d[20], x2 = d[11], y2 = d[21];
-      if (isNaN(x1) || isNaN(y1) || isNaN(x2) || isNaN(y2)) return null;
-      return [[{ x: x1, y: y1 }, { x: x2, y: y2 }]];
+  const n = ctrl.length;
+  if (n < grado + 1 || nudos.length !== n + grado + 1) {
+    return ajuste.length >= 2 ? ajuste : null; // sin datos válidos: usar puntos de ajuste si los hay
+  }
+  const w = pesos.length === n ? pesos : ctrl.map(() => 1);
+  const t0 = nudos[grado], t1 = nudos[n];
+  let largo = 0;
+  for (let k = 1; k < n; k++) largo += Math.hypot(ctrl[k].x - ctrl[k - 1].x, ctrl[k].y - ctrl[k - 1].y);
+  const pasos = Math.min(DXF_MAX_PUNTOS_CURVA, Math.max(16, Math.ceil(largo / TOLERANCIA_DISCRET)));
+  const pts = [];
+  for (let s = 0; s <= pasos; s++) {
+    const t = s === pasos ? t1 : t0 + (t1 - t0) * s / pasos;
+    let k = grado;
+    while (k < n - 1 && t >= nudos[k + 1]) k++;
+    const d = [];
+    for (let j = 0; j <= grado; j++) {
+      const P = ctrl[k - grado + j], wj = w[k - grado + j];
+      d.push({ x: P.x * wj, y: P.y * wj, w: wj });
     }
-    case 'CIRCLE': {
-      const cx = d[10], cy = d[20], r = d[40];
-      if (isNaN(cx) || isNaN(cy) || isNaN(r)) return null;
-      const steps = Math.max(24, Math.ceil((2 * Math.PI * r) / TOLERANCIA_DISCRET));
-      const pts = [];
-      for (let i = 0; i <= steps; i++) {
-        const a = (i / steps) * 2 * Math.PI;
-        pts.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) });
+    for (let r = 1; r <= grado; r++) {
+      for (let j = grado; j >= r; j--) {
+        const idx = k - grado + j;
+        const den = nudos[idx + grado - r + 1] - nudos[idx];
+        const a = den === 0 ? 0 : (t - nudos[idx]) / den;
+        d[j] = { x: (1 - a) * d[j - 1].x + a * d[j].x, y: (1 - a) * d[j - 1].y + a * d[j].y, w: (1 - a) * d[j - 1].w + a * d[j].w };
       }
-      return [pts];
     }
-    case 'ARC': {
-      const cx = d[10], cy = d[20], r = d[40];
-      let sa = (d[50] || 0) * Math.PI / 180;
-      let ea = (d[51] || 0) * Math.PI / 180;
-      if (ea < sa) ea += 2 * Math.PI;
-      const delta = ea - sa;
-      const steps = Math.max(2, Math.ceil((r * delta) / TOLERANCIA_DISCRET));
-      const pts = [];
-      for (let i = 0; i <= steps; i++) {
-        const a = sa + (delta * i) / steps;
-        pts.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) });
-      }
-      return [pts];
-    }
-    default: return null;
+    pts.push({ x: d[grado].x / d[grado].w, y: d[grado].y / d[grado].w });
   }
+  return pts;
 }
 
-function buildSegments(entities) {
-  const segments = [];
-  entities.forEach(ent => {
-    const segs = entityToSegment(ent);
-    if (!segs) return;
-    for (const s of segs) {
-      if (s && s.length >= 2) segments.push(s);
-    }
-  });
-  return segments;
-}
+// Convierte las entidades en "tramos" (listas de puntos). Devuelve { tramos } o { error }.
+function dxfEntidadesATramos(ents) {
+  const tramos = [];
+  const noAdmitidos = new Set();
+  let i = 0;
+  while (i < ents.length) {
+    const e = ents[i];
+    const p = e.pairs;
+    if (dxfNum(p, 67, 0) === 1) { i++; continue; } // espacio papel: se ignora
+    const espejo = dxfNum(p, 230, 1) < 0 ? -1 : 1;  // extrusión -Z (pieza en espejo): x → -x
+    if (e.type === 'INSERT') return { error: 'El DXF contiene bloques. Descompón (explota) los bloques en tu programa de CAD y vuelve a exportarlo.' };
 
-// ============================================================
-//  EXTRACCIÓN DE CONTORNO / SIMPLIFICACIÓN
-// ============================================================
-function extraerContornoPorGrafo(segments, tolerance) {
-  if (segments.length === 0) return null;
-  const puntoClave = (p) => `${Math.round(p.x/tolerance)*tolerance},${Math.round(p.y/tolerance)*tolerance}`;
-  const aristas = segments.map((pts, idx) => ({ start: pts[0], end: pts[pts.length-1], points: pts, idx }));
-  const adj = new Map();
-  aristas.forEach((arista, idx) => {
-    const sk = puntoClave(arista.start), ek = puntoClave(arista.end);
-    if (!adj.has(sk)) adj.set(sk, []);
-    if (!adj.has(ek)) adj.set(ek, []);
-    adj.get(sk).push({ aristaIdx: idx, extremo: 'start' });
-    adj.get(ek).push({ aristaIdx: idx, extremo: 'end' });
-  });
-  let inicioKey = null;
-  for (const [key, vecinos] of adj) {
-    if (vecinos.length === 2) { inicioKey = key; break; }
-  }
-  if (!inicioKey) return null;
-  const usados = new Array(aristas.length).fill(false);
-  const camino = [];
-  let currentKey = inicioKey, firstKey = inicioKey;
-  do {
-    const vecinos = adj.get(currentKey);
-    let encontrado = false;
-    for (const vec of vecinos) {
-      if (!usados[vec.aristaIdx]) {
-        usados[vec.aristaIdx] = true;
-        const arista = aristas[vec.aristaIdx];
-        let direccion;
-        if (vec.extremo === 'start') {
-          currentKey = puntoClave(arista.end); direccion = 'forward';
-        } else {
-          currentKey = puntoClave(arista.start); direccion = 'backward';
+    if (e.type === 'LWPOLYLINE' || e.type === 'POLYLINE') {
+      const cerrada = (Math.round(dxfNum(p, 70, 0)) & 1) === 1;
+      const vs = [];
+      if (e.type === 'LWPOLYLINE') {
+        let v = null;
+        for (const [c, val] of p) {
+          if (c === 10) { v = { x: espejo * parseFloat(val), y: 0, bulge: 0 }; vs.push(v); }
+          else if (c === 20 && v) v.y = parseFloat(val);
+          else if (c === 42 && v) v.bulge = espejo * parseFloat(val);
         }
-        camino.push({ aristaIdx: vec.aristaIdx, direccion });
-        encontrado = true;
-        break;
+        i++;
+      } else {
+        let k = i + 1;
+        while (k < ents.length && ents[k].type === 'VERTEX') {
+          const q = ents[k].pairs;
+          vs.push({ x: espejo * dxfNum(q, 10, 0), y: dxfNum(q, 20, 0), bulge: espejo * dxfNum(q, 42, 0) });
+          k++;
+        }
+        if (k < ents.length && ents[k].type === 'SEQEND') k++;
+        i = k;
+      }
+      if (vs.some(v => !isFinite(v.x) || !isFinite(v.y))) return { error: 'El DXF tiene coordenadas no válidas.' };
+      if (vs.length < 2) continue;
+      const nTramos = cerrada ? vs.length : vs.length - 1;
+      const pts = [{ x: vs[0].x, y: vs[0].y }];
+      for (let k = 0; k < nTramos; k++) {
+        const a = vs[k], b = vs[(k + 1) % vs.length];
+        pts.push(...dxfBulgeAPuntos({ x: a.x, y: a.y }, { x: b.x, y: b.y }, a.bulge).slice(1));
+      }
+      tramos.push(pts);
+      continue;
+    }
+
+    if (e.type === 'LINE') {
+      const a = { x: espejo * dxfNum(p, 10, NaN), y: dxfNum(p, 20, NaN) };
+      const b = { x: espejo * dxfNum(p, 11, NaN), y: dxfNum(p, 21, NaN) };
+      if (![a.x, a.y, b.x, b.y].every(isFinite)) return { error: 'El DXF tiene líneas no válidas.' };
+      tramos.push([a, b]);
+    } else if (e.type === 'CIRCLE' || e.type === 'ARC') {
+      const cx = espejo * dxfNum(p, 10, NaN), cy = dxfNum(p, 20, NaN), r = dxfNum(p, 40, NaN);
+      if (![cx, cy, r].every(isFinite) || r <= 0) return { error: 'El DXF tiene arcos o círculos no válidos.' };
+      if (e.type === 'CIRCLE') {
+        const pts = dxfArcoAPuntos(cx, cy, r, 0, 2 * Math.PI);
+        pts[pts.length - 1] = pts[0];
+        tramos.push(pts);
+      } else {
+        let a0 = dxfNum(p, 50, 0) * Math.PI / 180, a1 = dxfNum(p, 51, 0) * Math.PI / 180;
+        let barrido = a1 - a0;
+        while (barrido <= 0) barrido += 2 * Math.PI;
+        if (espejo < 0) { a0 = Math.PI - a0; barrido = -barrido; }
+        tramos.push(dxfArcoAPuntos(cx, cy, r, a0, barrido));
+      }
+    } else if (e.type === 'ELLIPSE') {
+      const cx = dxfNum(p, 10, NaN), cy = dxfNum(p, 20, NaN);
+      const mx = dxfNum(p, 11, NaN), my = dxfNum(p, 21, NaN), ratio = dxfNum(p, 40, 1);
+      let t0 = dxfNum(p, 41, 0), t1 = dxfNum(p, 42, 2 * Math.PI);
+      if (![cx, cy, mx, my, ratio].every(isFinite)) return { error: 'El DXF tiene elipses no válidas.' };
+      while (t1 <= t0) t1 += 2 * Math.PI;
+      const ez = espejo; // eje menor = extrusión × eje mayor
+      const nx = -ez * my * ratio, ny = ez * mx * ratio;
+      const largo = Math.hypot(mx, my) * (t1 - t0);
+      const pasos = Math.min(DXF_MAX_PUNTOS_CURVA, Math.max(16, Math.ceil(largo / TOLERANCIA_DISCRET)));
+      const pts = [];
+      for (let k = 0; k <= pasos; k++) {
+        const t = t0 + (t1 - t0) * k / pasos;
+        pts.push({ x: cx + mx * Math.cos(t) + nx * Math.sin(t), y: cy + my * Math.cos(t) + ny * Math.sin(t) });
+      }
+      tramos.push(pts);
+    } else if (e.type === 'SPLINE') {
+      const pts = dxfSplineAPuntos(p);
+      if (!pts) return { error: 'El DXF tiene una curva spline que no se puede leer. Conviértela a polilínea en tu programa de CAD.' };
+      if ((Math.round(dxfNum(p, 70, 0)) & 1) === 1 && pts.length > 2) pts.push(pts[0]);
+      tramos.push(pts);
+    } else if (!DXF_TIPOS_IGNORADOS.includes(e.type)) {
+      noAdmitidos.add(e.type);
+    }
+    i++;
+  }
+  if (noAdmitidos.size) return { error: `El DXF contiene elementos no admitidos (${[...noAdmitidos].join(', ')}). Usa solo líneas, arcos, círculos o polilíneas.` };
+  return { tramos };
+}
+
+// Une los tramos por sus extremos y comprueba que forman UN ÚNICO contorno cerrado.
+function dxfFormarContornos(tramos, tol) {
+  const nodos = [];            // {x, y}
+  const rejilla = new Map();   // celda → índices de nodos
+  const celda = Math.max(tol, 1e-6);
+  const nodoDe = (pt) => {
+    const gx = Math.floor(pt.x / celda), gy = Math.floor(pt.y / celda);
+    let mejor = -1, mejorD = Infinity;
+    for (let ix = gx - 1; ix <= gx + 1; ix++) for (let iy = gy - 1; iy <= gy + 1; iy++) {
+      for (const idx of rejilla.get(ix + ',' + iy) || []) {
+        const d = Math.hypot(nodos[idx].x - pt.x, nodos[idx].y - pt.y);
+        if (d <= tol && d < mejorD) { mejor = idx; mejorD = d; }
       }
     }
-    if (!encontrado) return null;
-  } while (currentKey !== firstKey && camino.length < aristas.length);
-  if (currentKey !== firstKey) return null;
-  const puntos = [];
-  camino.forEach(({aristaIdx, direccion}) => {
-    const pts = aristas[aristaIdx].points.slice();
-    if (direccion === 'backward') pts.reverse();
-    if (puntos.length === 0) puntos.push(...pts);
-    else puntos.push(...pts.slice(1));
-  });
-  if (puntos.length > 1 && Math.hypot(puntos[0].x - puntos[puntos.length-1].x, puntos[0].y - puntos[puntos.length-1].y) < 0.01) puntos.pop();
-  return puntos;
-}
+    if (mejor >= 0) return mejor;
+    nodos.push({ x: pt.x, y: pt.y });
+    const key = gx + ',' + gy;
+    if (!rejilla.has(key)) rejilla.set(key, []);
+    rejilla.get(key).push(nodos.length - 1);
+    return nodos.length - 1;
+  };
+  const longitud = (pts) => { let L = 0; for (let k = 1; k < pts.length; k++) L += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y); return L; };
 
-function concatenarSecuencial(segments, tolerance) {
-  if (segments.length === 0) return null;
-  const puntos = [];
-  segments.forEach(seg => {
-    if (puntos.length === 0) puntos.push(...seg);
-    else {
-      const last = puntos[puntos.length-1], first = seg[0];
-      if (Math.hypot(last.x-first.x, last.y-first.y) <= tolerance) puntos.push(...seg.slice(1));
-      else puntos.push(...seg);
+  // Aristas (sin tramos de longitud nula ni duplicados exactos superpuestos)
+  const aristas = [];
+  const porPar = new Map(); // "a-b" → aristas entre esos dos nodos (para detectar duplicados)
+  for (const pts of tramos) {
+    const L = longitud(pts);
+    if (L <= tol) continue;
+    const a = nodoDe(pts[0]), b = nodoDe(pts[pts.length - 1]);
+    if (a === b && pts.length < 3) continue;
+    const medio = dxfPuntoMedio(pts, L);
+    const par = a < b ? a + '-' + b : b + '-' + a;
+    const previas = porPar.get(par) || [];
+    const duplicada = previas.some(e => Math.abs(e.L - L) <= Math.max(tol, 0.01) &&
+      Math.hypot(e.medio.x - medio.x, e.medio.y - medio.y) <= Math.max(tol, 0.05));
+    if (duplicada) continue;
+    const arista = { a, b, pts, L, medio };
+    aristas.push(arista);
+    previas.push(arista);
+    porPar.set(par, previas);
+  }
+  if (aristas.length === 0) return { error: 'El DXF no contiene ninguna figura.' };
+
+  const grado = new Array(nodos.length).fill(0);
+  const adj = nodos.map(() => []);
+  aristas.forEach((e, idx) => { grado[e.a]++; grado[e.b]++; adj[e.a].push(idx); adj[e.b].push(idx); });
+  const fmt = (n) => `x=${n.x.toFixed(1)}, y=${n.y.toFixed(1)}`;
+  const abiertos = nodos.map((_, k) => k).filter(k => grado[k] === 1);
+  if (abiertos.length) {
+    // ¿Algún extremo suelto toca otra línea por su mitad? → líneas interiores o que se cruzan
+    const distSeg = (p, a, b) => {
+      const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+      const t = L2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L2));
+      return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+    };
+    for (const k of abiertos) {
+      const toca = aristas.some(e => e.a !== k && e.b !== k && e.pts.some((q, j) => j > 0 && distSeg(nodos[k], e.pts[j - 1], q) <= Math.max(tol, 0.01)));
+      if (toca) return { error: `Hay líneas que tocan o cruzan el contorno por dentro (por ejemplo en ${fmt(nodos[k])} mm). ` +
+        'El DXF debe tener un único contorno cerrado, sin líneas interiores.' };
     }
-  });
-  return puntos;
+    // ¿Hay además algún contorno cerrado completo? → el resto son líneas sueltas
+    const padre = nodos.map((_, k) => k);
+    const raiz = (k) => { while (padre[k] !== k) k = padre[k] = padre[padre[k]]; return k; };
+    aristas.forEach(e => { padre[raiz(e.a)] = raiz(e.b); });
+    const conAbiertos = new Set(abiertos.map(raiz));
+    const hayCerrado = aristas.some(e => !conAbiertos.has(raiz(e.a)));
+    if (hayCerrado) return { error: `Además del contorno hay líneas sueltas (por ejemplo en ${fmt(nodos[abiertos[0]])} mm). ` +
+      'Borra todo lo que no sea el contorno de la pieza.' };
+    return { error: `El contorno no está cerrado: hay ${abiertos.length} extremo(s) sin unir (por ejemplo en ${fmt(nodos[abiertos[0]])} mm). ` +
+      'Cierra el contorno en tu programa de CAD, o sube un poco la tolerancia de unión si el hueco es muy pequeño.' };
+  }
+  const ramas = nodos.filter((_, k) => grado[k] > 2);
+  if (ramas.length) {
+    return { error: `Hay líneas que se cruzan, se superponen o se ramifican (por ejemplo en ${fmt(ramas[0])} mm). ` +
+      'El DXF debe tener un único contorno cerrado, sin líneas interiores ni duplicadas.' };
+  }
+
+  // Recorrer cada ciclo
+  const usada = new Array(aristas.length).fill(false);
+  const contornos = [];
+  for (let inicio = 0; inicio < aristas.length; inicio++) {
+    if (usada[inicio]) continue;
+    const pts = [];
+    let idx = inicio, nodo = aristas[inicio].a;
+    while (idx !== -1 && !usada[idx]) {
+      usada[idx] = true;
+      const e = aristas[idx];
+      const seg = e.a === nodo ? e.pts : e.pts.slice().reverse();
+      nodo = e.a === nodo ? e.b : e.a;
+      pts.push(...(pts.length ? seg.slice(1) : seg));
+      idx = adj[nodo].find(j => !usada[j]);
+      if (idx === undefined) idx = -1;
+    }
+    if (pts.length > 1 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) <= Math.max(tol, 1e-6)) pts.pop();
+    contornos.push(pts);
+  }
+  return { contornos };
 }
 
-function douglasPeucker(points, tolerance) {
-  if (points.length <= 2) return points;
-  const sqTolerance = tolerance * tolerance;
+// Punto situado a mitad de recorrido de un tramo (para distinguir dos tramos con los mismos extremos)
+function dxfPuntoMedio(pts, L) {
+  let acum = 0;
+  for (let k = 1; k < pts.length; k++) {
+    const d = Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y);
+    if (acum + d >= L / 2 && d > 0) {
+      const t = (L / 2 - acum) / d;
+      return { x: pts[k - 1].x + t * (pts[k].x - pts[k - 1].x), y: pts[k - 1].y + t * (pts[k].y - pts[k - 1].y) };
+    }
+    acum += d;
+  }
+  return pts[0];
+}
+
+function dxfPuntoDentro(pt, poly) {
+  let dentro = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < (b.x - a.x) * (pt.y - a.y) / (b.y - a.y) + a.x) dentro = !dentro;
+  }
+  return dentro;
+}
+
+// ¿El polígono se corta a sí mismo?
+function dxfSeAutointersecta(poly) {
+  const n = poly.length;
+  const cruza = (p1, p2, p3, p4) => {
+    const d = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    const d1 = d(p3, p4, p1), d2 = d(p3, p4, p2), d3 = d(p1, p2, p3), d4 = d(p1, p2, p4);
+    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+  };
+  for (let i = 0; i < n; i++) {
+    const a = poly[i], b = poly[(i + 1) % n];
+    const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x), minY = Math.min(a.y, b.y), maxY = Math.max(a.y, b.y);
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue; // tramos vecinos (cierre)
+      const c = poly[j], d = poly[(j + 1) % n];
+      if (Math.max(c.x, d.x) < minX || Math.min(c.x, d.x) > maxX || Math.max(c.y, d.y) < minY || Math.min(c.y, d.y) > maxY) continue;
+      if (cruza(a, b, c, d)) return true;
+    }
+  }
+  return false;
+}
+
+function dxfDouglasPeucker(points, tolerance) {
+  if (points.length <= 2) return points.slice();
+  const sq = tolerance * tolerance;
   const keep = new Array(points.length).fill(false);
-  keep[0] = true; keep[points.length-1] = true;
-  function simplify(start, end) {
-    if (end <= start+1) return;
-    let maxDistSq = 0, index = -1;
-    const p1 = points[start], p2 = points[end];
-    const dx = p2.x-p1.x, dy = p2.y-p1.y;
-    const lengthSq = dx*dx + dy*dy;
-    for (let i=start+1; i<end; i++) {
-      let distSq;
-      if (lengthSq === 0) distSq = (points[i].x-p1.x)**2 + (points[i].y-p1.y)**2;
-      else {
-        let t = ((points[i].x-p1.x)*dx + (points[i].y-p1.y)*dy) / lengthSq;
-        t = Math.max(0, Math.min(1, t));
-        const projX = p1.x + t*dx, projY = p1.y + t*dy;
-        distSq = (points[i].x-projX)**2 + (points[i].y-projY)**2;
-      }
-      if (distSq > maxDistSq) { maxDistSq = distSq; index = i; }
+  keep[0] = keep[points.length - 1] = true;
+  const pila = [[0, points.length - 1]];
+  while (pila.length) {
+    const [s, e] = pila.pop();
+    if (e <= s + 1) continue;
+    const p1 = points[s], p2 = points[e];
+    const dx = p2.x - p1.x, dy = p2.y - p1.y, L2 = dx * dx + dy * dy;
+    let maxD = 0, idx = -1;
+    for (let k = s + 1; k < e; k++) {
+      let t = L2 === 0 ? 0 : ((points[k].x - p1.x) * dx + (points[k].y - p1.y) * dy) / L2;
+      t = Math.max(0, Math.min(1, t));
+      const d = (points[k].x - p1.x - t * dx) ** 2 + (points[k].y - p1.y - t * dy) ** 2;
+      if (d > maxD) { maxD = d; idx = k; }
     }
-    if (index !== -1 && maxDistSq > sqTolerance) {
-      keep[index] = true;
-      simplify(start, index);
-      simplify(index, end);
-    }
+    if (idx !== -1 && maxD > sq) { keep[idx] = true; pila.push([s, idx], [idx, e]); }
   }
-  simplify(0, points.length-1);
-  return points.filter((_,i) => keep[i]);
+  return points.filter((_, k) => keep[k]);
 }
 
-function removeClosePoints(points, minDist) {
-  if (points.length < 2) return points;
-  const result = [points[0]];
-  for (let i=1; i<points.length; i++) {
-    const last = result[result.length-1];
-    if (Math.hypot(points[i].x-last.x, points[i].y-last.y) >= minDist) result.push(points[i]);
+// Simplifica un contorno CERRADO: lo parte por sus dos puntos más alejados
+// (que siempre son vértices reales) para no dejar vértices de más en el punto de inicio.
+function dxfSimplificarCerrado(pts, tolerance) {
+  if (pts.length <= 4) return pts.slice();
+  let i0 = 0, best = -1;
+  for (let k = 0; k < pts.length; k++) { const d = (pts[k].x - pts[0].x) ** 2 + (pts[k].y - pts[0].y) ** 2; if (d > best) { best = d; i0 = k; } }
+  let i1 = i0; best = -1;
+  for (let k = 0; k < pts.length; k++) { const d = (pts[k].x - pts[i0].x) ** 2 + (pts[k].y - pts[i0].y) ** 2; if (d > best) { best = d; i1 = k; } }
+  const [a, b] = i0 < i1 ? [i0, i1] : [i1, i0];
+  const mitad1 = dxfDouglasPeucker(pts.slice(a, b + 1), tolerance);
+  const mitad2 = dxfDouglasPeucker(pts.slice(b).concat(pts.slice(0, a + 1)), tolerance);
+  let res = mitad1.concat(mitad2.slice(1, -1));
+  // Quitar puntos casi coincidentes
+  const limpio = [];
+  for (const p of res) {
+    const u = limpio[limpio.length - 1];
+    if (!u || Math.hypot(p.x - u.x, p.y - u.y) >= MIN_DIST) limpio.push(p);
   }
-  return result;
+  while (limpio.length > 3 && Math.hypot(limpio[0].x - limpio[limpio.length - 1].x, limpio[0].y - limpio[limpio.length - 1].y) < MIN_DIST) limpio.pop();
+  return limpio;
+}
+
+function dxfArea(v) {
+  let a = 0;
+  for (let k = 0; k < v.length; k++) { const p = v[k], q = v[(k + 1) % v.length]; a += p.x * q.y - q.x * p.y; }
+  return Math.abs(a) / 2;
 }
 
 function importarDXF(texto, toleranciaUnion) {
-  const entities = parseDXF(texto);
-  if (entities.length === 0) return null;
-  const segments = buildSegments(entities);
-  if (segments.length === 0) return null;
-  let contorno = extraerContornoPorGrafo(segments, toleranciaUnion);
-  if (!contorno || contorno.length < 3) contorno = concatenarSecuencial(segments, toleranciaUnion);
-  if (!contorno || contorno.length < 3) return null;
-  const simplificado = douglasPeucker(contorno, TOLERANCIA_SIMPLIFICA);
-  const final = removeClosePoints(simplificado, MIN_DIST);
-  return final;
+  const tol = Math.min(1, Math.max(0.001, Number(toleranciaUnion) || 0.01));
+  const ents = dxfLeerEntidades(texto);
+  if (!ents) return { error: 'No es un archivo DXF válido (no tiene sección ENTITIES). Exporta el archivo como DXF ASCII.' };
+  const r1 = dxfEntidadesATramos(ents);
+  if (r1.error) return r1;
+  if (r1.tramos.length === 0) return { error: 'El DXF no contiene ninguna figura (solo se admiten líneas, arcos, círculos y polilíneas).' };
+  const r2 = dxfFormarContornos(r1.tramos, tol);
+  if (r2.error) return r2;
+  const contornos = r2.contornos.filter(c => c.length >= 3);
+  if (contornos.length === 0) return { error: 'El DXF no contiene ningún contorno cerrado.' };
+  if (contornos.length > 1) {
+    contornos.sort((a, b) => dxfArea(b) - dxfArea(a));
+    const hayDentro = contornos.slice(1).some(c => dxfPuntoDentro(c[0], contornos[0]));
+    return { error: hayDentro
+      ? 'La figura tiene objetos dentro (agujeros u otras figuras). Solo se admite un contorno cerrado sin nada en su interior.'
+      : `El DXF contiene ${contornos.length} figuras separadas. Sube cada perfil en un archivo distinto.` };
+  }
+  const puntos = dxfSimplificarCerrado(contornos[0], TOLERANCIA_SIMPLIFICA);
+  if (puntos.length >= 4 && dxfSeAutointersecta(puntos)) return { error: 'El contorno se cruza consigo mismo. Revisa el dibujo en tu programa de CAD.' };
+  if (puntos.length < 3 || dxfArea(puntos) < 1) return { error: 'El contorno es demasiado pequeño o no tiene superficie.' };
+  return { puntos };
 }
+// ====================== FIN BLOQUE IMPORTACIÓN DXF ======================
 
 // ============================================================
 //  GEOMETRÍA / CÁLCULOS
@@ -846,7 +959,7 @@ function drawMini(canvas, vertices) {
 // ============================================================
 function recalcularSubtotalLinea(linea) {
   const base = (linea.precioPiezaUnit + linea.precioRetalUnit + linea.costeCorteUnit) * linea.cantidad + linea.manejo;
-  return base / DIVISOR;
+  return base / PRECIOS.divisor;
 }
 function actualizarTabla() {
   els.tablaPresupuestoBody.innerHTML = '';
@@ -895,8 +1008,8 @@ const redondear2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 // Base imponible = líneas + preparación + portes. IVA 21 % sobre la base.
 function calcularTotales() {
   const subtotal = redondear2(lineasPresupuesto.reduce((acc,l)=>acc+l.subtotal,0));
-  const preparacion = COSTE_PREPARACION;
-  const portes = parseFloat(els.portesSelect.value);
+  const preparacion = PRECIOS ? PRECIOS.preparacionPedido : 0;
+  const portes = parseFloat(els.portesSelect.value) || 0;
   const base = redondear2(subtotal + preparacion + portes);
   const iva = redondear2(base * IVA);
   return { subtotal, preparacion, portes, base, iva, total: redondear2(base + iva) };
@@ -933,12 +1046,12 @@ function calcularPrecioParaPerfil(perfil, cantidad) {
   const volFig = (areaFig / 1e6) * (LONGITUD_MM / 1000);
   const volRect = (areaRect / 1e6) * (LONGITUD_MM / 1000);
   const volDesp = volRect - volFig;
-  const precioPiezaUnit = volFig * PRECIO_FIG;
-  const precioRetalUnit = volDesp * PRECIO_DESP;
-  const costeCorteUnit = perimetroMetros * COSTE_CORTE_POR_M;
-  const precioBaseLinea = (precioPiezaUnit + precioRetalUnit + costeCorteUnit) * cantidad + COSTE_MANEJO;
-  const precioTotalLinea = precioBaseLinea / DIVISOR;
-  return { precioPiezaUnit, precioRetalUnit, costeCorteUnit, manejo: COSTE_MANEJO, subtotal: precioTotalLinea, width, height, wM, hM, piezasPorBloque: calcularNesting(wM,hM) };
+  const precioPiezaUnit = volFig * PRECIOS.precioFigura;
+  const precioRetalUnit = volDesp * PRECIOS.precioRetal;
+  const costeCorteUnit = perimetroMetros * PRECIOS.corteMetro;
+  const precioBaseLinea = (precioPiezaUnit + precioRetalUnit + costeCorteUnit) * cantidad + PRECIOS.manipulacionLinea;
+  const precioTotalLinea = precioBaseLinea / PRECIOS.divisor;
+  return { precioPiezaUnit, precioRetalUnit, costeCorteUnit, manejo: PRECIOS.manipulacionLinea, subtotal: precioTotalLinea, width, height, wM, hM, piezasPorBloque: calcularNesting(wM,hM) };
 }
 
 // ============================================================
@@ -964,11 +1077,9 @@ function agregarPerfiles(files) {
       reader.onload = (e) => {
         try {
           const texto = e.target.result;
-          const puntos = importarDXF(texto, tolCarga);
-          if (!puntos) {
-            alert(`Error al procesar ${file.name}: no se pudo extraer el contorno.`);
-            resolve(null); return;
-          }
+          const res = importarDXF(texto, tolCarga);
+          if (res.error) { resolve({ error: `${file.name}: ${res.error}` }); return; }
+          const puntos = res.puntos;
           const area = polygonArea(puntos);
           const perimetro = calcularPerimetro(puntos);
           const id = crypto.randomUUID ? crypto.randomUUID() : Date.now()+'_'+Math.random().toString(36);
@@ -981,8 +1092,10 @@ function agregarPerfiles(files) {
   });
   Promise.all(promises).then((resultados) => {
     const msg = document.getElementById('loadingMsg'); if (msg) msg.remove();
-    const perfilesValidos = resultados.filter(p => p !== null);
-    if (perfilesValidos.length === 0) { alert('No se pudo procesar ningún archivo DXF válido.'); return; }
+    const errores = resultados.filter(p => p && p.error).map(p => p.error);
+    const perfilesValidos = resultados.filter(p => p && !p.error);
+    if (errores.length) alert(`${errores.length === 1 ? 'Este archivo no es válido' : 'Estos archivos no son válidos'}:\n\n${errores.join('\n\n')}`);
+    if (perfilesValidos.length === 0) return;
     perfilesCargados.push(...perfilesValidos);
     renderListaPerfiles();
     els.listaPerfiles.style.display = 'block';
@@ -1030,6 +1143,7 @@ els.calcularBtn.addEventListener('click', ()=>{
   if (!perfil) { alert('Selecciona un perfil válido'); return; }
   const cantidad = parseInt(els.cantidadInput.value);
   if (isNaN(cantidad) || cantidad < 1) { alert('Cantidad inválida'); return; }
+  if (!PRECIOS) { alert('No se han podido cargar los precios. Recarga la página; si el problema continúa, contacta con nosotros.'); return; }
   const resultado = calcularPrecioParaPerfil(perfil, cantidad);
   if (!resultado) return;
   const nuevaLinea = {
@@ -1054,6 +1168,7 @@ els.calcularBtn.addEventListener('click', ()=>{
 //  FINALIZAR PEDIDO
 // ============================================================
 els.finalizarPedidoBtn.addEventListener('click', ()=>{
+  if (!PRECIOS) { alert('No se han podido cargar los precios. Recarga la página.'); return; }
   if (lineasPresupuesto.length === 0) { alert('El presupuesto está vacío. Añade al menos una línea.'); return; }
   renderResumenPedido();
   els.clienteModal.classList.add('active');
@@ -1223,6 +1338,33 @@ els.portesSelect.addEventListener('change', ()=>{
 // ============================================================
 els.perfilSelect.disabled = true;
 els.calcularBtn.disabled = true;
+
+// Cargar los precios vigentes (panel de precios del Worker)
+async function cargarPrecios() {
+  try {
+    const r = await fetch(PRECIOS_URL, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const p = await r.json();
+    const claves = ['precioFigura', 'precioRetal', 'corteMetro', 'manipulacionLinea', 'divisor', 'preparacionPedido', 'portes2m', 'portes1m'];
+    if (!claves.every(k => Number.isFinite(p[k])) || p.divisor <= 0) throw new Error('precios incompletos');
+    PRECIOS = p;
+    const eur = (n) => n.toFixed(2).replace('.', ',');
+    els.portesSelect.innerHTML = '';
+    [[p.portes2m, 'Piezas de 2 m'], [p.portes1m, 'Piezas de 1 m']].forEach(([v, txt]) => {
+      const o = document.createElement('option');
+      o.value = String(v); o.textContent = `${txt} – ${eur(v)} € (España peninsular)`;
+      els.portesSelect.appendChild(o);
+    });
+    els.portesPresupuesto.textContent = p.portes2m.toFixed(2);
+    els.preparacionPresupuesto.textContent = p.preparacionPedido.toFixed(2);
+    actualizarTabla();
+  } catch (e) {
+    console.error('No se pudieron cargar los precios:', e);
+    els.portesSelect.innerHTML = '<option value="" disabled selected>Precios no disponibles</option>';
+    alert('No se han podido cargar los precios en este momento. Recarga la página en unos minutos; si el problema continúa, contacta con nosotros.');
+  }
+}
+cargarPrecios();
 
 if (!WORKER_URL || WORKER_URL.includes('TU-WORKER')) {
   console.warn('⚠️ ATENCIÓN: La constante WORKER_URL no está configurada.');
