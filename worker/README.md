@@ -17,7 +17,7 @@
 
 1. Abre en el navegador `https://aislantech-payment.a-cembrero.workers.dev/api/estado`.
    - Si responde `Not Found`, **sigue desplegado el Worker antiguo**.
-   - Si responde con `"version": "2026-11-29b"`, está el nuevo. Comprueba que todo lo que debe estar configurado ponga `sí`.
+   - Si responde con `"version": "2026-12-08"`, está el nuevo. Comprueba que todo lo que debe estar configurado ponga `sí`.
 2. Para un pedido concreto: `.../api/estado?pedido=NUMERO` (el número aparece en la página de pedido confirmado y en Redsys).
    - `encontrado: false` o `estado: pending`: la notificación de Redsys no llegó al Worker. Revisa en el panel de Redsys (TPV Virtual) que la notificación online esté activada (tipo HTTP).
    - `emails.cliente` o `emails.interno` con `ERROR: Resend 4xx…`: el mensaje dice el motivo. El más habitual es `domain is not verified` (verifica `aislantech.es` en Resend) o que la cuenta de Resend esté en modo de pruebas, que solo deja enviar a tu propio email.
