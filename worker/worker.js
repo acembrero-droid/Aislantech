@@ -32,7 +32,7 @@ import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:cr
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-11';
+const VERSION_WORKER = '2026-12-12';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -622,7 +622,7 @@ const PRECIOS_POR_DEFECTO = {
 };
 
 // Modos de entrega
-const TALLER = { direccion: "Riera, 3, 08393 Caldes d'Estrac (Barcelona)", horario: '9:30 a 14:00 h' };
+const TALLER = { direccion: "Riera, 3, 08393 Caldes d'Estrac (Barcelona)", horario: 'lunes a sábado, de 9:30 a 14:00 h' };
 const ENTREGAS = {
   envio2m: { texto: 'Envío a España peninsular – piezas enteras de 2 m', portes: (p) => p.portes2m },
   envio1m: { texto: 'Envío a España peninsular – cortado en trozos de 1 m (cada pieza de 2 m en 2 trozos)', portes: (p) => p.portes1m },
