@@ -319,7 +319,7 @@ const TOLERANCIA_SIMPLIFICA = 0.3;
 const MIN_DIST = 0.01;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB
 const IVA = 0.21;
-const CONDICIONES_VERSION = '2026-11'; // actualizar al cambiar condiciones-contratacion.html
+const CONDICIONES_VERSION = '2026-12'; // actualizar al cambiar condiciones-contratacion.html
 
 // ⚠️⚠️⚠️ IMPORTANTE: SUSTITUYE ESTA URL POR LA DE TU WORKER REAL ⚠️⚠️⚠️
 const WORKER_URL = 'https://aislantech-payment.a-cembrero.workers.dev/api/order';
@@ -1028,6 +1028,7 @@ function metrosPresupuesto() {
 }
 const redondear2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 // Base imponible = líneas + preparación + portes. IVA 21 % sobre la base.
+const TALLER = { direccion: "Riera, 3, 08393 Caldes d'Estrac (Barcelona)", horario: '9:30 a 14:00 h' };
 // Modo de entrega elegido: 'envio2m', 'envio1m' o 'taller'
 const entregaSeleccionada = () => els.portesSelect.value || '';
 function portesSeleccionados() {
@@ -1039,7 +1040,7 @@ function textoEntregaNota() {
   switch (entregaSeleccionada()) {
     case 'envio1m': return '✂ Tu pedido se servirá CORTADO EN TROZOS DE 1 METRO: cada pieza de 2 m se entrega en 2 trozos de 1 m' +
       (m.piezas ? ` (${m.piezas * 2} trozos de 1 m en total).` : '.');
-    case 'taller': return '🏭 Recogida en nuestro taller, sin portes. Te avisaremos por email o por teléfono cuando el pedido esté listo para recoger.';
+    case 'taller': return `🏭 Recogida sin portes en nuestro taller: ${TALLER.direccion}, de ${TALLER.horario}. Te avisaremos por email o por teléfono cuando el pedido esté listo para recoger.`;
     case 'envio2m': return 'Se envía en piezas enteras de 2 m.';
     default: return '';
   }

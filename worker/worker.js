@@ -32,7 +32,7 @@ import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:cr
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-10';
+const VERSION_WORKER = '2026-12-11';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -622,6 +622,7 @@ const PRECIOS_POR_DEFECTO = {
 };
 
 // Modos de entrega
+const TALLER = { direccion: "Riera, 3, 08393 Caldes d'Estrac (Barcelona)", horario: '9:30 a 14:00 h' };
 const ENTREGAS = {
   envio2m: { texto: 'Envío a España peninsular – piezas enteras de 2 m', portes: (p) => p.portes2m },
   envio1m: { texto: 'Envío a España peninsular – cortado en trozos de 1 m (cada pieza de 2 m en 2 trozos)', portes: (p) => p.portes1m },
@@ -1316,7 +1317,7 @@ function construirEmailCliente(orderId, order) {
     <p style="margin:0 0 8px;"><strong>${esc(textoEntrega(order))}</strong></p>
     ${order.entrega === 'taller'
       ? `<p style="margin:0;"><strong>${esc(c.nombre)}</strong><br>Tel. ${esc(c.telefono)}</p>
-    <p style="margin:8px 0 0;">Te avisaremos por email o por teléfono cuando el pedido esté listo para recoger en nuestro taller. Plazo de fabricación: ${PLAZO_ENTREGA}. Si el material no estuviera en stock, te avisaremos por email del plazo antes de fabricar.</p>`
+    <p style="margin:8px 0 0;">Te avisaremos por email o por teléfono cuando el pedido esté listo para recoger en nuestro taller: <strong>${esc(TALLER.direccion)}</strong>, de ${esc(TALLER.horario)}. Plazo de fabricación: ${PLAZO_ENTREGA}. Si el material no estuviera en stock, te avisaremos por email del plazo antes de fabricar.</p>`
       : `<p style="margin:0;"><strong>${esc(c.nombre)}</strong><br>${esc(c.direccion)}<br>Tel. ${esc(c.telefono)}</p>
     <p style="margin:8px 0 0;">Plazo de entrega: ${PLAZO_ENTREGA}. Si el material no estuviera en stock, te avisaremos por email del plazo antes de fabricar. Al recibirlo, revisa el embalaje y anota cualquier daño en el albarán del transportista.</p>`}
     ${c.facturacion ? `<p style="margin:8px 0 0;"><strong>Datos de facturación:</strong> ${esc(c.facturacion)}</p>` : ''}
@@ -1353,7 +1354,7 @@ function construirEmailCliente(orderId, order) {
     order.autorizacion ? `Código de autorización Redsys: ${order.autorizacion}` : null,
     '',
     order.entrega === 'taller'
-      ? `ENTREGA: ${textoEntrega(order)}. ${c.nombre}, tel. ${c.telefono}. Te avisaremos cuando esté listo para recoger. Plazo de fabricación: ${PLAZO_ENTREGA}.`
+      ? `ENTREGA: ${textoEntrega(order)}. ${c.nombre}, tel. ${c.telefono}. Te avisaremos cuando esté listo para recoger en ${TALLER.direccion}, de ${TALLER.horario}. Plazo de fabricación: ${PLAZO_ENTREGA}.`
       : `ENTREGA: ${textoEntrega(order)}. ${c.nombre}, ${c.direccion}, tel. ${c.telefono}. Plazo de entrega: ${PLAZO_ENTREGA}.`,
     c.facturacion ? `Facturación: ${c.facturacion}` : null,
     '',
