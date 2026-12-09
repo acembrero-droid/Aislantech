@@ -32,7 +32,7 @@ import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:cr
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-09';
+const VERSION_WORKER = '2026-12-10';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -613,13 +613,22 @@ const CAMPOS_PRECIOS = [
   ['manipulacionLinea', 'Manipulación', '€ por línea', 0, 10000, 'Fijo por cada línea del presupuesto.'],
   ['divisor', 'Divisor de margen', '(0,10 – 1)', 0.1, 1, 'Precio = coste ÷ divisor. 0,70 = +42,9 %; 0,80 = +25 %; 1 = sin margen.'],
   ['preparacionPedido', 'Preparación de pedido', '€ por pedido', 0, 10000, 'Fijo por pedido (sin margen).'],
-  ['portes2m', 'Portes piezas de 2 m', '€ por pedido', 0, 10000, 'España peninsular.'],
-  ['portes1m', 'Portes piezas de 1 m', '€ por pedido', 0, 10000, 'España peninsular.'],
+  ['portes2m', 'Portes piezas de 2 m', '€ por pedido', 0, 10000, 'España peninsular. (La recogida en taller no paga portes.)'],
+  ['portes1m', 'Portes cortado a 1 m', '€ por pedido', 0, 10000, 'España peninsular. Cada pieza de 2 m se corta y se envía en 2 trozos de 1 m.'],
 ];
 const PRECIOS_POR_DEFECTO = {
   precioFigura: 600, precioRetal: 250, corteMetro: 4, manipulacionLinea: 11, divisor: 0.7,
   preparacionPedido: 11, portes2m: 75, portes1m: 19,
 };
+
+// Modos de entrega
+const ENTREGAS = {
+  envio2m: { texto: 'Envío a España peninsular – piezas enteras de 2 m', portes: (p) => p.portes2m },
+  envio1m: { texto: 'Envío a España peninsular – cortado en trozos de 1 m (cada pieza de 2 m en 2 trozos)', portes: (p) => p.portes1m },
+  taller: { texto: 'Recogida en taller (sin portes)', portes: () => 0 },
+};
+const textoEntrega = (order) => (ENTREGAS[order.entrega] || ENTREGAS.envio2m).texto;
+const etiquetaPortes = (order) => order.entrega === 'taller' ? 'Portes (recogida en taller)' : 'Portes (España peninsular)';
 
 function validarPrecios(entrada) {
   const res = {};
@@ -954,12 +963,17 @@ async function handleOrder(request, env, corsHeaders) {
       versionCondiciones: str(cliente.versionCondiciones, 20),
       fechaAceptacion: str(cliente.fechaAceptacion, 40),
     };
-    if (!c.nombre || !c.telefono || !c.direccion) return textoError('Faltan datos obligatorios del cliente.', 400, corsHeaders);
-    if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(c.email)) return textoError('El email no es válido.', 400, corsHeaders);
-    if (!esCPPeninsular(c.codigoPostal)) return textoError('Solo realizamos envíos a España peninsular.', 400, corsHeaders);
-    if (!c.aceptaCondiciones) return textoError('Debes aceptar las condiciones de contratación.', 400, corsHeaders);
     const precios = await leerPrecios(env);
-    if (![precios.portes2m, precios.portes1m].includes(portes)) return textoError('Opción de portes no válida.', 400, corsHeaders);
+    // Modo de entrega (si no viene, versión antigua de la web: se deduce de los portes)
+    let entrega = String(formData.get('entrega') || '');
+    if (!entrega) entrega = portes === precios.portes1m && portes !== precios.portes2m ? 'envio1m' : 'envio2m';
+    if (!ENTREGAS[entrega]) return textoError('Modo de entrega no válido.', 400, corsHeaders);
+    const recogida = entrega === 'taller';
+    if (!c.nombre || !c.telefono || (!recogida && !c.direccion)) return textoError('Faltan datos obligatorios del cliente.', 400, corsHeaders);
+    if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(c.email)) return textoError('El email no es válido.', 400, corsHeaders);
+    if (!recogida && !esCPPeninsular(c.codigoPostal)) return textoError('Solo realizamos envíos a España peninsular.', 400, corsHeaders);
+    if (!c.aceptaCondiciones) return textoError('Debes aceptar las condiciones de contratación.', 400, corsHeaders);
+    if (portes !== ENTREGAS[entrega].portes(precios)) return textoError('El precio ha cambiado o no coincide. Recarga la página y vuelve a calcular el presupuesto.', 409, corsHeaders);
     if (!Array.isArray(items) || items.length === 0 || items.length > MAX_LINEAS) return textoError('Pedido vacío o con demasiadas líneas.', 400, corsHeaders);
     if (dxfFiles.length === 0 || dxfFiles.length > MAX_ARCHIVOS) return textoError(`Número de archivos no válido (máximo ${MAX_ARCHIVOS}).`, 400, corsHeaders);
     for (const f of dxfFiles) {
@@ -1045,7 +1059,7 @@ async function handleOrder(request, env, corsHeaders) {
         precioUnitario: redondear2(l.subtotalCliente / l.cantidad), subtotal: l.subtotalCliente,
         anchoMm: Math.round(l.anchoMm * 100) / 100, altoMm: Math.round(l.altoMm * 100) / 100,
       })),
-      subtotal, preparacion, portes, baseImponible, ivaPorcentaje: IVA * 100, iva, total, totalServidor,
+      entrega, subtotal, preparacion, portes, baseImponible, ivaPorcentaje: IVA * 100, iva, total, totalServidor,
       status: 'pending', createdAt: Date.now(),
       fileCount: archivos.length, fileNames: archivos,
     };
@@ -1291,7 +1305,7 @@ function construirEmailCliente(orderId, order) {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px;">
       <tr style="background:#FFF8DC;color:#3E3E3E;"><th style="padding:8px;text-align:left;">Perfil</th><th style="padding:8px;">Cant.</th><th style="padding:8px;text-align:right;">Precio unit. (sin IVA)</th><th style="padding:8px;text-align:right;">Subtotal (sin IVA)</th></tr>${filasItems}
       ${filaTotal('Preparación de pedido', eur(order.preparacion))}
-      ${filaTotal('Portes (España peninsular)', eur(order.portes))}
+      ${filaTotal(etiquetaPortes(order), eur(order.portes))}
       ${filaTotal('Base imponible', eur(order.baseImponible))}
       ${filaTotal(`IVA (${order.ivaPorcentaje} %)`, eur(order.iva))}
       ${filaTotal('Total pagado (IVA incluido)', eur(order.total), true)}
@@ -1299,8 +1313,12 @@ function construirEmailCliente(orderId, order) {
     <p style="margin:10px 0 0;font-size:13px;">Pago con tarjeta mediante la pasarela segura de Redsys${order.autorizacion ? ` · Código de autorización: ${esc(order.autorizacion)}` : ''}.</p>
 
     ${h2('Entrega')}
-    <p style="margin:0;"><strong>${esc(c.nombre)}</strong><br>${esc(c.direccion)}<br>Tel. ${esc(c.telefono)}</p>
-    <p style="margin:8px 0 0;">Plazo de entrega: ${PLAZO_ENTREGA}. Si el material no estuviera en stock, te avisaremos por email del plazo antes de fabricar. Al recibirlo, revisa el embalaje y anota cualquier daño en el albarán del transportista.</p>
+    <p style="margin:0 0 8px;"><strong>${esc(textoEntrega(order))}</strong></p>
+    ${order.entrega === 'taller'
+      ? `<p style="margin:0;"><strong>${esc(c.nombre)}</strong><br>Tel. ${esc(c.telefono)}</p>
+    <p style="margin:8px 0 0;">Te avisaremos por email o por teléfono cuando el pedido esté listo para recoger en nuestro taller. Plazo de fabricación: ${PLAZO_ENTREGA}. Si el material no estuviera en stock, te avisaremos por email del plazo antes de fabricar.</p>`
+      : `<p style="margin:0;"><strong>${esc(c.nombre)}</strong><br>${esc(c.direccion)}<br>Tel. ${esc(c.telefono)}</p>
+    <p style="margin:8px 0 0;">Plazo de entrega: ${PLAZO_ENTREGA}. Si el material no estuviera en stock, te avisaremos por email del plazo antes de fabricar. Al recibirlo, revisa el embalaje y anota cualquier daño en el albarán del transportista.</p>`}
     ${c.facturacion ? `<p style="margin:8px 0 0;"><strong>Datos de facturación:</strong> ${esc(c.facturacion)}</p>` : ''}
 
     ${h2('Derecho de desistimiento')}
@@ -1328,13 +1346,15 @@ function construirEmailCliente(orderId, order) {
     'DETALLE DEL PEDIDO – Perfiles de EPS grafitado a medida (piezas de 2.000 mm, tolerancia ±1 mm)',
     ...order.items.map((i) => `- ${i.cantidad} × ${i.descripcion}: ${eur(i.precioUnitario)}/ud, subtotal ${eur(i.subtotal)} (sin IVA)`),
     `Preparación de pedido: ${eur(order.preparacion)}`,
-    `Portes (España peninsular): ${eur(order.portes)}`,
+    `${etiquetaPortes(order)}: ${eur(order.portes)}`,
     `Base imponible: ${eur(order.baseImponible)}`,
     `IVA (${order.ivaPorcentaje} %): ${eur(order.iva)}`,
     `TOTAL PAGADO (IVA incluido): ${eur(order.total)}`,
     order.autorizacion ? `Código de autorización Redsys: ${order.autorizacion}` : null,
     '',
-    `ENTREGA: ${c.nombre}, ${c.direccion}, tel. ${c.telefono}. Plazo de entrega: ${PLAZO_ENTREGA}.`,
+    order.entrega === 'taller'
+      ? `ENTREGA: ${textoEntrega(order)}. ${c.nombre}, tel. ${c.telefono}. Te avisaremos cuando esté listo para recoger. Plazo de fabricación: ${PLAZO_ENTREGA}.`
+      : `ENTREGA: ${textoEntrega(order)}. ${c.nombre}, ${c.direccion}, tel. ${c.telefono}. Plazo de entrega: ${PLAZO_ENTREGA}.`,
     c.facturacion ? `Facturación: ${c.facturacion}` : null,
     '',
     'DESISTIMIENTO: no aplicable a productos fabricados según las especificaciones del cliente (art. 103.c RDL 1/2007).',
@@ -1388,7 +1408,8 @@ async function enviarEmailInterno(orderId, order, env) {
     <p><strong>Cliente:</strong> ${esc(c.nombre)}<br>
     <strong>Email:</strong> ${esc(c.email)}<br>
     <strong>Teléfono:</strong> ${esc(c.telefono)}<br>
-    <strong>Dirección de entrega:</strong> ${esc(c.direccion)}<br>
+    <strong>Entrega:</strong> <span style="background:#fff3cd;padding:1px 4px;">${esc(textoEntrega(order))}</span><br>
+    ${order.entrega === 'taller' ? '' : `<strong>Dirección de entrega:</strong> ${esc(c.direccion)}<br>`}
     <strong>Facturación:</strong> ${esc(c.facturacion || 'A nombre del cliente')}<br>
     <strong>Condiciones aceptadas:</strong> versión ${esc(c.versionCondiciones)} el ${esc(c.fechaAceptacion)}<br>
     <strong>Autorización Redsys:</strong> ${esc(order.autorizacion || '-')}</p>
@@ -1414,7 +1435,7 @@ async function enviarEmailInterno(orderId, order, env) {
     from: FROM,
     to: [env.EMAIL_TO],
     reply_to: c.email,
-    subject: `Nuevo pedido pagado #${orderId} – ${eur(order.total)}`,
+    subject: `Nuevo pedido pagado #${orderId} – ${eur(order.total)}${order.entrega === 'taller' ? ' – RECOGIDA EN TALLER' : order.entrega === 'envio1m' ? ' – CORTAR A 1 m' : ''}`,
     html,
     attachments,
   });

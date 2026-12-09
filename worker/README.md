@@ -18,7 +18,7 @@
 
 1. Abre en el navegador `https://aislantech-payment.a-cembrero.workers.dev/api/estado`.
    - Si responde `Not Found`, **sigue desplegado el Worker antiguo**.
-   - Si responde con `"version": "2026-12-09"`, está el nuevo. Comprueba que todo lo que debe estar configurado ponga `sí`.
+   - Si responde con `"version": "2026-12-10"`, está el nuevo. Comprueba que todo lo que debe estar configurado ponga `sí`.
 2. Para un pedido concreto: `.../api/estado?pedido=NUMERO` (el número aparece en la página de pedido confirmado y en Redsys).
    - `encontrado: false` o `estado: pending`: la notificación de Redsys no llegó al Worker. Revisa en el panel de Redsys (TPV Virtual) que la notificación online esté activada (tipo HTTP).
    - `emails.cliente` o `emails.interno` con `ERROR: Resend 4xx…`: el mensaje dice el motivo. El más habitual es `domain is not verified` (verifica `aislantech.es` en Resend) o que la cuenta de Resend esté en modo de pruebas, que solo deja enviar a tu propio email.
@@ -31,6 +31,13 @@
 - El historial guarda los últimos 50 cambios (botón «Ver historial de cambios»).
 - Si no se ha guardado nada en el panel, se usan los precios iniciales (600 €/m³ pieza, 250 €/m³ retal, 4 €/m corte, 11 € manipulación por línea, divisor 0,7, 11 € preparación, portes 75 € / 19 €).
 - Tras guardar, los cambios tardan hasta un minuto en verse en todas partes. Un cliente que tenga el presupuesto abierto en ese momento verá «El precio ha cambiado» y tendrá que recargar.
+
+## Modos de entrega
+
+- **Envío – piezas enteras de 2 m** (portes «piezas de 2 m» del panel).
+- **Envío – cortado en trozos de 1 m** (portes «cortado a 1 m»): cada pieza de 2 m se sirve en 2 trozos de 1 m. El email interno lleva «CORTAR A 1 m» en el asunto.
+- **Recogida en taller**: sin portes y sin pedir dirección. El email interno lleva «RECOGIDA EN TALLER» en el asunto.
+- La web envía el campo `entrega` (`envio2m`, `envio1m`, `taller`) y el Worker comprueba que los portes cuadran.
 
 ## Importación de DXF
 

@@ -77,6 +77,8 @@
     .info-row td { font-size:0.85rem; color:var(--color-gray); background:#fff; border-top:1px dashed #D3D3D3; }
     .info-row td:last-child { font-weight:700; color:inherit; white-space:nowrap; }
     .aviso-largo { display:inline-flex; align-items:center; gap:8px; background:#fff8e1; color:#5d4300; border:1px solid #f0d58a; border-radius:999px; padding:6px 14px; font-size:0.9rem; font-weight:600; margin:6px 0; }
+    [hidden] { display:none !important; }
+    .entrega-nota { display:block; margin-top:6px; font-size:0.8rem; color:#5d4300; background:#fff8e1; border-radius:6px; padding:6px 8px; text-align:left; }
     .metros-ayuda { font-size:0.8rem; color:var(--color-gray); margin-top:4px; }
     .fijo-row td { background:var(--color-light); }
     .mini-canvas { cursor:pointer; border:1px solid var(--color-secondary-light); border-radius:4px; }
@@ -209,10 +211,11 @@
                 <tr class="fijo-row"><td colspan="5">Preparación de pedido</td><td id="preparacionPresupuesto">—</td></tr>
                 <tr class="fijo-row">
                   <td colspan="5">
-                    <label for="portesSelect" style="display:inline; text-transform:none; font-size:0.8rem;">Portes:</label>
+                    <label for="portesSelect" style="display:inline; text-transform:none; font-size:0.8rem;">Entrega:</label>
                     <select id="portesSelect" style="width:auto; padding:4px 8px; border-radius:6px; border:1px solid #D3D3D3;">
                       <option value="" disabled selected>Cargando precios…</option>
                     </select>
+                    <span class="entrega-nota" id="entregaNota" hidden></span>
                   </td>
                   <td id="portesPresupuesto">—</td>
                 </tr>
@@ -224,7 +227,7 @@
               </tfoot>
             </table>
           </div>
-          <p class="help-text">Envíos solo a España peninsular (no Baleares, Canarias, Ceuta, Melilla ni extranjero). Tolerancia de fabricación: ±1 mm. Plazo de entrega para material en stock: 3 a 5 días laborables (máximo 2 semanas).</p>
+          <p class="help-text">Envíos solo a España peninsular (no Baleares, Canarias, Ceuta, Melilla ni extranjero), o recogida gratuita en nuestro taller. Tolerancia de fabricación: ±1 mm. Plazo de entrega para material en stock: 3 a 5 días laborables (máximo 2 semanas).</p>
         </div>
       </div>
     </div>
@@ -242,8 +245,9 @@
       <div class="form-group"><label for="clienteNombre">Nombre completo *</label><input type="text" id="clienteNombre" name="name" autocomplete="name" required placeholder="Ej: Juan Pérez"></div>
       <div class="form-group"><label for="clienteEmail">Correo electrónico *</label><input type="email" id="clienteEmail" name="email" autocomplete="email" required placeholder="ejemplo@correo.com"></div>
       <div class="form-group"><label for="clienteTelefono">Teléfono * <span style="text-transform:none; font-weight:400;">(para coordinar la entrega)</span></label><input type="tel" id="clienteTelefono" name="tel" autocomplete="tel" required placeholder="+34 600 000 000"></div>
-      <div class="form-group"><label for="clienteDireccion">Dirección de entrega *</label><input type="text" id="clienteDireccion" name="address" autocomplete="street-address" required placeholder="Calle, número, piso, población"></div>
-      <div class="form-group"><label for="clienteCP">Código postal * <span style="text-transform:none; font-weight:400;">(solo España peninsular)</span></label><input type="text" id="clienteCP" name="postal-code" autocomplete="postal-code" inputmode="numeric" maxlength="5" required placeholder="08393"></div>
+      <p class="entrega-nota" id="entregaFormNota" hidden></p>
+      <div class="form-group" id="grupoDireccion"><label for="clienteDireccion">Dirección de entrega *</label><input type="text" id="clienteDireccion" name="address" autocomplete="street-address" required placeholder="Calle, número, piso, población"></div>
+      <div class="form-group" id="grupoCP"><label for="clienteCP">Código postal * <span style="text-transform:none; font-weight:400;">(solo España peninsular)</span></label><input type="text" id="clienteCP" name="postal-code" autocomplete="postal-code" inputmode="numeric" maxlength="5" required placeholder="08393"></div>
       <div class="form-group"><label for="clienteFactura">Razón social y NIF para la factura (opcional)</label><input type="text" id="clienteFactura" placeholder="Solo si necesitas factura a nombre de una empresa"></div>
 
       <p class="aviso-desist"><i class="fas fa-info-circle"></i> Los perfiles se fabrican según tu archivo DXF, por lo que <strong>no tienen derecho de desistimiento</strong> (art. 103.c TRLGDCU). Comprueba la geometría y las cotas en el visor antes de confirmar. Tu garantía legal por falta de conformidad no se ve afectada.</p>
@@ -1015,6 +1019,7 @@ function actualizarTabla() {
   document.getElementById('metrosTotales').textContent = `${m.metros} m`;
   document.getElementById('piezasTotales').textContent = m.piezas ? `(${m.piezas} ${m.piezas === 1 ? 'pieza' : 'piezas'} de 2 m)` : '';
   document.getElementById('precioMetro').textContent = m.metros ? `${(t.total / m.metros).toFixed(2)} €/m` : '—';
+  actualizarEntrega();
 }
 // Metros lineales del presupuesto (cada pieza mide LONGITUD_MM)
 function metrosPresupuesto() {
@@ -1023,10 +1028,39 @@ function metrosPresupuesto() {
 }
 const redondear2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 // Base imponible = líneas + preparación + portes. IVA 21 % sobre la base.
+// Modo de entrega elegido: 'envio2m', 'envio1m' o 'taller'
+const entregaSeleccionada = () => els.portesSelect.value || '';
+function portesSeleccionados() {
+  if (!PRECIOS) return 0;
+  return { envio2m: PRECIOS.portes2m, envio1m: PRECIOS.portes1m, taller: 0 }[entregaSeleccionada()] || 0;
+}
+function textoEntregaNota() {
+  const m = metrosPresupuesto();
+  switch (entregaSeleccionada()) {
+    case 'envio1m': return '✂ Tu pedido se servirá CORTADO EN TROZOS DE 1 METRO: cada pieza de 2 m se entrega en 2 trozos de 1 m' +
+      (m.piezas ? ` (${m.piezas * 2} trozos de 1 m en total).` : '.');
+    case 'taller': return '🏭 Recogida en nuestro taller, sin portes. Te avisaremos por email o por teléfono cuando el pedido esté listo para recoger.';
+    case 'envio2m': return 'Se envía en piezas enteras de 2 m.';
+    default: return '';
+  }
+}
+function actualizarEntrega() {
+  const nota = textoEntregaNota();
+  for (const id of ['entregaNota', 'entregaFormNota']) {
+    const el = document.getElementById(id);
+    el.textContent = nota; el.hidden = !nota;
+  }
+  const recogida = entregaSeleccionada() === 'taller';
+  document.getElementById('grupoDireccion').hidden = recogida;
+  document.getElementById('grupoCP').hidden = recogida;
+  els.clienteDireccion.required = !recogida;
+  document.getElementById('clienteCP').required = !recogida;
+  els.portesPresupuesto.textContent = portesSeleccionados().toFixed(2);
+}
 function calcularTotales() {
   const subtotal = redondear2(lineasPresupuesto.reduce((acc,l)=>acc+l.subtotal,0));
   const preparacion = PRECIOS ? PRECIOS.preparacionPedido : 0;
-  const portes = parseFloat(els.portesSelect.value) || 0;
+  const portes = portesSeleccionados();
   const base = redondear2(subtotal + preparacion + portes);
   const iva = redondear2(base * IVA);
   return { subtotal, preparacion, portes, base, iva, total: redondear2(base + iva) };
@@ -1200,13 +1234,17 @@ els.clienteForm.addEventListener('submit', async (e) => {
   const nombre = els.clienteNombre.value.trim();
   const email = els.clienteEmail.value.trim();
   const telefono = els.clienteTelefono.value.trim();
-  const direccion = els.clienteDireccion.value.trim();
-  if (!nombre || !email || !telefono || !direccion) {
-    alert('Por favor, completa todos los campos obligatorios (nombre, email, teléfono y dirección de entrega).');
+  const entrega = entregaSeleccionada();
+  const recogida = entrega === 'taller';
+  if (!entrega) { alert('Elige el modo de entrega (envío o recogida en taller).'); return; }
+  const direccion = recogida ? '' : els.clienteDireccion.value.trim();
+  if (!nombre || !email || !telefono || (!recogida && !direccion)) {
+    alert(recogida ? 'Por favor, completa todos los campos obligatorios (nombre, email y teléfono).'
+                   : 'Por favor, completa todos los campos obligatorios (nombre, email, teléfono y dirección de entrega).');
     return;
   }
-  const cp = document.getElementById('clienteCP').value.trim();
-  if (!esCPPeninsular(cp)) {
+  const cp = recogida ? '' : document.getElementById('clienteCP').value.trim();
+  if (!recogida && !esCPPeninsular(cp)) {
     alert('Solo realizamos envíos a España peninsular. Introduce un código postal válido (no Baleares, Canarias, Ceuta ni Melilla).');
     return;
   }
@@ -1223,7 +1261,7 @@ els.clienteForm.addEventListener('submit', async (e) => {
 
   const clienteData = {
     nombre, email, telefono,
-    direccion: `${direccion}, ${cp}`,
+    direccion: recogida ? '' : `${direccion}, ${cp}`,
     codigoPostal: cp,
     facturacion: document.getElementById('clienteFactura').value.trim() || '',
     aceptaCondiciones: true,
@@ -1248,6 +1286,7 @@ els.clienteForm.addEventListener('submit', async (e) => {
   formData.append('subtotal', subtotal.toFixed(2));
   formData.append('preparacion', preparacion.toFixed(2));
   formData.append('portes', portes.toFixed(2));
+  formData.append('entrega', entrega);
   formData.append('baseImponible', base.toFixed(2));
   formData.append('ivaPorcentaje', '21');
   formData.append('iva', iva.toFixed(2));
@@ -1317,7 +1356,8 @@ function renderResumenPedido() {
   lineasPresupuesto.forEach(l => fila(`${l.cantidad} × ${l.descripcion} – piezas de 2 m (sin IVA)`, `${l.subtotal.toFixed(2)} €`));
   fila('Preparación de pedido', `${parseFloat(els.preparacionPresupuesto.textContent).toFixed(2)} €`);
   const t = calcularTotales();
-  fila('Portes (España peninsular)', `${t.portes.toFixed(2)} €`);
+  const ent = entregaSeleccionada();
+  fila(ent === 'taller' ? 'Recogida en taller (sin portes)' : ent === 'envio1m' ? 'Portes – cortado en trozos de 1 m' : 'Portes – piezas de 2 m', `${t.portes.toFixed(2)} €`);
   fila('Base imponible', `${t.base.toFixed(2)} €`);
   fila('IVA (21 %)', `${t.iva.toFixed(2)} €`);
   fila('Total a pagar (IVA incluido)', `${t.total.toFixed(2)} €`, 'total');
@@ -1348,7 +1388,6 @@ els.toleranciaSlider.addEventListener('input', ()=>{
 });
 
 els.portesSelect.addEventListener('change', ()=>{
-  els.portesPresupuesto.textContent = parseFloat(els.portesSelect.value).toFixed(2);
   actualizarTabla();
 });
 
@@ -1375,12 +1414,13 @@ async function cargarPrecios() {
     PRECIOS = p;
     const eur = (n) => n.toFixed(2).replace('.', ',');
     els.portesSelect.innerHTML = '';
-    [[p.portes2m, 'Piezas de 2 m'], [p.portes1m, 'Piezas de 1 m']].forEach(([v, txt]) => {
+    [['envio2m', `Envío – piezas enteras de 2 m – ${eur(p.portes2m)} €`],
+     ['envio1m', `Envío – cortado en trozos de 1 m – ${eur(p.portes1m)} €`],
+     ['taller', 'Recogida en taller – sin portes (0,00 €)']].forEach(([v, txt]) => {
       const o = document.createElement('option');
-      o.value = String(v); o.textContent = `${txt} – ${eur(v)} € (España peninsular)`;
+      o.value = v; o.textContent = txt;
       els.portesSelect.appendChild(o);
     });
-    els.portesPresupuesto.textContent = p.portes2m.toFixed(2);
     els.preparacionPresupuesto.textContent = p.preparacionPedido.toFixed(2);
     actualizarTabla();
   } catch (e) {
