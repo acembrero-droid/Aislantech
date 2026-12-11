@@ -99,6 +99,16 @@
     .faq details { border-bottom:1px solid var(--color-secondary-light); padding:12px 0; }
     .faq summary { cursor:pointer; font-weight:600; color:var(--color-dark); }
     .faq details p { margin:8px 0 0; font-size:0.92rem; }
+    .material { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:24px; align-items:start; }
+    .material img, .galeria img { width:100%; height:auto; display:block; border-radius:var(--border-radius); }
+    .material figure, .galeria figure { margin:0; }
+    figcaption { font-size:0.8rem; margin-top:6px; color:var(--color-gray); }
+    .tabla-material { width:100%; border-collapse:collapse; font-size:0.9rem; margin:12px 0; }
+    .tabla-material th { text-align:left; width:34%; padding:8px 10px; background:var(--color-primary-light); color:var(--color-dark); font-weight:600; vertical-align:top; }
+    .tabla-material td { padding:8px 10px; border-bottom:1px solid var(--color-secondary-light); }
+    .nota-dato { font-size:0.8rem; color:var(--color-gray); }
+    .galeria { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; }
+    @media (max-width:800px) { .material, .galeria { grid-template-columns:1fr; } }
     .servicio-contacto { margin-top:28px; font-weight:600; }
     .hero-tool .hero-link { color:var(--color-primary); font-weight:600; }
 
@@ -263,7 +273,7 @@
 <section class="servicio" id="como-funciona" aria-labelledby="servicioTitulo">
   <div class="container">
     <h2 class="servicio-titulo" id="servicioTitulo">Perfiles de EPS grafitado cortados a medida desde tu DXF</h2>
-    <p class="servicio-intro">Dibujas la <strong>sección</strong> del perfil que necesitas, subes el archivo y te decimos el precio al momento. Fabricamos las piezas cortando bloques de EPS grafitado <strong>Neopor®</strong> con la forma exacta de tu dibujo, en piezas de <strong>2 metros de largo</strong>, y te las enviamos o las recoges en nuestro taller.</p>
+    <p class="servicio-intro">Dibujas la <strong>sección</strong> del perfil que necesitas, subes el archivo y te decimos el precio al momento. Fabricamos las piezas cortando bloques de <strong>EPS 200 grafitado de Knauf</strong> con la forma exacta de tu dibujo, en piezas de <strong>2 metros de largo</strong>, y te las enviamos o las recoges en nuestro taller.</p>
 
     <h3 class="servicio-sub"><i class="fas fa-list-ol"></i> Cómo funciona</h3>
     <ol class="pasos">
@@ -272,6 +282,34 @@
       <li><span class="paso-num">3</span><div><strong>Precio al instante</strong><p>Elige cuántas piezas de 2 m quieres y el modo de entrega. Verás el precio por pieza, el total con IVA y el precio por metro lineal.</p></div></li>
       <li><span class="paso-num">4</span><div><strong>Paga y recibe</strong><p>Pago seguro con tarjeta (Redsys). Recibes la confirmación por email y te lo entregamos en 3 a 5 días laborables si hay material en stock (máximo 2 semanas).</p></div></li>
     </ol>
+
+
+    <h3 class="servicio-sub"><i class="fas fa-cubes"></i> El material</h3>
+    <div class="material">
+      <figure class="material-img">
+        <img src="images/eps/eps-grafitado-bloque.jpg" alt="Bloque de EPS grafitado de 2.000 × 1.200 × 1.000 mm con perfiles cortados" width="1200" height="771" loading="lazy">
+        <figcaption>Imagen ilustrativa: bloque de 2.000 × 1.200 × 1.000 mm del que se cortan los perfiles.</figcaption>
+      </figure>
+      <div>
+        <p>Cortamos los perfiles de bloques de <strong>poliestireno expandido grafitado (EPS) de Knauf</strong>, denominación del fabricante <strong>«Knauf EPS200 SE GR»</strong>. Las partículas de grafito le dan su color gris oscuro y mejoran su capacidad aislante frente al EPS blanco.</p>
+        <table class="tabla-material">
+          <tr><th>Tipo</th><td>EPS grafitado (GR), autoextinguible (SE)</td></tr>
+          <tr><th>Clase</th><td>EPS 200: tensión de compresión al 10 % de deformación ≥ 200 kPa (CS(10)200, norma UNE-EN 13163)</td></tr>
+          <tr><th>Densidad</th><td>≈ 30 kg/m³ <span class="nota-dato">(según peso y volumen declarados por el fabricante)</span></td></tr>
+          <tr><th>Bloque de origen</th><td>2.000 × 1.200 × 1.000 mm</td></tr>
+          <tr><th>Largo de cada perfil</th><td>2.000 mm (o 2 × 1.000 mm si eliges el envío cortado a 1 m)</td></tr>
+        </table>
+        <p class="nota-dato">Valores de referencia del material. Para datos certificados (conductividad térmica, reacción al fuego, etc.), solicítanos la ficha técnica del fabricante en <a href="mailto:info@aislantech.es">info@aislantech.es</a>.</p>
+      </div>
+    </div>
+
+    <h3 class="servicio-sub"><i class="fas fa-hard-hat"></i> Aplicaciones habituales</h3>
+    <div class="galeria">
+      <figure><img src="images/eps/eps-grafitado-premarcos.jpg" alt="Perfiles de EPS grafitado con galce para premarcos" width="1200" height="771" loading="lazy"><figcaption><strong>Premarcos</strong> y precercos aislantes para ventanas, con galces y rebajes a medida.</figcaption></figure>
+      <figure><img src="images/eps/eps-grafitado-cajon.jpg" alt="Perfiles de EPS grafitado en U para cajones de persiana" width="1200" height="771" loading="lazy"><figcaption><strong>Cajones de persiana</strong> y piezas en U para cerrar puentes térmicos.</figcaption></figure>
+      <figure><img src="images/eps/eps-grafitado-logistica.jpg" alt="Cantoneras y cunas de EPS grafitado para embalaje" width="1200" height="771" loading="lazy"><figcaption><strong>Logística y embalaje</strong>: cantoneras, calzos y cunas a la forma de tu producto.</figcaption></figure>
+    </div>
+    <p class="nota-dato">Imágenes ilustrativas generadas por ordenador. Las piezas reales tienen la sección exacta de tu DXF. Puedes pedir cualquier otro perfil que se pueda dibujar como un único contorno cerrado.</p>
 
     <div class="servicio-grid">
       <div class="servicio-bloque">
