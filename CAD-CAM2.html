@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.32</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.33</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1076,7 +1076,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.32
+   CAD Pro + CNC — v12.33
+   v12.33: STEP: los encajes del contorno se cortan como trayectoria abierta (solo el borde que entra hacia dentro, entrada/salida recta por fuera, sin repasar el perímetro); cajeados rectos (quita dog-bones) y prolongación recta de los abiertos; giro de la pieza 0/90/180/270 con vista previa
    v12.32: importar STEP de piezas planas (geometría exacta): detecta espesor y cara, dibuja por capas y crea taladros, cajeados, cortes pasantes y rebajes del contorno con sobrepaso exterior (6 mm por defecto); avisa de lo que no es 2,5D y de esquinas que la fresa no alcanza
    v12.31: los cajeados reconocen contornos cerrados formados por varias entidades (líneas, arcos, polilíneas abiertas), como los de un DXF; antes solo círculos y polilíneas cerradas
    v12.30: el sentido de corte (↺ antihorario / ↻ horario) es una propiedad de cada operación de corte, no de la herramienta; trabajos antiguos heredan el de su herramienta
@@ -1125,7 +1126,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.32';
+const APP_VERSION = '12.33';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -4120,6 +4121,8 @@ function resolveCutContours(op, tool){
   for (const group of groups){
     const r = chainItemsIntoPoints(group, 0.05);
     r.srcLayer = (group[0] && group[0].layer) ? group[0].layer.name : null;
+    // v12.33: trayectoria abierta con lado de compensación (encajes del contorno importados de STEP)
+    r.cutSide = (group.length === 1 && group[0].data && (group[0].data.cutSide === 1 || group[0].data.cutSide === -1)) ? group[0].data.cutSide : 0;
     if (r.points.length >= 2) raw.push(r);
   }
 
@@ -4203,7 +4206,8 @@ function resolveCutContours(op, tool){
         });
       });
     } else {
-      if (Math.abs(op.adjust) > 1e-6) pts = offsetOpenPathSimple(pts, op.adjust);
+      if (r.cutSide && !r.closed) pts = offsetOpenMiter(pts, r.cutSide * (toolR + (op.adjust || 0)));
+      else if (Math.abs(op.adjust) > 1e-6) pts = offsetOpenPathSimple(pts, op.adjust);
       results.push({ points: pts, closed: false, srcLayer: r.srcLayer });
     }
   });
@@ -7601,18 +7605,22 @@ function stepImportDialog(data, analyses, fname){
   if (!okIdx.length){ showModal({ title: 'STEP no soportado', body: escapeHtml(analyses[0].error || 'Sin piezas válidas'), buttons: [{ label: 'OK', primary: true }] }); return; }
   const dims = a => { const xs = a.outline.pts.map(p => p[0]), ys = a.outline.pts.map(p => p[1]); return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]; };
   const solidOpts = okIdx.map(i => { const a = analyses[i], d = dims(a); return `<option value="${i}">Pieza ${i + 1}: ${stepFmt(d[0])} × ${stepFmt(d[1])} × ${stepFmt(a.T)} mm</option>`; }).join('');
-  const prev = window._stepLastOpts || { ext: 6, extra: 0.3, mode: 'rebajes', ops: true };
+  const prev = Object.assign({ ext: 6, extra: 0.3, mode: 'rebajes', ops: true, rot: 0, straight: true }, window._stepLastOpts || {});
   const body = `
     <div style="font-size:12px;line-height:1.5">
       <div style="margin-bottom:6px"><b>${escapeHtml(pname)}</b> <span style="color:var(--text-secondary)">${escapeHtml(fname)}</span></div>
       ${okIdx.length > 1 ? `<div class="cnc-row"><label>Pieza</label><select id="step-solid" style="max-width:none;width:auto">${solidOpts}</select></div>` : `<div>${solidOpts.replace(/<[^>]+>/g, '')}</div>`}
       <div id="step-summary" style="margin:8px 0;padding:6px 8px;border:1px solid var(--border-light);border-radius:6px"></div>
+      <div class="cnc-row"><label>Giro de la pieza</label><select id="step-rot" style="max-width:none;width:auto">
+        ${[0, 90, 180, 270].map(r => `<option value="${r}" ${+prev.rot === r ? 'selected' : ''}>${r}°</option>`).join('')}</select></div>
+      <div id="step-preview" style="margin:4px 0 8px"></div>
       <div class="cnc-row"><label>Contorno</label><select id="step-mode" style="max-width:none;width:auto">
-        <option value="rebajes" ${prev.mode === 'rebajes' ? 'selected' : ''}>Solo rebajes (tablero ya escuadrado)</option>
+        <option value="rebajes" ${prev.mode === 'rebajes' ? 'selected' : ''}>Solo encajes hacia dentro (tablero ya escuadrado)</option>
         <option value="completo" ${prev.mode === 'completo' ? 'selected' : ''}>Contorno completo</option>
         <option value="no" ${prev.mode === 'no' ? 'selected' : ''}>No cortar el contorno</option></select></div>
       <div class="cnc-row" title="La fresa entra y sale este margen por fuera del rectángulo del tablero"><label>Sobrepaso exterior (mm)</label><input id="step-ext" type="number" step="0.5" min="0" value="${prev.ext}"></div>
       <div class="cnc-row" title="Profundidad añadida a cortes y taladros pasantes para atravesar del todo"><label>Extra en pasantes (mm)</label><input id="step-extra" type="number" step="0.1" min="0" value="${prev.extra}"></div>
+      <div class="cnc-row" title="Sustituye los alivios circulares de las esquinas (dog-bones) por la esquina recta"><label><input id="step-straight" type="checkbox" ${prev.straight ? 'checked' : ''}> Cajeados rectos (quitar dog-bones)</label></div>
       <div class="cnc-row"><label><input id="step-ops" type="checkbox" ${prev.ops ? 'checked' : ''}> Crear las operaciones CNC</label></div>
     </div>`;
   showModal({ title: 'Importar STEP', body, buttons: [
@@ -7624,7 +7632,9 @@ function stepImportDialog(data, analyses, fname){
         ext: Math.max(0, parseFloat(document.getElementById('step-ext').value) || 0),
         extra: Math.max(0, parseFloat(document.getElementById('step-extra').value) || 0),
         mode: document.getElementById('step-mode').value,
-        ops: document.getElementById('step-ops').checked
+        ops: document.getElementById('step-ops').checked,
+        rot: parseInt(document.getElementById('step-rot').value) || 0,
+        straight: document.getElementById('step-straight').checked
       };
       window._stepLastOpts = opts;
       try { stepApply(analyses[idx], opts, pname); }
@@ -7646,19 +7656,130 @@ function stepImportDialog(data, analyses, fname){
       ...a.bad.map(w => `<span style="color:var(--accent-orange,#f5a623)">⚠ No 2,5D (se ignora): ${escapeHtml(w)}</span>`)
     ].filter(Boolean);
     document.getElementById('step-summary').innerHTML = lines.join('<br>');
+    document.getElementById('step-preview').innerHTML = stepPreviewSVG(a, parseInt(document.getElementById('step-rot').value) || 0, document.getElementById('step-straight').checked);
   };
   renderSummary();
-  const sel = document.getElementById('step-solid'); if (sel) sel.addEventListener('change', renderSummary);
+  for (const id of ['step-solid', 'step-rot', 'step-straight']){ const el = document.getElementById(id); if (el) el.addEventListener('change', renderSummary); }
+}
+// v12.33 · utilidades de bucles 2D
+function stepSegsToLoop(segs){
+  const pts = [];
+  for (const s of segs){
+    if (s.t === 'line'){ pts.push(s.a); continue; }
+    const a0 = Math.atan2(s.a[1] - s.c[1], s.a[0] - s.c[0]);
+    const k = Math.max(2, Math.ceil(Math.abs(s.sw) * s.r / 0.05));
+    for (let i = 0; i < k; i++){ const t = a0 + s.sw * i / k; pts.push([s.c[0] + s.r * Math.cos(t), s.c[1] + s.r * Math.sin(t)]); }
+  }
+  let circle = null;
+  if (segs.length && segs.every(q => q.t === 'arc')){
+    const c = segs[0].c, r = segs[0].r, tot = segs.reduce((m, q) => m + q.sw, 0);
+    if (segs.every(q => Math.hypot(q.c[0] - c[0], q.c[1] - c[1]) < 1e-4 && Math.abs(q.r - r) < 1e-4) && Math.abs(Math.abs(tot) - 2 * Math.PI) < 1e-3) circle = { x: c[0], y: c[1], r };
+  }
+  return { segs, pts, area: stepPolyArea2(pts), circle };
+}
+function stepSegTangent(s, atEnd){
+  if (s.t === 'line'){ const d = [s.b[0] - s.a[0], s.b[1] - s.a[1]], l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l]; }
+  const p = atEnd ? s.b : s.a, r = [p[0] - s.c[0], p[1] - s.c[1]], l = Math.hypot(r[0], r[1]) || 1, g = Math.sign(s.sw) || 1;
+  return [-r[1] / l * g, r[0] / l * g];
+}
+// Quita los «dog-bones» (alivios circulares en las esquinas): un arco convexo entre dos rectas
+// cuya esquina (cruce de las rectas) cae sobre el propio círculo se sustituye por la esquina recta.
+function stepStraightenDogbones(L){
+  if (L.circle || L.segs.length < 3) return { loop: L, n: 0 };
+  const orient = Math.sign(L.area) || 1;
+  let segs = L.segs.map(q => Object.assign({}, q)), n = 0, changed = true;
+  while (changed){
+    changed = false;
+    for (let i = 0; i < segs.length; i++){
+      const s = segs[i]; if (s.t !== 'arc' || Math.sign(s.sw) !== orient) continue;
+      const pi = (i - 1 + segs.length) % segs.length, ni = (i + 1) % segs.length;
+      const p = segs[pi], q = segs[ni]; if (p.t !== 'line' || q.t !== 'line' || pi === ni) continue;
+      const d1 = [p.b[0] - p.a[0], p.b[1] - p.a[1]], d2 = [q.b[0] - q.a[0], q.b[1] - q.a[1]];
+      const den = d1[0] * d2[1] - d1[1] * d2[0]; if (Math.abs(den) < 1e-9) continue;
+      const t = ((q.a[0] - p.a[0]) * d2[1] - (q.a[1] - p.a[1]) * d2[0]) / den;
+      const X = [p.a[0] + d1[0] * t, p.a[1] + d1[1] * t];
+      if (Math.abs(Math.hypot(X[0] - s.c[0], X[1] - s.c[1]) - s.r) > 0.02) continue;
+      p.b = X; q.a = X; segs.splice(i, 1); n++; changed = true; break;
+    }
+  }
+  return { loop: n ? stepSegsToLoop(segs) : L, n };
+}
+// Desplazamiento de una trayectoria ABIERTA: rectas paralelas a distancia d (d>0 = derecha del
+// sentido de avance) unidas por su intersección; los tramos que se invierten (radios menores que d)
+// se eliminan para no morder la pieza; esquinas muy agudas se biselan.
+function offsetOpenMiter(pts, d){
+  const P = [];
+  for (const p of pts) if (!P.length || Math.hypot(p.x - P[P.length - 1].x, p.y - P[P.length - 1].y) > 1e-6) P.push(p);
+  if (P.length < 2 || Math.abs(d) < 1e-9) return P.map(p => ({ x: p.x, y: p.y }));
+  let segs = [];
+  for (let i = 0; i + 1 < P.length; i++){
+    const a = P[i], b = P[i + 1], l = Math.hypot(b.x - a.x, b.y - a.y), t = { x: (b.x - a.x) / l, y: (b.y - a.y) / l }, nx = t.y, ny = -t.x;
+    segs.push({ a: { x: a.x + nx * d, y: a.y + ny * d }, b: { x: b.x + nx * d, y: b.y + ny * d }, t, ob: b });
+  }
+  const cap = 3 * Math.abs(d);
+  const verts = () => {
+    const V = [[segs[0].a]];
+    for (let j = 1; j < segs.length; j++){
+      const s1 = segs[j - 1], s2 = segs[j], cr = s1.t.x * s2.t.y - s1.t.y * s2.t.x;
+      if (Math.abs(cr) < 1e-9){ V.push([{ x: (s1.b.x + s2.a.x) / 2, y: (s1.b.y + s2.a.y) / 2 }]); continue; }
+      const u = ((s2.a.x - s1.a.x) * s2.t.y - (s2.a.y - s1.a.y) * s2.t.x) / cr;
+      const X = { x: s1.a.x + s1.t.x * u, y: s1.a.y + s1.t.y * u };
+      V.push(Math.hypot(X.x - s1.ob.x, X.y - s1.ob.y) > cap ? [s1.b, s2.a] : [X]);
+    }
+    V.push([segs[segs.length - 1].b]);
+    return V;
+  };
+  for (let guard = 0; guard < 100000; guard++){
+    const V = verts();
+    let bad = -1;
+    for (let j = 0; j < segs.length; j++){
+      const A = V[j][V[j].length - 1], B = V[j + 1][0];
+      if ((B.x - A.x) * segs[j].t.x + (B.y - A.y) * segs[j].t.y < -1e-9){ bad = j; break; }
+    }
+    if (bad < 0 || segs.length <= 2) return [].concat(...V).map(p => ({ x: p.x, y: p.y }));
+    segs.splice(bad, 1);
+  }
+  return P.map(p => ({ x: p.x, y: p.y }));
+}
+// Rotación en el plano (grados múltiplos de 90)
+function stepRotFn(rot){
+  const r = ((rot || 0) % 360 + 360) % 360;
+  if (r === 90) return p => [-p[1], p[0]];
+  if (r === 180) return p => [-p[0], -p[1]];
+  if (r === 270) return p => [p[1], -p[0]];
+  return p => [p[0], p[1]];
+}
+// Vista previa SVG de la pieza (rotada) para el diálogo
+function stepPreviewSVG(a, rot, straight){
+  const R = stepRotFn(rot);
+  const op = a.outline.pts.map(R);
+  const xs = op.map(p => p[0]), ys = op.map(p => p[1]);
+  const ox = Math.min(...xs), oy = Math.min(...ys), W = Math.max(...xs) - ox, H = Math.max(...ys) - oy;
+  const BW = 340, BH = 190, k = Math.min((BW - 30) / W, (BH - 30) / H);
+  const X = p => (15 + (p[0] - ox) * k).toFixed(1), Y = p => (BH - 15 - (p[1] - oy) * k).toFixed(1);
+  const path = pts => 'M' + pts.map(p => X(p) + ' ' + Y(p)).join('L') + 'Z';
+  let svg = `<svg viewBox="0 0 ${BW} ${BH}" width="100%" style="background:rgba(127,127,127,.08);border-radius:6px;display:block">`;
+  svg += `<rect x="15" y="${(BH - 15 - H * k).toFixed(1)}" width="${(W * k).toFixed(1)}" height="${(H * k).toFixed(1)}" fill="none" stroke="#7f8c8d" stroke-dasharray="3 3"/>`;
+  svg += `<path d="${path(op)}" fill="rgba(255,255,255,.06)" stroke="currentColor" stroke-width="1.2"/>`;
+  for (const pk of a.pockets){ const L = straight ? stepStraightenDogbones(pk.loop).loop : pk.loop; svg += `<path d="${path(L.pts.map(R))}" fill="rgba(105,219,124,.25)" stroke="#69db7c"/>`; }
+  for (const c of a.cutsIn) svg += `<path d="${path(c.loop.pts.map(R))}" fill="none" stroke="#ffa94d"/>`;
+  for (const h of a.holes){ const c = R([h.x, h.y]); svg += `<circle cx="${X(c)}" cy="${Y(c)}" r="${Math.max(1.5, h.d / 2 * k).toFixed(1)}" fill="${h.through ? '#4dabf7' : 'none'}" stroke="#4dabf7"/>`; }
+  svg += `<circle cx="15" cy="${BH - 15}" r="3" fill="#ff6b6b"/><text x="20" y="${BH - 3}" font-size="10" fill="#ff6b6b">0,0</text>`;
+  svg += `<text x="${BW - 60}" y="${BH - 3}" font-size="10" fill="currentColor">X ${stepFmt(W)}</text>`;
+  svg += `<text x="2" y="12" font-size="10" fill="currentColor">Y ${stepFmt(H)}</text></svg>`;
+  return svg;
 }
 function stepApply(a, opts, name){
   const Lb = window.jsAngusjClipper, C = cncState.clipperInstance, SC = CLIPPER_SCALE;
   if (!cncState.clipperReady || !C) throw new Error('El motor de offsets aún no está listo; reintenta en unos segundos');
   saveState();
   // origen en la esquina inferior izquierda del rectángulo del tablero
-  const xs = a.outline.pts.map(p => p[0]), ys = a.outline.pts.map(p => p[1]);
+  const ROT = stepRotFn(opts.rot);
+  const rp = a.outline.pts.map(ROT);
+  const xs = rp.map(p => p[0]), ys = rp.map(p => p[1]);
   const ox = Math.min(...xs), oy = Math.min(...ys), W = Math.max(...xs) - ox, H = Math.max(...ys) - oy;
-  const sh = p => [p[0] - ox, p[1] - oy];
-  const shLoop = L => ({ segs: L.segs.map(s => Object.assign({}, s, { a: sh(s.a), b: sh(s.b), c: s.c ? sh(s.c) : undefined })), pts: L.pts.map(sh), area: L.area, circle: L.circle ? { x: L.circle.x - ox, y: L.circle.y - oy, r: L.circle.r } : null });
+  const sh = p => { const q = ROT(p); return [q[0] - ox, q[1] - oy]; };
+  const shLoop = L => { const c = L.circle ? sh([L.circle.x, L.circle.y]) : null; return { segs: L.segs.map(s => Object.assign({}, s, { a: sh(s.a), b: sh(s.b), c: s.c ? sh(s.c) : undefined })), pts: L.pts.map(sh), area: L.area, circle: c ? { x: c[0], y: c[1], r: L.circle.r } : null }; };
   const outline = shLoop(a.outline);
   const T = a.T;
   const thrDepth = +(T + (opts.extra || 0)).toFixed(3);
@@ -7714,20 +7835,53 @@ function stepApply(a, opts, name){
   const outPts = toC(outline.pts.slice());
   if (signedArea(outPts) < 0) outPts.reverse();
   if (opts.mode === 'rebajes'){
-    const rect = toC([[0, 0], [W, 0], [W, H], [0, H]]);
-    let waste = clip(Lb.ClipType.Difference, [rect], [outPts]);
-    waste = off(off(waste, -0.05), 0.05).filter(p => Math.abs(areaC(p)) > 1);       // fuera astillas numéricas
-    if (!waste.length) report.push('Contorno = rectángulo: no hay rebajes que cortar');
-    else {
-      const grown = off(waste, opts.ext || 0);
-      const regs = clip(Lb.ClipType.Difference, grown, [outPts]).filter(p => Math.abs(areaC(p)) > 1);
-      const ly = mk('REBAJES', '#ff6b6b');
-      for (const r of regs){
-        if (areaC(r) < 0) continue;           // un hueco aquí sería inesperado
-        const it = drawPts(fromC(r), ly);
-        const o = opFor('cut', cutTool.id, thrDepth, { offset: 'inside', outline: true }); (o.items = o.items || []).push(it);
+    // v12.33: solo se recorre el borde de la pieza que se mete hacia dentro del rectángulo
+    // (trayectoria ABIERTA), con entrada y salida rectas de `ext` mm por fuera. Nada del
+    // perímetro recto se repasa. La fresa se compensa hacia el sobrante al generar el G-code.
+    const E = opts.ext || 0, eps = 0.01;
+    let segs = outline.segs;
+    if (outline.area < 0) segs = segs.slice().reverse().map(q => Object.assign({}, q, { a: q.b, b: q.a, sw: q.t === 'arc' ? -q.sw : undefined }));
+    const onB = q => q.t === 'line' && ((Math.abs(q.a[0]) < eps && Math.abs(q.b[0]) < eps) || (Math.abs(q.a[0] - W) < eps && Math.abs(q.b[0] - W) < eps) ||
+                                        (Math.abs(q.a[1]) < eps && Math.abs(q.b[1]) < eps) || (Math.abs(q.a[1] - H) < eps && Math.abs(q.b[1] - H) < eps));
+    const k0 = segs.findIndex(onB);
+    if (k0 < 0){
+      const o = opFor('cut', cutTool.id, thrDepth, { offset: 'outside', outline: true }); (o.items = o.items || []).push(partItem);
+      report.push('El contorno no tiene tramos rectos sobre el rectángulo: se corta completo por fuera');
+    } else {
+      const chains = []; let cur = [];
+      for (let i = 1; i <= segs.length; i++){
+        const q = segs[(k0 + i) % segs.length];
+        if (onB(q)){ if (cur.length) chains.push(cur); cur = []; } else cur.push(q);
       }
-      report.push(`${regs.length} rebaje(s) del contorno (sobrepaso ${stepFmt(opts.ext || 0)} mm)`);
+      if (cur.length) chains.push(cur);
+      const ly = mk('REBAJES', '#ff6b6b');
+      let made = 0;
+      for (const ch of chains){
+        const lp = stepSegsToLoop(ch).pts.concat([ch[ch.length - 1].b]);
+        const dev = Math.max(...lp.map(p => Math.min(p[0], W - p[0], p[1], H - p[1])));
+        if (dev < 0.05) continue;                         // astilla numérica sobre el borde
+        const st = ch[0].a, en = ch[ch.length - 1].b, t0 = stepSegTangent(ch[0], false), t1 = stepSegTangent(ch[ch.length - 1], true);
+        const pth = new Path();
+        pth.moveTo(new Point(st[0] - t0[0] * E, -(st[1] - t0[1] * E)));
+        if (E > 0) pth.lineTo(new Point(st[0], -st[1]));
+        for (const q of ch){
+          if (q.t === 'line') pth.lineTo(new Point(q.b[0], -q.b[1]));
+          else {
+            const a0 = Math.atan2(q.a[1] - q.c[1], q.a[0] - q.c[0]), steps = Math.abs(q.sw) > Math.PI ? 2 : 1;
+            for (let k = 1; k <= steps; k++){
+              const am = a0 + q.sw * (k - 0.5) / steps, ae = a0 + q.sw * k / steps;
+              const end = k === steps ? q.b : [q.c[0] + q.r * Math.cos(ae), q.c[1] + q.r * Math.sin(ae)];
+              pth.arcTo(new Point(q.c[0] + q.r * Math.cos(am), -(q.c[1] + q.r * Math.sin(am))), new Point(end[0], -end[1]));
+            }
+          }
+        }
+        if (E > 0) pth.lineTo(new Point(en[0] + t1[0] * E, -(en[1] + t1[1] * E)));
+        pth.closed = false; tagShape(pth, 'polyline'); style(pth, ly);
+        pth.data.cutSide = 1;                             // pieza a la izquierda → fresa a la derecha
+        const o = opFor('cut', cutTool.id, thrDepth, { offset: 'center', outline: true }); (o.items = o.items || []).push(pth);
+        made++;
+      }
+      report.push(made ? `${made} encaje(s) del contorno hacia dentro (entrada/salida ${stepFmt(E)} mm por fuera; el perímetro recto no se repasa)` : 'Contorno = rectángulo: no hay encajes que cortar');
     }
   } else if (opts.mode === 'completo'){
     const o = opFor('cut', cutTool.id, thrDepth, { offset: 'outside', outline: true }); (o.items = o.items || []).push(partItem);
@@ -7755,7 +7909,8 @@ function stepApply(a, opts, name){
   if (a.holes.length){
     const ly = mk('TALADROS', '#4dabf7');
     for (const h0 of a.holes){
-      const h = { x: h0.x - ox, y: h0.y - oy, d: h0.d, through: h0.through, depth: h0.through ? thrDepth : +h0.depth.toFixed(3) };
+      const hc = sh([h0.x, h0.y]);
+      const h = { x: hc[0], y: hc[1], d: h0.d, through: h0.through, depth: h0.through ? thrDepth : +h0.depth.toFixed(3) };
       const circ = new Path.Circle(new Point(h.x, -h.y), h.d / 2); tagShape(circ, 'circle'); circ.data.radius = h.d / 2; style(circ, ly);
       const drillTool = cncState.tools.filter(t => Math.abs(t.diam - h.d) <= 0.15).sort((p, q) => Math.abs(p.diam - h.d) - Math.abs(q.diam - h.d))[0];
       if (drillTool){
@@ -7778,10 +7933,12 @@ function stepApply(a, opts, name){
   }
 
   // 4) cajeados (los abiertos al borde se extienden el sobrepaso hacia fuera)
+  let dogb = 0;
   if (a.pockets.length){
     const ly = mk('CAJEADOS', '#69db7c');
     for (const pk of a.pockets){
-      const L = shLoop(pk.loop);
+      let L = shLoop(pk.loop);
+      if (opts.straight !== false){ const sd = stepStraightenDogbones(L); if (sd.n){ L = sd.loop; dogb += sd.n; } }
       let P = toC(L.pts); if (signedArea(P) < 0) P.reverse();
       // material que queda por encima del fondo de este cajeado
       const above = [];
@@ -7791,9 +7948,27 @@ function stepApply(a, opts, name){
         const hs = R.inners.map(q => toC(q.map(sh)));
         above.push(...clip(Lb.ClipType.Difference, [o], hs));
       }
-      let regs = clip(Lb.ClipType.Difference, off([P], opts.ext || 0), above).filter(p => Math.abs(areaC(p)) > 0.5);
-      // si no estaba abierto, el resultado es el propio cajeado: se usa la geometría exacta
-      const open = regs.length === 1 && Math.abs(areaC(regs[0]) - Math.abs(L.area)) > 0.5;
+      // v12.33: cajeado abierto al canto → se prolonga `ext` mm hacia fuera PERPENDICULAR a cada
+      // tramo abierto (los que coinciden con el contorno de la pieza, rectos o curvos), sin alas laterales.
+      const E = opts.ext || 0;
+      const adds = [];
+      if (E > 0){
+        let Pm = L.pts.slice(); if (stepPolyArea2(Pm) < 0) Pm.reverse();
+        const OL = outline.pts, nO = OL.length;
+        const sd2 = (q, A, B) => { const dx = B[0] - A[0], dy = B[1] - A[1], l2 = dx * dx + dy * dy; let t = l2 ? ((q[0] - A[0]) * dx + (q[1] - A[1]) * dy) / l2 : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(q[0] - A[0] - t * dx, q[1] - A[1] - t * dy); };
+        const dOL = q => { let d = Infinity; for (let j = 0; j < nO && d > 0.02; j++) d = Math.min(d, sd2(q, OL[j], OL[(j + 1) % nO])); return d; };
+        const on = Pm.map(q => dOL(q) < 0.02);
+        for (let i = 0; i < Pm.length; i++){
+          const j = (i + 1) % Pm.length; if (!on[i] || !on[j]) continue;
+          const A = Pm[i], B = Pm[j]; if (dOL([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]) >= 0.02) continue;
+          const dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy); if (l < 1e-6) continue;
+          const nx = dy / l, ny = -dx / l;
+          adds.push(toC([A, B, [B[0] + nx * E, B[1] + ny * E], [A[0] + nx * E, A[1] + ny * E]]));
+        }
+      }
+      let regs = adds.length ? clip(Lb.ClipType.Union, [P], adds) : [P];
+      regs = clip(Lb.ClipType.Difference, regs, above).filter(p => Math.abs(areaC(p)) > 0.5);
+      const open = adds.length > 0;
       const holesIn = regs.filter(p => areaC(p) < 0).length;
       if (holesIn) issues.push(`Cajeado a ${stepFmt(pk.depth)} mm con isla(s): la isla NO se respeta, revísalo`);
       const outers = regs.filter(p => areaC(p) > 0);
@@ -7805,7 +7980,7 @@ function stepApply(a, opts, name){
       if (ci.smallR.length) issues.push(`Cajeado ${stepFmt(pk.depth)} mm: radios ${[...new Set(ci.smallR.map(stepFmt))].join(', ')} < radio de fresa ${stepFmt(toolR)} (T${cutTool.toolNumber} Ø${stepFmt(cutTool.diam)})`);
       if (ci.sharp && !open) issues.push(`Cajeado ${stepFmt(pk.depth)} mm: ${ci.sharp} esquina(s) viva(s), quedarán con R${stepFmt(toolR)}`);
     }
-    report.push(`${a.pockets.length} cajeado(s)`);
+    report.push(`${a.pockets.length} cajeado(s)${dogb ? ` · ${dogb} dog-bone(s) quitados: esquinas rectas (la fresa deja su radio)` : ''}`);
   }
 
   // 5) operaciones en orden: taladros, cajeados, cortes interiores, contorno/rebajes
