@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.29</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.30</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -864,7 +864,6 @@ details.cnc-more[open] > summary::before{content:'▾ '}
         <div class="cnc-row"><label>Z seguro</label><input type="number" id="cnc-tSafe" step="1"></div>
         <div class="cnc-row"><label>Z retrac.</label><input type="number" id="cnc-tRetract" step="0.5"></div>
         <div class="cnc-row"><label>Solape</label><input type="number" id="cnc-tOverlap" step="0.05" min="0" max="0.95"></div>
-        <div class="cnc-row"><label>Corte</label><select id="cnc-tCutDir"><option value="ccw">↺ Antihorario</option><option value="cw">↻ Horario</option></select></div>
         <div class="cnc-row"><label>Mandrino</label><select id="cnc-tSpindleDir"><option value="M3">M3 Horario</option><option value="M4">M4 Antihorario</option></select></div>
       </div>
     </div>
@@ -1077,7 +1076,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.29
+   CAD Pro + CNC — v12.30
+   v12.30: el sentido de corte (↺ antihorario / ↻ horario) es una propiedad de cada operación de corte, no de la herramienta; trabajos antiguos heredan el de su herramienta
    v12.29: modo MOVER fijo: sigue activo tras cada movimiento hasta elegir otra herramienta; sin agarres de vértice (solo traslación rígida, nunca deforma); arrastrar una pieza la mueve directamente; ESC cancela, ESC otra vez sale
    v12.28: FIX mover figuras deformaba la pieza: pinchar cerca de un vértice (agarre) y temblar el ratón desplazaba el vértice; ahora el agarre exige 6 px de arrastre y avisa de que edita la forma
    v12.27: FIX tirones en curvas (microretrocesos de 0.001 mm del offset) · corrección de cota robusta en curvas
@@ -1123,7 +1123,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.29';
+const APP_VERSION = '12.30';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -3496,7 +3496,6 @@ function cncLoadToolIntoFields(t){
   document.getElementById('cnc-tSafe').value = t.safe;
   document.getElementById('cnc-tRetract').value = t.retract;
   document.getElementById('cnc-tOverlap').value = t.overlap;
-  document.getElementById('cnc-tCutDir').value = t.cutDir || 'ccw';
   document.getElementById('cnc-tSpindleDir').value = t.spindleDir || 'M3';
 }
 function cncUpdateToolList(){
@@ -3505,12 +3504,11 @@ function cncUpdateToolList(){
   if (!cncState.tools.length){ listEl.innerHTML = '<div class="cnc-empty-hint">Sin herramientas.</div>'; return; }
   listEl.innerHTML = cncState.tools.map(t => {
     const isActive = t.id === cncState.activeToolId;
-    const dirIcon = t.cutDir === 'ccw' ? '↺' : '↻';
     return `<div class="cnc-tool-item ${isActive?'active':''}" data-id="${t.id}">
       <span class="tnum">T${t.toolNumber}</span>
       <div class="tinfo">
         <div class="tname">${escapeHtml(t.name)}</div>
-        <div class="tspec">D${t.diam}mm · ${t.rpm}rpm · ${dirIcon}${t.spindleDir||'M3'}</div>
+        <div class="tspec">D${t.diam}mm · ${t.rpm}rpm · ${t.spindleDir||'M3'}</div>
       </div>
       <div class="tact">
         <button class="rename" data-id="${t.id}" title="Renombrar">✏</button>
@@ -3543,7 +3541,6 @@ const toolFieldMap = {
   'cnc-tSafe': (t,v) => { t.safe = parseFloat(v) || 15; },
   'cnc-tRetract': (t,v) => { t.retract = parseFloat(v) || 5; },
   'cnc-tOverlap': (t,v) => { t.overlap = Math.max(0, Math.min(0.95, parseFloat(v) || 0.35)); },
-  'cnc-tCutDir': (t,v) => { t.cutDir = v; },
   'cnc-tSpindleDir': (t,v) => { t.spindleDir = v; }
 };
 Object.keys(toolFieldMap).forEach(id => {
@@ -3570,7 +3567,12 @@ const OP_TYPE_ES = { cut: 'CORTE', drill: 'TALADRO', pocket: 'CAJEADO' };
 function cncNewOp(type, from){
   const op = from ? JSON.parse(JSON.stringify(from)) : { type, toolId: cncState.activeToolId, depth: defaultCNCDepth(), adjust: 0 };
   if (!from){
-    if (type === 'cut') Object.assign(op, { itemIds: [], offset: 'center' });
+    if (type === 'cut'){
+      // v12.30: el sentido de corte es de la operación. Hereda el de la última operación
+      // de corte (o el antiguo de la herramienta, en trabajos previos); si no, antihorario.
+      const prevCut = [...cncState.operations].reverse().find(o => o.type === 'cut');
+      Object.assign(op, { itemIds: [], offset: 'center', cutDir: prevCut ? cncOpCutDir(prevCut) : cncOpCutDir(op) });
+    }
     if (type === 'drill') op.points = [];
     if (type === 'pocket') op.pockets = [];
   }
@@ -3585,6 +3587,12 @@ function cncTargetOp(type){
   if (a && a.type === type) return a;
   for (let i = ops.length - 1; i >= 0; i--) if (ops[i].type === type){ cncState.activeOp = i; return ops[i]; }
   return cncNewOp(type);
+}
+// v12.30: sentido de corte de una operación. Trabajos antiguos sin op.cutDir usan el de su herramienta.
+function cncOpCutDir(op){
+  if (op && (op.cutDir === 'cw' || op.cutDir === 'ccw')) return op.cutDir;
+  const t = op ? getCNCToolById(op.toolId) : null;
+  return (t && t.cutDir === 'cw') ? 'cw' : 'ccw';
 }
 function cncOpSeedIdx(op, idx){ return Number.isInteger(op && op.seedIdx) ? op.seedIdx : idx; }
 function cncMoveOp(i, d){
@@ -3740,6 +3748,10 @@ function cncUpdateOpList(){
         <option value="inside" ${op.offset==='inside'?'selected':''}>I</option>
         <option value="outside" ${op.offset==='outside'?'selected':''}>E</option>
       </select>` : '';
+    const dirSel = op.type === 'cut' ? (() => { const d = cncOpCutDir(op); return `<select class="op-cutdir" data-i="${i}" title="Sentido de corte: Antihorario / Horario">
+        <option value="ccw" ${d==='ccw'?'selected':''}>↺</option>
+        <option value="cw" ${d==='cw'?'selected':''}>↻</option>
+      </select>`; })() : '';
     const adjustVal = (typeof op.adjust === 'number' && isFinite(op.adjust)) ? op.adjust : 0;
     const adjustInp = (op.type === 'cut' || op.type === 'pocket')
       ? `<input type="number" class="adjust" data-i="${i}" value="${adjustVal}" step="0.05" title="Ajuste fino" style="width:46px">` : '';
@@ -3760,7 +3772,7 @@ function cncUpdateOpList(){
       </div>
       <div class="op-line2">
         <select class="op-tool" data-i="${i}" title="Herramienta">${toolOptions}</select>
-        ${offSel}
+        ${offSel}${dirSel}
         ${adjustInp}
         ${depthInp}
         ${tabsChk}
@@ -3810,6 +3822,11 @@ function cncUpdateOpList(){
   list.querySelectorAll('.op-offset').forEach(sel => {
     const i = parseInt(sel.dataset.i);
     sel.addEventListener('change', () => { cncState.operations[i].offset = sel.value; cncRebuildAndRegen(); });
+    sel.addEventListener('click', e => e.stopPropagation());
+  });
+  list.querySelectorAll('.op-cutdir').forEach(sel => {
+    const i = parseInt(sel.dataset.i);
+    sel.addEventListener('change', () => { cncState.operations[i].cutDir = sel.value; cncRebuildAndRegen(); });
     sel.addEventListener('click', e => e.stopPropagation());
   });
   list.querySelectorAll('.op-del').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); cncRemoveOp(parseInt(b.dataset.i)); }));
@@ -4137,7 +4154,7 @@ function resolveCutContours(op, tool){
       const finals = [];
       for (let l of loops){
         if (l.length < 3) continue;
-        if (tool.cutDir === 'cw') l = l.slice().reverse();
+        if (cncOpCutDir(op) === 'cw') l = l.slice().reverse();
         finals.push(rotatePointsToStart(l, 0, 0));
       }
 
@@ -5360,10 +5377,9 @@ function buildCNCProgram(){
     const entries = run.entries;
     const spindleDir = tool.spindleDir === 'M4' ? 'M4' : 'M3';
     const dirName = spindleDir === 'M4' ? 'antihorario' : 'horario';
-    const cutDirName = tool.cutDir === 'cw' ? 'horario' : 'antihorario';
     emit(`(--- T${tool.toolNumber}: ${tool.name} ---)`, -1);
     emit(`(D${tool.diam}mm · ${tool.rpm}rpm · F${tool.feed} · FZ${tool.feedZ})`, -1);
-    emit(`(Corte ${cutDirName} · Mandrino ${spindleDir} ${dirName})`, -1);
+    emit(`(Mandrino ${spindleDir} ${dirName})`, -1);
     if (cncState.tabs.enabled) emit(`(Patillas: ${cncState.tabs.count} · ancho ${cncState.tabs.width}mm · alto ${cncState.tabs.height}mm)`, -1);
     if (Math.abs(lastZ - tool.safe) > 0.01){
       emit(`G0 Z${tool.safe.toFixed(3)}`, -1);
@@ -5385,7 +5401,8 @@ function buildCNCProgram(){
       const passes = Math.max(1, Math.min(500, Math.ceil(opDepth / tool.step)));
       const step = opDepth / passes;
       const adjStr = Math.abs(opAdjust) > 1e-6 ? ` · ajuste ${opAdjust >= 0 ? '+' : ''}${opAdjust.toFixed(3)}mm` : '';
-      emit(`(Op ${num}/${opTotal}: ${op.type.toUpperCase()} - prof ${opDepth.toFixed(2)}mm en ${passes} pasadas${adjStr})`, -1);
+      const dirStr = op.type === 'cut' ? `, corte ${cncOpCutDir(op) === 'cw' ? 'horario' : 'antihorario'}` : '';
+      emit(`(Op ${num}/${opTotal}: ${op.type.toUpperCase()} - prof ${opDepth.toFixed(2)}mm en ${passes} pasadas${adjStr}${dirStr})`, -1);
       if (op.type === 'drill'){
         if (!op.points.length){ emit('', -1); continue; }
         const usePeck = passes > 1;
