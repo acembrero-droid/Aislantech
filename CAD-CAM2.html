@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.30</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.31</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1076,7 +1076,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.30
+   CAD Pro + CNC — v12.31
+   v12.31: los cajeados reconocen contornos cerrados formados por varias entidades (líneas, arcos, polilíneas abiertas), como los de un DXF; antes solo círculos y polilíneas cerradas
    v12.30: el sentido de corte (↺ antihorario / ↻ horario) es una propiedad de cada operación de corte, no de la herramienta; trabajos antiguos heredan el de su herramienta
    v12.29: modo MOVER fijo: sigue activo tras cada movimiento hasta elegir otra herramienta; sin agarres de vértice (solo traslación rígida, nunca deforma); arrastrar una pieza la mueve directamente; ESC cancela, ESC otra vez sale
    v12.28: FIX mover figuras deformaba la pieza: pinchar cerca de un vértice (agarre) y temblar el ratón desplazaba el vértice; ahora el agarre exige 6 px de arrastre y avisa de que edita la forma
@@ -1123,7 +1124,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.30';
+const APP_VERSION = '12.31';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -6229,6 +6230,62 @@ function cncFindClosedEntityAt(wx, wy){
       }
       if (boundary && area < bestArea){ bestArea = area; best = { boundary }; }
     });
+  }
+  // v12.31: contornos cerrados formados por VARIAS entidades abiertas (líneas, arcos,
+  // polilíneas sin marca de cerrada), lo normal en un DXF. Se agrupan por extremos
+  // coincidentes con una rejilla hash (O(n)) y solo se encadenan los grupos cuyo
+  // rectángulo envolvente contiene el clic.
+  try {
+    const chain = cncFindClosedChainAt(wx, wy);
+    if (chain && chain.area < bestArea){ bestArea = chain.area; best = { boundary: chain.boundary }; }
+  } catch (e){ console.warn('cajeado: búsqueda de cadenas falló', e); }
+  return best;
+}
+function cncFindClosedChainAt(wx, wy){
+  const TOL = 0.05;
+  const open = [];
+  for (const item of getAllDrawableItems()){
+    if (isCircleItem(item)) continue;
+    if (item instanceof Path && item.closed) continue;
+    const e = getItemEndpoints(item);
+    if (e) open.push({ item, e });
+  }
+  if (!open.length) return null;
+  // union-find por extremos coincidentes (celdas de TOL, mirando las 9 vecinas)
+  const parent = open.map((_, i) => i);
+  const find = i => { while (parent[i] !== i){ parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  const grid = new Map();
+  const key = (cx, cy) => cx + ',' + cy;
+  open.forEach((o, i) => {
+    for (const p of o.e){
+      const cx = Math.floor(p.x / TOL), cy = Math.floor(p.y / TOL);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++){
+        const lst = grid.get(key(cx + dx, cy + dy));
+        if (!lst) continue;
+        for (const k of lst){
+          const q = k.p;
+          if (Math.hypot(p.x - q.x, p.y - q.y) < TOL){ const a = find(i), b = find(k.i); if (a !== b) parent[a] = b; }
+        }
+      }
+      const k0 = key(cx, cy);
+      if (!grid.has(k0)) grid.set(k0, []);
+      grid.get(k0).push({ i, p });
+    }
+  });
+  const groups = new Map();
+  open.forEach((o, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(o.item); });
+  let best = null;
+  const pt = { x: wx, y: wy };
+  for (const items of groups.values()){
+    // descarte rápido: el envolvente del grupo debe contener el clic (coords paper: y = -wy)
+    let mnx = Infinity, mny = Infinity, mxx = -Infinity, mxy = -Infinity;
+    for (const it of items){ const b = it.bounds; mnx = Math.min(mnx, b.left); mxx = Math.max(mxx, b.right); mny = Math.min(mny, b.top); mxy = Math.max(mxy, b.bottom); }
+    if (wx < mnx || wx > mxx || -wy < mny || -wy > mxy) continue;
+    const r = chainItemsIntoPoints(items, TOL);
+    if (!r || !r.closed || !r.points || r.points.length < 3) continue;
+    if (!pointInPoly(pt, r.points)) continue;
+    const area = Math.abs(signedArea(r.points));
+    if (!best || area < best.area) best = { boundary: r.points, area };
   }
   return best;
 }
