@@ -65,6 +65,7 @@
     .flex-col { flex:1; min-width:300px; }
     /* CANVAS */
     canvas { border:1px solid var(--color-secondary-light); border-radius:var(--border-radius); background:var(--color-white); width:100%; height:auto; }
+    #viewer2d { display:block; max-width:100%; height:auto; }
     .canvas-wrapper { background:var(--color-white); border-radius:var(--border-radius); padding:8px; border:1px solid var(--color-secondary-light); }
     /* TABLA */
     .table-wrapper { overflow-x:auto; }
@@ -78,6 +79,39 @@
     .info-row td:last-child { font-weight:700; color:inherit; white-space:nowrap; }
     .aviso-largo { display:inline-flex; align-items:center; gap:8px; background:#fff8e1; color:#5d4300; border:1px solid #f0d58a; border-radius:999px; padding:6px 14px; font-size:0.9rem; font-weight:600; margin:6px 0; }
     [hidden] { display:none !important; }
+    .servicio { background:var(--color-white); padding:50px 0 40px; margin-top:10px; border-top:1px solid var(--color-secondary-light); }
+    .servicio-titulo { font-size:1.6rem; margin-bottom:12px; }
+    .servicio-intro { font-size:1.02rem; max-width:860px; margin-bottom:28px; }
+    .servicio-sub { font-size:1.2rem; margin:30px 0 16px; }
+    .servicio-sub i, .servicio-bloque h3 i { color:var(--color-primary-dark); margin-right:8px; }
+    .pasos { list-style:none; display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; padding:0; }
+    .pasos li { display:flex; gap:12px; background:var(--color-primary-light); border-radius:var(--border-radius); padding:16px; }
+    .pasos p { margin:4px 0 0; font-size:0.9rem; }
+    .paso-num { flex:0 0 32px; height:32px; border-radius:50%; background:var(--color-primary); color:var(--color-dark); font-weight:800; display:flex; align-items:center; justify-content:center; font-family:'Montserrat',sans-serif; }
+    .servicio-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; margin-top:30px; }
+    @media (max-width:800px) { .servicio-grid { grid-template-columns:1fr; } .servicio { padding:36px 0 30px; } .servicio-titulo { font-size:1.35rem; } }
+    .servicio-bloque { background:var(--color-light); border-radius:var(--border-radius); padding:20px 22px; }
+    .servicio-bloque h3 { font-size:1.05rem; margin:0 0 10px; }
+    .servicio-bloque h3:not(:first-child) { margin-top:18px; }
+    .servicio-bloque ul { padding-left:18px; margin:0; font-size:0.92rem; }
+    .servicio-bloque li { margin-bottom:6px; }
+    .servicio a { color:var(--color-primary-dark); }
+    .faq details { border-bottom:1px solid var(--color-secondary-light); padding:12px 0; }
+    .faq summary { cursor:pointer; font-weight:600; color:var(--color-dark); }
+    .faq details p { margin:8px 0 0; font-size:0.92rem; }
+    .material { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:24px; align-items:start; }
+    .material img, .galeria img { width:100%; height:auto; display:block; border-radius:var(--border-radius); }
+    .material figure, .galeria figure { margin:0; }
+    figcaption { font-size:0.8rem; margin-top:6px; color:var(--color-gray); }
+    .tabla-material { width:100%; border-collapse:collapse; font-size:0.9rem; margin:12px 0; }
+    .tabla-material th { text-align:left; width:34%; padding:8px 10px; background:var(--color-primary-light); color:var(--color-dark); font-weight:600; vertical-align:top; }
+    .tabla-material td { padding:8px 10px; border-bottom:1px solid var(--color-secondary-light); }
+    .nota-dato { font-size:0.8rem; color:var(--color-gray); }
+    .galeria { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; }
+    @media (max-width:800px) { .material, .galeria { grid-template-columns:1fr; } }
+    .servicio-contacto { margin-top:28px; font-weight:600; }
+    .hero-tool .hero-link { color:var(--color-primary); font-weight:600; }
+
     .entrega-nota { display:block; margin-top:6px; font-size:0.8rem; color:#5d4300; background:#fff8e1; border-radius:6px; padding:6px 8px; text-align:left; }
     .metros-ayuda { font-size:0.8rem; color:var(--color-gray); margin-top:4px; }
     .fijo-row td { background:var(--color-light); }
@@ -133,7 +167,7 @@
     .footer-legal a { color:rgba(255,255,255,0.7); text-decoration:none; font-size:0.85rem; transition:var(--transition); }
     .footer-legal a:hover { color:var(--color-primary); }
     .footer-bottom { text-align:center; padding-top:30px; border-top:1px solid rgba(255,255,255,0.1); font-size:0.9rem; color:rgba(255,255,255,0.7); }
-    @media (max-width:768px) { .row { grid-template-columns:1fr; } .hero-tool h1 { font-size:1.6rem; } .card-body { padding:16px; } .header-container { flex-wrap:wrap; gap:10px; } .logo-aislan, .logo-tech { font-size:1.3rem; } .flex-row { flex-direction:column; } .modal-box { padding:20px; } }
+    @media (max-width:768px) { .row { grid-template-columns:1fr; } .hero-tool h1 { font-size:1.6rem; } .card-body { padding:16px; } .header-container { flex-wrap:wrap; gap:10px; } .logo-aislan, .logo-tech { font-size:1.3rem; } .flex-row { flex-direction:column; } .flex-col { min-width:0; width:100%; } .modal-box { padding:20px; } }
   </style>
 </head>
 <body>
@@ -151,6 +185,7 @@
     <h1><i class="fas fa-calculator"></i> Perfiles de EPS grafitado a medida</h1>
     <p class="aviso-largo"><i class="fas fa-ruler-horizontal"></i> Cada pieza mide 2 metros (2.000 mm) de largo</p>
     <p>Carga tus archivos DXF de EPS grafitado (<strong>máximo 1 MB por archivo</strong>), obtén un presupuesto detallado y realiza el pedido con pago seguro.</p>
+    <p><a href="#como-funciona" class="hero-link">¿Cómo funciona? Ver explicación del servicio ↓</a></p>
     <p style="font-size:0.85rem; opacity:0.8;">Tus archivos se procesan en tu navegador: no se envían a nuestros servidores hasta que confirmas el pedido.</p>
   </div>
 </section>
@@ -233,6 +268,112 @@
     </div>
   </div>
 </div>
+
+<!-- EXPLICACIÓN DEL SERVICIO -->
+<section class="servicio" id="como-funciona" aria-labelledby="servicioTitulo">
+  <div class="container">
+    <h2 class="servicio-titulo" id="servicioTitulo">Perfiles de EPS grafitado cortados a medida desde tu DXF</h2>
+    <p class="servicio-intro">Dibujas la <strong>sección</strong> del perfil que necesitas, subes el archivo y te decimos el precio al momento. Fabricamos las piezas cortando bloques de <strong>EPS 200 grafitado de Knauf</strong> con la forma exacta de tu dibujo, en piezas de <strong>2 metros de largo</strong>, y te las enviamos o las recoges en nuestro taller.</p>
+
+    <h3 class="servicio-sub"><i class="fas fa-list-ol"></i> Cómo funciona</h3>
+    <ol class="pasos">
+      <li><span class="paso-num">1</span><div><strong>Dibuja la sección</strong><p>En tu programa de CAD, dibuja el contorno de la sección (el corte transversal) del perfil, en milímetros. Expórtalo como DXF.</p></div></li>
+      <li><span class="paso-num">2</span><div><strong>Súbelo y revisa</strong><p>Al cargar el archivo verás el contorno interpretado con sus cotas. Comprueba que es exactamente lo que quieres: la pieza se fabricará así.</p></div></li>
+      <li><span class="paso-num">3</span><div><strong>Precio al instante</strong><p>Elige cuántas piezas de 2 m quieres y el modo de entrega. Verás el precio por pieza, el total con IVA y el precio por metro lineal.</p></div></li>
+      <li><span class="paso-num">4</span><div><strong>Paga y recibe</strong><p>Pago seguro con tarjeta (Redsys). Recibes la confirmación por email y te lo entregamos en 3 a 5 días laborables si hay material en stock (máximo 2 semanas).</p></div></li>
+    </ol>
+
+
+    <h3 class="servicio-sub"><i class="fas fa-cubes"></i> El material</h3>
+    <div class="material">
+      <figure class="material-img">
+        <img src="images/eps/eps-grafitado-bloque.jpg" alt="Bloque de EPS grafitado de 2.000 × 1.200 × 1.000 mm con perfiles cortados" width="1200" height="771" loading="lazy">
+        <figcaption>Imagen ilustrativa: bloque de 2.000 × 1.200 × 1.000 mm del que se cortan los perfiles.</figcaption>
+      </figure>
+      <div>
+        <p>Cortamos los perfiles de bloques de <strong>poliestireno expandido grafitado (EPS) de Knauf</strong>, denominación del fabricante <strong>«Knauf EPS200 SE GR»</strong>. Las partículas de grafito le dan su color gris oscuro y mejoran su capacidad aislante frente al EPS blanco.</p>
+        <table class="tabla-material">
+          <tr><th>Tipo</th><td>EPS grafitado (GR), autoextinguible (SE)</td></tr>
+          <tr><th>Clase</th><td>EPS 200: tensión de compresión al 10 % de deformación ≥ 200 kPa (CS(10)200, norma UNE-EN 13163)</td></tr>
+          <tr><th>Densidad</th><td>≈ 30 kg/m³ <span class="nota-dato">(según peso y volumen declarados por el fabricante)</span></td></tr>
+          <tr><th>Bloque de origen</th><td>2.000 × 1.200 × 1.000 mm</td></tr>
+          <tr><th>Largo de cada perfil</th><td>2.000 mm (o 2 × 1.000 mm si eliges el envío cortado a 1 m)</td></tr>
+        </table>
+        <p class="nota-dato">Valores de referencia del material. Para datos certificados (conductividad térmica, reacción al fuego, etc.), solicítanos la ficha técnica del fabricante en <a href="mailto:info@aislantech.es">info@aislantech.es</a>.</p>
+      </div>
+    </div>
+
+    <h3 class="servicio-sub"><i class="fas fa-hard-hat"></i> Aplicaciones habituales</h3>
+    <div class="galeria">
+      <figure><img src="images/eps/eps-grafitado-premarcos.jpg" alt="Perfiles de EPS grafitado con galce para premarcos" width="1200" height="771" loading="lazy"><figcaption><strong>Premarcos</strong> y precercos aislantes para ventanas, con galces y rebajes a medida.</figcaption></figure>
+      <figure><img src="images/eps/eps-grafitado-cajon.jpg" alt="Perfiles de EPS grafitado en U para cajones de persiana" width="1200" height="771" loading="lazy"><figcaption><strong>Cajones de persiana</strong> y piezas en U para cerrar puentes térmicos.</figcaption></figure>
+      <figure><img src="images/eps/eps-grafitado-logistica.jpg" alt="Cantoneras y cunas de EPS grafitado para embalaje" width="1200" height="771" loading="lazy"><figcaption><strong>Logística y embalaje</strong>: cantoneras, calzos y cunas a la forma de tu producto.</figcaption></figure>
+    </div>
+    <p class="nota-dato">Imágenes ilustrativas generadas por ordenador. Las piezas reales tienen la sección exacta de tu DXF. Puedes pedir cualquier otro perfil que se pueda dibujar como un único contorno cerrado.</p>
+
+    <div class="servicio-grid">
+      <div class="servicio-bloque">
+        <h3><i class="fas fa-drafting-compass"></i> Cómo preparar el DXF</h3>
+        <ul>
+          <li>Unidades en <strong>milímetros</strong>. Archivo de <strong>1 MB</strong> como máximo.</li>
+          <li><strong>Un único contorno cerrado y nada dentro</strong>: sin agujeros, figuras interiores, otras piezas al lado ni líneas sueltas. Si necesitas varios perfiles, sube un archivo por perfil (puedes subir varios a la vez).</li>
+          <li>Se admiten líneas, arcos, círculos, polilíneas, elipses y splines. Los <strong>bloques</strong> hay que descomponerlos (explotarlos) antes de exportar.</li>
+          <li>Los textos y las cotas que tenga el dibujo se ignoran.</li>
+          <li>Sección máxima: <strong>1.190 × 990 mm</strong> (sale de un bloque de 1.200 × 1.000 mm con 5 mm de margen de corte por lado).</li>
+          <li>Si el archivo no es válido, el presupuestador te dice el motivo y, cuando puede, en qué punto del dibujo está el problema.</li>
+        </ul>
+      </div>
+
+      <div class="servicio-bloque">
+        <h3><i class="fas fa-ruler-combined"></i> Precisión</h3>
+        <ul>
+          <li><strong>Tolerancia de fabricación: ±1 mm</strong> sobre las cotas que ves en el visor.</li>
+          <li>Los arcos y curvas se convierten en tramos rectos muy cortos (precisión 0,2 mm) y el contorno se simplifica con ±0,3 mm. Lo que ves en el visor es lo que se fabrica.</li>
+          <li>Largo de cada pieza: <strong>2.000 mm</strong>.</li>
+        </ul>
+        <h3><i class="fas fa-euro-sign"></i> Cómo se calcula el precio</h3>
+        <ul>
+          <li>Depende del <strong>volumen de material de la pieza</strong>, del <strong>material que sobra</strong> del bloque al cortarla y de los <strong>metros de corte</strong> (el perímetro de la sección).</li>
+          <li>Cada línea del presupuesto tiene un coste fijo de manipulación, que se reparte entre las piezas: <strong>cuantas más piezas iguales, menor el precio por pieza</strong>.</li>
+          <li>Cada pedido suma un coste de preparación y, si eliges envío, los portes. Todo se muestra desglosado antes de pagar, con el IVA (21 %) aparte.</li>
+        </ul>
+      </div>
+
+      <div class="servicio-bloque">
+        <h3><i class="fas fa-truck"></i> Entrega</h3>
+        <ul>
+          <li><strong>Envío en piezas de 2 m</strong> a España peninsular.</li>
+          <li><strong>Envío cortado en trozos de 1 m</strong>: cada pieza de 2 m se sirve en dos trozos de 1 m. Los metros totales son los mismos.</li>
+          <li><strong>Recogida en taller, sin portes</strong>: Riera, 3, 08393 Caldes d'Estrac (Barcelona), de lunes a sábado, de 9:30 a 14:00 h. Te avisamos cuando esté listo.</li>
+          <li>Plazo: de 3 a 5 días laborables desde el pago para material en stock (máximo 2 semanas).</li>
+          <li>No enviamos a Baleares, Canarias, Ceuta, Melilla ni al extranjero.</li>
+        </ul>
+      </div>
+
+      <div class="servicio-bloque">
+        <h3><i class="fas fa-shield-alt"></i> Bueno saber</h3>
+        <ul>
+          <li>Tus archivos se procesan <strong>en tu navegador</strong>: no nos llegan hasta que confirmas el pedido.</li>
+          <li>Al ser piezas fabricadas a medida, <strong>no tienen derecho de desistimiento</strong> (art. 103.c TRLGDCU). Tu garantía legal por defectos de fabricación se mantiene.</li>
+          <li>¿Necesitas factura a nombre de una empresa? Indica la razón social y el NIF al hacer el pedido.</li>
+          <li>Consulta las <a href="condiciones-contratacion.html">Condiciones Generales de Contratación</a>.</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3 class="servicio-sub"><i class="fas fa-question-circle"></i> Preguntas frecuentes</h3>
+    <div class="faq">
+      <details><summary>Mi DXF da error, ¿qué hago?</summary><p>Lee el mensaje: indica el motivo (contorno abierto, líneas sueltas, agujeros, bloques…) y, normalmente, las coordenadas del punto con el problema. Corrígelo en tu programa de CAD y vuelve a exportarlo. Si el contorno está abierto por un hueco minúsculo, puedes subir un poco la «tolerancia de unión» antes de cargar el archivo. Si no lo consigues, escríbenos a <a href="mailto:info@aislantech.es">info@aislantech.es</a> con el archivo.</p></details>
+      <details><summary>¿Podéis fabricar perfiles con agujeros o huecos interiores?</summary><p>No a través del presupuestador online: solo admite un contorno exterior sin nada dentro. Para piezas con huecos, consúltanos en <a href="mailto:info@aislantech.es">info@aislantech.es</a>.</p></details>
+      <details><summary>¿Puedo pedir otro largo distinto de 2 m?</summary><p>Online, las piezas son de 2 m, o 2 trozos de 1 m si eliges esa opción de envío. Para otros largos, consúltanos.</p></details>
+      <details><summary>¿Puedo pedir varios perfiles distintos en el mismo pedido?</summary><p>Sí. Sube un DXF por perfil (puedes seleccionar varios archivos a la vez), añade cada uno al presupuesto con su cantidad y paga todo junto. La preparación y los portes se cobran una sola vez por pedido.</p></details>
+      <details><summary>¿Cómo sé que la pieza tendrá las medidas correctas?</summary><p>El visor muestra el contorno tal como se va a fabricar y sus medidas exteriores. Revísalo antes de pagar; la pieza se fabrica conforme a lo que ves, con una tolerancia de ±1 mm.</p></details>
+      <details><summary>¿El precio por metro incluye todo?</summary><p>Es el total del pedido (con preparación, portes e IVA) dividido entre los metros lineales. Se muestra solo como referencia: lo que pagas es el total.</p></details>
+    </div>
+
+    <p class="servicio-contacto"><i class="fas fa-headset"></i> ¿Dudas o un proyecto especial? Escríbenos a <a href="mailto:info@aislantech.es">info@aislantech.es</a> o llámanos al <a href="tel:+34623976341">623 976 341</a>.</p>
+  </div>
+</section>
 
 <!-- MODAL CLIENTE -->
 <div class="modal-overlay" id="clienteModal">
