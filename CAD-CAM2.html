@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.31</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.32</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -712,7 +712,7 @@ details.cnc-more[open] > summary::before{content:'▾ '}
   <div class="separator"></div>
   <button id="qa-print" title="Imprimir"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><rect x="4" y="9" width="16" height="8" rx="1"/><path d="M6 17v4h12v-4"/></svg></button>
   <button id="qa-navigator" title="Mini mapa"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg></button>
-  <input type="file" id="file-input-import" class="file-input-hidden" accept=".dxf,.dwg">
+  <input type="file" id="file-input-import" class="file-input-hidden" accept=".dxf,.dwg,.step,.stp">
 </div>
 
 <div id="ribbon">
@@ -782,7 +782,7 @@ details.cnc-more[open] > summary::before{content:'▾ '}
       <div class="ribbon-group-btns">
         <button class="ribbon-btn" id="ribbon-job-open" title="Abrir trabajo guardado (.cadcnc)"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Abrir trabajo</span><span class="tooltip">Abrir trabajo (Ctrl+O)</span></button>
         <button class="ribbon-btn" id="ribbon-job-save" title="Guardar trabajo (.cadcnc)"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></svg><span>Guardar trabajo</span><span class="tooltip">Guardar trabajo (Ctrl+S)</span></button>
-        <button class="ribbon-btn" id="ribbon-import" title="Importar DXF"><svg viewBox="0 0 24 24"><polygon points="3,3 21,3 21,21 3,21"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg><span>Importar</span><span class="tooltip">Importar DXF</span></button>
+        <button class="ribbon-btn" id="ribbon-import" title="Importar DXF o STEP"><svg viewBox="0 0 24 24"><polygon points="3,3 21,3 21,21 3,21"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg><span>Importar</span><span class="tooltip">Importar DXF o STEP (pieza plana: crea rebajes, cajeados y taladros)</span></button>
         <button class="ribbon-btn" id="ribbon-export" title="Exportar DXF"><svg viewBox="0 0 24 24"><polygon points="3,3 21,3 21,21 3,21"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/><polygon points="8,16 16,16 14,19 10,19" fill="currentColor" stroke="none"/></svg><span>Exportar</span><span class="tooltip">Exportar DXF</span></button>
       </div>
     </div>
@@ -1076,7 +1076,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.31
+   CAD Pro + CNC — v12.32
+   v12.32: importar STEP de piezas planas (geometría exacta): detecta espesor y cara, dibuja por capas y crea taladros, cajeados, cortes pasantes y rebajes del contorno con sobrepaso exterior (6 mm por defecto); avisa de lo que no es 2,5D y de esquinas que la fresa no alcanza
    v12.31: los cajeados reconocen contornos cerrados formados por varias entidades (líneas, arcos, polilíneas abiertas), como los de un DXF; antes solo círculos y polilíneas cerradas
    v12.30: el sentido de corte (↺ antihorario / ↻ horario) es una propiedad de cada operación de corte, no de la herramienta; trabajos antiguos heredan el de su herramienta
    v12.29: modo MOVER fijo: sigue activo tras cada movimiento hasta elegir otra herramienta; sin agarres de vértice (solo traslación rígida, nunca deforma); arrastrar una pieza la mueve directamente; ESC cancela, ESC otra vez sale
@@ -1124,7 +1125,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.31';
+const APP_VERSION = '12.32';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -7243,6 +7244,600 @@ function getCurrentDrawingBounds(){
   }
   return allBounds;
 }
+/* ═══════════════════════════════════════════════════════════════════════
+   IMPORTAR STEP (v12.32) · piezas planas 2,5D (tableros)
+   Lee la geometría EXACTA del B-rep (planos, cilindros, rectas, círculos),
+   detecta el espesor y la cara de mecanizado, y genera:
+     · rebajes del contorno respecto al rectángulo del tablero (con sobrepaso
+       exterior configurable) o el contorno completo
+     · taladros (ciegos y pasantes), cortes interiores pasantes y cajeados
+   Lo que no es 2,5D (chaflanes, redondeos de arista, superficies libres,
+   mecanizados por la otra cara) NO se inventa: se avisa.
+   ═══════════════════════════════════════════════════════════════════════ */
+function stepParseEntities(text){
+  const di = text.search(/\bDATA\s*;/);
+  if (di < 0) throw new Error('No es un archivo STEP (falta la sección DATA)');
+  let body = text.slice(di).replace(/^DATA\s*;/, '');
+  const ents = new Map();
+  // separar registros por ';' fuera de cadenas, quitando comentarios /* */
+  let rec = '', inStr = false;
+  for (let i = 0; i < body.length; i++){
+    const ch = body[i];
+    if (inStr){
+      rec += ch;
+      if (ch === "'"){ if (body[i + 1] === "'"){ rec += "'"; i++; } else inStr = false; }
+      continue;
+    }
+    if (ch === "'"){ inStr = true; rec += ch; continue; }
+    if (ch === '/' && body[i + 1] === '*'){ const e = body.indexOf('*/', i + 2); i = e < 0 ? body.length : e + 1; continue; }
+    if (ch === ';'){
+      const r = rec.trim(); rec = '';
+      if (/^ENDSEC/i.test(r)) break;
+      const m = /^#(\d+)\s*=\s*([\s\S]*)$/.exec(r);
+      if (m) ents.set(+m[1], stepParseRecord(m[2]));
+      continue;
+    }
+    rec += ch;
+  }
+  return ents;
+}
+function stepParseRecord(s){
+  let i = 0;
+  const ws = () => { while (i < s.length && /\s/.test(s[i])) i++; };
+  const value = () => {
+    ws();
+    const ch = s[i];
+    if (ch === '('){
+      i++; const out = []; ws();
+      if (s[i] === ')'){ i++; return out; }
+      for (;;){ out.push(value()); ws(); if (s[i] === ','){ i++; continue; } if (s[i] === ')'){ i++; break; } throw new Error('STEP: lista mal formada'); }
+      return out;
+    }
+    if (ch === "'"){
+      let str = ''; i++;
+      while (i < s.length){ if (s[i] === "'"){ if (s[i + 1] === "'"){ str += "'"; i += 2; continue; } i++; break; } str += s[i++]; }
+      return str;
+    }
+    if (ch === '#'){ i++; const m = /^\d+/.exec(s.slice(i)); i += m[0].length; return { ref: +m[0] }; }
+    if (ch === '.'){ const e = s.indexOf('.', i + 1); const v = s.slice(i, e + 1); i = e + 1; return v; }
+    if (ch === '$' || ch === '*'){ i++; return null; }
+    const num = /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?/.exec(s.slice(i));
+    if (num){ i += num[0].length; return parseFloat(num[0]); }
+    const id = /^[A-Za-z_][A-Za-z0-9_]*/.exec(s.slice(i));
+    if (id){ i += id[0].length; ws(); if (s[i] === '('){ const args = value(); return { type: id[0].toUpperCase(), args }; } return id[0]; }
+    throw new Error('STEP: símbolo inesperado "' + ch + '"');
+  };
+  ws();
+  if (s[i] === '('){            // entidad compleja: (A(...) B(...) ...)
+    i++; const parts = {};
+    for (;;){ ws(); if (s[i] === ')' || i >= s.length){ i++; break; } const v = value(); if (v && v.type) parts[v.type] = v.args; }
+    return { type: 'COMPLEX', parts };
+  }
+  const v = value();
+  return v && v.type ? v : { type: 'UNKNOWN', args: [] };
+}
+function stepLengthScale(ents){
+  // mm por unidad de longitud del archivo
+  for (const e of ents.values()){
+    if (e.type !== 'COMPLEX' || !e.parts.LENGTH_UNIT) continue;
+    if (e.parts.SI_UNIT){
+      const pre = e.parts.SI_UNIT[0];
+      const f = { '.MILLI.': 1, '.CENTI.': 10, '.DECI.': 100, '.KILO.': 1e6, '.MICRO.': 1e-3 };
+      return pre && f[pre] !== undefined ? f[pre] : 1000;
+    }
+    if (e.parts.CONVERSION_BASED_UNIT){
+      const nm = String(e.parts.CONVERSION_BASED_UNIT[0] || '').toUpperCase();
+      if (nm.includes('INCH')) return 25.4;
+      if (nm.includes('FOOT')) return 304.8;
+      if (nm.includes('MILLI')) return 1;
+    }
+  }
+  return 1;
+}
+const _sv = {
+  sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+  add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+  mul: (a, k) => [a[0] * k, a[1] * k, a[2] * k],
+  dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+  cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+  len: a => Math.hypot(a[0], a[1], a[2]),
+  norm: a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
+  perp: a => { const t = Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]; const c = _sv.cross(a, t); return _sv.norm(c); }
+};
+// Lee los sólidos del archivo como listas de caras con geometría exacta (mm)
+function stepReadSolids(text){
+  const ents = stepParseEntities(text);
+  const S = stepLengthScale(ents);
+  const E = r => (r && r.ref !== undefined) ? ents.get(r.ref) : null;
+  const P = r => { const e = E(r); return e && e.type === 'CARTESIAN_POINT' ? e.args[1].map(v => v * S).concat([0, 0, 0]).slice(0, 3) : null; };
+  const D = r => { const e = E(r); return e && e.type === 'DIRECTION' ? _sv.norm(e.args[1].concat([0, 0, 0]).slice(0, 3)) : null; };
+  const A2 = r => {
+    const e = E(r); if (!e) return null;
+    const o = P(e.args[1]); const z = D(e.args[2]) || [0, 0, 1];
+    let x = D(e.args[3]);
+    if (!x) x = _sv.perp(z);
+    x = _sv.norm(_sv.sub(x, _sv.mul(z, _sv.dot(x, z))));
+    return { o, z, x, y: _sv.cross(z, x) };
+  };
+  const curveOf = r => {
+    let e = E(r), guard = 0;
+    while (e && (e.type === 'SURFACE_CURVE' || e.type === 'SEAM_CURVE') && guard++ < 5){ r = e.args[1]; e = E(r); }
+    if (!e) return { kind: 'other', type: '?' };
+    if (e.type === 'LINE') return { kind: 'line' };
+    if (e.type === 'CIRCLE') return { kind: 'circle', ax: A2(e.args[1]), r: e.args[2] * S };
+    return { kind: 'other', type: e.type };
+  };
+  const vtx = r => { const e = E(r); return e && e.type === 'VERTEX_POINT' ? P(e.args[1]) : null; };
+  const readFace = fr => {
+    const f = E(fr); if (!f || (f.type !== 'ADVANCED_FACE' && f.type !== 'FACE_SURFACE')) return null;
+    const surfE = E(f.args[2]); const same = f.args[3] !== '.F.';
+    let surf;
+    if (!surfE) surf = { kind: 'other', type: '?' };
+    else if (surfE.type === 'PLANE') surf = { kind: 'plane', ax: A2(surfE.args[1]) };
+    else if (surfE.type === 'CYLINDRICAL_SURFACE') surf = { kind: 'cylinder', ax: A2(surfE.args[1]), r: surfE.args[2] * S };
+    else surf = { kind: 'other', type: surfE.type };
+    if (surf.kind === 'plane') surf.n = _sv.mul(surf.ax.z, same ? 1 : -1);
+    const loops = [];
+    for (const br of f.args[1]){
+      const b = E(br); if (!b) continue;
+      const loopE = E(b.args[1]); if (!loopE || loopE.type !== 'EDGE_LOOP') continue;
+      const oedges = [];
+      for (const oer of loopE.args[1]){
+        const oe = E(oer); if (!oe || oe.type !== 'ORIENTED_EDGE') continue;
+        const ec = E(oe.args[3]); if (!ec || ec.type !== 'EDGE_CURVE') continue;
+        const orient = oe.args[4] !== '.F.', esame = ec.args[4] !== '.F.';
+        const v1 = vtx(ec.args[1]), v2 = vtx(ec.args[2]);
+        const cv = curveOf(ec.args[3]);
+        oedges.push({ a: orient ? v1 : v2, b: orient ? v2 : v1, curve: cv, ccw: esame === orient });
+      }
+      if (oedges.length) loops.push(oedges);
+    }
+    return { surf, loops, id: fr.ref };
+  };
+  const solids = [];
+  for (const [id, e] of ents){
+    if (e.type !== 'MANIFOLD_SOLID_BREP' && e.type !== 'BREP_WITH_VOIDS') continue;
+    const shell = E(e.args[1]); if (!shell) continue;
+    const faces = (shell.args[1] || []).map(readFace).filter(Boolean);
+    if (faces.length) solids.push({ id, faces });
+  }
+  if (!solids.length){         // algunos exportadores usan SHELL_BASED_SURFACE_MODEL
+    for (const [id, e] of ents){
+      if (e.type !== 'CLOSED_SHELL' && e.type !== 'OPEN_SHELL') continue;
+      const faces = (e.args[1] || []).map(readFace).filter(Boolean);
+      if (faces.length) solids.push({ id, faces });
+    }
+  }
+  let name = '';
+  for (const e of ents.values()) if (e.type === 'PRODUCT'){ name = e.args[0] || e.args[1] || ''; break; }
+  return { solids, scale: S, name };
+}
+// Ángulos de un arco 3D en el marco de su círculo
+function stepArcSweep(oe){
+  const ax = oe.curve.ax;
+  const ang = p => { const d = _sv.sub(p, ax.o); return Math.atan2(_sv.dot(d, ax.y), _sv.dot(d, ax.x)); };
+  const a0 = ang(oe.a), a1 = ang(oe.b);
+  const TAU = Math.PI * 2;
+  const closed = _sv.len(_sv.sub(oe.a, oe.b)) < 1e-6;
+  let sw;
+  if (oe.ccw){ sw = ((a1 - a0) % TAU + TAU) % TAU; if (closed || sw < 1e-9) sw = closed ? TAU : sw; }
+  else { sw = -(((a0 - a1) % TAU + TAU) % TAU); if (closed || sw > -1e-9) sw = closed ? -TAU : sw; }
+  return { a0, sw };
+}
+function stepSampleOEdge3D(oe, maxStep){
+  if (oe.curve.kind !== 'circle') return [oe.a];
+  const { a0, sw } = stepArcSweep(oe), ax = oe.curve.ax, r = oe.curve.r;
+  const n = Math.max(2, Math.ceil(Math.abs(sw) * r / (maxStep || 0.2)));
+  const out = [];
+  for (let k = 0; k < n; k++){
+    const a = a0 + sw * k / n;
+    out.push(_sv.add(ax.o, _sv.add(_sv.mul(ax.x, r * Math.cos(a)), _sv.mul(ax.y, r * Math.sin(a)))));
+  }
+  return out;
+}
+function stepPolyArea2(pts){ let a = 0; for (let i = 0; i < pts.length; i++){ const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; }
+// Analiza un sólido como tablero 2,5D
+function stepAnalyzeSolid(solid){
+  const warn = [];
+  const faces = solid.faces;
+  const planes = faces.filter(f => f.surf.kind === 'plane');
+  if (!planes.length) throw new Error('La pieza no tiene caras planas');
+  // área de una cara plana (en su plano)
+  const planeArea = f => {
+    const z = f.surf.n, x = _sv.perp(z), y = _sv.cross(z, x);
+    let best = 0;
+    for (const L of f.loops){
+      const pts = []; for (const oe of L) pts.push(...stepSampleOEdge3D(oe, 1));
+      const a = Math.abs(stepPolyArea2(pts.map(p => [_sv.dot(p, x), _sv.dot(p, y)])));
+      if (a > best) best = a;
+    }
+    return best;
+  };
+  let big = null, bigA = -1;
+  for (const f of planes){ const a = planeArea(f); if (a > bigA){ bigA = a; big = f; } }
+  let n = big.surf.n.slice();
+  const par = f => f.surf.kind === 'plane' && Math.abs(Math.abs(_sv.dot(f.surf.n, n)) - 1) < 1e-6;
+  const hOf = f => _sv.dot(f.surf.ax.o, n);
+  // caras no 2,5D
+  const bad = [];
+  for (const f of faces){
+    if (f.surf.kind === 'plane'){
+      const d = Math.abs(_sv.dot(f.surf.n, n));
+      if (d > 1e-6 && Math.abs(d - 1) > 1e-6) bad.push('cara plana inclinada');
+    } else if (f.surf.kind === 'cylinder'){
+      if (Math.abs(Math.abs(_sv.dot(f.surf.ax.z, n)) - 1) > 1e-6) bad.push(`redondeo/cilindro no vertical (R${f.surf.r.toFixed(2)})`);
+    } else bad.push(`superficie ${String(f.surf.type || '').toLowerCase().replace(/_/g, ' ')}`);
+    for (const L of f.loops) for (const oe of L) if (oe.curve.kind === 'other') bad.push(`arista ${String(oe.curve.type || '').toLowerCase().replace(/_/g, ' ')}`);
+  }
+  // alturas y lado de mecanizado
+  const pf = planes.filter(par);
+  let hmin = Infinity, hmax = -Infinity;
+  for (const f of pf){ const h = hOf(f); hmin = Math.min(hmin, h); hmax = Math.max(hmax, h); }
+  const EPS = 1e-4;
+  const inter = pf.filter(f => { const h = hOf(f); return h > hmin + EPS && h < hmax - EPS; });
+  const upCount = inter.filter(f => _sv.dot(f.surf.n, n) > 0).length;
+  const downCount = inter.length - upCount;
+  if (downCount > upCount){ n = _sv.mul(n, -1); [hmin, hmax] = [-hmax, -hmin]; }
+  const otherSide = Math.min(upCount, downCount);
+  const T = hmax - hmin;
+  // marco 2D: u = arista recta más larga de la cara inferior; v = n × u (vista desde la cara mecanizada)
+  const isUp = f => _sv.dot(f.surf.n, n) > 0;
+  const bottoms = pf.filter(f => !isUp(f) && Math.abs(hOf(f) - hmin) < EPS);
+  const tops = pf.filter(f => isUp(f) && Math.abs(hOf(f) - hmax) < EPS);
+  let u = null, ul = 0;
+  for (const f of bottoms) for (const L of f.loops) for (const oe of L){
+    if (oe.curve.kind !== 'line') continue;
+    const d = _sv.sub(oe.b, oe.a), l = _sv.len(d);
+    if (l > ul){ ul = l; u = _sv.norm(_sv.sub(d, _sv.mul(n, _sv.dot(d, n)))); }
+  }
+  if (!u) u = _sv.perp(n);
+  const v = _sv.cross(n, u);
+  const to2 = p => [_sv.dot(p, u), _sv.dot(p, v)];
+  // bucle 3D → segmentos 2D (rectas / arcos exactos)
+  const loop2D = L => {
+    const segs = [];
+    for (const oe of L){
+      const a = to2(oe.a), b = to2(oe.b);
+      if (oe.curve.kind === 'circle'){
+        const { sw } = stepArcSweep(oe);
+        const s2 = _sv.dot(oe.curve.ax.z, n) > 0 ? sw : -sw;
+        segs.push({ t: 'arc', a, b, c: to2(oe.curve.ax.o), r: oe.curve.r, sw: s2 });
+      } else segs.push({ t: 'line', a, b });
+    }
+    const pts = [];
+    for (const s of segs){
+      if (s.t === 'line'){ pts.push(s.a); continue; }
+      const a0 = Math.atan2(s.a[1] - s.c[1], s.a[0] - s.c[0]);
+      const k = Math.max(2, Math.ceil(Math.abs(s.sw) * s.r / 0.05));
+      for (let i = 0; i < k; i++){ const a = a0 + s.sw * i / k; pts.push([s.c[0] + s.r * Math.cos(a), s.c[1] + s.r * Math.sin(a)]); }
+    }
+    const area = stepPolyArea2(pts);
+    // ¿es un círculo completo? (uno o varios arcos del mismo centro y radio que suman 360°)
+    let circle = null;
+    if (segs.length && segs.every(s => s.t === 'arc')){
+      const c = segs[0].c, r = segs[0].r;
+      const same = segs.every(s => Math.hypot(s.c[0] - c[0], s.c[1] - c[1]) < 1e-4 && Math.abs(s.r - r) < 1e-4);
+      const tot = segs.reduce((m, s) => m + s.sw, 0);
+      if (same && Math.abs(Math.abs(tot) - 2 * Math.PI) < 1e-3) circle = { x: c[0], y: c[1], r };
+    }
+    return { segs, pts, area, circle };
+  };
+  const faceLoops = f => {
+    const ls = f.loops.map(loop2D);
+    let oi = 0; ls.forEach((l, i) => { if (Math.abs(l.area) > Math.abs(ls[oi].area)) oi = i; });
+    return { outer: ls[oi], inners: ls.filter((_, i) => i !== oi), h: hOf(f) - hmin };
+  };
+  if (!bottoms.length) throw new Error('No se encontró la cara inferior del tablero');
+  const bot = bottoms.map(faceLoops).sort((a, b) => Math.abs(b.outer.area) - Math.abs(a.outer.area));
+  const outline = bot[0].outer;
+  if (bot.length > 1) warn.push(`La cara inferior está partida en ${bot.length} trozos: se usa el mayor`);
+  const holes = [], cutsIn = [], pockets = [];
+  // un hueco de la cara inferior solo es PASANTE si no tiene «techo» (cara mirando hacia abajo a
+  // media altura): si lo tiene, es un mecanizado desde la cara opuesta y no se incluye
+  const ceilings = pf.filter(f => !isUp(f) && hOf(f) - hmin > EPS && hOf(f) < hmax - EPS).map(faceLoops);
+  const ptIn = (p, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++){ const A = poly[i], B = poly[j]; if ((A[1] > p[1]) !== (B[1] > p[1]) && p[0] < (B[0] - A[0]) * (p[1] - A[1]) / (B[1] - A[1]) + A[0]) c = !c; } return c; };
+  const inside = (inner, outer) => inner.pts.some(p => ptIn(p, outer.pts)) || ptIn(inner.pts[0], outer.pts);
+  let fromOther = 0;
+  for (const L of bot[0].inners){
+    if (ceilings.some(c => inside(c.outer, L) || inside(L, c.outer))){ fromOther++; continue; }
+    if (L.circle) holes.push({ x: L.circle.x, y: L.circle.y, d: 2 * L.circle.r, through: true, depth: T });
+    else cutsIn.push({ loop: L });
+  }
+  const ups = pf.filter(isUp).map(f => Object.assign(faceLoops(f), { face: f }));
+  for (const F of ups){
+    if (F.h >= T - EPS) continue;               // cara superior
+    if (F.h <= EPS) continue;
+    const depth = T - F.h;
+    if (F.outer.circle && !F.inners.length) holes.push({ x: F.outer.circle.x, y: F.outer.circle.y, d: 2 * F.outer.circle.r, through: false, depth });
+    else pockets.push({ loop: F.outer, depth, h: F.h });
+  }
+  if (otherSide || fromOther) warn.push(`Hay mecanizados desde la cara opuesta (${Math.max(otherSide, fromOther)}): NO se incluyen (habría que dar la vuelta al tablero)`);
+  // regiones de material por encima de cada altura (para extender cajeados abiertos)
+  const upRegions = ups.map(F => ({ h: F.h, outer: F.outer.pts, inners: F.inners.map(l => l.pts) }));
+  const uniq = [...new Set(bad)];
+  return { T, n, u, v, outline, holes, cutsIn, pockets, upRegions, bad: uniq, warn,
+           tops: tops.length, faces: faces.length };
+}
+// Esquinas que la fresa no puede reproducir. region=true → la fresa va por DENTRO del bucle
+function stepCornerIssues(loop, toolR, region){
+  const segs = loop.segs, out = { sharp: 0, smallR: [] };
+  if (!segs.length) return out;
+  const orient = Math.sign(loop.area) || 1;
+  // la fresa por dentro no alcanza las esquinas CONVEXAS del bucle; por fuera, las CÓNCAVAS
+  const want = region ? orient : -orient;
+  const tan = (s, end) => {
+    if (s.t === 'line'){ const d = [s.b[0] - s.a[0], s.b[1] - s.a[1]]; const l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l]; }
+    const p = end ? s.b : s.a; const r = [p[0] - s.c[0], p[1] - s.c[1]]; const sg = Math.sign(s.sw);
+    const l = Math.hypot(r[0], r[1]) || 1; return [-r[1] / l * sg, r[0] / l * sg];
+  };
+  for (let i = 0; i < segs.length; i++){
+    const s = segs[i], nx = segs[(i + 1) % segs.length];
+    const t1 = tan(s, true), t2 = tan(nx, false);
+    const cr = t1[0] * t2[1] - t1[1] * t2[0], dt = t1[0] * t2[0] + t1[1] * t2[1];
+    if (Math.abs(cr) > 0.02 || dt < 0){ if (Math.sign(cr) === want) out.sharp++; }
+    if (s.t === 'arc' && Math.sign(s.sw) === want && s.r < toolR - 1e-3) out.smallR.push(s.r);
+  }
+  return out;
+}
+
+// ── Diálogo e importación ──────────────────────────────────────────────
+function importSTEP(file){
+  const reader = new FileReader();
+  reader.onload = ev => {
+    let data;
+    try { data = stepReadSolids(ev.target.result); }
+    catch (err){ console.error(err); showModal({ title: 'STEP no válido', body: escapeHtml(err.message), buttons: [{ label: 'OK', primary: true }] }); return; }
+    if (!data.solids.length){ showModal({ title: 'STEP sin sólidos', body: 'El archivo no contiene ningún sólido (B-rep).', buttons: [{ label: 'OK', primary: true }] }); return; }
+    const analyses = data.solids.map(s => { try { return stepAnalyzeSolid(s); } catch (e){ return { error: e.message }; } });
+    stepImportDialog(data, analyses, file.name);
+  };
+  reader.readAsText(file);
+}
+function stepFmt(x){ return (Math.round(x * 100) / 100).toString().replace('.', ','); }
+function stepImportDialog(data, analyses, fname){
+  const fbase = String(fname || 'STEP').replace(/\.(step|stp)$/i, '');
+  const pname = (data.name && data.name.length <= 24 && !/translator|^\s*$/i.test(data.name)) ? data.name : fbase;
+  const okIdx = analyses.map((a, i) => a.error ? -1 : i).filter(i => i >= 0);
+  if (!okIdx.length){ showModal({ title: 'STEP no soportado', body: escapeHtml(analyses[0].error || 'Sin piezas válidas'), buttons: [{ label: 'OK', primary: true }] }); return; }
+  const dims = a => { const xs = a.outline.pts.map(p => p[0]), ys = a.outline.pts.map(p => p[1]); return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]; };
+  const solidOpts = okIdx.map(i => { const a = analyses[i], d = dims(a); return `<option value="${i}">Pieza ${i + 1}: ${stepFmt(d[0])} × ${stepFmt(d[1])} × ${stepFmt(a.T)} mm</option>`; }).join('');
+  const prev = window._stepLastOpts || { ext: 6, extra: 0.3, mode: 'rebajes', ops: true };
+  const body = `
+    <div style="font-size:12px;line-height:1.5">
+      <div style="margin-bottom:6px"><b>${escapeHtml(pname)}</b> <span style="color:var(--text-secondary)">${escapeHtml(fname)}</span></div>
+      ${okIdx.length > 1 ? `<div class="cnc-row"><label>Pieza</label><select id="step-solid" style="max-width:none;width:auto">${solidOpts}</select></div>` : `<div>${solidOpts.replace(/<[^>]+>/g, '')}</div>`}
+      <div id="step-summary" style="margin:8px 0;padding:6px 8px;border:1px solid var(--border-light);border-radius:6px"></div>
+      <div class="cnc-row"><label>Contorno</label><select id="step-mode" style="max-width:none;width:auto">
+        <option value="rebajes" ${prev.mode === 'rebajes' ? 'selected' : ''}>Solo rebajes (tablero ya escuadrado)</option>
+        <option value="completo" ${prev.mode === 'completo' ? 'selected' : ''}>Contorno completo</option>
+        <option value="no" ${prev.mode === 'no' ? 'selected' : ''}>No cortar el contorno</option></select></div>
+      <div class="cnc-row" title="La fresa entra y sale este margen por fuera del rectángulo del tablero"><label>Sobrepaso exterior (mm)</label><input id="step-ext" type="number" step="0.5" min="0" value="${prev.ext}"></div>
+      <div class="cnc-row" title="Profundidad añadida a cortes y taladros pasantes para atravesar del todo"><label>Extra en pasantes (mm)</label><input id="step-extra" type="number" step="0.1" min="0" value="${prev.extra}"></div>
+      <div class="cnc-row"><label><input id="step-ops" type="checkbox" ${prev.ops ? 'checked' : ''}> Crear las operaciones CNC</label></div>
+    </div>`;
+  showModal({ title: 'Importar STEP', body, buttons: [
+    { label: 'Cancelar' },
+    { label: 'Importar', primary: true, onClick: () => {
+      const sel = document.getElementById('step-solid');
+      const idx = sel ? parseInt(sel.value) : okIdx[0];
+      const opts = {
+        ext: Math.max(0, parseFloat(document.getElementById('step-ext').value) || 0),
+        extra: Math.max(0, parseFloat(document.getElementById('step-extra').value) || 0),
+        mode: document.getElementById('step-mode').value,
+        ops: document.getElementById('step-ops').checked
+      };
+      window._stepLastOpts = opts;
+      try { stepApply(analyses[idx], opts, pname); }
+      catch (err){ console.error(err); setPrompt('Error al importar STEP: ' + err.message); }
+    } }
+  ] });
+  const renderSummary = () => {
+    const sel = document.getElementById('step-solid');
+    const a = analyses[sel ? parseInt(sel.value) : okIdx[0]];
+    const thr = a.holes.filter(h => h.through), bl = a.holes.filter(h => !h.through);
+    const grp = list => { const m = new Map(); for (const h of list){ const k = stepFmt(h.d) + (h.through ? '' : ' × ' + stepFmt(h.depth)); m.set(k, (m.get(k) || 0) + 1); } return [...m].map(([k, c]) => `${c}× Ø${k}`).join(', '); };
+    const lines = [
+      `Espesor <b>${stepFmt(a.T)} mm</b>`,
+      thr.length ? `Taladros pasantes: ${grp(thr)}` : '',
+      bl.length ? `Taladros ciegos: ${grp(bl)} mm` : '',
+      a.pockets.length ? `Cajeados: ${a.pockets.length} (prof. ${[...new Set(a.pockets.map(p => stepFmt(p.depth)))].join(', ')} mm)` : '',
+      a.cutsIn.length ? `Cortes interiores pasantes: ${a.cutsIn.length}` : '',
+      ...a.warn.map(w => `<span style="color:var(--accent-orange,#f5a623)">⚠ ${escapeHtml(w)}</span>`),
+      ...a.bad.map(w => `<span style="color:var(--accent-orange,#f5a623)">⚠ No 2,5D (se ignora): ${escapeHtml(w)}</span>`)
+    ].filter(Boolean);
+    document.getElementById('step-summary').innerHTML = lines.join('<br>');
+  };
+  renderSummary();
+  const sel = document.getElementById('step-solid'); if (sel) sel.addEventListener('change', renderSummary);
+}
+function stepApply(a, opts, name){
+  const Lb = window.jsAngusjClipper, C = cncState.clipperInstance, SC = CLIPPER_SCALE;
+  if (!cncState.clipperReady || !C) throw new Error('El motor de offsets aún no está listo; reintenta en unos segundos');
+  saveState();
+  // origen en la esquina inferior izquierda del rectángulo del tablero
+  const xs = a.outline.pts.map(p => p[0]), ys = a.outline.pts.map(p => p[1]);
+  const ox = Math.min(...xs), oy = Math.min(...ys), W = Math.max(...xs) - ox, H = Math.max(...ys) - oy;
+  const sh = p => [p[0] - ox, p[1] - oy];
+  const shLoop = L => ({ segs: L.segs.map(s => Object.assign({}, s, { a: sh(s.a), b: sh(s.b), c: s.c ? sh(s.c) : undefined })), pts: L.pts.map(sh), area: L.area, circle: L.circle ? { x: L.circle.x - ox, y: L.circle.y - oy, r: L.circle.r } : null });
+  const outline = shLoop(a.outline);
+  const T = a.T;
+  const thrDepth = +(T + (opts.extra || 0)).toFixed(3);
+  // capas
+  const base = (name || 'STEP').replace(/\.(step|stp)$/i, '').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 20) || 'STEP';
+  const mk = (suffix, color) => createLayer(`${base}_${suffix}`, color);
+  const style = (it, layer) => { it.strokeColor = layer.data.color; it.strokeWidth = currentStrokeWidth(); it.fillColor = null; layer.addChild(it); return it; };
+  const drawLoop = (L, layer) => {
+    if (L.circle){ const c = new Path.Circle(new Point(L.circle.x, -L.circle.y), L.circle.r); tagShape(c, 'circle'); c.data.radius = L.circle.r; return style(c, layer); }
+    const p = new Path(); p.moveTo(new Point(L.segs[0].a[0], -L.segs[0].a[1]));
+    for (const s of L.segs){
+      if (s.t === 'line') p.lineTo(new Point(s.b[0], -s.b[1]));
+      else {
+        const a0 = Math.atan2(s.a[1] - s.c[1], s.a[0] - s.c[0]);
+        const steps = Math.abs(s.sw) > Math.PI ? 2 : 1;       // arcos > 180° en dos tramos
+        for (let k = 1; k <= steps; k++){
+          const am = a0 + s.sw * (k - 0.5) / steps, ae = a0 + s.sw * k / steps;
+          const end = k === steps ? s.b : [s.c[0] + s.r * Math.cos(ae), s.c[1] + s.r * Math.sin(ae)];
+          p.arcTo(new Point(s.c[0] + s.r * Math.cos(am), -(s.c[1] + s.r * Math.sin(am))), new Point(end[0], -end[1]));
+        }
+      }
+    }
+    p.closed = true; tagShape(p, 'polyline'); return style(p, layer);
+  };
+  const drawPts = (pts, layer) => { const p = new Path({ segments: pts.map(q => new Point(q[0], -q[1])), closed: true }); tagShape(p, 'polyline'); return style(p, layer); };
+  const toC = pts => pts.map(p => ({ x: Math.round(p[0] * SC), y: Math.round(p[1] * SC) }));
+  const fromC = path => path.map(q => [q.x / SC, q.y / SC]);
+  const off = (paths, d) => paths.length ? (C.offsetToPaths({ delta: Math.round(d * SC), arcTolerance: 0.01 * SC, miterLimit: 10,
+    offsetInputs: paths.map(p => ({ joinType: Lb.JoinType.Miter, endType: Lb.EndType.ClosedPolygon, data: p })) }) || []) : [];
+  const clip = (type, subj, clp) => subj.length ? (C.clipToPaths({ clipType: type, subjectFillType: Lb.PolyFillType.NonZero, clipFillType: Lb.PolyFillType.NonZero,
+    subjectInputs: subj.map(d => ({ data: d, closed: true })), clipInputs: clp.map(d => ({ data: d })) }) || []) : [];
+  const areaC = p => signedArea(p) / (SC * SC);
+
+  const report = [], issues = [];
+  const lyBoard = mk('TABLERO', '#7f8c8d'), lyPart = mk('PIEZA', '#FFFFFF');
+  drawPts([[0, 0], [W, 0], [W, H], [0, H]], lyBoard);
+  lyBoard.data.locked = true;
+  const partItem = drawLoop(outline, lyPart);
+
+  // herramientas
+  if (!cncState.tools.length) cncAddTool();
+  const cutTool = getCNCActiveTool() || cncState.tools[0];
+  const toolR = cutTool.diam / 2;
+  const ops = [];   // {type, toolId, depth, ...}
+  const opFor = (type, toolId, depth, extraProps) => {
+    const ep = extraProps || {};
+    let o = ops.find(q => q.type === type && q.toolId === toolId && Math.abs(q.depth - depth) < 1e-6 && q.offset === ep.offset && !!q.outline === !!ep.outline);
+    if (!o){ o = Object.assign({ type, toolId, depth }, extraProps || {}); ops.push(o); }
+    return o;
+  };
+
+  // 1) contorno
+  const outPts = toC(outline.pts.slice());
+  if (signedArea(outPts) < 0) outPts.reverse();
+  if (opts.mode === 'rebajes'){
+    const rect = toC([[0, 0], [W, 0], [W, H], [0, H]]);
+    let waste = clip(Lb.ClipType.Difference, [rect], [outPts]);
+    waste = off(off(waste, -0.05), 0.05).filter(p => Math.abs(areaC(p)) > 1);       // fuera astillas numéricas
+    if (!waste.length) report.push('Contorno = rectángulo: no hay rebajes que cortar');
+    else {
+      const grown = off(waste, opts.ext || 0);
+      const regs = clip(Lb.ClipType.Difference, grown, [outPts]).filter(p => Math.abs(areaC(p)) > 1);
+      const ly = mk('REBAJES', '#ff6b6b');
+      for (const r of regs){
+        if (areaC(r) < 0) continue;           // un hueco aquí sería inesperado
+        const it = drawPts(fromC(r), ly);
+        const o = opFor('cut', cutTool.id, thrDepth, { offset: 'inside', outline: true }); (o.items = o.items || []).push(it);
+      }
+      report.push(`${regs.length} rebaje(s) del contorno (sobrepaso ${stepFmt(opts.ext || 0)} mm)`);
+    }
+  } else if (opts.mode === 'completo'){
+    const o = opFor('cut', cutTool.id, thrDepth, { offset: 'outside', outline: true }); (o.items = o.items || []).push(partItem);
+    report.push('Contorno completo por fuera');
+  }
+  if (opts.mode !== 'no'){
+    const ci = stepCornerIssues(outline, toolR, false);
+    if (ci.sharp) issues.push(`${ci.sharp} esquina(s) interior(es) viva(s) en el contorno: quedarán con R${stepFmt(toolR)} (radio de la fresa)`);
+    if (ci.smallR.length) issues.push(`Contorno: radios interiores ${[...new Set(ci.smallR.map(stepFmt))].join(', ')} < radio de fresa ${stepFmt(toolR)}`);
+  }
+
+  // 2) cortes interiores pasantes
+  if (a.cutsIn.length){
+    const ly = mk('PASANTE', '#ffa94d');
+    for (const c of a.cutsIn){
+      const L = shLoop(c.loop); const it = drawLoop(L, ly);
+      const o = opFor('cut', cutTool.id, thrDepth, { offset: 'inside' }); o.items = (o.items || []).concat([it]);
+      const ci = stepCornerIssues(L, toolR, true);
+      if (ci.sharp || ci.smallR.length) issues.push(`Corte interior: ${ci.sharp ? ci.sharp + ' esquina(s) viva(s)' : ''}${ci.smallR.length ? ' radios < R' + stepFmt(toolR) : ''}`);
+    }
+    report.push(`${a.cutsIn.length} corte(s) interior(es) pasante(s)`);
+  }
+
+  // 3) taladros
+  if (a.holes.length){
+    const ly = mk('TALADROS', '#4dabf7');
+    for (const h0 of a.holes){
+      const h = { x: h0.x - ox, y: h0.y - oy, d: h0.d, through: h0.through, depth: h0.through ? thrDepth : +h0.depth.toFixed(3) };
+      const circ = new Path.Circle(new Point(h.x, -h.y), h.d / 2); tagShape(circ, 'circle'); circ.data.radius = h.d / 2; style(circ, ly);
+      const drillTool = cncState.tools.filter(t => Math.abs(t.diam - h.d) <= 0.15).sort((p, q) => Math.abs(p.diam - h.d) - Math.abs(q.diam - h.d))[0];
+      if (drillTool){
+        const o = opFor('drill', drillTool.id, h.depth); (o.points = o.points || []).push({ x: h.x, y: h.y });
+        if (Math.abs(drillTool.diam - h.d) > 0.01) issues.push(`Taladro Ø${stepFmt(h.d)} con T${drillTool.toolNumber} Ø${stepFmt(drillTool.diam)}`);
+      } else if (h.d > cutTool.diam + 0.2){
+        if (h.through){ const o = opFor('cut', cutTool.id, h.depth, { offset: 'inside' }); o.items = (o.items || []).concat([circ]); }
+        else {
+          const r = h.d / 2, k = Math.max(48, Math.ceil(2 * Math.PI * r / 0.1)), bnd = [];
+          for (let i = 0; i < k; i++){ const t = i / k * 2 * Math.PI; bnd.push({ x: h.x + r * Math.cos(t), y: h.y + r * Math.sin(t) }); }
+          const o = opFor('pocket', cutTool.id, h.depth); (o.pockets = o.pockets || []).push({ boundary: bnd });
+        }
+      } else {
+        const closest = cncState.tools.slice().sort((p, q) => Math.abs(p.diam - h.d) - Math.abs(q.diam - h.d))[0];
+        const o = opFor('drill', closest.id, h.depth); (o.points = o.points || []).push({ x: h.x, y: h.y });
+        issues.push(`Sin herramienta de Ø${stepFmt(h.d)}: taladro asignado a T${closest.toolNumber} Ø${stepFmt(closest.diam)} (revísalo)`);
+      }
+    }
+    report.push(`${a.holes.length} taladro(s)`);
+  }
+
+  // 4) cajeados (los abiertos al borde se extienden el sobrepaso hacia fuera)
+  if (a.pockets.length){
+    const ly = mk('CAJEADOS', '#69db7c');
+    for (const pk of a.pockets){
+      const L = shLoop(pk.loop);
+      let P = toC(L.pts); if (signedArea(P) < 0) P.reverse();
+      // material que queda por encima del fondo de este cajeado
+      const above = [];
+      for (const R of a.upRegions){
+        if (R.h <= pk.h + 1e-4) continue;
+        let o = toC(R.outer.map(sh)); if (signedArea(o) < 0) o.reverse();
+        const hs = R.inners.map(q => toC(q.map(sh)));
+        above.push(...clip(Lb.ClipType.Difference, [o], hs));
+      }
+      let regs = clip(Lb.ClipType.Difference, off([P], opts.ext || 0), above).filter(p => Math.abs(areaC(p)) > 0.5);
+      // si no estaba abierto, el resultado es el propio cajeado: se usa la geometría exacta
+      const open = regs.length === 1 && Math.abs(areaC(regs[0]) - Math.abs(L.area)) > 0.5;
+      const holesIn = regs.filter(p => areaC(p) < 0).length;
+      if (holesIn) issues.push(`Cajeado a ${stepFmt(pk.depth)} mm con isla(s): la isla NO se respeta, revísalo`);
+      const outers = regs.filter(p => areaC(p) > 0);
+      const o = opFor('pocket', cutTool.id, +pk.depth.toFixed(3));
+      o.pockets = o.pockets || [];
+      if (!open){ drawLoop(L, ly); o.pockets.push({ boundary: L.pts.map(p => ({ x: p[0], y: p[1] })) }); }
+      else for (const r of outers){ const pts = fromC(r); drawPts(pts, ly); o.pockets.push({ boundary: pts.map(p => ({ x: p[0], y: p[1] })) }); }
+      const ci = stepCornerIssues(L, toolR, true);
+      if (ci.smallR.length) issues.push(`Cajeado ${stepFmt(pk.depth)} mm: radios ${[...new Set(ci.smallR.map(stepFmt))].join(', ')} < radio de fresa ${stepFmt(toolR)} (T${cutTool.toolNumber} Ø${stepFmt(cutTool.diam)})`);
+      if (ci.sharp && !open) issues.push(`Cajeado ${stepFmt(pk.depth)} mm: ${ci.sharp} esquina(s) viva(s), quedarán con R${stepFmt(toolR)}`);
+    }
+    report.push(`${a.pockets.length} cajeado(s)`);
+  }
+
+  // 5) operaciones en orden: taladros, cajeados, cortes interiores, contorno/rebajes
+  let made = 0;
+  if (opts.ops){
+    const order = { drill: 0, pocket: 1, cut: 2 };
+    ops.sort((p, q) => (order[p.type] - order[q.type]) || ((p.outline ? 1 : 0) - (q.outline ? 1 : 0)) || (p.depth - q.depth));
+    for (const s of ops){
+      const op = cncNewOp(s.type);
+      op.toolId = s.toolId; op.depth = s.depth;
+      if (s.type === 'drill') op.points = s.points || [];
+      if (s.type === 'pocket') op.pockets = s.pockets || [];
+      if (s.type === 'cut'){ op.offset = s.offset || 'inside'; op.itemIds = (s.items || []).map(itemUid); }
+      made++;
+    }
+  }
+  renderLayerList(); invalidateSnapCache();
+  cncRebuildAndRegen();
+  zoomExtents();
+  setPrompt(`STEP importado: ${stepFmt(W)} × ${stepFmt(H)} × ${stepFmt(T)} mm · ${made} operación(es)`);
+  const cnt = new Map(); for (const w of issues) cnt.set(w, (cnt.get(w) || 0) + 1);
+  const warnAll = [...a.warn, ...a.bad.map(b => 'No 2,5D (ignorado): ' + b), ...[...cnt].map(([w, c]) => c > 1 ? `${w} (×${c})` : w)];
+  showModal({ title: 'STEP importado', body: `<div style="font-size:12px;line-height:1.55">
+      Tablero <b>${stepFmt(W)} × ${stepFmt(H)} × ${stepFmt(T)} mm</b> (origen en su esquina inferior izquierda)<br>
+      ${report.map(escapeHtml).join('<br>')}<br>
+      ${opts.ops ? `<b>${made}</b> operación(es) creada(s) con T${cutTool.toolNumber} Ø${stepFmt(cutTool.diam)} como fresa${opts.extra ? ` · pasantes a ${stepFmt(thrDepth)} mm` : ''}` : 'Solo dibujo (sin operaciones)'}
+      ${warnAll.length ? '<div style="margin-top:8px;color:var(--accent-orange,#f5a623)">' + warnAll.map(w => '⚠ ' + escapeHtml(w)).join('<br>') + '</div>' : ''}
+      <div style="margin-top:8px;color:var(--text-secondary)">Revisa herramienta y profundidad de cada operación antes de generar el G-code.</div></div>`,
+    buttons: [{ label: 'OK', primary: true }] });
+  return { W, H, T, made, issues, report };
+}
+
 function importDXF(file){
   const reader = new FileReader();
   reader.onload = ev => {
@@ -7709,7 +8304,8 @@ document.getElementById('file-input-import').addEventListener('change', e => {
   if (file){
     if (/\.dwg$/i.test(file.name)){
       showModal({ title: 'DWG no soportado', body: 'Exporta primero a <code>.dxf</code>.', buttons: [{ label: 'OK', primary: true }] });
-    } else importDXF(file);
+    } else if (/\.(step|stp)$/i.test(file.name)) importSTEP(file);
+    else importDXF(file);
   }
   e.target.value = '';
 });
