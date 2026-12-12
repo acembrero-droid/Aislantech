@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.38</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.39</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1077,7 +1077,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.38
+   CAD Pro + CNC — v12.39
+   v12.39: cajeados: opción «45°» por operación (alivio de esquinas vivas: la fresa entra por la bisectriz hasta el vértice); en STEP, activa por defecto y los dog-bones menores que la fresa se hacen así
    v12.38: STEP: en los encajes, las esquinas con redondeo o dog-bone más pequeño que la fresa se tratan como esquina viva con entrada a 45° (antes la fresa dejaba su radio)
    v12.37: STEP en cuadrícula: separación horizontal (entre piezas de una fila) y vertical (entre filas) independientes
    v12.36: STEP en cuadrícula: la separación solo entre piezas; las piezas se ajustan a 0 contra los bordes de la zona de trabajo; aviso si las entradas/salidas salen de la zona
@@ -1132,7 +1133,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.38';
+const APP_VERSION = '12.39';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -3207,6 +3208,35 @@ function clipperOffsetAll(pts, delta){
   return out;
 }
 // 2. Wrapper para el CAD y CNC
+// v12.39 · alivio de esquinas en cajeados: en cada esquina viva del contorno del cajeado que la
+// fresa no alcanza, el anillo de acabado entra por la bisectriz hasta que el filo toca el vértice
+// (centro a `rr` del vértice) y vuelve. `B` en sentido antihorario.
+function pocketCornerRelief(ring, B, rr){
+  if (!ring || ring.length < 3 || !B || B.length < 3 || !(rr > 0.01)) return { ring, n: 0 };
+  const n = B.length, segD = (q, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy; let t = l2 ? ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2 : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(q.x - a.x - t * dx, q.y - a.y - t * dy); };
+  const ringD = q => { let d = Infinity; for (let j = 0; j < ring.length; j++) d = Math.min(d, segD(q, ring[j], ring[(j + 1) % ring.length])); return d; };
+  const ins = [];
+  for (let i = 0; i < n; i++){
+    const P = B[(i - 1 + n) % n], V = B[i], N = B[(i + 1) % n];
+    const l1 = Math.hypot(V.x - P.x, V.y - P.y), l2 = Math.hypot(N.x - V.x, N.y - V.y);
+    if (l1 < 1e-6 || l2 < 1e-6) continue;
+    const t1 = { x: (V.x - P.x) / l1, y: (V.y - P.y) / l1 }, t2 = { x: (N.x - V.x) / l2, y: (N.y - V.y) / l2 };
+    const cr = t1.x * t2.y - t1.y * t2.x, dt = t1.x * t2.x + t1.y * t2.y;
+    if (cr <= 0 || Math.acos(Math.max(-1, Math.min(1, dt))) < 15 * Math.PI / 180) continue;   // solo esquinas convexas del hueco
+    let ux = t2.x - t1.x, uy = t2.y - t1.y; const ul = Math.hypot(ux, uy); if (ul < 1e-9) continue; ux /= ul; uy /= ul;
+    const T = { x: V.x + ux * rr, y: V.y + uy * rr };
+    if (ringD(V) <= rr + 0.01 || !pointInPoly(T, B)) continue;                                 // ya llega, o no cabe
+    let bj = -1, bd = Infinity;
+    for (let j = 0; j < ring.length; j++){ const d = Math.hypot(ring[j].x - T.x, ring[j].y - T.y); if (d < bd){ bd = d; bj = j; } }
+    if (bj < 0 || bd > 3 * rr + 0.5) continue;
+    ins.push({ j: bj, T });
+  }
+  if (!ins.length) return { ring, n: 0 };
+  ins.sort((a, b) => b.j - a.j);
+  const out = ring.slice();
+  for (const { j, T } of ins) out.splice(j + 1, 0, T, { x: out[j].x, y: out[j].y });
+  return { ring: out, n: ins.length };
+}
 function offsetPointsWithClipper(pts, delta, isClosed = true){
   const all = clipperOffsetAll(pts, delta);
   if (all === null) return null;                // fallo → fallback
@@ -3766,7 +3796,8 @@ function cncUpdateOpList(){
       ? `<input type="number" class="adjust" data-i="${i}" value="${adjustVal}" step="0.05" title="Ajuste fino" style="width:46px">` : '';
     const depthVal = (typeof op.depth === 'number' && isFinite(op.depth)) ? op.depth : defaultCNCDepth();
     const depthInp = `<input type="number" class="depth" data-i="${i}" value="${depthVal}" step="0.5" min="0" title="Profundidad mm" style="width:46px">`;
-    const tabsChk = op.type === 'cut' ? `<label class="op-tabs" title="Patillas en esta operación (si están activadas)"><input type="checkbox" class="op-tabs-cb" data-i="${i}" ${op.tabs !== false ? 'checked' : ''}>pat.</label>` : '';
+    const tabsChk = op.type === 'cut' ? `<label class="op-tabs" title="Patillas en esta operación (si están activadas)"><input type="checkbox" class="op-tabs-cb" data-i="${i}" ${op.tabs !== false ? 'checked' : ''}>pat.</label>`
+      : op.type === 'pocket' ? `<label class="op-tabs" title="Esquinas vivas del cajeado: la fresa entra a 45° por la bisectriz hasta tocar el vértice (dog-bone)"><input type="checkbox" class="op-relief-cb" data-i="${i}" ${op.cornerRelief ? 'checked' : ''}>45°</label>` : '';
     return `<div class="cnc-op-item${i === cncState.activeOp ? ' active' : ''}" data-i="${i}" title="Clic para activar: los clics en el dibujo se añaden a esta operación">
       <div class="op-line1">
         <span class="op-num">${i + 1}</span>
@@ -3822,6 +3853,7 @@ function cncUpdateOpList(){
   list.querySelectorAll('.op-down').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); cncMoveOp(parseInt(b.dataset.i), +1); }));
   list.querySelectorAll('.op-dup').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); cncDuplicateOp(parseInt(b.dataset.i)); }));
   list.querySelectorAll('.op-tabs-cb').forEach(cb => cb.addEventListener('change', e => { e.stopPropagation(); cncState.operations[parseInt(cb.dataset.i)].tabs = cb.checked; cncRebuildAndRegen(); }));
+  list.querySelectorAll('.op-relief-cb').forEach(cb => { cb.addEventListener('change', e => { e.stopPropagation(); cncState.operations[parseInt(cb.dataset.i)].cornerRelief = cb.checked; cncRebuildAndRegen(); }); cb.addEventListener('click', e => e.stopPropagation()); });
   list.querySelectorAll('.op-tool').forEach(sel => {
     const i = parseInt(sel.dataset.i);
     if (cncState.operations[i].toolId) sel.value = cncState.operations[i].toolId;
@@ -5566,7 +5598,9 @@ function buildCNCProgram(){
             d -= stepOver;
           }
           if (!offsets.length){ emit('(cajeado demasiado pequeño)', -1); emit('', -1); continue; }
-          emit(`(Cajeado ${pki+1}/${pockets.length}: ${offsets.length} anillos x ${passes} pasadas Z)`, -1);
+          let nRel = 0;
+          if (op.cornerRelief){ const rr = pocketCornerRelief(offsets[0], boundary, toolR - opAdjust); offsets[0] = rr.ring; nRel = rr.n; }
+          emit(`(Cajeado ${pki+1}/${pockets.length}: ${offsets.length} anillos x ${passes} pasadas Z${nRel ? `, ${nRel} esquina(s) a 45 grados` : ''})`, -1);
           const startPt = offsets[0][0];
           emit(`G0 X${startPt.x.toFixed(3)} Y${startPt.y.toFixed(3)}`, -1);
           addMove('rapid', [{x:lastX, y:lastY}, {x:startPt.x, y:startPt.y}], tool.safe, cncState.rapidXY, -1);
@@ -7870,7 +7904,7 @@ function stepApplyLayout(pieces, opts){
       const op = cncNewOp(s.type);
       op.toolId = s.toolId; op.depth = s.depth; op.stepImport = true;
       if (s.type === 'drill') op.points = s.points || [];
-      if (s.type === 'pocket') op.pockets = s.pockets || [];
+      if (s.type === 'pocket'){ op.pockets = s.pockets || []; op.cornerRelief = opts.relief !== false; }
       if (s.type === 'cut'){ op.offset = s.offset || 'inside'; op.itemIds = (s.items || []).map(itemUid); }
       made++;
     }
@@ -7938,14 +7972,14 @@ function stepSegTangent(s, atEnd){
 }
 // Quita los «dog-bones» (alivios circulares en las esquinas): un arco convexo entre dos rectas
 // cuya esquina (cruce de las rectas) cae sobre el propio círculo se sustituye por la esquina recta.
-function stepStraightenDogbones(L){
+function stepStraightenDogbones(L, maxR){
   if (L.circle || L.segs.length < 3) return { loop: L, n: 0 };
   const orient = Math.sign(L.area) || 1;
   let segs = L.segs.map(q => Object.assign({}, q)), n = 0, changed = true;
   while (changed){
     changed = false;
     for (let i = 0; i < segs.length; i++){
-      const s = segs[i]; if (s.t !== 'arc' || Math.sign(s.sw) !== orient) continue;
+      const s = segs[i]; if (s.t !== 'arc' || Math.sign(s.sw) !== orient || (maxR != null && s.r >= maxR - 1e-6)) continue;
       const pi = (i - 1 + segs.length) % segs.length, ni = (i + 1) % segs.length;
       const p = segs[pi], q = segs[ni]; if (p.t !== 'line' || q.t !== 'line' || pi === ni) continue;
       const d1 = [p.b[0] - p.a[0], p.b[1] - p.a[1]], d2 = [q.b[0] - q.a[0], q.b[1] - q.a[1]];
@@ -8223,12 +8257,17 @@ function stepPlacePiece(ctx, a, opts, rot, dx, dy){
   }
 
   // 4) cajeados (los abiertos al borde se extienden el sobrepaso hacia fuera)
-  let dogb = 0;
+  let dogb = 0, dogSmall = 0;
   if (a.pockets.length){
     const ly = mk('CAJEADOS', '#69db7c');
     for (const pk of a.pockets){
       let L = shLoop(pk.loop);
       if (opts.straight !== false){ const sd = stepStraightenDogbones(L); if (sd.n){ L = sd.loop; dogb += sd.n; } }
+      else if (opts.relief !== false){
+        // v12.39: un dog-bone más pequeño que la fresa no se puede seguir (la fresa dejaría su radio):
+        // se pasa a esquina viva y el cajeado entra a 45° hasta ella (alivio en el motor de cajeados)
+        const sd = stepStraightenDogbones(L, toolR); if (sd.n){ L = sd.loop; dogSmall += sd.n; }
+      }
       let P = toC(L.pts); if (signedArea(P) < 0) P.reverse();
       // material que queda por encima del fondo de este cajeado
       const above = [];
@@ -8267,10 +8306,12 @@ function stepPlacePiece(ctx, a, opts, rot, dx, dy){
       if (!open){ drawLoop(L, ly); o.pockets.push({ boundary: L.pts.map(p => tp(p[0], p[1])) }); }
       else for (const r of outers){ const pts = fromC(r); drawPts(pts, ly); o.pockets.push({ boundary: pts.map(p => tp(p[0], p[1])) }); }
       const ci = stepCornerIssues(L, toolR, true);
+      if (opts.relief !== false) ci.sharp = 0;            // las esquinas vivas se alivian a 45°
       if (ci.smallR.length) issues.push(`Cajeado ${stepFmt(pk.depth)} mm: radios ${[...new Set(ci.smallR.map(stepFmt))].join(', ')} < radio de fresa ${stepFmt(toolR)} (T${cutTool.toolNumber} Ø${stepFmt(cutTool.diam)})`);
       if (ci.sharp && !open) issues.push(`Cajeado ${stepFmt(pk.depth)} mm: ${ci.sharp} esquina(s) viva(s), quedarán con R${stepFmt(toolR)}`);
     }
-    report.push(`${a.pockets.length} cajeado(s)${dogb ? ` · ${dogb} dog-bone(s) quitados: esquinas rectas (la fresa deja su radio)` : ''}`);
+    report.push(`${a.pockets.length} cajeado(s)${dogb ? ` · ${dogb} dog-bone(s) quitados: esquinas rectas (la fresa deja su radio)` : ''}${opts.relief !== false && !dogb ? ' · esquinas vivas: la fresa entra a 45° hasta el vértice' : ''}`);
+    if (dogSmall) issues.push(`${dogSmall} dog-bone(s) de cajeado menor(es) que la fresa (R < ${stepFmt(toolR)}): la fresa no cabe; se hacen entrando a 45° hasta la esquina (con el radio de la fresa)`);
   }
 
   return { W, H, T, issues, report, warn: a.warn, bad: a.bad, thrDepth };
