@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.39</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.40</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1077,7 +1077,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.39
+   CAD Pro + CNC — v12.40
+   v12.40: imprimir: incluye marcas de importación, medidas, trayectorias y simulación (a elegir); zona pantalla/todo/ventana; papel A4–A0 y orientación; «ajustar a C×F hojas» o escala 1:N con solape, pie con nº de hoja y barra de escala; vista previa del reparto
    v12.39: cajeados: opción «45°» por operación (alivio de esquinas vivas: la fresa entra por la bisectriz hasta el vértice); en STEP, activa por defecto y los dog-bones menores que la fresa se hacen así
    v12.38: STEP: en los encajes, las esquinas con redondeo o dog-bone más pequeño que la fresa se tratan como esquina viva con entrada a 45° (antes la fresa dejaba su radio)
    v12.37: STEP en cuadrícula: separación horizontal (entre piezas de una fila) y vertical (entre filas) independientes
@@ -1133,7 +1134,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.39';
+const APP_VERSION = '12.40';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -8620,40 +8621,225 @@ function getContentBounds(){
 function isWhiteish(color){
   try { return color.red > 0.85 && color.green > 0.85 && color.blue > 0.85; } catch (e){ return false; }
 }
-function generatePrintView(bounds){
-  const utilityLayers = CNC_UTILITY_LAYERS;
-  const prevVisibility = utilityLayers.map(l => l.visible);
-  utilityLayers.forEach(l => l.visible = false);
-  const colorBackups = [];
-  for (let internal in layers){
-    layers[internal].children.forEach(item => {
-      if (item.strokeColor && isWhiteish(item.strokeColor)){
-        colorBackups.push({ item, color: item.strokeColor });
-        item.strokeColor = new Color('black');
-      }
-    });
-  }
+// ═══ v12.40 · Impresión: todo lo visible, varias hojas, escala o ajuste ═══
+const PRINT_PAPERS = { A4: [210, 297], A3: [297, 420], A2: [420, 594], A1: [594, 841], A0: [841, 1189], Carta: [216, 279] };
+// capas auxiliares que se pueden imprimir (las demás —rejilla, guías, selección…— nunca)
+function printExtraLayers(){
+  return [
+    { key: 'marks',   layer: stepMarksLayer, label: 'Marcas de importación (zona, tableros, cotas, rótulos)' },
+    { key: 'measure', layer: measureLayer,   label: 'Medidas tomadas con «Medir»' },
+    { key: 'paths',   layer: cncOpsLayer,    label: 'Trayectorias CNC de las operaciones' },
+    { key: 'sim',     layer: cncSimLayer,    label: 'Simulación' }
+  ].filter(e => e.layer && e.layer.children.length);
+}
+function printLoadOpts(){
+  const def = { area: 'screen', paper: 'A4', orient: 'auto', mode: 'fit', cols: 1, rows: 1, scaleN: 1, overlap: 10, margin: 10, color: 'color', lw: 0.25, footer: true, bar: true, inc: {} };
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem('cadcnc.printopts.v1') || '{}') || {}; } catch (e){ saved = {}; }
+  return Object.assign(def, saved, window._printLastOpts || {});
+}
+function printSaveOpts(o){ const c = Object.assign({}, o); delete c.rect; window._printLastOpts = o; try { localStorage.setItem('cadcnc.printopts.v1', JSON.stringify(c)); } catch (e){} }
+// límites (coordenadas de paper.js, y hacia abajo) de lo que se imprime
+function printBounds(o, extras){
+  if (o.area === 'window' && o.rect) return o.rect.clone();
+  if (o.area === 'screen') return view.bounds.clone();
+  let b = null;
+  const add = it => { if (it.bounds && it.bounds.width + it.bounds.height > 0) b = b ? b.unite(it.bounds) : it.bounds.clone(); };
+  for (const k in layers){ const l = layers[k]; if (!l.data.visible || CNC_UTILITY_LAYERS.includes(l)) continue; l.children.forEach(add); }
+  for (const e of extras) if (o.inc[e.key]) e.layer.children.forEach(add);
+  if (!b || b.width === 0 || b.height === 0) return getContentBounds();
+  const pad = Math.max(b.width, b.height) * 0.02 + 2;
+  return new Rectangle(b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad);
+}
+// reparto en hojas. s = mm de papel por mm de dibujo
+function printLayout(o, B){
+  const W = Math.max(B.width, 1e-6), H = Math.max(B.height, 1e-6);
+  const base = PRINT_PAPERS[o.paper] || PRINT_PAPERS.A4;
+  const fh = (o.footer || o.bar) ? 8 : 0;
+  const one = (land) => {
+    const pw = land ? base[1] : base[0], ph = land ? base[0] : base[1];
+    const cw = Math.max(10, pw - 2 * o.margin), ch = Math.max(10, ph - 2 * o.margin - fh);
+    let ov = Math.max(0, Math.min(o.overlap, Math.min(cw, ch) / 3));
+    let s, cols, rows;
+    if (o.mode === 'scale'){
+      s = 1 / Math.max(1e-6, o.scaleN);
+      cols = Math.max(1, Math.ceil((W * s - ov) / (cw - ov) - 1e-9));
+      rows = Math.max(1, Math.ceil((H * s - ov) / (ch - ov) - 1e-9));
+    } else {
+      const C = Math.max(1, Math.round(o.cols)), R = Math.max(1, Math.round(o.rows));
+      const ovC = C > 1 ? ov : 0, ovR = R > 1 ? ov : 0;
+      s = Math.min((C * cw - (C - 1) * ovC) / W, (R * ch - (R - 1) * ovR) / H);
+      cols = Math.max(1, Math.min(C, Math.ceil((W * s - ovC) / (cw - ovC) - 1e-9)));
+      rows = Math.max(1, Math.min(R, Math.ceil((H * s - ovR) / (ch - ovR) - 1e-9)));
+    }
+    if (cols === 1 && rows === 1) ov = 0;
+    const totW = cols * cw - (cols - 1) * (cols > 1 ? ov : 0), totH = rows * ch - (rows - 1) * (rows > 1 ? ov : 0);
+    const offX = (totW - W * s) / 2 / s, offY = (totH - H * s) / 2 / s;   // centrado
+    const tiles = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++)
+      tiles.push({ c, r, x: B.x - offX + c * (cw - ov) / s, y: B.y - offY + r * (ch - ov) / s, w: cw / s, h: ch / s });
+    return { land, pw, ph, cw, ch, fh, ov, s, cols, rows, tiles };
+  };
+  if (o.orient === 'portrait') return one(false);
+  if (o.orient === 'landscape') return one(true);
+  const P = one(false), L = one(true);
+  if (o.mode === 'scale') return (L.tiles.length < P.tiles.length || (L.tiles.length === P.tiles.length && W > H)) ? L : P;
+  return L.s > P.s + 1e-9 ? L : P;
+}
+function printScaleTxt(s){
+  if (s >= 1) return (Math.abs(s - Math.round(s)) < 0.005 ? Math.round(s) : stepFmt(s)) + ':1';
+  const n = 1 / s; return '1:' + (Math.abs(n - Math.round(n)) < 0.005 ? Math.round(n) : stepFmt(n));
+}
+function printPreviewSVG(lay, B){
+  const VW = 330, VH = 230;
+  const tl = lay.tiles; const x0 = Math.min(...tl.map(t => t.x), B.x), y0 = Math.min(...tl.map(t => t.y), B.y);
+  const x1 = Math.max(...tl.map(t => t.x + t.w), B.x + B.width), y1 = Math.max(...tl.map(t => t.y + t.h), B.y + B.height);
+  const k = Math.min((VW - 16) / (x1 - x0), (VH - 16) / (y1 - y0));
+  const X = x => (8 + (x - x0) * k).toFixed(1), Y = y => (8 + (y - y0) * k).toFixed(1);
+  let svg = `<svg viewBox="0 0 ${VW} ${VH}" width="100%" style="max-height:230px;background:rgba(127,127,127,.08);border-radius:6px;display:block">`;
+  svg += `<rect x="${X(B.x)}" y="${Y(B.y)}" width="${(B.width * k).toFixed(1)}" height="${(B.height * k).toFixed(1)}" fill="rgba(77,171,247,.18)" stroke="#4dabf7"/>`;
+  tl.forEach((t, i) => {
+    svg += `<rect x="${X(t.x)}" y="${Y(t.y)}" width="${(t.w * k).toFixed(1)}" height="${(t.h * k).toFixed(1)}" fill="none" stroke="#f5a623" stroke-dasharray="4 3"/>`;
+    svg += `<text x="${X(t.x + t.w / 2)}" y="${Y(t.y + t.h / 2)}" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#f5a623">${i + 1}</text>`;
+  });
+  return svg + '</svg>';
+}
+function printDialog(rect){
+  const o = printLoadOpts();
+  if (rect){ o.rect = rect; o.area = 'window'; }
+  else if (o.area === 'window' && !o.rect) o.area = 'screen';
+  const extras = printExtraLayers();
+  for (const e of extras) if (o.inc[e.key] == null) o.inc[e.key] = e.layer.visible !== false;
+  const sel = (id, opts, v) => `<select id="${id}" style="width:auto;max-width:none">${opts.map(([val, txt]) => `<option value="${val}" ${String(v) === String(val) ? 'selected' : ''}>${txt}</option>`).join('')}</select>`;
+  const body = `<style>.prn-chk{display:flex;gap:7px;align-items:center;margin:4px 0;cursor:pointer}.prn-chk input{accent-color:var(--accent-blue);margin:0}
+    .prn-pages input[type=number]{width:52px}.prn-pages input[type=radio]{width:auto;height:auto;margin:0 5px 0 0;accent-color:var(--accent-blue);vertical-align:middle}</style>
+    <div style="font-size:12px;line-height:1.45">
+      <div style="margin-bottom:4px;color:var(--text-secondary)">Qué se imprime: el dibujo (capas visibles) y además…</div>
+      ${extras.length ? extras.map(e => `<label class="prn-chk"><input type="checkbox" class="prn-inc" data-k="${e.key}" ${o.inc[e.key] ? 'checked' : ''}> ${escapeHtml(e.label)}</label>`).join('') : '<div style="color:var(--text-secondary)">(no hay marcas, medidas ni trayectorias en pantalla)</div>'}
+      <div class="cnc-row" style="margin-top:6px"><label>Zona</label><span>${sel('prn-area', [['screen', 'Lo que se ve en pantalla'], ['all', 'Todo el dibujo'], ['window', o.rect ? 'Ventana elegida' : 'Ventana… (elegir)']], o.area)} <button id="prn-pick" class="cnc-btn" style="margin-left:4px;width:auto;padding:3px 8px">Elegir ventana</button></span></div>
+      <div class="cnc-row"><label>Papel</label><span>${sel('prn-paper', Object.keys(PRINT_PAPERS).map(k => [k, k]), o.paper)} ${sel('prn-orient', [['auto', 'Orientación automática'], ['portrait', 'Vertical'], ['landscape', 'Horizontal']], o.orient)}</span></div>
+      <div class="cnc-row prn-pages"><label><input type="radio" name="prn-mode" value="fit" ${o.mode !== 'scale' ? 'checked' : ''}> Ajustar a</label><span><input id="prn-cols" type="number" min="1" max="20" step="1" value="${o.cols}"> × <input id="prn-rows" type="number" min="1" max="20" step="1" value="${o.rows}"> hojas (ancho × alto)</span></div>
+      <div class="cnc-row prn-pages"><label><input type="radio" name="prn-mode" value="scale" ${o.mode === 'scale' ? 'checked' : ''}> Escala</label><span>1 : <input id="prn-scale" type="number" min="0.01" step="1" value="${o.scaleN}" style="width:64px"> <span style="color:var(--text-secondary)">(1 = tamaño real)</span></span></div>
+      <div class="cnc-row" title="Franja repetida entre hojas contiguas para poder solaparlas y pegarlas"><label>Solape entre hojas (mm)</label><input id="prn-ov" type="number" min="0" step="1" value="${o.overlap}"></div>
+      <div class="cnc-row"><label>Márgenes (mm)</label><input id="prn-margin" type="number" min="0" step="1" value="${o.margin}"></div>
+      <div class="cnc-row"><label>Color</label><span>${sel('prn-color', [['color', 'Colores (blanco → negro)'], ['bw', 'Todo en negro']], o.color)} ${sel('prn-lw', [[0.13, 'Línea 0,13 mm'], [0.18, 'Línea 0,18 mm'], [0.25, 'Línea 0,25 mm'], [0.35, 'Línea 0,35 mm'], [0.5, 'Línea 0,5 mm']], o.lw)}</span></div>
+      <label class="prn-chk"><input id="prn-footer" type="checkbox" ${o.footer ? 'checked' : ''}> Pie: nombre, escala, nº de hoja (fila/columna) y fecha</label>
+      <label class="prn-chk"><input id="prn-bar" type="checkbox" ${o.bar ? 'checked' : ''}> Barra de escala (para comprobar la escala impresa)</label>
+      <div id="prn-prev" style="margin-top:6px"></div>
+      <div id="prn-sum" style="margin-top:4px"></div>
+      <div style="margin-top:4px;color:var(--text-secondary)">Para que la escala sea exacta, en el diálogo de impresión elige escala 100 % / «Tamaño real» (no «Ajustar a la página») y el mismo papel.</div>
+    </div>`;
+  const read = () => {
+    o.inc = {}; document.querySelectorAll('.prn-inc').forEach(cb => { o.inc[cb.dataset.k] = cb.checked; });
+    o.area = document.getElementById('prn-area').value;
+    o.paper = document.getElementById('prn-paper').value; o.orient = document.getElementById('prn-orient').value;
+    o.mode = (document.querySelector('input[name=prn-mode]:checked') || {}).value || 'fit';
+    o.cols = Math.max(1, Math.min(20, parseInt(document.getElementById('prn-cols').value) || 1));
+    o.rows = Math.max(1, Math.min(20, parseInt(document.getElementById('prn-rows').value) || 1));
+    o.scaleN = Math.max(0.01, parseFloat(document.getElementById('prn-scale').value) || 1);
+    o.overlap = Math.max(0, parseFloat(document.getElementById('prn-ov').value) || 0);
+    o.margin = Math.max(0, Math.min(40, parseFloat(document.getElementById('prn-margin').value) || 0));
+    o.color = document.getElementById('prn-color').value; o.lw = parseFloat(document.getElementById('prn-lw').value) || 0.25;
+    o.footer = document.getElementById('prn-footer').checked; o.bar = document.getElementById('prn-bar').checked;
+    return o;
+  };
+  showModal({ title: 'Imprimir', body, buttons: [
+    { label: 'Cancelar' },
+    { label: 'Imprimir', primary: true, onClick: () => {
+      read(); if (o.area === 'window' && !o.rect){ printSaveOpts(o); startPrintWindowPick(); return; }
+      printSaveOpts(o); setPrompt('Generando impresión…'); printRender(o, extras);
+    } }
+  ] });
+  const render = () => {
+    read();
+    if (o.area === 'window' && !o.rect){ document.getElementById('prn-prev').innerHTML = ''; document.getElementById('prn-sum').innerHTML = 'Pulsa «Elegir ventana» y arrastra en el dibujo.'; return; }
+    const B = printBounds(o, extras), lay = printLayout(o, B), n = lay.tiles.length;
+    document.getElementById('prn-prev').innerHTML = printPreviewSVG(lay, B);
+    const warn = n > 24 ? `<div style="color:#ff6b6b">✗ ${n} hojas: demasiadas. Reduce la escala o el número de hojas.</div>` : n > 6 ? `<div style="color:var(--accent-orange,#f5a623)">⚠ ${n} hojas</div>` : '';
+    document.getElementById('prn-sum').innerHTML = `<b>${n}</b> hoja(s) ${o.paper} ${lay.land ? 'horizontal' : 'vertical'} (${lay.cols} × ${lay.rows}) · escala <b>${printScaleTxt(lay.s)}</b> · zona ${stepFmt(B.width)} × ${stepFmt(B.height)} mm${n > 1 && lay.ov ? ` · solape ${stepFmt(lay.ov)} mm` : ''}${warn}`;
+  };
+  render();
+  const box = document.getElementById('app-modal-body');
+  box.querySelectorAll('input, select').forEach(el => { el.addEventListener('change', render); if (el.type === 'number') el.addEventListener('input', render); });
+  document.getElementById('prn-pick').addEventListener('click', () => { read(); printSaveOpts(o); closeModal(); startPrintWindowPick(); });
+}
+// colores para papel: blanco → negro; fondos oscuros fuera; «todo en negro» opcional
+function printFixColors(svgEl, mode){
+  const lum = c => { const m = /^#([0-9a-f]{6})$/i.exec(c || ''); if (!m) { const r = /rgba?\(([^)]+)\)/.exec(c || ''); if (!r) return null; const v = r[1].split(',').map(Number); return (0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]) / 255; } const n = parseInt(m[1], 16); return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; };
+  svgEl.querySelectorAll('*').forEach(el => {
+    const st = el.getAttribute('stroke'), fl = el.getAttribute('fill'), isText = el.tagName.toLowerCase() === 'text' || el.tagName.toLowerCase() === 'tspan';
+    if (st && st !== 'none'){ const L = lum(st); if (mode === 'bw' || (L != null && L > 0.85)) el.setAttribute('stroke', '#000'); }
+    if (fl && fl !== 'none'){
+      const L = lum(fl);
+      if (isText){ if (mode === 'bw' || (L != null && L > 0.85)) el.setAttribute('fill', '#000'); }
+      else if (mode === 'bw' || (L != null && (L < 0.3 || L > 0.85))) el.setAttribute('fill', 'none');
+    }
+  });
+}
+function printRender(o, extras){
+  const B = printBounds(o, extras), lay = printLayout(o, B);
+  if (lay.tiles.length > 24){ setPrompt(`Impresión cancelada: ${lay.tiles.length} hojas (máx. 24)`); return; }
+  // exportar solo dibujo + capas auxiliares elegidas
+  const vis = CNC_UTILITY_LAYERS.map(l => l.visible);
+  CNC_UTILITY_LAYERS.forEach(l => { const e = extras.find(x => x.layer === l); l.visible = !!(e && o.inc[e.key]); });
   const shadowBackups = [];
   state.selectedItems.forEach(it => { shadowBackups.push({ item: it, color: it.shadowColor }); it.shadowColor = null; });
   if (state.hoveredItem){ shadowBackups.push({ item: state.hoveredItem, color: state.hoveredItem.shadowColor }); state.hoveredItem.shadowColor = null; }
-  let svg;
-  try { svg = project.exportSVG({ asString: true, bounds: bounds }); }
-  finally {
-    utilityLayers.forEach((l, i) => l.visible = prevVisibility[i]);
-    colorBackups.forEach(b => b.item.strokeColor = b.color);
-    shadowBackups.forEach(b => b.item.shadowColor = b.color);
-  }
-  openPrintWindow(svg);
-}
-function openPrintWindow(svgString){
+  let svgStr;
+  try { svgStr = project.exportSVG({ asString: true, bounds: B }); }
+  finally { CNC_UTILITY_LAYERS.forEach((l, i) => l.visible = vis[i]); shadowBackups.forEach(b => b.item.shadowColor = b.color); }
+  const doc = new DOMParser().parseFromString(svgStr, 'image/svg+xml');
+  const root = doc.documentElement;
+  printFixColors(root, o.color);
+  const inner = Array.from(root.childNodes).map(n => new XMLSerializer().serializeToString(n)).join('');
+  const nT = lay.tiles.length, date = new Date().toLocaleDateString('es-ES');
+  const name = (typeof jobName !== 'undefined' && jobName) ? jobName : 'dibujo';
+  const pages = lay.tiles.map((t, i) => {
+    const vb = `${t.x.toFixed(4)} ${t.y.toFixed(4)} ${t.w.toFixed(4)} ${t.h.toFixed(4)}`;   // exportSVG conserva las coordenadas del dibujo
+    // marcas de solape: dónde empieza la franja repetida con la hoja vecina
+    let ovm = '';
+    if (lay.ov > 0 && nT > 1){
+      const o2 = lay.ov;
+      if (t.c > 0) ovm += `<line x1="${o2}" y1="0" x2="${o2}" y2="${lay.ch}"/>`;
+      if (t.c < lay.cols - 1) ovm += `<line x1="${lay.cw - o2}" y1="0" x2="${lay.cw - o2}" y2="${lay.ch}"/>`;
+      if (t.r > 0) ovm += `<line x1="0" y1="${o2}" x2="${lay.cw}" y2="${o2}"/>`;
+      if (t.r < lay.rows - 1) ovm += `<line x1="0" y1="${lay.ch - o2}" x2="${lay.cw}" y2="${lay.ch - o2}"/>`;
+    }
+    let bar = '';
+    if (o.bar){
+      const target = 40 / lay.s; const p10 = Math.pow(10, Math.floor(Math.log10(target)));
+      const Lw = [1, 2, 5, 10].map(m => m * p10).reduce((a, b) => Math.abs(b * lay.s - 40) < Math.abs(a * lay.s - 40) ? b : a);
+      const bl = Lw * lay.s;
+      bar = `<svg class="bar" width="${(bl + 2).toFixed(2)}mm" height="5mm" viewBox="-1 0 ${(bl + 2).toFixed(2)} 5"><path d="M0 1V4H${bl.toFixed(3)}V1M${(bl / 2).toFixed(3)} 2.5V4" fill="none" stroke="#000" stroke-width="0.25"/></svg><span>${stepFmt(Lw)} mm</span>`;
+    }
+    const foot = (o.footer || o.bar) ? `<div class="foot" style="height:${lay.fh}mm">${o.bar ? `<div class="barw">${bar}</div>` : ''}${o.footer ? `<div class="txt">${escapeHtml(name)} · escala ${printScaleTxt(lay.s)} · hoja ${i + 1}/${nT}${nT > 1 ? ` (fila ${t.r + 1}, col. ${t.c + 1})` : ''} · ${o.paper} · ${date} · CAD Pro + CNC v${APP_VERSION}</div>` : ''}</div>` : '';
+    return `<div class="page"><div class="area" style="left:${o.margin}mm;top:${o.margin}mm;width:${lay.cw}mm;height:${lay.ch}mm">
+      <svg class="drw" width="${lay.cw}mm" height="${lay.ch}mm" viewBox="${vb}" preserveAspectRatio="none"><use href="#prn-drw"/></svg>
+      ${ovm ? `<svg class="ovm" width="${lay.cw}mm" height="${lay.ch}mm" viewBox="0 0 ${lay.cw} ${lay.ch}">${ovm}</svg>` : ''}
+      </div><div style="position:absolute;left:${o.margin}mm;top:${o.margin + lay.ch}mm;width:${lay.cw}mm">${foot}</div></div>`;
+  }).join('');
+  const css = `@page{size:${lay.pw}mm ${lay.ph}mm;margin:0}
+    html,body{margin:0;padding:0;background:#888}
+    .page{position:relative;width:${lay.pw}mm;height:${lay.ph}mm;background:#fff;overflow:hidden;margin:10px auto;box-shadow:0 2px 8px rgba(0,0,0,.4);page-break-after:always;break-after:page}
+    .page:last-child{page-break-after:auto;break-after:auto}
+    .area{position:absolute;overflow:hidden}
+    .area svg{position:absolute;left:0;top:0}
+    #prn-drw *{vector-effect:non-scaling-stroke}
+    #prn-drw [stroke]:not([stroke="none"]){stroke-width:${o.lw}mm}
+    .ovm line{stroke:#999;stroke-width:0.15;stroke-dasharray:2 1.5}
+    .foot{display:flex;align-items:center;gap:4mm;font:2.6mm/1.2 Arial,sans-serif;color:#333;padding-top:1.5mm;box-sizing:border-box}
+    .barw{display:flex;align-items:center;gap:1.5mm;white-space:nowrap}
+    .txt{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+    @media print{html,body{background:#fff}.page{margin:0;box-shadow:none}}`;
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Imprimir · ${escapeHtml(name)}</title><style>${css}</style></head><body>
+    <svg width="0" height="0" style="position:absolute"><defs><g id="prn-drw">${inner}</g></defs></svg>${pages}
+    <script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script></body></html>`;
   const win = window.open('', '_blank');
-  if (!win){ setPrompt('Permite ventanas emergentes'); return; }
-  win.document.write('<!DOCTYPE html><html><head><title>Imprimir</title><style>' +
-    'html,body{margin:0;padding:0;background:#fff}.sheet{padding:24px;display:flex;align-items:center;justify-content:center;min-height:100vh;box-sizing:border-box}svg{max-width:100%;height:auto}@media print{.sheet{padding:0;min-height:0}}' +
-    '</style></head><body><div class="sheet">' + svgString + '</div>' +
-    '<script>window.onload=function(){setTimeout(function(){window.print();},250);};<' + '/script></body></html>');
-  win.document.close();
+  if (!win){ setPrompt('Permite ventanas emergentes para imprimir'); return; }
+  win.document.write(html); win.document.close();
+  setPrompt(`Impresión: ${nT} hoja(s) ${o.paper} · escala ${printScaleTxt(lay.s)}`);
 }
+// compatibilidad: la ventana de selección vuelve al diálogo con el rectángulo elegido
+function generatePrintView(bounds){ printDialog(bounds); }
 function startPrintWindowPick(){
   state.pickingPrintWindow = true;
   state.printPickStart = null; state.printPickRect = null;
@@ -9084,17 +9270,7 @@ function updateNavigator(){
   ctx.strokeRect(vx * scale + offsetX, vy * scale + offsetY, vw * scale, vh * scale);
 }
 view.on('change', () => { if (navContainer.classList.contains('visible')) updateNavigator(); });
-document.getElementById('qa-print').addEventListener('click', () => {
-  showModal({
-    title: 'Imprimir',
-    body: 'Elige qué parte del dibujo quieres imprimir.',
-    buttons: [
-      { label: 'Cancelar' },
-      { label: 'Ventana de selección', onClick: startPrintWindowPick },
-      { label: 'Todo el dibujo', primary: true, onClick: () => generatePrintView(getContentBounds()) }
-    ]
-  });
-});
+document.getElementById('qa-print').addEventListener('click', () => printDialog());
 let resizeRAF = null;
 function syncViewSize(){
   const container = document.getElementById('canvas-container');
