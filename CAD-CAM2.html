@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.36</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.37</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1077,7 +1077,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.36
+   CAD Pro + CNC — v12.37
+   v12.37: STEP en cuadrícula: separación horizontal (entre piezas de una fila) y vertical (entre filas) independientes
    v12.36: STEP en cuadrícula: la separación solo entre piezas; las piezas se ajustan a 0 contra los bordes de la zona de trabajo; aviso si las entradas/salidas salen de la zona
    v12.35: STEP: varias piezas a la vez (varios archivos o piezas), giro y cantidad por pieza, colocación en cuadrícula dentro de la zona de trabajo (1180×2380 por defecto) con separación y cotas; botón «Borrar import.» y opción de limpiar importaciones anteriores
    v12.34: STEP: se respetan los agujeros de esquina (dog-bones) por defecto; en las esquinas interiores vivas de los encajes la fresa entra por la bisectriz (45°) hasta el vértice
@@ -1130,7 +1131,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.36';
+const APP_VERSION = '12.37';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -7603,7 +7604,11 @@ function stepLoadOpts(){
   const def = { ext: 6, extra: 0.3, mode: 'rebajes', ops: true, straight: false, relief: true, areaW: 1180, areaH: 2380, gap: 20, clearPrev: true, autoRot: false };
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('cadcnc.stepopts.v1') || '{}') || {}; } catch (e){ saved = {}; }
-  return Object.assign(def, saved, window._stepLastOpts || {});
+  const o = Object.assign(def, saved, window._stepLastOpts || {});
+  // v12.37: separación horizontal (entre piezas de una fila) y vertical (entre filas) por separado
+  if (o.gapX == null) o.gapX = o.gap;
+  if (o.gapY == null) o.gapY = o.gap;
+  return o;
 }
 function stepSaveOpts(o){ window._stepLastOpts = o; try { localStorage.setItem('cadcnc.stepopts.v1', JSON.stringify(o)); } catch (e){} }
 
@@ -7643,8 +7648,9 @@ function stepPieceDims(a, rot){
   return ((rot || 0) % 180) ? [h, w] : [w, h];
 }
 // Colocación en filas (FFDH): de mayor a menor alto; cada pieza en la primera fila donde quepa.
-// v12.36: la separación `gap` solo se aplica entre piezas; las piezas se ajustan a 0 contra los bordes de la zona.
-function stepLayout(pieces, AW, AH, gap, autoRot){
+// v12.36: la separación solo se aplica entre piezas; las piezas se ajustan a 0 contra los bordes de la zona.
+// v12.37: gx = separación horizontal (dentro de una fila), gy = vertical (entre filas).
+function stepLayout(pieces, AW, AH, gx, gy, autoRot){
   const items = [];
   pieces.forEach((p, idx) => {
     if (!p.on) return;
@@ -7662,17 +7668,17 @@ function stepLayout(pieces, AW, AH, gap, autoRot){
     let row = null, c = null;
     for (const cc of cands){ row = rows.find(r => r.x + cc.w <= AW + E && cc.h <= r.h + E); if (row){ c = cc; break; } }
     if (!row){
-      const y = rows.length ? rows[rows.length - 1].y + rows[rows.length - 1].h + gap : 0;
+      const y = rows.length ? rows[rows.length - 1].y + rows[rows.length - 1].h + gy : 0;
       c = cands.find(cc => cc.w <= AW + E && y + cc.h <= AH + E);
       if (!c){ over.push(it); continue; }
       row = { y, h: c.h, x: 0, items: [] }; rows.push(row);
     }
     it.w = c.w; it.h = c.h; it.rot = c.rot;
-    it.x = row.x; it.y = row.y; row.x += it.w + gap; row.items.push(it); placed.push(it);
+    it.x = row.x; it.y = row.y; row.x += it.w + gx; row.items.push(it); placed.push(it);
   }
   return { placed, over, rows };
 }
-function stepLayoutSVG(pieces, lay, AW, AH, gap){
+function stepLayoutSVG(pieces, lay, AW, AH, gx, gy){
   const BW = 330, BH = 330, k = Math.min((BW - 20) / AW, (BH - 20) / AH);
   const X = x => (10 + x * k).toFixed(1), Y = y => (BH - 10 - y * k).toFixed(1);
   let svg = `<svg viewBox="0 0 ${BW} ${BH}" width="100%" style="max-height:330px;background:rgba(127,127,127,.08);border-radius:6px;display:block">`;
@@ -7685,7 +7691,7 @@ function stepLayoutSVG(pieces, lay, AW, AH, gap){
     svg += `<path d="${d}" fill="rgba(77,171,247,.18)" stroke="#4dabf7" stroke-width="1"/>`;
     svg += `<text x="${X(it.x + it.w / 2)}" y="${Y(it.y + it.h / 2)}" font-size="11" text-anchor="middle" dominant-baseline="middle" fill="currentColor">${it.idx + 1}</text>`;
   }
-  svg += `<text x="12" y="${BH - 1}" font-size="9" fill="#f5a623">0,0 · ${stepFmt(AW)} × ${stepFmt(AH)} · sep. ${stepFmt(gap)}</text></svg>`;
+  svg += `<text x="12" y="${BH - 1}" font-size="9" fill="#f5a623">0,0 · ${stepFmt(AW)} × ${stepFmt(AH)} · sep. X ${stepFmt(gx)} · Y ${stepFmt(gy)}</text></svg>`;
   return svg;
 }
 // Quita las piezas importadas (capas STEP_* y las de v12.32–v12.34), marcas y sus operaciones
@@ -7743,7 +7749,7 @@ function stepImportDialog(pieces, errors){
       </div>
       ${errors.length ? `<div style="color:var(--accent-orange,#f5a623);margin-bottom:6px">${errors.map(e => '⚠ ' + escapeHtml(e)).join('<br>')}</div>` : ''}
       <div class="cnc-row"><label>Zona de trabajo X × Y (mm)</label><span><input id="step-aw" type="number" step="10" min="10" value="${prev.areaW}" style="width:64px"> × <input id="step-ah" type="number" step="10" min="10" value="${prev.areaH}" style="width:64px"></span></div>
-      <div class="cnc-row" title="Distancia entre tableros (contra los bordes de la zona van a 0). Mínimo: sobrepaso + radio de fresa + 1 mm, para que la entrada/salida de una pieza no toque la de al lado"><label>Separación entre piezas (mm)</label><input id="step-gap" type="number" step="1" min="0" value="${prev.gap}"></div>
+      <div class="cnc-row" title="X: entre piezas de una misma fila. Y: entre filas. Contra los bordes de la zona van a 0. Mínimo: sobrepaso + radio de fresa + 1 mm, para que la entrada/salida de una pieza no toque la de al lado"><label>Separación entre piezas X × Y (mm)</label><span><input id="step-gapx" type="number" step="1" min="0" value="${prev.gapX}" style="width:64px"> × <input id="step-gapy" type="number" step="1" min="0" value="${prev.gapY}" style="width:64px"></span></div>
       <label class="step-chk" title="Si una pieza no cabe con el giro elegido, prueba girada 90°. Desmarcado si importa la dirección de la veta"><input id="step-autorot" type="checkbox" ${prev.autoRot ? 'checked' : ''}> Girar 90° las piezas que así quepan</label>
       <div id="step-layout" style="margin:4px 0 2px"></div>
       <div id="step-layout-msg" style="margin-bottom:8px"></div>
@@ -7769,7 +7775,8 @@ function stepImportDialog(pieces, errors){
     autoRot: document.getElementById('step-autorot').checked,
     areaW: Math.max(10, parseFloat(document.getElementById('step-aw').value) || 1180),
     areaH: Math.max(10, parseFloat(document.getElementById('step-ah').value) || 2380),
-    gap: Math.max(0, parseFloat(document.getElementById('step-gap').value) || 0)
+    gapX: Math.max(0, parseFloat(document.getElementById('step-gapx').value) || 0),
+    gapY: Math.max(0, parseFloat(document.getElementById('step-gapy').value) || 0)
   });
   const readRows = () => document.querySelectorAll('#step-rows tr').forEach(tr => {
     const p = pieces[+tr.dataset.i];
@@ -7781,18 +7788,18 @@ function stepImportDialog(pieces, errors){
     { label: 'Cancelar' },
     { label: 'Importar', primary: true, onClick: () => {
       readRows(); const o = readOpts(); stepSaveOpts(o);
-      const mg = minGap(); o.gapUsed = Math.max(o.gap, o.mode === 'no' ? 0 : mg);
+      const mg = o.mode === 'no' ? 0 : minGap(); o.gxUsed = Math.max(o.gapX, mg); o.gyUsed = Math.max(o.gapY, mg);
       try { stepApplyLayout(pieces, o); }
       catch (err){ console.error(err); setPrompt('Error al importar STEP: ' + err.message); }
     } }
   ] });
   const render = () => {
     readRows(); const o = readOpts(); const mg = minGap();
-    const g = Math.max(o.gap, o.mode === 'no' ? 0 : mg);
-    const lay = stepLayout(pieces, o.areaW, o.areaH, g, o.autoRot);
-    document.getElementById('step-layout').innerHTML = stepLayoutSVG(pieces, lay, o.areaW, o.areaH, g);
+    const m0 = o.mode === 'no' ? 0 : mg, gx = Math.max(o.gapX, m0), gy = Math.max(o.gapY, m0);
+    const lay = stepLayout(pieces, o.areaW, o.areaH, gx, gy, o.autoRot);
+    document.getElementById('step-layout').innerHTML = stepLayoutSVG(pieces, lay, o.areaW, o.areaH, gx, gy);
     const msg = [];
-    if (g > o.gap + 1e-9) msg.push(`<span style="color:var(--accent-orange,#f5a623)">⚠ Separación subida a ${stepFmt(g)} mm (sobrepaso + radio de fresa + 1): con menos, la entrada/salida tocaría la pieza de al lado</span>`);
+    if (gx > o.gapX + 1e-9 || gy > o.gapY + 1e-9) msg.push(`<span style="color:var(--accent-orange,#f5a623)">⚠ Separación subida a ${stepFmt(m0)} mm como mínimo (sobrepaso + radio de fresa + 1): con menos, la entrada/salida tocaría la pieza de al lado</span>`);
     msg.push(`${lay.placed.length} tablero(s) colocado(s)`);
     if (lay.over.length){
       const m = new Map(); for (const it of lay.over) m.set(it.idx, (m.get(it.idx) || 0) + 1);
@@ -7807,7 +7814,7 @@ function stepImportDialog(pieces, errors){
 function stepApplyLayout(pieces, opts){
   const C = cncState.clipperInstance;
   if (!cncState.clipperReady || !C) throw new Error('El motor de offsets aún no está listo; reintenta en unos segundos');
-  const lay = stepLayout(pieces, opts.areaW, opts.areaH, opts.gapUsed, opts.autoRot);
+  const lay = stepLayout(pieces, opts.areaW, opts.areaH, opts.gxUsed, opts.gyUsed, opts.autoRot);
   if (!lay.placed.length) throw new Error('Ninguna pieza cabe en la zona de trabajo');
   saveState();
   let cleared = null;
@@ -7834,11 +7841,12 @@ function stepApplyLayout(pieces, opts){
   const M = stepMarksLayer;
   const mkPath = (segs, col, dash) => { const p = new Path({ segments: segs.map(q => new Point(q[0], -q[1])) }); p.strokeColor = col; p.strokeWidth = 1; p.strokeScaling = false; if (dash) p.dashArray = dash; M.addChild(p); return p; };
   const mkText = (x, y, txt, size, col, just) => { const t = new PointText(new Point(x, -y)); t.content = txt; t.fontSize = size; t.fillColor = col; t.justification = just || 'center'; t.fontFamily = 'sans-serif'; M.addChild(t); return t; };
-  const AW = opts.areaW, AH = opts.areaH, g = opts.gapUsed;
+  const AW = opts.areaW, AH = opts.areaH, gx = opts.gxUsed, gy = opts.gyUsed;
+  const sepTxt = Math.abs(gx - gy) < 1e-9 ? `${stepFmt(gx)} mm` : `X ${stepFmt(gx)} mm · Y ${stepFmt(gy)} mm`;
   mkPath([[0, 0], [AW, 0], [AW, AH], [0, AH], [0, 0]], '#f5a623', [8, 5]);
-  mkText(4, AH + Math.max(6, AW / 200), `Zona de trabajo ${stepFmt(AW)} × ${stepFmt(AH)} · separación ${stepFmt(g)} mm`, Math.max(14, Math.min(AW, AH) / 45), '#f5a623', 'left');
+  mkText(4, AH + Math.max(6, AW / 200), `Zona de trabajo ${stepFmt(AW)} × ${stepFmt(AH)} · separación ${sepTxt}`, Math.max(14, Math.min(AW, AH) / 45), '#f5a623', 'left');
   // cota: línea con topes y el valor junto a ella (texto de 10 mm mínimo; se lee al acercar)
-  const fs = Math.max(10, Math.min(30, g * 0.9));
+  const fs = Math.max(10, Math.min(30, Math.min(gx, gy) * 0.9));
   const dimH = (x0, x1, y) => { mkPath([[x0, y], [x1, y]], '#f5a623'); mkPath([[x0, y - 4], [x0, y + 4]], '#f5a623'); mkPath([[x1, y - 4], [x1, y + 4]], '#f5a623'); const t = mkText((x0 + x1) / 2, y + 6, stepFmt(x1 - x0), fs, '#f5a623', 'left'); t.rotate(-90, new Point((x0 + x1) / 2, -(y + 6))); t.position = new Point((x0 + x1) / 2, -(y + 6 + t.bounds.height / 2)); };
   const dimV = (x, y0, y1) => { mkPath([[x, y0], [x, y1]], '#f5a623'); mkPath([[x - 4, y0], [x + 4, y0]], '#f5a623'); mkPath([[x - 4, y1], [x + 4, y1]], '#f5a623'); const t = mkText(x + 6, (y0 + y1) / 2, stepFmt(y1 - y0), fs, '#f5a623', 'left'); t.position = new Point(x + 6 + t.bounds.width / 2, -(y0 + y1) / 2); };
   for (const row of lay.rows){
@@ -7894,7 +7902,7 @@ function stepApplyLayout(pieces, opts){
   const lines = [...perPiece].map(([i, v]) => `<div style="margin-top:6px"><b>${i + 1}. ${escapeHtml(pieces[i].name)}</b>${v.n > 1 ? ` ×${v.n}` : ''}${v.rotN ? ` (${v.rotN} girada(s) 90° para caber)` : ''} — ${stepFmt(v.r.W)} × ${stepFmt(v.r.H)} × ${stepFmt(v.r.T)} mm<br>${v.r.report.map(escapeHtml).join('<br>')}${v.warns.length ? '<div style="color:var(--accent-orange,#f5a623)">' + v.warns.map(w => '⚠ ' + escapeHtml(w)).join('<br>') + '</div>' : ''}</div>`);
   const thkSet = new Set(results.map(x => stepFmt(x.r.T)));
   showModal({ title: 'STEP importado', body: `<div style="font-size:12px;line-height:1.5;max-height:60vh;overflow:auto">
-      <b>${lay.placed.length}</b> tablero(s) en la zona ${stepFmt(AW)} × ${stepFmt(AH)} mm, separación entre piezas ${stepFmt(g)} mm, ajustadas a 0 contra los bordes (origen 0,0 en la esquina inferior izquierda de la zona)
+      <b>${lay.placed.length}</b> tablero(s) en la zona ${stepFmt(AW)} × ${stepFmt(AH)} mm, separación entre piezas ${sepTxt}, ajustadas a 0 contra los bordes (origen 0,0 en la esquina inferior izquierda de la zona)
       ${outMsg ? `<div style="color:var(--accent-orange,#f5a623)">${escapeHtml(outMsg)}</div>` : ''}
       ${lay.over.length ? `<div style="color:#ff6b6b">✗ ${lay.over.length} tablero(s) no caben y se han dejado fuera</div>` : ''}
       ${cleared ? `<div style="color:var(--text-secondary)">Borrado lo anterior: ${cleared.layers} capa(s), ${cleared.ops} operación(es)</div>` : ''}
