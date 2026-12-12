@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.34</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.35</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -712,7 +712,7 @@ details.cnc-more[open] > summary::before{content:'▾ '}
   <div class="separator"></div>
   <button id="qa-print" title="Imprimir"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><rect x="4" y="9" width="16" height="8" rx="1"/><path d="M6 17v4h12v-4"/></svg></button>
   <button id="qa-navigator" title="Mini mapa"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg></button>
-  <input type="file" id="file-input-import" class="file-input-hidden" accept=".dxf,.dwg,.step,.stp">
+  <input type="file" id="file-input-import" class="file-input-hidden" accept=".dxf,.dwg,.step,.stp" multiple>
 </div>
 
 <div id="ribbon">
@@ -783,6 +783,7 @@ details.cnc-more[open] > summary::before{content:'▾ '}
         <button class="ribbon-btn" id="ribbon-job-open" title="Abrir trabajo guardado (.cadcnc)"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Abrir trabajo</span><span class="tooltip">Abrir trabajo (Ctrl+O)</span></button>
         <button class="ribbon-btn" id="ribbon-job-save" title="Guardar trabajo (.cadcnc)"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></svg><span>Guardar trabajo</span><span class="tooltip">Guardar trabajo (Ctrl+S)</span></button>
         <button class="ribbon-btn" id="ribbon-import" title="Importar DXF o STEP"><svg viewBox="0 0 24 24"><polygon points="3,3 21,3 21,21 3,21"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg><span>Importar</span><span class="tooltip">Importar DXF o STEP (pieza plana: crea rebajes, cajeados y taladros)</span></button>
+        <button class="ribbon-btn" id="ribbon-step-clear" title="Borrar las piezas importadas de STEP"><svg viewBox="0 0 24 24"><polyline points="4,7 20,7"/><path d="M9 7V4h6v3"/><rect x="6" y="7" width="12" height="13" rx="1"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg><span>Borrar import.</span><span class="tooltip">Borrar piezas importadas de STEP (tableros, marcas y sus operaciones)</span></button>
         <button class="ribbon-btn" id="ribbon-export" title="Exportar DXF"><svg viewBox="0 0 24 24"><polygon points="3,3 21,3 21,21 3,21"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/><polygon points="8,16 16,16 14,19 10,19" fill="currentColor" stroke="none"/></svg><span>Exportar</span><span class="tooltip">Exportar DXF</span></button>
       </div>
     </div>
@@ -1076,7 +1077,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.34
+   CAD Pro + CNC — v12.35
+   v12.35: STEP: varias piezas a la vez (varios archivos o piezas), giro y cantidad por pieza, colocación en cuadrícula dentro de la zona de trabajo (1180×2380 por defecto) con separación y cotas; botón «Borrar import.» y opción de limpiar importaciones anteriores
    v12.34: STEP: se respetan los agujeros de esquina (dog-bones) por defecto; en las esquinas interiores vivas de los encajes la fresa entra por la bisectriz (45°) hasta el vértice
    v12.33: STEP: los encajes del contorno se cortan como trayectoria abierta (solo el borde que entra hacia dentro, entrada/salida recta por fuera, sin repasar el perímetro); cajeados rectos (quita dog-bones) y prolongación recta de los abiertos; giro de la pieza 0/90/180/270 con vista previa
    v12.32: importar STEP de piezas planas (geometría exacta): detecta espesor y cara, dibuja por capas y crea taladros, cajeados, cortes pasantes y rebajes del contorno con sobrepaso exterior (6 mm por defecto); avisa de lo que no es 2,5D y de esquinas que la fresa no alcanza
@@ -1127,7 +1129,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.34';
+const APP_VERSION = '12.35';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -5309,7 +5311,8 @@ function buildCNCProgram(){
   const org = cncWorkOrigin(plate);
   const simOx = org.x, simOy = org.y;
   const emit = (txt, block) => {
-    if (lines.length >= MAX_GCODE_LINES * 1.5) return;
+    // sin tope: truncar el programa dejaría un fichero incompleto (sin M30) que la máquina ejecutaría a medias.
+    // La vista del panel ya limita lo que se pinta (MAX_GCODE_LINES).
     lines.push(sanitizeComment(txt));
     lineBlocks.push(block === undefined ? -1 : block);
   };
@@ -7587,84 +7590,310 @@ function stepCornerIssues(loop, toolR, region){
 }
 
 // ── Diálogo e importación ──────────────────────────────────────────────
-function importSTEP(file){
-  const reader = new FileReader();
-  reader.onload = ev => {
-    let data;
-    try { data = stepReadSolids(ev.target.result); }
-    catch (err){ console.error(err); showModal({ title: 'STEP no válido', body: escapeHtml(err.message), buttons: [{ label: 'OK', primary: true }] }); return; }
-    if (!data.solids.length){ showModal({ title: 'STEP sin sólidos', body: 'El archivo no contiene ningún sólido (B-rep).', buttons: [{ label: 'OK', primary: true }] }); return; }
-    const analyses = data.solids.map(s => { try { return stepAnalyzeSolid(s); } catch (e){ return { error: e.message }; } });
-    stepImportDialog(data, analyses, file.name);
-  };
-  reader.readAsText(file);
-}
 function stepFmt(x){ return (Math.round(x * 100) / 100).toString().replace('.', ','); }
-function stepImportDialog(data, analyses, fname){
-  const fbase = String(fname || 'STEP').replace(/\.(step|stp)$/i, '');
-  const pname = (data.name && data.name.length <= 24 && !/translator|^\s*$/i.test(data.name)) ? data.name : fbase;
-  const okIdx = analyses.map((a, i) => a.error ? -1 : i).filter(i => i >= 0);
-  if (!okIdx.length){ showModal({ title: 'STEP no soportado', body: escapeHtml(analyses[0].error || 'Sin piezas válidas'), buttons: [{ label: 'OK', primary: true }] }); return; }
-  const dims = a => { const xs = a.outline.pts.map(p => p[0]), ys = a.outline.pts.map(p => p[1]); return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]; };
-  const solidOpts = okIdx.map(i => { const a = analyses[i], d = dims(a); return `<option value="${i}">Pieza ${i + 1}: ${stepFmt(d[0])} × ${stepFmt(d[1])} × ${stepFmt(a.T)} mm</option>`; }).join('');
-  const prev = Object.assign({ ext: 6, extra: 0.3, mode: 'rebajes', ops: true, rot: 0, straight: false, relief: true }, window._stepLastOpts || {});
+// Capa auxiliar de marcas de importación (tableros, zona de trabajo, cotas, rótulos):
+// no se exporta, no se selecciona y no se mecaniza.
+const stepMarksLayer = new Layer(); stepMarksLayer.name = 'stepMarks'; project.addLayer(stepMarksLayer);
+CNC_UTILITY_LAYERS.push(stepMarksLayer);
+project.activeLayer = activeLayer;
+const STEP_LAYER_RX = /^STEP_|_(TABLERO|PIEZA|REBAJES|PASANTE|TALADROS|CAJEADOS)$/;
+
+function stepLoadOpts(){
+  const def = { ext: 6, extra: 0.3, mode: 'rebajes', ops: true, straight: false, relief: true, areaW: 1180, areaH: 2380, gap: 20, clearPrev: true, autoRot: false };
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('cadcnc.stepopts.v1') || '{}') || {}; } catch (e){ saved = {}; }
+  return Object.assign(def, saved, window._stepLastOpts || {});
+}
+function stepSaveOpts(o){ window._stepLastOpts = o; try { localStorage.setItem('cadcnc.stepopts.v1', JSON.stringify(o)); } catch (e){} }
+
+// Lee uno o varios archivos STEP; cada sólido es una pieza
+function importSTEP(files){
+  files = Array.isArray(files) ? files : (files && files.length !== undefined ? Array.from(files) : [files]);
+  Promise.all(files.map(f => new Promise(res => {
+    const r = new FileReader();
+    r.onload = e => res({ f, text: e.target.result });
+    r.onerror = () => res({ f, text: null });
+    r.readAsText(f);
+  }))).then(list => {
+    const pieces = [], errors = [];
+    for (const { f, text } of list){
+      if (text == null){ errors.push(`${f.name}: no se pudo leer`); continue; }
+      let data;
+      try { data = stepReadSolids(text); } catch (e){ errors.push(`${f.name}: ${e.message}`); continue; }
+      if (!data.solids.length){ errors.push(`${f.name}: no contiene sólidos`); continue; }
+      const fbase = f.name.replace(/\.(step|stp)$/i, '');
+      const pname = (data.name && data.name.length <= 24 && !/translator|^\s*$/i.test(data.name)) ? data.name : fbase;
+      data.solids.forEach((sol, i) => {
+        let a;
+        try { a = stepAnalyzeSolid(sol); } catch (e){ errors.push(`${f.name}${data.solids.length > 1 ? ' pieza ' + (i + 1) : ''}: ${e.message}`); return; }
+        pieces.push({ name: data.solids.length > 1 ? `${pname}-${i + 1}` : pname, file: f.name, a, rot: 0, qty: 1, on: true });
+      });
+    }
+    if (!pieces.length){
+      showModal({ title: 'STEP no válido', body: errors.map(escapeHtml).join('<br>') || 'Sin piezas válidas', buttons: [{ label: 'OK', primary: true }] });
+      return;
+    }
+    stepImportDialog(pieces, errors);
+  });
+}
+function stepPieceDims(a, rot){
+  const xs = a.outline.pts.map(p => p[0]), ys = a.outline.pts.map(p => p[1]);
+  const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+  return ((rot || 0) % 180) ? [h, w] : [w, h];
+}
+// Colocación en filas (FFDH): de mayor a menor alto; cada pieza en la primera fila donde quepa.
+// La separación `gap` se aplica entre piezas y también hasta los bordes de la zona de trabajo.
+function stepLayout(pieces, AW, AH, gap, autoRot){
+  const items = [];
+  pieces.forEach((p, idx) => {
+    if (!p.on) return;
+    const [w, h] = stepPieceDims(p.a, p.rot);
+    const q = Math.max(1, Math.min(200, parseInt(p.qty) || 1));
+    for (let k = 0; k < q; k++) items.push({ p, idx, k, w, h, rot: p.rot });
+  });
+  items.sort((A, B) => (B.h - A.h) || (B.w - A.w));
+  const rows = [], placed = [], over = [];
+  const E = 1e-6;
+  for (const it of items){
+    // orientación elegida y, si se permite, girada 90° (solo si la elegida no cabe)
+    const cands = [{ w: it.w, h: it.h, rot: it.rot }];
+    if (autoRot && Math.abs(it.w - it.h) > E) cands.push({ w: it.h, h: it.w, rot: (it.rot + 90) % 360 });
+    let row = null, c = null;
+    for (const cc of cands){ row = rows.find(r => r.x + cc.w + gap <= AW + E && cc.h <= r.h + E); if (row){ c = cc; break; } }
+    if (!row){
+      const y = rows.length ? rows[rows.length - 1].y + rows[rows.length - 1].h + gap : gap;
+      c = cands.find(cc => gap + cc.w + gap <= AW + E && y + cc.h + gap <= AH + E);
+      if (!c){ over.push(it); continue; }
+      row = { y, h: c.h, x: gap, items: [] }; rows.push(row);
+    }
+    it.w = c.w; it.h = c.h; it.rot = c.rot;
+    it.x = row.x; it.y = row.y; row.x += it.w + gap; row.items.push(it); placed.push(it);
+  }
+  return { placed, over, rows };
+}
+function stepLayoutSVG(pieces, lay, AW, AH, gap){
+  const BW = 330, BH = 330, k = Math.min((BW - 20) / AW, (BH - 20) / AH);
+  const X = x => (10 + x * k).toFixed(1), Y = y => (BH - 10 - y * k).toFixed(1);
+  let svg = `<svg viewBox="0 0 ${BW} ${BH}" width="100%" style="max-height:330px;background:rgba(127,127,127,.08);border-radius:6px;display:block">`;
+  svg += `<rect x="10" y="${Y(AH)}" width="${(AW * k).toFixed(1)}" height="${(AH * k).toFixed(1)}" fill="none" stroke="#f5a623" stroke-dasharray="4 3"/>`;
+  for (const it of lay.placed){
+    const R = stepRotFn(it.rot);
+    const rp = it.p.a.outline.pts.map(R);
+    const ox = Math.min(...rp.map(q => q[0])), oy = Math.min(...rp.map(q => q[1]));
+    const d = 'M' + rp.map(q => X(q[0] - ox + it.x) + ' ' + Y(q[1] - oy + it.y)).join('L') + 'Z';
+    svg += `<path d="${d}" fill="rgba(77,171,247,.18)" stroke="#4dabf7" stroke-width="1"/>`;
+    svg += `<text x="${X(it.x + it.w / 2)}" y="${Y(it.y + it.h / 2)}" font-size="11" text-anchor="middle" dominant-baseline="middle" fill="currentColor">${it.idx + 1}</text>`;
+  }
+  svg += `<text x="12" y="${BH - 1}" font-size="9" fill="#f5a623">0,0 · ${stepFmt(AW)} × ${stepFmt(AH)} · sep. ${stepFmt(gap)}</text></svg>`;
+  return svg;
+}
+// Quita las piezas importadas (capas STEP_* y las de v12.32–v12.34), marcas y sus operaciones
+function stepClearImported(){
+  const boards = [];
+  let nl = 0, no = cncState.operations.length;
+  for (const k of Object.keys(layers)){
+    const l = layers[k];
+    if (CNC_UTILITY_LAYERS.includes(l) || l === defaultLayer || !STEP_LAYER_RX.test(k)) continue;
+    if (/_TABLERO$/.test(k)) l.children.forEach(it => boards.push(it.bounds.clone()));
+    l.remove(); delete layers[k]; nl++;
+    if (activeLayer === l){ activeLayer = defaultLayer; }
+  }
+  project.activeLayer = activeLayer;
+  stepMarksLayer.children.forEach(it => { if (it.data && it.data.board) boards.push(it.bounds.clone()); });
+  stepMarksLayer.removeChildren();
+  const inB = (x, y) => boards.some(b => b.contains(new Point(x, -y)));
+  const cen = pts => { let x = 0, y = 0; for (const q of pts){ x += q.x; y += q.y; } return { x: x / pts.length, y: y / pts.length }; };
+  cncState.operations = cncState.operations.filter(op => {
+    if (op.stepImport) return false;
+    if (op.type === 'cut'){ op.itemIds = (op.itemIds || []).filter(id => findPaperItemById(id)); return op.itemIds.length > 0; }
+    if (op.type === 'drill'){ op.points = (op.points || []).filter(q => !inB(q.x, q.y)); return op.points.length > 0; }
+    if (op.type === 'pocket'){ op.pockets = (op.pockets || []).filter(k => !(k.boundary && k.boundary.length && (() => { const c = cen(k.boundary); return inB(c.x, c.y); })())); return op.pockets.length > 0; }
+    return true;
+  });
+  cncState.activeOp = Math.min(cncState.activeOp, cncState.operations.length - 1);
+  return { layers: nl, ops: no - cncState.operations.length };
+}
+
+function stepImportDialog(pieces, errors){
+  const prev = stepLoadOpts();
+  const minGap = () => {
+    const t = getCNCActiveTool() || cncState.tools[0];
+    const ext = Math.max(0, parseFloat(document.getElementById('step-ext').value) || 0);
+    return ext + (t ? t.diam / 2 : 1.6) + 1;
+  };
+  const row = (p, i) => {
+    const a = p.a, d = stepPieceDims(a, 0);
+    const thr = a.holes.filter(h => h.through).length, bl = a.holes.length - thr;
+    const info = [`${stepFmt(d[0])}×${stepFmt(d[1])}×${stepFmt(a.T)}`, a.holes.length ? `${thr} pas. + ${bl} ciegos` : '', a.pockets.length ? `${a.pockets.length} caj.` : '', a.cutsIn.length ? `${a.cutsIn.length} int.` : '', (a.warn.length || a.bad.length) ? `⚠ ${a.warn.length + a.bad.length}` : ''].filter(Boolean).join(' · ');
+    return `<tr data-i="${i}">
+      <td><input type="checkbox" class="step-on" ${p.on ? 'checked' : ''}></td>
+      <td><b>${i + 1}.</b> ${escapeHtml(p.name)}<div style="color:var(--text-secondary);font-size:10.5px" title="${escapeHtml([...a.warn, ...a.bad].join(' | '))}">${escapeHtml(info)}</div></td>
+      <td><select class="step-rot" style="width:auto;max-width:none">${[0, 90, 180, 270].map(r => `<option value="${r}" ${p.rot === r ? 'selected' : ''}>${r}°</option>`).join('')}</select></td>
+      <td><input type="number" class="step-qty" min="1" max="200" step="1" value="${p.qty}" style="width:46px"></td></tr>`;
+  };
   const body = `
-    <div style="font-size:12px;line-height:1.5">
-      <div style="margin-bottom:6px"><b>${escapeHtml(pname)}</b> <span style="color:var(--text-secondary)">${escapeHtml(fname)}</span></div>
-      ${okIdx.length > 1 ? `<div class="cnc-row"><label>Pieza</label><select id="step-solid" style="max-width:none;width:auto">${solidOpts}</select></div>` : `<div>${solidOpts.replace(/<[^>]+>/g, '')}</div>`}
-      <div id="step-summary" style="margin:8px 0;padding:6px 8px;border:1px solid var(--border-light);border-radius:6px"></div>
-      <div class="cnc-row"><label>Giro de la pieza</label><select id="step-rot" style="max-width:none;width:auto">
-        ${[0, 90, 180, 270].map(r => `<option value="${r}" ${+prev.rot === r ? 'selected' : ''}>${r}°</option>`).join('')}</select></div>
-      <div id="step-preview" style="margin:4px 0 8px"></div>
+    <style>.step-chk{display:flex;gap:7px;align-items:center;margin:5px 0;cursor:pointer}.step-chk input{accent-color:var(--accent-blue);margin:0}
+    #step-rows input[type=number],#step-rows select{background:var(--surface-2);color:var(--text-primary);border:1px solid var(--border-light);border-radius:var(--radius-s);padding:2px 4px;height:24px;font-size:11.5px}
+    #step-rows td{padding:3px 4px;vertical-align:middle}</style>
+    <div style="font-size:12px;line-height:1.45">
+      <div style="max-height:190px;overflow:auto;border:1px solid var(--border-light);border-radius:6px;margin-bottom:8px">
+        <table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:left;color:var(--text-secondary)"><th></th><th>Pieza</th><th>Giro</th><th>Cant.</th></tr></thead>
+        <tbody id="step-rows">${pieces.map(row).join('')}</tbody></table>
+      </div>
+      ${errors.length ? `<div style="color:var(--accent-orange,#f5a623);margin-bottom:6px">${errors.map(e => '⚠ ' + escapeHtml(e)).join('<br>')}</div>` : ''}
+      <div class="cnc-row"><label>Zona de trabajo X × Y (mm)</label><span><input id="step-aw" type="number" step="10" min="10" value="${prev.areaW}" style="width:64px"> × <input id="step-ah" type="number" step="10" min="10" value="${prev.areaH}" style="width:64px"></span></div>
+      <div class="cnc-row" title="Distancia entre tableros y hasta el borde de la zona. Mínimo: sobrepaso + radio de fresa + 1 mm, para que la entrada/salida de una pieza no toque la de al lado"><label>Separación entre piezas (mm)</label><input id="step-gap" type="number" step="1" min="0" value="${prev.gap}"></div>
+      <label class="step-chk" title="Si una pieza no cabe con el giro elegido, prueba girada 90°. Desmarcado si importa la dirección de la veta"><input id="step-autorot" type="checkbox" ${prev.autoRot ? 'checked' : ''}> Girar 90° las piezas que así quepan</label>
+      <div id="step-layout" style="margin:4px 0 2px"></div>
+      <div id="step-layout-msg" style="margin-bottom:8px"></div>
       <div class="cnc-row"><label>Contorno</label><select id="step-mode" style="max-width:none;width:auto">
         <option value="rebajes" ${prev.mode === 'rebajes' ? 'selected' : ''}>Solo encajes hacia dentro (tablero ya escuadrado)</option>
         <option value="completo" ${prev.mode === 'completo' ? 'selected' : ''}>Contorno completo</option>
         <option value="no" ${prev.mode === 'no' ? 'selected' : ''}>No cortar el contorno</option></select></div>
-      <div class="cnc-row" title="La fresa entra y sale este margen por fuera del rectángulo del tablero"><label>Sobrepaso exterior (mm)</label><input id="step-ext" type="number" step="0.5" min="0" value="${prev.ext}"></div>
+      <div class="cnc-row" title="La fresa entra y sale este margen por fuera del tablero"><label>Sobrepaso exterior (mm)</label><input id="step-ext" type="number" step="0.5" min="0" value="${prev.ext}"></div>
       <div class="cnc-row" title="Profundidad añadida a cortes y taladros pasantes para atravesar del todo"><label>Extra en pasantes (mm)</label><input id="step-extra" type="number" step="0.1" min="0" value="${prev.extra}"></div>
-      <div class="cnc-row" title="En los encajes del contorno, en cada esquina interior viva la fresa entra por la bisectriz hasta tocar el vértice, para que encaje una pieza de esquinas vivas"><label><input id="step-relief" type="checkbox" ${prev.relief ? 'checked' : ''}> Esquinas vivas de los encajes: entrar a 45° hasta la esquina</label></div>
-      <div class="cnc-row" title="Sustituye los alivios circulares de las esquinas (dog-bones) por la esquina recta. Desmarcado: se respetan tal como vienen del diseño"><label><input id="step-straight" type="checkbox" ${prev.straight ? 'checked' : ''}> Cajeados rectos (quitar dog-bones)</label></div>
-      <div class="cnc-row"><label><input id="step-ops" type="checkbox" ${prev.ops ? 'checked' : ''}> Crear las operaciones CNC</label></div>
+      <label class="step-chk" title="En los encajes del contorno, en cada esquina interior viva la fresa entra por la bisectriz hasta tocar el vértice"><input id="step-relief" type="checkbox" ${prev.relief ? 'checked' : ''}> Esquinas vivas de los encajes: entrar a 45° hasta la esquina</label>
+      <label class="step-chk" title="Sustituye los alivios circulares de las esquinas (dog-bones) por la esquina recta. Desmarcado: se respetan tal como vienen del diseño"><input id="step-straight" type="checkbox" ${prev.straight ? 'checked' : ''}> Cajeados rectos (quitar dog-bones)</label>
+      <label class="step-chk"><input id="step-clear" type="checkbox" ${prev.clearPrev ? 'checked' : ''}> Borrar antes las piezas importadas anteriormente</label>
+      <label class="step-chk"><input id="step-ops" type="checkbox" ${prev.ops ? 'checked' : ''}> Crear las operaciones CNC</label>
     </div>`;
+  const readOpts = () => ({
+    ext: Math.max(0, parseFloat(document.getElementById('step-ext').value) || 0),
+    extra: Math.max(0, parseFloat(document.getElementById('step-extra').value) || 0),
+    mode: document.getElementById('step-mode').value,
+    ops: document.getElementById('step-ops').checked,
+    straight: document.getElementById('step-straight').checked,
+    relief: document.getElementById('step-relief').checked,
+    clearPrev: document.getElementById('step-clear').checked,
+    autoRot: document.getElementById('step-autorot').checked,
+    areaW: Math.max(10, parseFloat(document.getElementById('step-aw').value) || 1180),
+    areaH: Math.max(10, parseFloat(document.getElementById('step-ah').value) || 2380),
+    gap: Math.max(0, parseFloat(document.getElementById('step-gap').value) || 0)
+  });
+  const readRows = () => document.querySelectorAll('#step-rows tr').forEach(tr => {
+    const p = pieces[+tr.dataset.i];
+    p.on = tr.querySelector('.step-on').checked;
+    p.rot = parseInt(tr.querySelector('.step-rot').value) || 0;
+    p.qty = Math.max(1, Math.min(200, parseInt(tr.querySelector('.step-qty').value) || 1));
+  });
   showModal({ title: 'Importar STEP', body, buttons: [
     { label: 'Cancelar' },
     { label: 'Importar', primary: true, onClick: () => {
-      const sel = document.getElementById('step-solid');
-      const idx = sel ? parseInt(sel.value) : okIdx[0];
-      const opts = {
-        ext: Math.max(0, parseFloat(document.getElementById('step-ext').value) || 0),
-        extra: Math.max(0, parseFloat(document.getElementById('step-extra').value) || 0),
-        mode: document.getElementById('step-mode').value,
-        ops: document.getElementById('step-ops').checked,
-        rot: parseInt(document.getElementById('step-rot').value) || 0,
-        straight: document.getElementById('step-straight').checked,
-        relief: document.getElementById('step-relief').checked
-      };
-      window._stepLastOpts = opts;
-      try { stepApply(analyses[idx], opts, pname); }
+      readRows(); const o = readOpts(); stepSaveOpts(o);
+      const mg = minGap(); o.gapUsed = Math.max(o.gap, o.mode === 'no' ? 0 : mg);
+      try { stepApplyLayout(pieces, o); }
       catch (err){ console.error(err); setPrompt('Error al importar STEP: ' + err.message); }
     } }
   ] });
-  const renderSummary = () => {
-    const sel = document.getElementById('step-solid');
-    const a = analyses[sel ? parseInt(sel.value) : okIdx[0]];
-    const thr = a.holes.filter(h => h.through), bl = a.holes.filter(h => !h.through);
-    const grp = list => { const m = new Map(); for (const h of list){ const k = stepFmt(h.d) + (h.through ? '' : ' × ' + stepFmt(h.depth)); m.set(k, (m.get(k) || 0) + 1); } return [...m].map(([k, c]) => `${c}× Ø${k}`).join(', '); };
-    const lines = [
-      `Espesor <b>${stepFmt(a.T)} mm</b>`,
-      thr.length ? `Taladros pasantes: ${grp(thr)}` : '',
-      bl.length ? `Taladros ciegos: ${grp(bl)} mm` : '',
-      a.pockets.length ? `Cajeados: ${a.pockets.length} (prof. ${[...new Set(a.pockets.map(p => stepFmt(p.depth)))].join(', ')} mm)` : '',
-      a.cutsIn.length ? `Cortes interiores pasantes: ${a.cutsIn.length}` : '',
-      ...a.warn.map(w => `<span style="color:var(--accent-orange,#f5a623)">⚠ ${escapeHtml(w)}</span>`),
-      ...a.bad.map(w => `<span style="color:var(--accent-orange,#f5a623)">⚠ No 2,5D (se ignora): ${escapeHtml(w)}</span>`)
-    ].filter(Boolean);
-    document.getElementById('step-summary').innerHTML = lines.join('<br>');
-    document.getElementById('step-preview').innerHTML = stepPreviewSVG(a, parseInt(document.getElementById('step-rot').value) || 0, document.getElementById('step-straight').checked);
+  const render = () => {
+    readRows(); const o = readOpts(); const mg = minGap();
+    const g = Math.max(o.gap, o.mode === 'no' ? 0 : mg);
+    const lay = stepLayout(pieces, o.areaW, o.areaH, g, o.autoRot);
+    document.getElementById('step-layout').innerHTML = stepLayoutSVG(pieces, lay, o.areaW, o.areaH, g);
+    const msg = [];
+    if (g > o.gap + 1e-9) msg.push(`<span style="color:var(--accent-orange,#f5a623)">⚠ Separación subida a ${stepFmt(g)} mm (sobrepaso + radio de fresa + 1): con menos, la entrada/salida tocaría la pieza de al lado</span>`);
+    msg.push(`${lay.placed.length} tablero(s) colocado(s)`);
+    if (lay.over.length){
+      const m = new Map(); for (const it of lay.over) m.set(it.idx, (m.get(it.idx) || 0) + 1);
+      msg.push(`<span style="color:#ff6b6b">✗ No caben ${lay.over.length}: ${[...m].map(([i, c]) => `${i + 1}. ${escapeHtml(pieces[i].name)}${c > 1 ? ' ×' + c : ''}`).join(', ')} (se dejan fuera)</span>`);
+    }
+    document.getElementById('step-layout-msg').innerHTML = msg.join('<br>');
   };
-  renderSummary();
-  for (const id of ['step-solid', 'step-rot', 'step-straight']){ const el = document.getElementById(id); if (el) el.addEventListener('change', renderSummary); }
+  render();
+  const box = document.getElementById('app-modal-body');
+  box.querySelectorAll('input, select').forEach(el => { el.addEventListener('change', render); if (el.type === 'number') el.addEventListener('input', render); });
 }
+function stepApplyLayout(pieces, opts){
+  const C = cncState.clipperInstance;
+  if (!cncState.clipperReady || !C) throw new Error('El motor de offsets aún no está listo; reintenta en unos segundos');
+  const lay = stepLayout(pieces, opts.areaW, opts.areaH, opts.gapUsed, opts.autoRot);
+  if (!lay.placed.length) throw new Error('Ninguna pieza cabe en la zona de trabajo');
+  saveState();
+  let cleared = null;
+  if (opts.clearPrev) cleared = stepClearImported();
+  if (!cncState.tools.length) cncAddTool();
+  const cutTool = getCNCActiveTool() || cncState.tools[0];
+  const ops = [];
+  const ctx = {
+    cutTool,
+    layer: (suffix, color) => { const l = createLayer('STEP_' + suffix, color); project.activeLayer = activeLayer; return l; },
+    opFor: (type, toolId, depth, extraProps) => {
+      const ep = extraProps || {};
+      let o = ops.find(q => q.type === type && q.toolId === toolId && Math.abs(q.depth - depth) < 1e-6 && q.offset === ep.offset && !!q.outline === !!ep.outline);
+      if (!o){ o = Object.assign({ type, toolId, depth }, ep); ops.push(o); }
+      return o;
+    }
+  };
+  const results = [];
+  for (const it of lay.placed){
+    const r = stepPlacePiece(ctx, it.p.a, opts, it.rot, it.x, it.y);
+    results.push({ it, r });
+  }
+  // marcas: zona de trabajo, rótulos y cotas de separación (capa auxiliar)
+  const M = stepMarksLayer;
+  const mkPath = (segs, col, dash) => { const p = new Path({ segments: segs.map(q => new Point(q[0], -q[1])) }); p.strokeColor = col; p.strokeWidth = 1; p.strokeScaling = false; if (dash) p.dashArray = dash; M.addChild(p); return p; };
+  const mkText = (x, y, txt, size, col, just) => { const t = new PointText(new Point(x, -y)); t.content = txt; t.fontSize = size; t.fillColor = col; t.justification = just || 'center'; t.fontFamily = 'sans-serif'; M.addChild(t); return t; };
+  const AW = opts.areaW, AH = opts.areaH, g = opts.gapUsed;
+  mkPath([[0, 0], [AW, 0], [AW, AH], [0, AH], [0, 0]], '#f5a623', [8, 5]);
+  mkText(4, AH + Math.max(6, AW / 200), `Zona de trabajo ${stepFmt(AW)} × ${stepFmt(AH)} · separación ${stepFmt(g)} mm`, Math.max(14, Math.min(AW, AH) / 45), '#f5a623', 'left');
+  // cota: línea con topes y el valor junto a ella (texto de 10 mm mínimo; se lee al acercar)
+  const fs = Math.max(10, Math.min(30, g * 0.9));
+  const dimH = (x0, x1, y) => { mkPath([[x0, y], [x1, y]], '#f5a623'); mkPath([[x0, y - 4], [x0, y + 4]], '#f5a623'); mkPath([[x1, y - 4], [x1, y + 4]], '#f5a623'); const t = mkText((x0 + x1) / 2, y + 6, stepFmt(x1 - x0), fs, '#f5a623', 'left'); t.rotate(-90, new Point((x0 + x1) / 2, -(y + 6))); t.position = new Point((x0 + x1) / 2, -(y + 6 + t.bounds.height / 2)); };
+  const dimV = (x, y0, y1) => { mkPath([[x, y0], [x, y1]], '#f5a623'); mkPath([[x - 4, y0], [x + 4, y0]], '#f5a623'); mkPath([[x - 4, y1], [x + 4, y1]], '#f5a623'); const t = mkText(x + 6, (y0 + y1) / 2, stepFmt(y1 - y0), fs, '#f5a623', 'left'); t.position = new Point(x + 6 + t.bounds.width / 2, -(y0 + y1) / 2); };
+  for (const row of lay.rows){
+    const its = row.items;
+    for (let i = 0; i < its.length; i++){
+      const it = its[i];
+      mkText(it.x + it.w / 2, it.y + it.h / 2, `${it.idx + 1}. ${pieces[it.idx].name}`, Math.max(10, Math.min(60, Math.min(it.w, it.h) / 8)), 'rgba(160,170,180,0.55)');
+      const left = i === 0 ? 0 : its[i - 1].x + its[i - 1].w;
+      dimH(left, it.x, it.y + Math.min(it.h, its[i - 1] ? its[i - 1].h : it.h) / 2);
+    }
+    const first = its[0];
+    const below = lay.rows.indexOf(row) === 0 ? 0 : lay.rows[lay.rows.indexOf(row) - 1].y + lay.rows[lay.rows.indexOf(row) - 1].h;
+    dimV(first.x + Math.min(40, first.w / 4), below, row.y);
+  }
+  // operaciones: taladros, cajeados, cortes interiores y, al final, encajes/contorno
+  let made = 0;
+  if (opts.ops){
+    const order = { drill: 0, pocket: 1, cut: 2 };
+    ops.sort((p, q) => (order[p.type] - order[q.type]) || ((p.outline ? 1 : 0) - (q.outline ? 1 : 0)) || (p.depth - q.depth));
+    for (const s of ops){
+      const op = cncNewOp(s.type);
+      op.toolId = s.toolId; op.depth = s.depth; op.stepImport = true;
+      if (s.type === 'drill') op.points = s.points || [];
+      if (s.type === 'pocket') op.pockets = s.pockets || [];
+      if (s.type === 'cut'){ op.offset = s.offset || 'inside'; op.itemIds = (s.items || []).map(itemUid); }
+      made++;
+    }
+  }
+  project.activeLayer = activeLayer;
+  renderLayerList(); invalidateSnapCache();
+  cncRebuildAndRegen();
+  zoomExtents();
+  setPrompt(`STEP: ${lay.placed.length} tablero(s) colocados en ${stepFmt(AW)} × ${stepFmt(AH)} · ${made} operación(es)`);
+  // informe
+  const perPiece = new Map();
+  for (const { it, r } of results){
+    const turned = it.rot !== it.p.rot ? 1 : 0;
+    if (perPiece.has(it.idx)) { const v = perPiece.get(it.idx); v.n++; v.rotN += turned; continue; }
+    const cnt = new Map(); for (const w of r.issues) cnt.set(w, (cnt.get(w) || 0) + 1);
+    const warns = [...r.warn, ...r.bad.map(b => 'No 2,5D (ignorado): ' + b), ...[...cnt].map(([w, c]) => c > 1 ? `${w} (×${c})` : w)];
+    perPiece.set(it.idx, { n: 1, rotN: turned, r, warns });
+  }
+  const lines = [...perPiece].map(([i, v]) => `<div style="margin-top:6px"><b>${i + 1}. ${escapeHtml(pieces[i].name)}</b>${v.n > 1 ? ` ×${v.n}` : ''}${v.rotN ? ` (${v.rotN} girada(s) 90° para caber)` : ''} — ${stepFmt(v.r.W)} × ${stepFmt(v.r.H)} × ${stepFmt(v.r.T)} mm<br>${v.r.report.map(escapeHtml).join('<br>')}${v.warns.length ? '<div style="color:var(--accent-orange,#f5a623)">' + v.warns.map(w => '⚠ ' + escapeHtml(w)).join('<br>') + '</div>' : ''}</div>`);
+  const thkSet = new Set(results.map(x => stepFmt(x.r.T)));
+  showModal({ title: 'STEP importado', body: `<div style="font-size:12px;line-height:1.5;max-height:60vh;overflow:auto">
+      <b>${lay.placed.length}</b> tablero(s) en la zona ${stepFmt(AW)} × ${stepFmt(AH)} mm, separación ${stepFmt(g)} mm (origen 0,0 en la esquina inferior izquierda de la zona)
+      ${lay.over.length ? `<div style="color:#ff6b6b">✗ ${lay.over.length} tablero(s) no caben y se han dejado fuera</div>` : ''}
+      ${cleared ? `<div style="color:var(--text-secondary)">Borrado lo anterior: ${cleared.layers} capa(s), ${cleared.ops} operación(es)</div>` : ''}
+      ${thkSet.size > 1 ? `<div style="color:var(--accent-orange,#f5a623)">⚠ Hay espesores distintos (${[...thkSet].join(', ')} mm): cada pasante usa el de su pieza; comprueba la altura Z0 de cada tablero</div>` : ''}
+      ${opts.ops ? `<div><b>${made}</b> operación(es) con T${cutTool.toolNumber} Ø${stepFmt(cutTool.diam)} como fresa</div>` : '<div>Solo dibujo (sin operaciones)</div>'}
+      ${lines.join('')}
+      <div style="margin-top:8px;color:var(--text-secondary)">Coloca cada tablero en su marca. Revisa herramienta y profundidad de cada operación antes de generar el G-code.</div></div>`,
+    buttons: [{ label: 'OK', primary: true }] });
+  return { placed: lay.placed.length, over: lay.over.length, made };
+}
+
 // v12.33 · utilidades de bucles 2D
 function stepSegsToLoop(segs){
   const pts = [];
@@ -7781,12 +8010,12 @@ function stepPreviewSVG(a, rot, straight){
   svg += `<text x="2" y="12" font-size="10" fill="currentColor">Y ${stepFmt(H)}</text></svg>`;
   return svg;
 }
-function stepApply(a, opts, name){
+// v12.35: coloca UNA pieza con su giro en (dx, dy) de la zona de trabajo; capas y operaciones
+// se comparten entre todas las piezas a través de `ctx`.
+function stepPlacePiece(ctx, a, opts, rot, dx, dy){
   const Lb = window.jsAngusjClipper, C = cncState.clipperInstance, SC = CLIPPER_SCALE;
-  if (!cncState.clipperReady || !C) throw new Error('El motor de offsets aún no está listo; reintenta en unos segundos');
-  saveState();
   // origen en la esquina inferior izquierda del rectángulo del tablero
-  const ROT = stepRotFn(opts.rot);
+  const ROT = stepRotFn(rot);
   const rp = a.outline.pts.map(ROT);
   const xs = rp.map(p => p[0]), ys = rp.map(p => p[1]);
   const ox = Math.min(...xs), oy = Math.min(...ys), W = Math.max(...xs) - ox, H = Math.max(...ys) - oy;
@@ -7796,9 +8025,9 @@ function stepApply(a, opts, name){
   const T = a.T;
   const thrDepth = +(T + (opts.extra || 0)).toFixed(3);
   // capas
-  const base = (name || 'STEP').replace(/\.(step|stp)$/i, '').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 20) || 'STEP';
-  const mk = (suffix, color) => createLayer(`${base}_${suffix}`, color);
-  const style = (it, layer) => { it.strokeColor = layer.data.color; it.strokeWidth = currentStrokeWidth(); it.fillColor = null; layer.addChild(it); return it; };
+  const mk = (suffix, color) => ctx.layer(suffix, color);
+  const style = (it, layer) => { it.strokeColor = layer.data.color; it.strokeWidth = currentStrokeWidth(); it.fillColor = null; it.translate(new Point(dx, -dy)); layer.addChild(it); return it; };
+  const tp = (x, y) => ({ x: x + dx, y: y + dy });
   const drawLoop = (L, layer) => {
     if (L.circle){ const c = new Path.Circle(new Point(L.circle.x, -L.circle.y), L.circle.r); tagShape(c, 'circle'); c.data.radius = L.circle.r; return style(c, layer); }
     const p = new Path(); p.moveTo(new Point(L.segs[0].a[0], -L.segs[0].a[1]));
@@ -7826,22 +8055,15 @@ function stepApply(a, opts, name){
   const areaC = p => signedArea(p) / (SC * SC);
 
   const report = [], issues = [];
-  const lyBoard = mk('TABLERO', '#7f8c8d'), lyPart = mk('PIEZA', '#FFFFFF');
-  drawPts([[0, 0], [W, 0], [W, H], [0, H]], lyBoard);
-  lyBoard.data.locked = true;
+  // rectángulo del tablero: solo marca (capa auxiliar, no se exporta ni se mecaniza)
+  const brd = new Path.Rectangle(new Point(dx, -(dy + H)), new Size(W, H));
+  brd.strokeColor = '#7f8c8d'; brd.strokeWidth = 1; brd.strokeScaling = false; brd.dashArray = [6, 4]; brd.data = { board: true };
+  stepMarksLayer.addChild(brd);
+  const lyPart = mk('PIEZAS', '#FFFFFF');
   const partItem = drawLoop(outline, lyPart);
 
-  // herramientas
-  if (!cncState.tools.length) cncAddTool();
-  const cutTool = getCNCActiveTool() || cncState.tools[0];
-  const toolR = cutTool.diam / 2;
-  const ops = [];   // {type, toolId, depth, ...}
-  const opFor = (type, toolId, depth, extraProps) => {
-    const ep = extraProps || {};
-    let o = ops.find(q => q.type === type && q.toolId === toolId && Math.abs(q.depth - depth) < 1e-6 && q.offset === ep.offset && !!q.outline === !!ep.outline);
-    if (!o){ o = Object.assign({ type, toolId, depth }, extraProps || {}); ops.push(o); }
-    return o;
-  };
+  const cutTool = ctx.cutTool, toolR = cutTool.diam / 2;
+  const opFor = ctx.opFor;
 
   // 1) contorno
   const outPts = toC(outline.pts.slice());
@@ -7866,7 +8088,7 @@ function stepApply(a, opts, name){
         if (onB(q)){ if (cur.length) chains.push(cur); cur = []; } else cur.push(q);
       }
       if (cur.length) chains.push(cur);
-      const ly = mk('REBAJES', '#ff6b6b');
+      const ly = mk('ENCAJES', '#ff6b6b');
       let made = 0;
       for (const ch of chains){
         const lp = stepSegsToLoop(ch).pts.concat([ch[ch.length - 1].b]);
@@ -7911,7 +8133,7 @@ function stepApply(a, opts, name){
 
   // 2) cortes interiores pasantes
   if (a.cutsIn.length){
-    const ly = mk('PASANTE', '#ffa94d');
+    const ly = mk('PASANTES', '#ffa94d');
     for (const c of a.cutsIn){
       const L = shLoop(c.loop); const it = drawLoop(L, ly);
       const o = opFor('cut', cutTool.id, thrDepth, { offset: 'inside' }); o.items = (o.items || []).concat([it]);
@@ -7930,18 +8152,18 @@ function stepApply(a, opts, name){
       const circ = new Path.Circle(new Point(h.x, -h.y), h.d / 2); tagShape(circ, 'circle'); circ.data.radius = h.d / 2; style(circ, ly);
       const drillTool = cncState.tools.filter(t => Math.abs(t.diam - h.d) <= 0.15).sort((p, q) => Math.abs(p.diam - h.d) - Math.abs(q.diam - h.d))[0];
       if (drillTool){
-        const o = opFor('drill', drillTool.id, h.depth); (o.points = o.points || []).push({ x: h.x, y: h.y });
+        const o = opFor('drill', drillTool.id, h.depth); (o.points = o.points || []).push(tp(h.x, h.y));
         if (Math.abs(drillTool.diam - h.d) > 0.01) issues.push(`Taladro Ø${stepFmt(h.d)} con T${drillTool.toolNumber} Ø${stepFmt(drillTool.diam)}`);
       } else if (h.d > cutTool.diam + 0.2){
         if (h.through){ const o = opFor('cut', cutTool.id, h.depth, { offset: 'inside' }); o.items = (o.items || []).concat([circ]); }
         else {
           const r = h.d / 2, k = Math.max(48, Math.ceil(2 * Math.PI * r / 0.1)), bnd = [];
-          for (let i = 0; i < k; i++){ const t = i / k * 2 * Math.PI; bnd.push({ x: h.x + r * Math.cos(t), y: h.y + r * Math.sin(t) }); }
+          for (let i = 0; i < k; i++){ const t = i / k * 2 * Math.PI; bnd.push(tp(h.x + r * Math.cos(t), h.y + r * Math.sin(t))); }
           const o = opFor('pocket', cutTool.id, h.depth); (o.pockets = o.pockets || []).push({ boundary: bnd });
         }
       } else {
         const closest = cncState.tools.slice().sort((p, q) => Math.abs(p.diam - h.d) - Math.abs(q.diam - h.d))[0];
-        const o = opFor('drill', closest.id, h.depth); (o.points = o.points || []).push({ x: h.x, y: h.y });
+        const o = opFor('drill', closest.id, h.depth); (o.points = o.points || []).push(tp(h.x, h.y));
         issues.push(`Sin herramienta de Ø${stepFmt(h.d)}: taladro asignado a T${closest.toolNumber} Ø${stepFmt(closest.diam)} (revísalo)`);
       }
     }
@@ -7990,8 +8212,8 @@ function stepApply(a, opts, name){
       const outers = regs.filter(p => areaC(p) > 0);
       const o = opFor('pocket', cutTool.id, +pk.depth.toFixed(3));
       o.pockets = o.pockets || [];
-      if (!open){ drawLoop(L, ly); o.pockets.push({ boundary: L.pts.map(p => ({ x: p[0], y: p[1] })) }); }
-      else for (const r of outers){ const pts = fromC(r); drawPts(pts, ly); o.pockets.push({ boundary: pts.map(p => ({ x: p[0], y: p[1] })) }); }
+      if (!open){ drawLoop(L, ly); o.pockets.push({ boundary: L.pts.map(p => tp(p[0], p[1])) }); }
+      else for (const r of outers){ const pts = fromC(r); drawPts(pts, ly); o.pockets.push({ boundary: pts.map(p => tp(p[0], p[1])) }); }
       const ci = stepCornerIssues(L, toolR, true);
       if (ci.smallR.length) issues.push(`Cajeado ${stepFmt(pk.depth)} mm: radios ${[...new Set(ci.smallR.map(stepFmt))].join(', ')} < radio de fresa ${stepFmt(toolR)} (T${cutTool.toolNumber} Ø${stepFmt(cutTool.diam)})`);
       if (ci.sharp && !open) issues.push(`Cajeado ${stepFmt(pk.depth)} mm: ${ci.sharp} esquina(s) viva(s), quedarán con R${stepFmt(toolR)}`);
@@ -7999,34 +8221,7 @@ function stepApply(a, opts, name){
     report.push(`${a.pockets.length} cajeado(s)${dogb ? ` · ${dogb} dog-bone(s) quitados: esquinas rectas (la fresa deja su radio)` : ''}`);
   }
 
-  // 5) operaciones en orden: taladros, cajeados, cortes interiores, contorno/rebajes
-  let made = 0;
-  if (opts.ops){
-    const order = { drill: 0, pocket: 1, cut: 2 };
-    ops.sort((p, q) => (order[p.type] - order[q.type]) || ((p.outline ? 1 : 0) - (q.outline ? 1 : 0)) || (p.depth - q.depth));
-    for (const s of ops){
-      const op = cncNewOp(s.type);
-      op.toolId = s.toolId; op.depth = s.depth;
-      if (s.type === 'drill') op.points = s.points || [];
-      if (s.type === 'pocket') op.pockets = s.pockets || [];
-      if (s.type === 'cut'){ op.offset = s.offset || 'inside'; op.itemIds = (s.items || []).map(itemUid); }
-      made++;
-    }
-  }
-  renderLayerList(); invalidateSnapCache();
-  cncRebuildAndRegen();
-  zoomExtents();
-  setPrompt(`STEP importado: ${stepFmt(W)} × ${stepFmt(H)} × ${stepFmt(T)} mm · ${made} operación(es)`);
-  const cnt = new Map(); for (const w of issues) cnt.set(w, (cnt.get(w) || 0) + 1);
-  const warnAll = [...a.warn, ...a.bad.map(b => 'No 2,5D (ignorado): ' + b), ...[...cnt].map(([w, c]) => c > 1 ? `${w} (×${c})` : w)];
-  showModal({ title: 'STEP importado', body: `<div style="font-size:12px;line-height:1.55">
-      Tablero <b>${stepFmt(W)} × ${stepFmt(H)} × ${stepFmt(T)} mm</b> (origen en su esquina inferior izquierda)<br>
-      ${report.map(escapeHtml).join('<br>')}<br>
-      ${opts.ops ? `<b>${made}</b> operación(es) creada(s) con T${cutTool.toolNumber} Ø${stepFmt(cutTool.diam)} como fresa${opts.extra ? ` · pasantes a ${stepFmt(thrDepth)} mm` : ''}` : 'Solo dibujo (sin operaciones)'}
-      ${warnAll.length ? '<div style="margin-top:8px;color:var(--accent-orange,#f5a623)">' + warnAll.map(w => '⚠ ' + escapeHtml(w)).join('<br>') + '</div>' : ''}
-      <div style="margin-top:8px;color:var(--text-secondary)">Revisa herramienta y profundidad de cada operación antes de generar el G-code.</div></div>`,
-    buttons: [{ label: 'OK', primary: true }] });
-  return { W, H, T, made, issues, report };
+  return { W, H, T, issues, report, warn: a.warn, bad: a.bad, thrDepth };
 }
 
 function importDXF(file){
@@ -8479,6 +8674,12 @@ document.getElementById('btn-zoom-extents').addEventListener('click', zoomExtent
 document.getElementById('btn-zoom-in').addEventListener('click', () => { view.zoom *= 1.2; refreshStrokeWidths(); renderGrips(); view.update(); drawGrid(); cncOverlayOnZoom(); });
 document.getElementById('btn-zoom-out').addEventListener('click', () => { view.zoom /= 1.2; refreshStrokeWidths(); renderGrips(); view.update(); drawGrid(); cncOverlayOnZoom(); });
 document.getElementById('ribbon-import').addEventListener('click', () => document.getElementById('file-input-import').click());
+document.getElementById('ribbon-step-clear').addEventListener('click', () => {
+  showModal({ title: 'Borrar piezas importadas', body: 'Se quitan las capas de piezas importadas de STEP, las marcas de tableros y zona de trabajo, y sus operaciones CNC. El resto del dibujo no se toca.', buttons: [
+    { label: 'Cancelar' },
+    { label: 'Borrar', primary: true, onClick: () => { saveState(); const r = stepClearImported(); renderLayerList(); invalidateSnapCache(); cncRebuildAndRegen(); setPrompt(`Importados borrados: ${r.layers} capa(s), ${r.ops} operación(es)`); } }
+  ] });
+});
 document.getElementById('qa-open').addEventListener('click', () => document.getElementById('file-input-job').click());
 document.getElementById('ribbon-job-open').addEventListener('click', () => document.getElementById('file-input-job').click());
 document.getElementById('ribbon-job-save').addEventListener('click', jobSaveDialog);
@@ -8495,8 +8696,11 @@ document.getElementById('file-input-import').addEventListener('change', e => {
   if (file){
     if (/\.dwg$/i.test(file.name)){
       showModal({ title: 'DWG no soportado', body: 'Exporta primero a <code>.dxf</code>.', buttons: [{ label: 'OK', primary: true }] });
-    } else if (/\.(step|stp)$/i.test(file.name)) importSTEP(file);
-    else importDXF(file);
+    } else {
+      const all = Array.from(e.target.files), steps = all.filter(f => /\.(step|stp)$/i.test(f.name));
+      if (steps.length) importSTEP(steps);
+      all.filter(f => /\.dxf$/i.test(f.name)).forEach(f => importDXF(f));
+    }
   }
   e.target.value = '';
 });
