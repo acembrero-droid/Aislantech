@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.37</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.38</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1077,7 +1077,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.37
+   CAD Pro + CNC — v12.38
+   v12.38: STEP: en los encajes, las esquinas con redondeo o dog-bone más pequeño que la fresa se tratan como esquina viva con entrada a 45° (antes la fresa dejaba su radio)
    v12.37: STEP en cuadrícula: separación horizontal (entre piezas de una fila) y vertical (entre filas) independientes
    v12.36: STEP en cuadrícula: la separación solo entre piezas; las piezas se ajustan a 0 contra los bordes de la zona de trabajo; aviso si las entradas/salidas salen de la zona
    v12.35: STEP: varias piezas a la vez (varios archivos o piezas), giro y cantidad por pieza, colocación en cuadrícula dentro de la zona de trabajo (1180×2380 por defecto) con separación y cotas; botón «Borrar import.» y opción de limpiar importaciones anteriores
@@ -1131,7 +1132,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.37';
+const APP_VERSION = '12.38';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -8075,6 +8076,7 @@ function stepPlacePiece(ctx, a, opts, rot, dx, dy){
   const areaC = p => signedArea(p) / (SC * SC);
 
   const report = [], issues = [];
+  let sharpened = 0;                                   // v12.38: esquinas de encaje con radio < fresa resueltas a 45°
   // rectángulo del tablero: solo marca (capa auxiliar, no se exporta ni se mecaniza)
   const brd = new Path.Rectangle(new Point(dx, -(dy + H)), new Size(W, H));
   brd.strokeColor = '#7f8c8d'; brd.strokeWidth = 1; brd.strokeScaling = false; brd.dashArray = [6, 4]; brd.data = { board: true };
@@ -8110,7 +8112,36 @@ function stepPlacePiece(ctx, a, opts, rot, dx, dy){
       if (cur.length) chains.push(cur);
       const ly = mk('ENCAJES', '#ff6b6b');
       let made = 0;
-      for (const ch of chains){
+      // v12.38 · un redondeo interior más pequeño que la fresa no se puede seguir: la fresa dejaría su
+      // propio radio y, al no ser esquina viva, tampoco entraba a 45°. Se sustituye por la esquina viva
+      // (cruce de las tangentes) para que el alivio por la bisectriz llegue hasta ella.
+      const tRc = cutTool.diam / 2;
+      const sharpenSmallFillets = ch0 => {
+        if (opts.relief === false) return ch0;
+        const ch = ch0.map(q => Object.assign({}, q));
+        const out = [];
+        for (let i = 0; i < ch.length; i++){
+          const q = ch[i], prev = out[out.length - 1], next = ch[i + 1];
+          // arco de radio menor que la fresa (redondeo o dog-bone de 180°) entre dos rectas
+          if (q.t !== 'line' && q.r < tRc - 1e-6 && prev && next && prev.t === 'line' && next.t === 'line'){
+            const ta = stepSegTangent(prev, true), tb = stepSegTangent(next, false);
+            const cr = ta[0] * tb[1] - ta[1] * tb[0], dt = ta[0] * tb[0] + ta[1] * tb[1];
+            // la esquina gira a la derecha (pieza a la izquierda) = esquina interior del encaje; entre ~5° y ~175°
+            if (cr < -1e-3 && dt > -0.996 && dt < 0.996){
+              const u = ((next.a[0] - prev.b[0]) * tb[1] - (next.a[1] - prev.b[1]) * tb[0]) / cr;
+              const X = [prev.b[0] + ta[0] * u, prev.b[1] + ta[1] * u];
+              // la esquina debe quedar cerca del arco (es su esquina, no un cruce lejano)
+              if (Math.hypot(X[0] - q.a[0], X[1] - q.a[1]) < 4 * q.r + 0.5 && Math.hypot(X[0] - q.b[0], X[1] - q.b[1]) < 4 * q.r + 0.5){
+                prev.b = X; next.a = X; sharpened++; continue;
+              }
+            }
+          }
+          out.push(q);
+        }
+        return out;
+      };
+      for (let ch of chains){
+        ch = sharpenSmallFillets(ch);
         const lp = stepSegsToLoop(ch).pts.concat([ch[ch.length - 1].b]);
         const dev = Math.max(...lp.map(p => Math.min(p[0], W - p[0], p[1], H - p[1])));
         if (dev < 0.05) continue;                         // astilla numérica sobre el borde
@@ -8137,6 +8168,7 @@ function stepPlacePiece(ctx, a, opts, rot, dx, dy){
         made++;
       }
       report.push(made ? `${made} encaje(s) del contorno hacia dentro (entrada/salida ${stepFmt(E)} mm por fuera; el perímetro recto no se repasa)` : 'Contorno = rectángulo: no hay encajes que cortar');
+      if (sharpened) issues.push(`${sharpened} esquina(s) de encaje con redondeo o dog-bone menor que la fresa (R < ${stepFmt(tRc)}): la fresa no cabe en él; se trata como esquina viva y la fresa entra a 45° hasta ella`);
     }
   } else if (opts.mode === 'completo'){
     const o = opFor('cut', cutTool.id, thrDepth, { offset: 'outside', outline: true }); (o.items = o.items || []).push(partItem);
@@ -8148,7 +8180,7 @@ function stepPlacePiece(ctx, a, opts, rot, dx, dy){
       if (opts.mode === 'rebajes' && opts.relief !== false) report.push(`${ci.sharp} esquina(s) interior(es) viva(s) en los encajes: la fresa entra por la bisectriz (45° en esquinas a escuadra) hasta el vértice`);
       else issues.push(`${ci.sharp} esquina(s) interior(es) viva(s) en el contorno: quedarán con R${stepFmt(toolR)} (radio de la fresa)`);
     }
-    if (ci.smallR.length) issues.push(`Contorno: radios interiores ${[...new Set(ci.smallR.map(stepFmt))].join(', ')} < radio de fresa ${stepFmt(toolR)}`);
+    if (ci.smallR.length > sharpened) issues.push(`Contorno: radios interiores ${[...new Set(ci.smallR.map(stepFmt))].join(', ')} < radio de fresa ${stepFmt(toolR)}`);
   }
 
   // 2) cortes interiores pasantes
