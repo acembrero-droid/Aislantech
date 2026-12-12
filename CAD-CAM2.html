@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.35</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.36</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1077,7 +1077,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.35
+   CAD Pro + CNC — v12.36
+   v12.36: STEP en cuadrícula: la separación solo entre piezas; las piezas se ajustan a 0 contra los bordes de la zona de trabajo; aviso si las entradas/salidas salen de la zona
    v12.35: STEP: varias piezas a la vez (varios archivos o piezas), giro y cantidad por pieza, colocación en cuadrícula dentro de la zona de trabajo (1180×2380 por defecto) con separación y cotas; botón «Borrar import.» y opción de limpiar importaciones anteriores
    v12.34: STEP: se respetan los agujeros de esquina (dog-bones) por defecto; en las esquinas interiores vivas de los encajes la fresa entra por la bisectriz (45°) hasta el vértice
    v12.33: STEP: los encajes del contorno se cortan como trayectoria abierta (solo el borde que entra hacia dentro, entrada/salida recta por fuera, sin repasar el perímetro); cajeados rectos (quita dog-bones) y prolongación recta de los abiertos; giro de la pieza 0/90/180/270 con vista previa
@@ -1129,7 +1130,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.35';
+const APP_VERSION = '12.36';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -7642,7 +7643,7 @@ function stepPieceDims(a, rot){
   return ((rot || 0) % 180) ? [h, w] : [w, h];
 }
 // Colocación en filas (FFDH): de mayor a menor alto; cada pieza en la primera fila donde quepa.
-// La separación `gap` se aplica entre piezas y también hasta los bordes de la zona de trabajo.
+// v12.36: la separación `gap` solo se aplica entre piezas; las piezas se ajustan a 0 contra los bordes de la zona.
 function stepLayout(pieces, AW, AH, gap, autoRot){
   const items = [];
   pieces.forEach((p, idx) => {
@@ -7659,12 +7660,12 @@ function stepLayout(pieces, AW, AH, gap, autoRot){
     const cands = [{ w: it.w, h: it.h, rot: it.rot }];
     if (autoRot && Math.abs(it.w - it.h) > E) cands.push({ w: it.h, h: it.w, rot: (it.rot + 90) % 360 });
     let row = null, c = null;
-    for (const cc of cands){ row = rows.find(r => r.x + cc.w + gap <= AW + E && cc.h <= r.h + E); if (row){ c = cc; break; } }
+    for (const cc of cands){ row = rows.find(r => r.x + cc.w <= AW + E && cc.h <= r.h + E); if (row){ c = cc; break; } }
     if (!row){
-      const y = rows.length ? rows[rows.length - 1].y + rows[rows.length - 1].h + gap : gap;
-      c = cands.find(cc => gap + cc.w + gap <= AW + E && y + cc.h + gap <= AH + E);
+      const y = rows.length ? rows[rows.length - 1].y + rows[rows.length - 1].h + gap : 0;
+      c = cands.find(cc => cc.w <= AW + E && y + cc.h <= AH + E);
       if (!c){ over.push(it); continue; }
-      row = { y, h: c.h, x: gap, items: [] }; rows.push(row);
+      row = { y, h: c.h, x: 0, items: [] }; rows.push(row);
     }
     it.w = c.w; it.h = c.h; it.rot = c.rot;
     it.x = row.x; it.y = row.y; row.x += it.w + gap; row.items.push(it); placed.push(it);
@@ -7742,7 +7743,7 @@ function stepImportDialog(pieces, errors){
       </div>
       ${errors.length ? `<div style="color:var(--accent-orange,#f5a623);margin-bottom:6px">${errors.map(e => '⚠ ' + escapeHtml(e)).join('<br>')}</div>` : ''}
       <div class="cnc-row"><label>Zona de trabajo X × Y (mm)</label><span><input id="step-aw" type="number" step="10" min="10" value="${prev.areaW}" style="width:64px"> × <input id="step-ah" type="number" step="10" min="10" value="${prev.areaH}" style="width:64px"></span></div>
-      <div class="cnc-row" title="Distancia entre tableros y hasta el borde de la zona. Mínimo: sobrepaso + radio de fresa + 1 mm, para que la entrada/salida de una pieza no toque la de al lado"><label>Separación entre piezas (mm)</label><input id="step-gap" type="number" step="1" min="0" value="${prev.gap}"></div>
+      <div class="cnc-row" title="Distancia entre tableros (contra los bordes de la zona van a 0). Mínimo: sobrepaso + radio de fresa + 1 mm, para que la entrada/salida de una pieza no toque la de al lado"><label>Separación entre piezas (mm)</label><input id="step-gap" type="number" step="1" min="0" value="${prev.gap}"></div>
       <label class="step-chk" title="Si una pieza no cabe con el giro elegido, prueba girada 90°. Desmarcado si importa la dirección de la veta"><input id="step-autorot" type="checkbox" ${prev.autoRot ? 'checked' : ''}> Girar 90° las piezas que así quepan</label>
       <div id="step-layout" style="margin:4px 0 2px"></div>
       <div id="step-layout-msg" style="margin-bottom:8px"></div>
@@ -7845,12 +7846,11 @@ function stepApplyLayout(pieces, opts){
     for (let i = 0; i < its.length; i++){
       const it = its[i];
       mkText(it.x + it.w / 2, it.y + it.h / 2, `${it.idx + 1}. ${pieces[it.idx].name}`, Math.max(10, Math.min(60, Math.min(it.w, it.h) / 8)), 'rgba(160,170,180,0.55)');
-      const left = i === 0 ? 0 : its[i - 1].x + its[i - 1].w;
-      dimH(left, it.x, it.y + Math.min(it.h, its[i - 1] ? its[i - 1].h : it.h) / 2);
+      if (i > 0) dimH(its[i - 1].x + its[i - 1].w, it.x, it.y + Math.min(it.h, its[i - 1].h) / 2);
     }
     const first = its[0];
-    const below = lay.rows.indexOf(row) === 0 ? 0 : lay.rows[lay.rows.indexOf(row) - 1].y + lay.rows[lay.rows.indexOf(row) - 1].h;
-    dimV(first.x + Math.min(40, first.w / 4), below, row.y);
+    const ri = lay.rows.indexOf(row);
+    if (ri > 0) dimV(first.x + Math.min(40, first.w / 4), lay.rows[ri - 1].y + lay.rows[ri - 1].h, row.y);
   }
   // operaciones: taladros, cajeados, cortes interiores y, al final, encajes/contorno
   let made = 0;
@@ -7869,6 +7869,17 @@ function stepApplyLayout(pieces, opts){
   project.activeLayer = activeLayer;
   renderLayerList(); invalidateSnapCache();
   cncRebuildAndRegen();
+  // con las piezas a 0 contra el borde, las entradas/salidas y el radio de fresa pueden quedar fuera de la zona
+  let outMsg = '';
+  {
+    const tR = Math.max(0, ...cncState.tools.map(t => t.diam / 2));
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    cncState.operations.forEach((op, i) => { if (!op.stepImport || op.type !== 'cut') return;
+      for (const c of (cncState.cutContours[i] || [])) for (const q of c.points){ x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); } });
+    const ox = Math.max(0, -(x0 - tR), (x1 + tR) - AW), oy = Math.max(0, -(y0 - tR), (y1 + tR) - AH);
+    if (isFinite(x0) && (ox > 1e-3 || oy > 1e-3))
+      outMsg = `⚠ Las entradas/salidas de los cortes (más el radio de fresa) salen de la zona: fresa de X ${stepFmt(x0 - tR)} a ${stepFmt(x1 + tR)}, Y ${stepFmt(y0 - tR)} a ${stepFmt(y1 + tR)}. Comprueba que la máquina tiene recorrido y que no hay amarres ahí.`;
+  }
   zoomExtents();
   setPrompt(`STEP: ${lay.placed.length} tablero(s) colocados en ${stepFmt(AW)} × ${stepFmt(AH)} · ${made} operación(es)`);
   // informe
@@ -7883,7 +7894,8 @@ function stepApplyLayout(pieces, opts){
   const lines = [...perPiece].map(([i, v]) => `<div style="margin-top:6px"><b>${i + 1}. ${escapeHtml(pieces[i].name)}</b>${v.n > 1 ? ` ×${v.n}` : ''}${v.rotN ? ` (${v.rotN} girada(s) 90° para caber)` : ''} — ${stepFmt(v.r.W)} × ${stepFmt(v.r.H)} × ${stepFmt(v.r.T)} mm<br>${v.r.report.map(escapeHtml).join('<br>')}${v.warns.length ? '<div style="color:var(--accent-orange,#f5a623)">' + v.warns.map(w => '⚠ ' + escapeHtml(w)).join('<br>') + '</div>' : ''}</div>`);
   const thkSet = new Set(results.map(x => stepFmt(x.r.T)));
   showModal({ title: 'STEP importado', body: `<div style="font-size:12px;line-height:1.5;max-height:60vh;overflow:auto">
-      <b>${lay.placed.length}</b> tablero(s) en la zona ${stepFmt(AW)} × ${stepFmt(AH)} mm, separación ${stepFmt(g)} mm (origen 0,0 en la esquina inferior izquierda de la zona)
+      <b>${lay.placed.length}</b> tablero(s) en la zona ${stepFmt(AW)} × ${stepFmt(AH)} mm, separación entre piezas ${stepFmt(g)} mm, ajustadas a 0 contra los bordes (origen 0,0 en la esquina inferior izquierda de la zona)
+      ${outMsg ? `<div style="color:var(--accent-orange,#f5a623)">${escapeHtml(outMsg)}</div>` : ''}
       ${lay.over.length ? `<div style="color:#ff6b6b">✗ ${lay.over.length} tablero(s) no caben y se han dejado fuera</div>` : ''}
       ${cleared ? `<div style="color:var(--text-secondary)">Borrado lo anterior: ${cleared.layers} capa(s), ${cleared.ops} operación(es)</div>` : ''}
       ${thkSet.size > 1 ? `<div style="color:var(--accent-orange,#f5a623)">⚠ Hay espesores distintos (${[...thkSet].join(', ')} mm): cada pasante usa el de su pieza; comprueba la altura Z0 de cada tablero</div>` : ''}
