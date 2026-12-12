@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.33</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.34</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1076,7 +1076,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.33
+   CAD Pro + CNC — v12.34
+   v12.34: STEP: se respetan los agujeros de esquina (dog-bones) por defecto; en las esquinas interiores vivas de los encajes la fresa entra por la bisectriz (45°) hasta el vértice
    v12.33: STEP: los encajes del contorno se cortan como trayectoria abierta (solo el borde que entra hacia dentro, entrada/salida recta por fuera, sin repasar el perímetro); cajeados rectos (quita dog-bones) y prolongación recta de los abiertos; giro de la pieza 0/90/180/270 con vista previa
    v12.32: importar STEP de piezas planas (geometría exacta): detecta espesor y cara, dibuja por capas y crea taladros, cajeados, cortes pasantes y rebajes del contorno con sobrepaso exterior (6 mm por defecto); avisa de lo que no es 2,5D y de esquinas que la fresa no alcanza
    v12.31: los cajeados reconocen contornos cerrados formados por varias entidades (líneas, arcos, polilíneas abiertas), como los de un DXF; antes solo círculos y polilíneas cerradas
@@ -1126,7 +1127,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.33';
+const APP_VERSION = '12.34';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -4123,6 +4124,7 @@ function resolveCutContours(op, tool){
     r.srcLayer = (group[0] && group[0].layer) ? group[0].layer.name : null;
     // v12.33: trayectoria abierta con lado de compensación (encajes del contorno importados de STEP)
     r.cutSide = (group.length === 1 && group[0].data && (group[0].data.cutSide === 1 || group[0].data.cutSide === -1)) ? group[0].data.cutSide : 0;
+    r.cornerRelief = !!(r.cutSide && group[0].data.cornerRelief);
     if (r.points.length >= 2) raw.push(r);
   }
 
@@ -4206,7 +4208,7 @@ function resolveCutContours(op, tool){
         });
       });
     } else {
-      if (r.cutSide && !r.closed) pts = offsetOpenMiter(pts, r.cutSide * (toolR + (op.adjust || 0)));
+      if (r.cutSide && !r.closed) pts = offsetOpenMiter(pts, r.cutSide * (toolR + (op.adjust || 0)), r.cornerRelief);
       else if (Math.abs(op.adjust) > 1e-6) pts = offsetOpenPathSimple(pts, op.adjust);
       results.push({ points: pts, closed: false, srcLayer: r.srcLayer });
     }
@@ -7605,7 +7607,7 @@ function stepImportDialog(data, analyses, fname){
   if (!okIdx.length){ showModal({ title: 'STEP no soportado', body: escapeHtml(analyses[0].error || 'Sin piezas válidas'), buttons: [{ label: 'OK', primary: true }] }); return; }
   const dims = a => { const xs = a.outline.pts.map(p => p[0]), ys = a.outline.pts.map(p => p[1]); return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]; };
   const solidOpts = okIdx.map(i => { const a = analyses[i], d = dims(a); return `<option value="${i}">Pieza ${i + 1}: ${stepFmt(d[0])} × ${stepFmt(d[1])} × ${stepFmt(a.T)} mm</option>`; }).join('');
-  const prev = Object.assign({ ext: 6, extra: 0.3, mode: 'rebajes', ops: true, rot: 0, straight: true }, window._stepLastOpts || {});
+  const prev = Object.assign({ ext: 6, extra: 0.3, mode: 'rebajes', ops: true, rot: 0, straight: false, relief: true }, window._stepLastOpts || {});
   const body = `
     <div style="font-size:12px;line-height:1.5">
       <div style="margin-bottom:6px"><b>${escapeHtml(pname)}</b> <span style="color:var(--text-secondary)">${escapeHtml(fname)}</span></div>
@@ -7620,7 +7622,8 @@ function stepImportDialog(data, analyses, fname){
         <option value="no" ${prev.mode === 'no' ? 'selected' : ''}>No cortar el contorno</option></select></div>
       <div class="cnc-row" title="La fresa entra y sale este margen por fuera del rectángulo del tablero"><label>Sobrepaso exterior (mm)</label><input id="step-ext" type="number" step="0.5" min="0" value="${prev.ext}"></div>
       <div class="cnc-row" title="Profundidad añadida a cortes y taladros pasantes para atravesar del todo"><label>Extra en pasantes (mm)</label><input id="step-extra" type="number" step="0.1" min="0" value="${prev.extra}"></div>
-      <div class="cnc-row" title="Sustituye los alivios circulares de las esquinas (dog-bones) por la esquina recta"><label><input id="step-straight" type="checkbox" ${prev.straight ? 'checked' : ''}> Cajeados rectos (quitar dog-bones)</label></div>
+      <div class="cnc-row" title="En los encajes del contorno, en cada esquina interior viva la fresa entra por la bisectriz hasta tocar el vértice, para que encaje una pieza de esquinas vivas"><label><input id="step-relief" type="checkbox" ${prev.relief ? 'checked' : ''}> Esquinas vivas de los encajes: entrar a 45° hasta la esquina</label></div>
+      <div class="cnc-row" title="Sustituye los alivios circulares de las esquinas (dog-bones) por la esquina recta. Desmarcado: se respetan tal como vienen del diseño"><label><input id="step-straight" type="checkbox" ${prev.straight ? 'checked' : ''}> Cajeados rectos (quitar dog-bones)</label></div>
       <div class="cnc-row"><label><input id="step-ops" type="checkbox" ${prev.ops ? 'checked' : ''}> Crear las operaciones CNC</label></div>
     </div>`;
   showModal({ title: 'Importar STEP', body, buttons: [
@@ -7634,7 +7637,8 @@ function stepImportDialog(data, analyses, fname){
         mode: document.getElementById('step-mode').value,
         ops: document.getElementById('step-ops').checked,
         rot: parseInt(document.getElementById('step-rot').value) || 0,
-        straight: document.getElementById('step-straight').checked
+        straight: document.getElementById('step-straight').checked,
+        relief: document.getElementById('step-relief').checked
       };
       window._stepLastOpts = opts;
       try { stepApply(analyses[idx], opts, pname); }
@@ -7707,14 +7711,14 @@ function stepStraightenDogbones(L){
 // Desplazamiento de una trayectoria ABIERTA: rectas paralelas a distancia d (d>0 = derecha del
 // sentido de avance) unidas por su intersección; los tramos que se invierten (radios menores que d)
 // se eliminan para no morder la pieza; esquinas muy agudas se biselan.
-function offsetOpenMiter(pts, d){
+function offsetOpenMiter(pts, d, relief){
   const P = [];
   for (const p of pts) if (!P.length || Math.hypot(p.x - P[P.length - 1].x, p.y - P[P.length - 1].y) > 1e-6) P.push(p);
   if (P.length < 2 || Math.abs(d) < 1e-9) return P.map(p => ({ x: p.x, y: p.y }));
   let segs = [];
   for (let i = 0; i + 1 < P.length; i++){
     const a = P[i], b = P[i + 1], l = Math.hypot(b.x - a.x, b.y - a.y), t = { x: (b.x - a.x) / l, y: (b.y - a.y) / l }, nx = t.y, ny = -t.x;
-    segs.push({ a: { x: a.x + nx * d, y: a.y + ny * d }, b: { x: b.x + nx * d, y: b.y + ny * d }, t, ob: b });
+    segs.push({ a: { x: a.x + nx * d, y: a.y + ny * d }, b: { x: b.x + nx * d, y: b.y + ny * d }, t, ob: b, i });
   }
   const cap = 3 * Math.abs(d);
   const verts = () => {
@@ -7724,7 +7728,15 @@ function offsetOpenMiter(pts, d){
       if (Math.abs(cr) < 1e-9){ V.push([{ x: (s1.b.x + s2.a.x) / 2, y: (s1.b.y + s2.a.y) / 2 }]); continue; }
       const u = ((s2.a.x - s1.a.x) * s2.t.y - (s2.a.y - s1.a.y) * s2.t.x) / cr;
       const X = { x: s1.a.x + s1.t.x * u, y: s1.a.y + s1.t.y * u };
-      V.push(Math.hypot(X.x - s1.ob.x, X.y - s1.ob.y) > cap ? [s1.b, s2.a] : [X]);
+      const dv = Math.hypot(X.x - s1.ob.x, X.y - s1.ob.y);
+      if (dv > cap){ V.push([s1.b, s2.a]); continue; }
+      // v12.34 · alivio de esquina: en una esquina viva hacia el lado de la fresa (la fresa no llega
+      // al vértice), la fresa entra por la bisectriz hasta tocar el vértice con su filo y vuelve.
+      const turnA = Math.acos(Math.max(-1, Math.min(1, s1.t.x * s2.t.x + s1.t.y * s2.t.y)));
+      if (relief && s2.i === s1.i + 1 && turnA > 15 * Math.PI / 180 && Math.sign(cr) === -Math.sign(d) && dv > Math.abs(d) + 0.01){
+        const ux = (s1.ob.x - X.x) / dv, uy = (s1.ob.y - X.y) / dv, k = dv - Math.abs(d);
+        V.push([X, { x: X.x + ux * k, y: X.y + uy * k }, X]);
+      } else V.push([X]);
     }
     V.push([segs[segs.length - 1].b]);
     return V;
@@ -7878,6 +7890,7 @@ function stepApply(a, opts, name){
         if (E > 0) pth.lineTo(new Point(en[0] + t1[0] * E, -(en[1] + t1[1] * E)));
         pth.closed = false; tagShape(pth, 'polyline'); style(pth, ly);
         pth.data.cutSide = 1;                             // pieza a la izquierda → fresa a la derecha
+        if (opts.relief !== false) pth.data.cornerRelief = true;
         const o = opFor('cut', cutTool.id, thrDepth, { offset: 'center', outline: true }); (o.items = o.items || []).push(pth);
         made++;
       }
@@ -7889,7 +7902,10 @@ function stepApply(a, opts, name){
   }
   if (opts.mode !== 'no'){
     const ci = stepCornerIssues(outline, toolR, false);
-    if (ci.sharp) issues.push(`${ci.sharp} esquina(s) interior(es) viva(s) en el contorno: quedarán con R${stepFmt(toolR)} (radio de la fresa)`);
+    if (ci.sharp){
+      if (opts.mode === 'rebajes' && opts.relief !== false) report.push(`${ci.sharp} esquina(s) interior(es) viva(s) en los encajes: la fresa entra por la bisectriz (45° en esquinas a escuadra) hasta el vértice`);
+      else issues.push(`${ci.sharp} esquina(s) interior(es) viva(s) en el contorno: quedarán con R${stepFmt(toolR)} (radio de la fresa)`);
+    }
     if (ci.smallR.length) issues.push(`Contorno: radios interiores ${[...new Set(ci.smallR.map(stepFmt))].join(', ')} < radio de fresa ${stepFmt(toolR)}`);
   }
 
