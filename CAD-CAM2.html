@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.42</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.43</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -555,6 +555,16 @@ input[type="number"]{font-variant-numeric:tabular-nums}
 .cnc-op-item .op-ent-txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono)}
 .cnc-op-item .op-ent-del{background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:13px;line-height:1;padding:0 4px;border-radius:4px}
 .cnc-op-item .op-ent-del:hover{color:var(--accent-red);background:rgba(255,107,107,.15)}
+.cnc-op-item .op-ent-mv{background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:9px;line-height:1;padding:0 2px;border-radius:3px}
+.cnc-op-item .op-ent-mv:hover:not(:disabled){color:var(--text-primary);background:var(--bg-hover)}
+.cnc-op-item .op-ent-mv:disabled{opacity:.25;cursor:default}
+.cnc-op-item .op-ents-note{font-size:9.5px;color:var(--text-dim);padding:1px 4px 3px}
+.cnc-op-item .op-acts button.op-adv-btn.on{color:#5CC8FF;border-color:rgba(92,200,255,.6)}
+.cnc-op-item .op-adv{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:4px 6px;align-items:center;padding:5px 6px;margin-top:3px;background:var(--bg-panel);border:1px solid var(--border-color);border-radius:6px;font-size:10px;color:var(--text-secondary)}
+.cnc-op-item .op-adv input,.cnc-op-item .op-adv select{width:100%;min-width:0;box-sizing:border-box;font-size:10.5px}
+.cnc-op-item .op-adv select.op-adv-wide{grid-column:2 / 5;width:100%;max-width:none}
+.cnc-op-item .op-adv .op-adv-info{grid-column:1 / 5;font-family:var(--font-mono);font-size:9.5px;color:var(--text-dim);white-space:normal}
+.cnc-op-item .op-badge-own{font-size:9px;color:#5CC8FF;margin-left:4px}
 .cnc-org{margin:4px 0 2px}
 .cnc-org-ref{display:flex;gap:12px;align-items:center;margin:6px 0 2px}
 .cnc-org-grid{display:grid;grid-template-columns:repeat(3,28px);grid-template-rows:repeat(3,28px);gap:3px;padding:4px;border:1px dashed var(--border-light);border-radius:8px}
@@ -1079,7 +1089,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.42
+   CAD Pro + CNC — v12.43
+   v12.43: orden de mecanizado por operación: automático (vecino más próximo + 2-opt, interiores antes que el contorno que los rodea, entrada de lazos por el punto más cercano, abiertos en ida y vuelta) o manual (▲▼ en cada elemento); ⚙ por operación: paso Z máx., última pasada de acabado, Z inicio, avance XY/Z y RPM (S al cambiar)
    v12.42: mapa de alturas: fuera de la zona medida, a elegir valor del borde más próximo (como antes) o extrapolar la pendiente del borde hasta N mm (limitado a ± tolerancia)
    v12.41: mapa de alturas: al cambiar zona o rejilla ya no se borran las medidas; se guardan con su posición real y se conservan las que coinciden con la nueva rejilla; la referencia Z0 sigue siendo el punto donde se hizo
    v12.40: imprimir: incluye marcas de importación, medidas, trayectorias y simulación (a elegir); zona pantalla/todo/ventana; papel A4–A0 y orientación; «ajustar a C×F hojas» o escala 1:N con solape, pie con nº de hoja y barra de escala; vista previa del reparto
@@ -1138,7 +1149,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.42';
+const APP_VERSION = '12.43';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -3770,6 +3781,47 @@ function cncRemoveOpEntry(i, k){
   cncRebuildAndRegen();
   setPrompt(`Elemento quitado de la operación ${i + 1} (${arr.length} quedan)`);
 }
+// v12.43: mover un elemento dentro de su operación (orden de mecanizado manual)
+function cncMoveOpEntry(i, k, d){
+  const op = cncState.operations[i]; if (!op) return;
+  const arr = op.type === 'cut' ? op.itemIds : op.type === 'drill' ? op.points : op.pockets;
+  const j = k + d;
+  if (!arr || k < 0 || j < 0 || k >= arr.length || j >= arr.length) return;
+  [arr[k], arr[j]] = [arr[j], arr[k]];
+  const wasAuto = cncOrderAuto(op);
+  op.order = 'manual';
+  cncState.hoverEnt = { i, k: j };
+  cncRebuildAndRegen();
+  setPrompt(`Operación ${i + 1}: elemento ${k + 1} → ${j + 1}${wasAuto ? ' · la operación pasa a orden MANUAL (⚙ para volver a automático)' : ''}`);
+}
+function cncOpOwnSummary(op){
+  const a = [];
+  if (op.order === 'manual') a.push('manual');
+  if (cncOpNum(op.stepDown) || cncOpNum(op.finishPass) || cncOpNum(op.zStart)) a.push('Z');
+  if (cncOpNum(op.feed) || cncOpNum(op.feedZ)) a.push('F');
+  if (cncOpNum(op.rpm)) a.push('S');
+  return a.join('·');
+}
+function cncOpAdvHtml(op, i){
+  const t = getCNCToolById(op.toolId) || cncState.tools[0];
+  if (!t) return '';
+  const val = k => cncOpNum(op[k]) ? op[k] : '';
+  const inp = (f, ph, stp, tip) => `<input type="number" data-i="${i}" data-f="${f}" value="${val(f)}" placeholder="${ph}" step="${stp}" min="0" title="${tip}">`;
+  const eff = cncOpTool(t, op), dd = cncPassDepths(op, eff);
+  const info = dd.length ? `${dd.length} pasada${dd.length > 1 ? 's' : ''}: ${dd.map(v => '-' + (+v.toFixed(2))).slice(0, 14).join(' ')}${dd.length > 14 ? ' …' : ''}` : 'sin pasadas (profundidad 0)';
+  return `<div class="op-adv" data-i="${i}">
+    <span>Orden</span><select class="op-adv-wide" data-i="${i}" data-f="order" title="Automático: vecino más próximo + mejora 2-opt; en cortes los interiores van antes que el contorno que los rodea. Manual: el orden de la lista de elementos (▲▼).">
+      <option value="auto" ${cncOrderAuto(op) ? 'selected' : ''}>Automático (mínimo recorrido)</option>
+      <option value="manual" ${cncOrderAuto(op) ? '' : 'selected'}>Manual (orden de la lista)</option></select>
+    <span>Paso Z</span>${inp('stepDown', t.step, 0.1, 'Bajada máxima por pasada (mm). Vacío = la de la herramienta. Las pasadas se igualan.')}
+    <span>Últ. pasada</span>${inp('finishPass', '—', 0.1, 'Profundidad de la última pasada (acabado fino), mm. Vacío = pasadas iguales.')}
+    <span>Z inicio</span>${inp('zStart', '0', 0.1, 'Profundidad ya cortada / en el aire (mm): la primera pasada empieza bajo ella. Vacío = desde la superficie.')}
+    <span>RPM</span>${inp('rpm', t.rpm, 500, 'Velocidad del mandrino en esta operación. Vacío = la de la herramienta. Se emite S al cambiar.')}
+    <span>Avance XY</span>${inp('feed', t.feed, 50, 'Avance de corte (mm/min). Vacío = el de la herramienta.')}
+    <span>Avance Z</span>${inp('feedZ', t.feedZ, 50, 'Avance de bajada (mm/min). Vacío = el de la herramienta.')}
+    <span class="op-adv-info">${info}</span>
+  </div>`;
+}
 function cncUpdateOpList(){
   const list = document.getElementById('cnc-op-list');
   document.getElementById('cnc-op-count').textContent = cncState.operations.length;
@@ -3787,6 +3839,8 @@ function cncUpdateOpList(){
       const nc = (cncState.cutContours[i] && cncState.cutContours[i].length) || 0;
       det = `${op.itemIds.length} ent · ${nc} cont`;
     } else if (op.type === 'pocket') det = `${op.pockets.length} caj.`;
+    const own = cncOpOwnSummary(op);
+    if (own) det += `<span class="op-badge-own" title="Valores propios de la operación">${own}</span>`;
     const offSel = op.type === 'cut' ? `<select class="op-offset" data-i="${i}" title="Offset: Centro / Interior / Exterior">
         <option value="center" ${op.offset==='center'?'selected':''}>C</option>
         <option value="inside" ${op.offset==='inside'?'selected':''}>I</option>
@@ -3812,6 +3866,7 @@ function cncUpdateOpList(){
           <button class="op-up" data-i="${i}" title="Subir (antes)" ${i === 0 ? 'disabled' : ''}>▲</button>
           <button class="op-down" data-i="${i}" title="Bajar (después)" ${i === n - 1 ? 'disabled' : ''}>▼</button>
           <button class="op-dup" data-i="${i}" title="Duplicar (misma geometría)">⧉</button>
+          <button class="op-adv-btn${op.uiAdv ? ' on' : ''}" data-i="${i}" title="Orden, pasadas Z, avance y mandrino de esta operación">⚙</button>
           <span class="op-del" data-i="${i}" title="Eliminar">×</span>
         </span>
       </div>
@@ -3822,13 +3877,15 @@ function cncUpdateOpList(){
         ${depthInp}
         ${tabsChk}
       </div>
+      ${op.uiAdv ? cncOpAdvHtml(op, i) : ''}
       ${(() => {
         const ents = cncOpEntries(op), bad = ents.filter(e => e.bad).length;
         const noun = op.type === 'cut' ? 'entidades' : op.type === 'drill' ? 'taladros' : 'cajeados';
         let h = `<div class="op-ents-head"><button class="op-ents-toggle" data-i="${i}" title="Ver / ocultar los elementos de esta operación">${op.uiOpen ? '▾' : '▸'} ${ents.length} ${noun}${bad ? ` · <span class="op-ents-bad">⚠ ${bad}</span>` : ''}</button>
           <button class="op-ents-add" data-i="${i}" title="Activa esta operación: los clics en el dibujo añaden (o quitan si ya están)">+ Añadir / quitar en el dibujo</button></div>`;
         if (op.uiOpen){
-          h += '<div class="op-ents">' + (ents.length ? ents.map((e, k) => `<div class="op-ent${e.bad ? ' bad' : ''}" data-i="${i}" data-k="${k}"><span class="op-ent-n">${k + 1}</span><span class="op-ent-txt">${escapeHtml(e.txt)}</span><button class="op-ent-del" data-i="${i}" data-k="${k}" title="Quitar de la operación">×</button></div>`).join('')
+          if (ents.length > 1) h += `<div class="op-ents-note">${cncOrderAuto(op) ? 'Orden automático (mínimo recorrido): esta lista no es el orden de mecanizado. ▲▼ pasa a orden manual.' : 'Orden manual: se mecaniza en el orden de esta lista.'}</div>`;
+          h += '<div class="op-ents">' + (ents.length ? ents.map((e, k) => `<div class="op-ent${e.bad ? ' bad' : ''}" data-i="${i}" data-k="${k}"><span class="op-ent-n">${k + 1}</span><span class="op-ent-txt">${escapeHtml(e.txt)}</span><button class="op-ent-mv" data-i="${i}" data-k="${k}" data-d="-1" title="Mecanizar antes (pasa la operación a orden manual)" ${k === 0 ? 'disabled' : ''}>▲</button><button class="op-ent-mv" data-i="${i}" data-k="${k}" data-d="1" title="Mecanizar después (pasa la operación a orden manual)" ${k === ents.length - 1 ? 'disabled' : ''}>▼</button><button class="op-ent-del" data-i="${i}" data-k="${k}" title="Quitar de la operación">×</button></div>`).join('')
                : '<div class="op-ent empty">Vacía: activa la operación y haz clic en el dibujo</div>') + '</div>';
         }
         return h;
@@ -3849,6 +3906,22 @@ function cncUpdateOpList(){
     setPrompt(`Operación ${i + 1} activa · clic en el dibujo: añade; clic sobre un elemento que ya está: lo quita${op.type === 'cut' ? ' · Shift + ventana: quita varios' : ''}`);
   }));
   list.querySelectorAll('.op-ent-del').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); cncRemoveOpEntry(parseInt(b.dataset.i), parseInt(b.dataset.k)); }));
+  list.querySelectorAll('.op-ent-mv').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); cncMoveOpEntry(parseInt(b.dataset.i), parseInt(b.dataset.k), parseInt(b.dataset.d)); }));
+  list.querySelectorAll('.op-adv-btn').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const op = cncState.operations[parseInt(b.dataset.i)]; op.uiAdv = !op.uiAdv; cncUpdateOpList(); }));
+  list.querySelectorAll('.op-adv').forEach(el => el.addEventListener('click', e => e.stopPropagation()));
+  list.querySelectorAll('.op-adv [data-f]').forEach(inp => {
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
+    inp.addEventListener('change', () => {
+      const op = cncState.operations[parseInt(inp.dataset.i)], f = inp.dataset.f;
+      if (!op) return;
+      if (f === 'order'){ op.order = inp.value === 'manual' ? 'manual' : 'auto'; }
+      else {
+        const v = parseFloat(String(inp.value).replace(',', '.'));
+        if (isFinite(v) && v > 0) op[f] = v; else delete op[f];
+      }
+      cncRebuildAndRegen();
+    });
+  });
   list.querySelectorAll('.op-ent[data-k]').forEach(row => {
     row.addEventListener('mouseenter', () => { cncState.hoverEnt = { i: parseInt(row.dataset.i), k: parseInt(row.dataset.k) }; cncRefreshOpsOverlay(); });
     row.addEventListener('mouseleave', () => { cncState.hoverEnt = null; cncRefreshOpsOverlay(); });
@@ -4148,13 +4221,14 @@ function resolveCutContours(op, tool){
   
   // ★ FIX CRÍTICO: Descomponer CompoundPaths para evitar saltos entre trazos
   let items = [];
-  for (const it of rawItems) {
+  const ordOf = new Map();                              // v12.43: posición de cada entidad en la lista (orden manual)
+  rawItems.forEach((it, k) => {
     if (it instanceof paper.CompoundPath) {
-      for (const child of it.children) items.push(child);
+      for (const child of it.children){ items.push(child); ordOf.set(child, k); }
     } else {
-      items.push(it);
+      items.push(it); ordOf.set(it, k);
     }
-  }
+  });
 
   if (!Number.isFinite(op.adjust)) op.adjust = 0;
   if (!Number.isFinite(tool.diam)) tool.diam = 3.175;
@@ -4167,6 +4241,7 @@ function resolveCutContours(op, tool){
     // v12.33: trayectoria abierta con lado de compensación (encajes del contorno importados de STEP)
     r.cutSide = (group.length === 1 && group[0].data && (group[0].data.cutSide === 1 || group[0].data.cutSide === -1)) ? group[0].data.cutSide : 0;
     r.cornerRelief = !!(r.cutSide && group[0].data.cornerRelief);
+    r.ord = Math.min(...group.map(g => ordOf.has(g) ? ordOf.get(g) : 1e9));
     if (r.points.length >= 2) raw.push(r);
   }
 
@@ -4243,7 +4318,7 @@ function resolveCutContours(op, tool){
           if (rough) rough = cncAxisCorrLoop(rough, kx, ky);
         }
         results.push({
-          srcLayer: r.srcLayer,
+          srcLayer: r.srcLayer, ord: r.ord,
           points: l, closed: true, rough, roughPartial,
           roughFailed: !!(useAllowance && compSign !== 0 && !rough),
           wasteInside: compSign !== 0 ? !matIn : null
@@ -4252,7 +4327,8 @@ function resolveCutContours(op, tool){
     } else {
       if (r.cutSide && !r.closed) pts = offsetOpenMiter(pts, r.cutSide * (toolR + (op.adjust || 0)), r.cornerRelief);
       else if (Math.abs(op.adjust) > 1e-6) pts = offsetOpenPathSimple(pts, op.adjust);
-      results.push({ points: pts, closed: false, srcLayer: r.srcLayer });
+      // revOK: se puede recorrer al revés (no si lleva lado de compensación: cambiaría concordante/convencional)
+      results.push({ points: pts, closed: false, srcLayer: r.srcLayer, ord: r.ord, revOK: !r.cutSide });
     }
   });
   return results;
@@ -4377,10 +4453,181 @@ function cncFinishAllowance(){
 }
 // Misma fórmula de nº de pasadas que buildCNCProgram()
 function cncPassCount(op, tool){
-  const d = Math.max(0, (typeof op.depth === 'number') ? op.depth : tool.depth);
-  if (d <= 0 || !(tool.step > 0)) return 0;
-  return Math.max(1, Math.min(500, Math.ceil(d / tool.step)));
+  return cncPassDepths(op, cncOpTool(tool, op)).length;
 }
+// v12.43: valores propios de la operación (vacío = los de la herramienta)
+function cncOpNum(v){ return (typeof v === 'number' && isFinite(v) && v > 0) ? v : null; }
+function cncOpTool(tool, op){
+  if (!tool || !op) return tool;
+  const f = cncOpNum(op.feed), fz = cncOpNum(op.feedZ), s = cncOpNum(op.rpm), st = cncOpNum(op.stepDown);
+  if (!f && !fz && !s && !st) return tool;
+  return Object.assign({}, tool, { feed: f || tool.feed, feedZ: fz || tool.feedZ, rpm: s || tool.rpm, step: st || tool.step });
+}
+// v12.43: profundidades (positivas) de cada pasada Z. Sin ajustes es la fórmula de siempre:
+// n = ceil(prof/paso) pasadas iguales. Con "Z inicio" se omite lo ya cortado (o el aire);
+// con "última pasada" el fondo se deja para una pasada fina de acabado.
+// El array lleva .step (incremento de desbaste), .top y .fin.
+function cncPassDepths(op, tool){
+  const d = Math.max(0, (typeof op.depth === 'number' && isFinite(op.depth)) ? op.depth : tool.depth);
+  const out = [];
+  out.step = 0; out.top = 0; out.fin = 0;
+  if (!(d > 0)) return out;
+  const st = tool.step > 0 ? tool.step : d;
+  let top = cncOpNum(op.zStart) ? Math.min(op.zStart, d) : 0;
+  if (top >= d - 1e-6) top = 0;                       // Z inicio >= profundidad: no tiene sentido, se ignora
+  let fin = cncOpNum(op.finishPass) ? Math.min(op.finishPass, d - top) : 0;
+  let rough = d - top - fin;
+  if (rough <= 1e-6){ fin = 0; rough = d - top; }     // la "última pasada" se come todo: una sola pasada
+  const n = Math.max(1, Math.min(500, Math.ceil(rough / st)));
+  const step = rough / n;
+  for (let k = 0; k < n; k++) out.push(top + Math.min((k + 1) * step, rough));
+  if (fin > 0) out.push(d);
+  out.step = step; out.top = top; out.fin = fin;
+  return out;
+}
+// ── v12.43: orden de mínimo recorrido ───────────────────────────────────
+// nodes: { kind:'loop'|'path'|'pt', pts, rev (path: se puede invertir), back (path: termina donde empieza) }
+// prec[j] = índices que deben ir ANTES que j (p.ej. agujeros antes que el contorno que los rodea).
+// Devuelve [{ i, v (loop: vértice de entrada), flip (path invertido) }] en orden de mecanizado.
+// Vecino más próximo + 2-opt (con tope de tiempo). No es el óptimo exacto (problema NP-difícil).
+function cncOrderNodes(nodes, start, prec){
+  const n = nodes.length;
+  if (!n) return [];
+  const D = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const bb = nodes.map(nd => bboxFromPoints(nd.pts));
+  const bbDist = (k, p) => { const b = bb[k]; const dx = Math.max(b.mnx - p.x, 0, p.x - b.mxx), dy = Math.max(b.mny - p.y, 0, p.y - b.mxy); return Math.hypot(dx, dy); };
+  const nearestV = (pts, p) => { let bi = 0, bd = Infinity; for (let i = 0; i < pts.length; i++){ const d = D(pts[i], p); if (d < bd){ bd = d; bi = i; } } return { v: bi, d: bd }; };
+  // entrada/salida de un nodo con su elección actual
+  const entry = s => { const nd = nodes[s.i]; if (nd.kind === 'loop') return nd.pts[s.v]; if (nd.kind === 'pt') return nd.pts[0]; return s.flip ? nd.pts[nd.pts.length - 1] : nd.pts[0]; };
+  const exit = s => { const nd = nodes[s.i]; if (nd.kind !== 'path') return entry(s); if (nd.back) return entry(s); return s.flip ? nd.pts[0] : nd.pts[nd.pts.length - 1]; };
+  const best = (k, p) => {
+    const nd = nodes[k];
+    if (nd.kind === 'loop'){ const r = nearestV(nd.pts, p); return { i: k, v: r.v, flip: false, d: r.d }; }
+    if (nd.kind === 'pt') return { i: k, v: 0, flip: false, d: D(nd.pts[0], p) };
+    const d0 = D(nd.pts[0], p), d1 = nd.rev ? D(nd.pts[nd.pts.length - 1], p) : Infinity;
+    return d1 < d0 ? { i: k, v: 0, flip: true, d: d1 } : { i: k, v: 0, flip: false, d: d0 };
+  };
+  const npred = nodes.map((_, j) => (prec && prec[j]) ? prec[j].length : 0);
+  const succ = nodes.map(() => []);
+  if (prec) prec.forEach((ps, j) => (ps || []).forEach(a => succ[a].push(j)));
+  // 1) vecino más próximo respetando precedencias
+  const seq = [], done = new Uint8Array(n);
+  let cur = start;
+  for (let step = 0; step < n; step++){
+    let pick = null;
+    for (let k = 0; k < n; k++){
+      if (done[k] || npred[k] > 0) continue;
+      if (pick && bbDist(k, cur) >= pick.d) continue;
+      const c = best(k, cur);
+      if (!pick || c.d < pick.d) pick = c;
+    }
+    if (!pick){                                         // ciclo de precedencias (no debería): se rompe
+      for (let k = 0; k < n; k++) if (!done[k]){ const c = best(k, cur); if (!pick || c.d < pick.d) pick = c; }
+    }
+    done[pick.i] = 1; seq.push(pick);
+    succ[pick.i].forEach(j => npred[j]--);
+    cur = exit(pick);
+  }
+  // 2) 2-opt: invertir tramos de la secuencia mientras se acorte el recorrido en vacío
+  const canFlip = s => { const nd = nodes[s.i]; return nd.kind !== 'path' || nd.rev || nd.back; };
+  const flipOK = seq.map(canFlip);
+  const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const pos = new Int32Array(n);
+  const precOK = (i, j) => {
+    for (let k = i; k <= j; k++) pos[seq[k].i] = k;
+    for (let b = i + 1; b <= j; b++){
+      const ps = prec && prec[seq[b].i]; if (!ps) continue;
+      for (const a of ps){ const pa = pos[a]; if (pa >= i && pa < b && seq[pa] && seq[pa].i === a) return false; }
+    }
+    return true;
+  };
+  const repick = () => {                               // re-elige la entrada de los lazos según el anterior
+    let p = start;
+    for (let k = 0; k < seq.length; k++){
+      const s = seq[k], nd = nodes[s.i];
+      if (nd.kind === 'loop') s.v = nearestV(nd.pts, p).v;
+      p = exit(s);
+    }
+  };
+  if (n >= 3 && n <= 2000){
+    for (let round = 0; round < 3; round++){
+      let improved = true, guard = 0;
+      while (improved && guard++ < 50 && now() - t0 < 250){
+        improved = false;
+        for (let i = 0; i < seq.length - 1 && now() - t0 < 250; i++){
+          if (!flipOK[i]) continue;
+          const pPrev = i === 0 ? start : exit(seq[i - 1]);
+          const eI = entry(seq[i]);
+          for (let j = i + 1; j < seq.length; j++){
+            if (!flipOK[j]) break;                     // un tramo no invertible corta la búsqueda
+            const xJ = exit(seq[j]);
+            const nxt = j + 1 < seq.length ? entry(seq[j + 1]) : null;
+            const before = D(pPrev, eI) + (nxt ? D(xJ, nxt) : 0);
+            const after = D(pPrev, xJ) + (nxt ? D(eI, nxt) : 0);
+            if (after < before - 1e-6 && precOK(i, j)){
+              const seg = seq.slice(i, j + 1).reverse().map(s => {
+                const nd = nodes[s.i];
+                return nd.kind === 'path' && !nd.back ? Object.assign({}, s, { flip: !s.flip }) : s;
+              });
+              seq.splice(i, j - i + 1, ...seg);
+              improved = true;
+              break;
+            }
+          }
+        }
+      }
+      const before = cncOrderCost(seq, start, entry, exit);
+      repick();
+      if (cncOrderCost(seq, start, entry, exit) >= before - 1e-6 && round > 0) break;
+    }
+  } else repick();
+  return seq;
+}
+function cncOrderCost(seq, start, entry, exit){
+  let p = start, t = 0;
+  for (const s of seq){ const e = entry(s); t += Math.hypot(e.x - p.x, e.y - p.y); p = exit(s); }
+  return t;
+}
+// Ordena los contornos de una operación de corte. Agujeros/piezas interiores antes que el
+// contorno cerrado que los rodea (si no, la pieza se suelta antes de terminarla).
+function cncOrderCutContours(contours, start, passes){
+  const n = contours.length;
+  if (n === 0) return { list: contours, end: start };
+  const nodes = contours.map(c => c.closed && c.points.length >= 3
+    ? { kind: 'loop', pts: c.points }
+    : { kind: 'path', pts: c.points, rev: !!c.revOK, back: !!c.revOK && passes % 2 === 0 && passes > 1 });
+  const bbs = contours.map(c => bboxFromPoints(c.points));
+  const prec = contours.map(() => []);
+  for (let j = 0; j < n; j++){
+    if (!(contours[j].closed && contours[j].points.length >= 3)) continue;
+    const B = bbs[j];
+    for (let i = 0; i < n; i++){
+      if (i === j) continue;
+      const A = bbs[i];
+      if (A.mnx < B.mnx - 1e-6 || A.mxx > B.mxx + 1e-6 || A.mny < B.mny - 1e-6 || A.mxy > B.mxy + 1e-6) continue;
+      if (A.w * A.h >= B.w * B.h) continue;
+      const pa = contours[i].points, m = pa[Math.floor(pa.length / 2)];
+      if (pointInPoly(pa[0], contours[j].points) || pointInPoly(m, contours[j].points)) prec[j].push(i);
+    }
+  }
+  const seq = cncOrderNodes(nodes, start, prec);
+  const list = seq.map(s => {
+    const c = contours[s.i];
+    if (nodes[s.i].kind === 'loop'){
+      if (s.v === 0) return c;
+      const pts = c.points.slice(s.v).concat(c.points.slice(0, s.v));
+      const out = Object.assign({}, c, { points: pts });
+      if (c.rough && c.rough.length >= 3) out.rough = rotatePointsToStart(c.rough, pts[0].x, pts[0].y);
+      return out;
+    }
+    return s.flip ? Object.assign({}, c, { points: c.points.slice().reverse() }) : c;
+  });
+  const last = list[list.length - 1], lp = last.points;
+  const end = (last.closed || nodes[seq[seq.length - 1].i].back) ? lp[0] : lp[lp.length - 1];
+  return { list, end };
+}
+function cncOrderAuto(op){ return op.order !== 'manual'; }
 function cncClosestOnLoop(loop, p){
   let best = { d: Infinity, i: 0, x: loop[0].x, y: loop[0].y };
   const n = loop.length;
@@ -4507,20 +4754,46 @@ function cncHybridRoughLoop(fl, a, dir, toolR){
 function rebuildAllContours(){
   cncState.cutContours = {};
   cncState.cutTabs = {};
+  // v12.43: posición estimada de la fresa al empezar cada operación (en orden de lista) para
+  // ordenar con mínimo recorrido. Empieza en el X0 Y0 del programa.
+  let cursor = { x: 0, y: 0 };
+  try { const o = cncWorkOrigin(cncPlateContext()); if (o && isFinite(o.x) && isFinite(o.y)) cursor = { x: o.x, y: o.y }; } catch (e){}
   for (let i = 0; i < cncState.operations.length; i++){
     const op = cncState.operations[i];
+    if (op.type === 'drill'){
+      const pts = op.points || [];
+      if (pts.length){
+        if (cncOrderAuto(op)){ const sq = cncOrderNodes(pts.map(q => ({ kind: 'pt', pts: [q] })), cursor, null); cursor = pts[sq[sq.length - 1].i]; }
+        else cursor = pts[pts.length - 1];
+      }
+      continue;
+    }
+    if (op.type === 'pocket'){
+      const pk = op.pockets || [];
+      if (pk.length){ const b = pk[pk.length - 1].boundary; if (b && b.length) cursor = b[0]; }
+      continue;
+    }
     if (op.type !== 'cut') continue;
     const tool = getCNCToolById(op.toolId) || cncState.tools[0];
     if (!tool) continue;
-    const contours = resolveCutContours(op, tool);
+    let contours = resolveCutContours(op, tool);
     if (!contours.length) continue;
+    contours.forEach((c, k) => { c.tabIndex = k; });   // semilla de patillas: no cambia al reordenar
+    if (cncOrderAuto(op)){
+      const r = cncOrderCutContours(contours, cursor, cncPassCount(op, tool));
+      contours = r.list; cursor = r.end;
+    } else {
+      contours = contours.map((c, k) => ({ c, k })).sort((a, b) => (a.c.ord - b.c.ord) || (a.k - b.k)).map(o => o.c);
+      const lc = contours[contours.length - 1].points;
+      cursor = contours[contours.length - 1].closed ? lc[0] : lc[lc.length - 1];
+    }
     cncState.cutContours[i] = contours;
     if (cncState.tabs.enabled && op.tabs !== false){
       const tabsPerContour = [];
       for (let ci = 0; ci < contours.length; ci++){
         const c = contours[ci];
         if (c.closed && c.points.length >= 3){
-          const seed = cncState.tabs.seed + cncOpSeedIdx(op, i)*137 + ci*9973;
+          const seed = cncState.tabs.seed + cncOpSeedIdx(op, i)*137 + (c.tabIndex !== undefined ? c.tabIndex : ci)*9973;
           tabsPerContour.push(computeTabSegments(c.points, true, cncState.tabs.count, cncState.tabs.width, seed, tool.diam, c.wasteInside));
         } else {
           tabsPerContour.push([]);
@@ -4908,7 +5181,7 @@ function cncProgramOperations(plate, org){
       const cs = [];
       all.forEach((c, ci) => {
         if (plate && cncPlateOf(c.srcLayer) !== plate.name) return;
-        cs.push(Object.assign({}, c, { tabIndex: ci, points: c.points.map(sh), rough: c.rough ? c.rough.map(sh) : c.rough }));
+        cs.push(Object.assign({}, c, { tabIndex: c.tabIndex !== undefined ? c.tabIndex : ci, points: c.points.map(sh), rough: c.rough ? c.rough.map(sh) : c.rough }));
       });
       if (cs.length) out.push({ op, originalIndex: idx, contours: cs });
     } else if (op.type === 'drill'){
@@ -5476,20 +5749,22 @@ function buildCNCProgram(){
   const opTotal = opNum;
   for (const run of runs){
     const tid = run.tid;
-    const tool = getCNCToolById(tid); if (!tool) continue;
+    const runTool = getCNCToolById(tid); if (!runTool) continue;
     const entries = run.entries;
-    const spindleDir = tool.spindleDir === 'M4' ? 'M4' : 'M3';
+    const spindleDir = runTool.spindleDir === 'M4' ? 'M4' : 'M3';
     const dirName = spindleDir === 'M4' ? 'antihorario' : 'horario';
-    emit(`(--- T${tool.toolNumber}: ${tool.name} ---)`, -1);
-    emit(`(D${tool.diam}mm · ${tool.rpm}rpm · F${tool.feed} · FZ${tool.feedZ})`, -1);
+    emit(`(--- T${runTool.toolNumber}: ${runTool.name} ---)`, -1);
+    emit(`(D${runTool.diam}mm · ${runTool.rpm}rpm · F${runTool.feed} · FZ${runTool.feedZ})`, -1);
     emit(`(Mandrino ${spindleDir} ${dirName})`, -1);
     if (cncState.tabs.enabled) emit(`(Patillas: ${cncState.tabs.count} · ancho ${cncState.tabs.width}mm · alto ${cncState.tabs.height}mm)`, -1);
-    if (Math.abs(lastZ - tool.safe) > 0.01){
-      emit(`G0 Z${tool.safe.toFixed(3)}`, -1);
-      addMove('rapid', [{x:lastX, y:lastY}], tool.safe, cncState.rapidZ, -1);
+    if (Math.abs(lastZ - runTool.safe) > 0.01){
+      emit(`G0 Z${runTool.safe.toFixed(3)}`, -1);
+      addMove('rapid', [{x:lastX, y:lastY}], runTool.safe, cncState.rapidZ, -1);
     }
-    emit(`T${tool.toolNumber} M6`, -1);
-    emit(`S${tool.rpm} ${spindleDir}`, -1);
+    // v12.43: el mandrino arranca a las rpm de la primera operación del tramo
+    let curRpm = cncOpTool(runTool, entries[0].op).rpm;
+    emit(`T${runTool.toolNumber} M6`, -1);
+    emit(`S${curRpm} ${spindleDir}`, -1);
     if (cncState.spindlePause > 0){
       const pauseMs = Math.round(cncState.spindlePause * 1000);
       emit(`G4 P${pauseMs}  (pausa mandrino ${cncState.spindlePause}s)`, -1);
@@ -5498,24 +5773,55 @@ function buildCNCProgram(){
     emit('', -1);
     for (let oi = 0; oi < entries.length; oi++){
       const { op, originalIndex, contours, num } = entries[oi];
+      const tool = cncOpTool(runTool, op);              // v12.43: avance / mandrino / paso Z propios de la operación
       const opDepth = Math.max(0, (typeof op.depth === 'number') ? op.depth : tool.depth);
       const opAdjust = (typeof op.adjust === 'number') ? op.adjust : 0;
       if (opDepth <= 0){ emit(`(Op ${num}/${opTotal}: prof 0, omitida)`, -1); emit('', -1); continue; }
-      const passes = Math.max(1, Math.min(500, Math.ceil(opDepth / tool.step)));
-      const step = opDepth / passes;
+      const depths = cncPassDepths(op, tool);
+      const passes = depths.length;
+      const step = depths.step;
+      const autoOrd = cncOrderAuto(op);
       const adjStr = Math.abs(opAdjust) > 1e-6 ? ` · ajuste ${opAdjust >= 0 ? '+' : ''}${opAdjust.toFixed(3)}mm` : '';
       const dirStr = op.type === 'cut' ? `, corte ${cncOpCutDir(op) === 'cw' ? 'horario' : 'antihorario'}` : '';
       emit(`(Op ${num}/${opTotal}: ${op.type.toUpperCase()} - prof ${opDepth.toFixed(2)}mm en ${passes} pasadas${adjStr}${dirStr})`, -1);
+      {
+        const zx = [];
+        if (cncOpNum(op.stepDown)) zx.push(`paso max ${tool.step.toFixed(2)}`);
+        if (depths.top > 0) zx.push(`desde Z-${depths.top.toFixed(2)}`);
+        if (depths.fin > 0) zx.push(`ultima pasada ${depths.fin.toFixed(2)}`);
+        if (zx.length) emit(`(Pasadas Z: ${zx.join(', ')} -> ${depths.map(v => '-' + v.toFixed(2)).join(' ')})`, -1);
+        const fx = [];
+        if (tool.feed !== runTool.feed) fx.push(`F${tool.feed}`);
+        if (tool.feedZ !== runTool.feedZ) fx.push(`FZ${tool.feedZ}`);
+        if (tool.rpm !== runTool.rpm) fx.push(`S${tool.rpm}`);
+        if (fx.length) emit(`(Valores propios de la operacion: ${fx.join(' ')})`, -1);
+        const nEl = op.type === 'cut' ? (contours ? contours.length : 0) : op.type === 'drill' ? op.points.length : (op.pockets || []).length;
+        if (nEl > 1) emit(`(Orden: ${autoOrd ? 'automatico, minimo recorrido' : 'manual, el de la lista'})`, -1);
+      }
+      if (tool.rpm !== curRpm){
+        emit(`S${tool.rpm} ${spindleDir}  (cambio de velocidad)`, -1);
+        curRpm = tool.rpm;
+        if (cncState.spindlePause > 0){
+          emit(`G4 P${Math.round(cncState.spindlePause * 1000)}  (pausa mandrino ${cncState.spindlePause}s)`, -1);
+          addSpindlePause(-1);
+        }
+      }
       if (op.type === 'drill'){
         if (!op.points.length){ emit('', -1); continue; }
+        let dPts = op.points;
+        if (autoOrd && dPts.length > 1){
+          const sq = cncOrderNodes(dPts.map(q => ({ kind: 'pt', pts: [q] })), { x: lastX, y: lastY }, null);
+          dPts = sq.map(s => dPts[s.i]);
+        }
         const usePeck = passes > 1;
         const f3d = v => v.toFixed(3);
         emit(`G0 Z${f3d(tool.safe)}`, -1);
         if (Math.abs(lastZ - tool.safe) > 0.01) addMove('rapid', [{x:lastX, y:lastY}], tool.safe, cncState.rapidZ, -1);
         const cycle = cncState.drillMode === 'cycle';
         if (cycle) emit('G98  (ciclo: volver a la Z inicial entre agujeros)', -1);
-        for (let pi = 0; pi < op.points.length; pi++){
-          const p = op.points[pi];
+        if (cycle && (depths.top > 0 || depths.fin > 0)) emit('(aviso: en ciclo G81/G83 no se aplican Z inicio ni ultima pasada; usa Taladros: G0/G1)', -1);
+        for (let pi = 0; pi < dPts.length; pi++){
+          const p = dPts[pi];
           blockId++;
           if (cycle){
             // Ciclo fijo bien formado: SIN movimientos G0 entre agujeros (un G0 cancela el ciclo
@@ -5530,9 +5836,9 @@ function buildCNCProgram(){
             emit(`G0 X${f3d(p.x)} Y${f3d(p.y)}`, blockId);
             emit(`G0 Z${f3d(tool.retract)}`, blockId);
             for (let k = 0; k < passes; k++){
-              const z = -Math.min((k + 1) * step, opDepth);
+              const z = -depths[k];
               if (k > 0){
-                const prev = -Math.min(k * step, opDepth);
+                const prev = -depths[k - 1];
                 emit(`G0 Z${f3d(Math.min(tool.retract, prev + 0.5))}`, blockId);      // vuelve rápido cerca del fondo anterior
               }
               emit(`G1 Z${f3d(z)} F${tool.feedZ}`, blockId);
@@ -5544,7 +5850,7 @@ function buildCNCProgram(){
           addMove('rapid', [{x:lastX, y:lastY}, {x:p.x, y:p.y}], tool.safe, cncState.rapidXY, blockId);
           addMove('rapid', [{x:p.x, y:p.y}], tool.retract, cncState.rapidZ, blockId);
           for (let k = 0; k < passes; k++){
-            const z = -Math.min((k+1)*step, opDepth);
+            const z = -depths[k];
             addMove('cut', [{x:p.x, y:p.y}], z, tool.feedZ, blockId);
             addMove('rapid', [{x:p.x, y:p.y}], tool.retract, cncState.rapidZ, blockId);
           }
@@ -5581,9 +5887,11 @@ function buildCNCProgram(){
           addMove('rapid', [{x:lastX, y:lastY}, {x:firstPts[0].x, y:firstPts[0].y}], tool.safe, cncState.rapidXY, -1);
           for (let k = 0; k < passes; k++){
             blockId++;
-            const z = -Math.min((k+1)*step, opDepth);
+            const z = -depths[k];
             const isLastPass = (k === passes - 1);
-            const passPts = (roughPts && !isLastPass) ? roughPts : ptsEff;
+            let passPts = (roughPts && !isLastPass) ? roughPts : ptsEff;
+            // v12.43: abierto sin lado de compensación y orden automático → ida y vuelta (sin subir entre pasadas)
+            if (!isClosed && autoOrd && c.revOK && k % 2 === 1) passPts = passPts.slice().reverse();
             const f = passPts[0];
             if (Math.hypot(lastX - f.x, lastY - f.y) > 1e-3){
               if (isClosed){
@@ -5623,8 +5931,12 @@ function buildCNCProgram(){
           addMove('rapid', [{x:lastX, y:lastY}], tool.retract, cncState.rapidZ, -1);
         }
       } else if (op.type === 'pocket'){
-        const pockets = op.pockets || [];
+        let pockets = op.pockets || [];
         if (!pockets.length){ emit('(cajeado vacío)', -1); emit('', -1); continue; }
+        if (autoOrd && pockets.length > 1){
+          const sq = cncOrderNodes(pockets.map(k => ({ kind: 'loop', pts: k.boundary })), { x: lastX, y: lastY }, null);
+          pockets = sq.map(q => pockets[q.i]);
+        }
         if (Math.abs(lastZ - tool.safe) > 0.01){
           emit(`G0 Z${tool.safe.toFixed(3)}`, -1);
           addMove('rapid', [{x:lastX, y:lastY}], tool.safe, cncState.rapidZ, -1);
@@ -5658,11 +5970,12 @@ function buildCNCProgram(){
           let nRel = 0;
           if (op.cornerRelief){ const rr = pocketCornerRelief(offsets[0], boundary, toolR - opAdjust); offsets[0] = rr.ring; nRel = rr.n; }
           emit(`(Cajeado ${pki+1}/${pockets.length}: ${offsets.length} anillos x ${passes} pasadas Z${nRel ? `, ${nRel} esquina(s) a 45 grados` : ''})`, -1);
+          if (autoOrd) offsets[0] = rotatePointsToStart(offsets[0], lastX, lastY);   // v12.43: entrar por el punto más cercano
           const startPt = offsets[0][0];
           emit(`G0 X${startPt.x.toFixed(3)} Y${startPt.y.toFixed(3)}`, -1);
           addMove('rapid', [{x:lastX, y:lastY}, {x:startPt.x, y:startPt.y}], tool.safe, cncState.rapidXY, -1);
           for (let zPass = 0; zPass < passes; zPass++){
-            const zLevel = -Math.min((zPass+1)*step, opDepth);
+            const zLevel = -depths[zPass];
             const forward = (zPass % 2 === 0);
             const entryBlock = ++blockId;
             emit(`G1 Z${zLevel.toFixed(3)} F${tool.feedZ}`, entryBlock);
@@ -9441,7 +9754,7 @@ function jobSerialize(){
     layers: layersOut,
     cnc: {
       tools: JSON.parse(JSON.stringify(cncState.tools)), activeToolId: cncState.activeToolId,
-      operations: JSON.parse(JSON.stringify(cncState.operations)).map(o => { delete o.uiOpen; return o; }), activeOp: cncState.activeOp,
+      operations: JSON.parse(JSON.stringify(cncState.operations)).map(o => { delete o.uiOpen; delete o.uiAdv; return o; }), activeOp: cncState.activeOp,
       tabs: Object.assign({}, cncState.tabs), finishAllowance: cncState.finishAllowance,
       spindlePause: cncState.spindlePause, rapidXY: cncState.rapidXY, rapidZ: cncState.rapidZ,
       drillMode: cncState.drillMode, groupByTool: !!cncState.groupByTool, plateFilter: cncState.plateFilter,
