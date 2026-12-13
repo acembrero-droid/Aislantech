@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.40</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.41</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -989,7 +989,7 @@ details.cnc-more[open] > summary::before{content:'▾ '}
     <div data-sec="hm" class="cnc-section cnc-hm-panel" id="cnc-hm-section">
       <h3 class="cnc-collapse-h"><svg class="h-ico" viewBox="0 0 24 24"><path d="M3 17l5-4 4 3 4-6 5 4"/><path d="M3 21h18"/><circle cx="8" cy="13" r="1"/><circle cx="16" cy="10" r="1"/></svg>Mapa de alturas · Z0 virtual <span class="mini" id="cnc-hm-badge">OFF</span></h3>
       <label class="cnc-hm-toggle"><input type="checkbox" id="cnc-hm-enabled"> <span>Compensar Z del programa con el mapa</span></label>
-      <div class="cnc-hint">Las alturas son relativas a <b>P1</b> (esquina X mín · Y mín): haz el Z0 de trabajo sobre la cara del tablero en P1.</div>
+      <div class="cnc-hint">Las alturas son relativas a <b>P1</b> (esquina X mín · Y mín): haz el Z0 de trabajo sobre la cara del tablero en P1. Si cambias la zona o la rejilla, las medidas se conservan en su posición y el Z0 sigue siendo donde lo hiciste; si vuelves a hacer el Z0, pulsa «Borrar medidas» y mide de nuevo.</div>
       <div class="cnc-hm-grid2">
         <div class="cnc-row"><label>X mín</label><input type="number" id="cnc-hm-x0" step="1"></div>
         <div class="cnc-row"><label>X máx</label><input type="number" id="cnc-hm-x1" step="1"></div>
@@ -1077,7 +1077,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.40
+   CAD Pro + CNC — v12.41
+   v12.41: mapa de alturas: al cambiar zona o rejilla ya no se borran las medidas; se guardan con su posición real y se conservan las que coinciden con la nueva rejilla; la referencia Z0 sigue siendo el punto donde se hizo
    v12.40: imprimir: incluye marcas de importación, medidas, trayectorias y simulación (a elegir); zona pantalla/todo/ventana; papel A4–A0 y orientación; «ajustar a C×F hojas» o escala 1:N con solape, pie con nº de hoja y barra de escala; vista previa del reparto
    v12.39: cajeados: opción «45°» por operación (alivio de esquinas vivas: la fresa entra por la bisectriz hasta el vértice); en STEP, activa por defecto y los dog-bones menores que la fresa se hacen así
    v12.38: STEP: en los encajes, las esquinas con redondeo o dog-bone más pequeño que la fresa se tratan como esquina viva con entrada a 45° (antes la fresa dejaba su radio)
@@ -1134,7 +1135,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.40';
+const APP_VERSION = '12.41';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -4953,11 +4954,53 @@ function hmProbeOrder(hm){
   }
   return out;
 }
+// v12.41 · las medidas se guardan con su posición real (hm.meas = [{x,y,v}]). Al cambiar zona o rejilla
+// se conservan las que coinciden con un punto de la nueva rejilla; las demás quedan guardadas por si se
+// vuelve a la zona anterior. hm.ref = punto donde se hizo el Z0 (P1 de la zona en que se midió) mientras
+// no coincida con el P1 actual.
+const HM_MATCH_TOL = 0.05;
+function hmFindMeas(hm, x, y){ return (hm.meas || []).find(m => Math.abs(m.x - x) <= HM_MATCH_TOL && Math.abs(m.y - y) <= HM_MATCH_TOL); }
+function hmStoreMeas(hm){
+  if (!Array.isArray(hm.meas)) hm.meas = [];
+  if (hm.values.length !== hm.nx * hm.ny) return;
+  for (let j = 0; j < hm.ny; j++) for (let i = 0; i < hm.nx; i++){
+    const g = hmGridPoint(hm, i, j), v = hm.values[j * hm.nx + i], m = hmFindMeas(hm, g.x, g.y);
+    if (Number.isFinite(v)){ if (m) m.v = v; else hm.meas.push({ x: +g.x.toFixed(4), y: +g.y.toFixed(4), v }); }
+    else if (m) hm.meas.splice(hm.meas.indexOf(m), 1);               // celda vaciada a mano
+  }
+}
+function hmRefValue(hm){
+  if (hm.ref){ const m = hmFindMeas(hm, hm.ref.x, hm.ref.y); if (m) return m.v; }
+  return hm.values[0];
+}
+// cambia zona/rejilla conservando las medidas. Devuelve { kept, n }
+function hmRegrid(hm, change){
+  hmStoreMeas(hm);
+  const oldP1 = { x: hm.x0, y: hm.y0 };
+  if (!hm.ref && Number.isFinite(hm.values[0])) hm.ref = oldP1;       // el Z0 se hizo en el P1 anterior
+  Object.assign(hm, change);
+  const n = hm.nx * hm.ny;
+  hm.values = new Array(n).fill(NaN);
+  let kept = 0;
+  for (let j = 0; j < hm.ny; j++) for (let i = 0; i < hm.nx; i++){
+    const g = hmGridPoint(hm, i, j), m = hmFindMeas(hm, g.x, g.y);
+    if (m){ hm.values[j * hm.nx + i] = m.v; kept++; }
+  }
+  if (hm.ref && Math.abs(hm.ref.x - hm.x0) <= HM_MATCH_TOL && Math.abs(hm.ref.y - hm.y0) <= HM_MATCH_TOL) hm.ref = null;
+  if (hm.ref && !hmFindMeas(hm, hm.ref.x, hm.ref.y)) hm.ref = null;
+  hm.cur = 0;
+  return { kept, n };
+}
+function hmRegridMsg(r, what){
+  const miss = r.n - r.kept;
+  return r.kept ? `${what}: ${r.kept} medida(s) conservada(s) en su sitio${miss ? `, faltan ${miss} punto(s) nuevos por medir` : ''}`
+                : `${what}: ningún punto nuevo coincide con los medidos; mide la rejilla (las medidas anteriores siguen guardadas)`;
+}
 function hmReady(hm){
   return hm && hm.values.length === hm.nx * hm.ny && hm.values.every(v => Number.isFinite(v));
 }
 function hmHeight(hm, x, y){
-  const ref = hm.values[0];
+  const ref = hmRefValue(hm);
   let fx = (x - hm.x0) / (hm.x1 - hm.x0) * (hm.nx - 1);
   let fy = (y - hm.y0) / (hm.y1 - hm.y0) * (hm.ny - 1);
   fx = Math.max(0, Math.min(hm.nx - 1, fx));       // fuera de la zona: valor del borde (sin extrapolar)
@@ -5303,11 +5346,11 @@ function hmRefreshStatus(syncGuided){
   const pw = probeWarn.length ? '\n' + probeWarn.join('\n') : '';
   if (!got){ info.textContent = `${n} puntos · sin medidas${pw}`; return; }
   if (!hmReady(hm)){ info.textContent = `${got}/${n} medidas · faltan ${n - got}${hm.enabled ? '\nEl programa se genera SIN compensar hasta completar el mapa' : ''}${pw}`; return; }
-  const rel = hm.values.map(v => v - hm.values[0]);
+  const rv = hmRefValue(hm), rel = hm.values.map(v => v - rv);
   const mn = Math.min(...rel), mx = Math.max(...rel);
-  let t = `${n}/${n} medidas · respecto a P1: mín ${mn >= 0 ? '+' : ''}${mn.toFixed(3)} · máx ${mx >= 0 ? '+' : ''}${mx.toFixed(3)} mm\nDesnivel total: ${(mx - mn).toFixed(3)} mm`;
+  let t = `${n}/${n} medidas · respecto a ${hm.ref ? 'Z0 (X' + hm.ref.x + ' Y' + hm.ref.y + ')' : 'P1'}: mín ${mn >= 0 ? '+' : ''}${mn.toFixed(3)} · máx ${mx >= 0 ? '+' : ''}${mx.toFixed(3)} mm\nDesnivel total: ${(mx - mn).toFixed(3)} mm`;
   const dev = Math.max(Math.abs(mn), Math.abs(mx));
-  t += `\nDesviación máx. respecto a Z0 (P1): ${dev.toFixed(3)} mm · tolerancia ±${hm.tol} mm`;
+  t += `\nDesviación máx. respecto a Z0 (${hm.ref ? 'X' + hm.ref.x + ' Y' + hm.ref.y + ', P1 de la zona anterior' : 'P1'}): ${dev.toFixed(3)} mm · tolerancia ±${hm.tol} mm`;
   if (dev > hm.tol) t += '\n⛔ Supera la tolerancia: el programa NO se compensa (revisa las medidas)';
   else if (dev > 3) t += '\nℹ Desnivel grande: comprueba que el recorrido Z de la máquina lo admite';
   const cov = cncState.hmCoverage;
@@ -5317,7 +5360,7 @@ function hmRefreshStatus(syncGuided){
   }
   info.textContent = t + pw;
 }
-function hmMaxDev(hm){ const r = hm.values.map(v => v - hm.values[0]); return Math.max(...r.map(Math.abs)); }
+function hmMaxDev(hm){ const rv = hmRefValue(hm), r = hm.values.map(v => v - rv); return Math.max(...r.map(Math.abs)); }
 function hmAfterChange(){
   hmRenderUI();
   try { cncRefreshOpsOverlay(); } catch (e){}
@@ -5666,9 +5709,9 @@ function buildCNCProgram(){
     } else if (hmReady(hm)){
       const r = hmApplyToProgram(cncState.gcodeLines, cncState.gcodeBlock, hm);
       cncState.gcodeLines = r.lines; cncState.gcodeBlock = r.blocks;
-      const rel = hm.values.map(v => v - hm.values[0]);
+      const rv = hmRefValue(hm), rel = hm.values.map(v => v - rv);
       cncState.hmCoverage = r.cutPts ? r.outPts / r.cutPts : 0;
-      head = [`(MAPA DE ALTURAS ${hm.nx}x${hm.ny}: Z compensada respecto a P1 X${hm.x0.toFixed(3)} Y${hm.y0.toFixed(3)} - Z0 debe hacerse ahi)`,
+      head = [`(MAPA DE ALTURAS ${hm.nx}x${hm.ny}: Z compensada respecto a ${hm.ref ? 'X' + hm.ref.x.toFixed(3) + ' Y' + hm.ref.y.toFixed(3) + ' (P1 de la zona anterior)' : 'P1 X' + hm.x0.toFixed(3) + ' Y' + hm.y0.toFixed(3)} - Z0 debe hacerse ahi)`,
               `(desnivel ${(Math.max(...rel) - Math.min(...rel)).toFixed(3)} mm - desviacion max ${hmMaxDev(hm).toFixed(3)} / tolerancia +-${hm.tol} mm - ${r.split} tramos subdivididos)`,
               `(cortes: cada G1 lleva Z inicial y final y la maquina interpola XYZ; partidos solo en la cuadricula, desviacion <= 0.005 mm)`,
               `(rapidos G0: suben a la altura programada sobre el punto mas alto de su recorrido)`];
@@ -6017,7 +6060,7 @@ function cncRefreshOpsOverlay(){
       const zone = new Path.Rectangle(W(hmD.x0, hmD.y1), W(hmD.x1, hmD.y0));
       zone.strokeColor = new Color('#3DD68C'); zone.strokeWidth = 1.5 / view.zoom; zone.dashArray = [8 / view.zoom, 5 / view.zoom]; zone.opacity = 0.8;
       cncOpsLayer.addChild(zone);
-      const ready = hmReady(hmD), ref = hmD.values[0];
+      const ready = hmReady(hmD), ref = hmRefValue(hmD);
       hmProbeOrder(hmD).forEach((q, k) => {
         const g = hmGridPoint(hmD, q.i, q.j), P = W(g.x, g.y), v = hmD.values[q.idx];
         const dot = new Path.Circle(P, 4 / view.zoom);
@@ -6403,16 +6446,15 @@ document.getElementById('cnc-copy-btn').addEventListener('click', () => {
     const y0 = num('cnc-hm-y0', -1e5, 1e5, h.y0), y1 = num('cnc-hm-y1', -1e5, 1e5, h.y1);
     if (x1 - x0 < 1 || y1 - y0 < 1){ setPrompt('Mapa de alturas: la zona debe medir al menos 1 mm en X e Y'); hmRenderUI(); return; }
     const moved = (x0 !== h.x0 || x1 !== h.x1 || y0 !== h.y0 || y1 !== h.y1);
-    Object.assign(h, { x0, x1, y0, y1 });
-    if (moved && h.values.some(Number.isFinite)){ h.values = []; setPrompt('Zona cambiada: medidas borradas (corresponden a otros puntos)'); }
+    if (moved){ const had = h.values.some(Number.isFinite) || (h.meas || []).length; const r = hmRegrid(h, { x0, x1, y0, y1 }); if (had) setPrompt(hmRegridMsg(r, 'Zona cambiada')); }
     hmAfterChange();
   }));
   ['cnc-hm-nx','cnc-hm-ny'].forEach(id => document.getElementById(id).addEventListener('change', () => {
     const h = hm();
     const nx = Math.round(num('cnc-hm-nx', 2, 20, h.nx)), ny = Math.round(num('cnc-hm-ny', 2, 20, h.ny));
     if (nx !== h.nx || ny !== h.ny){
-      if (h.values.some(Number.isFinite)) setPrompt('Rejilla cambiada: medidas borradas');
-      h.nx = nx; h.ny = ny; h.values = [];
+      const had = h.values.some(Number.isFinite) || (h.meas || []).length;
+      const r = hmRegrid(h, { nx, ny }); if (had) setPrompt(hmRegridMsg(r, 'Rejilla cambiada'));
     }
     hmAfterChange();
   }));
@@ -6436,12 +6478,12 @@ document.getElementById('cnc-copy-btn').addEventListener('click', () => {
     }
     h.enabled = was;
     if (!Number.isFinite(x0)){ setPrompt('No hay movimientos de corte: genera primero el programa'); hmRenderUI(); return; }
-    Object.assign(h, { x0: Math.floor(x0), y0: Math.floor(y0), x1: Math.ceil(x1), y1: Math.ceil(y1) });
-    if (h.x1 - h.x0 < 1) h.x1 = h.x0 + 1;
-    if (h.y1 - h.y0 < 1) h.y1 = h.y0 + 1;
-    h.values = [];
+    const zn = { x0: Math.floor(x0), y0: Math.floor(y0), x1: Math.ceil(x1), y1: Math.ceil(y1) };
+    if (zn.x1 - zn.x0 < 1) zn.x1 = zn.x0 + 1;
+    if (zn.y1 - zn.y0 < 1) zn.y1 = zn.y0 + 1;
+    const r = hmRegrid(h, zn);
     hmAfterChange();
-    setPrompt(`Zona del mapa ajustada al programa: X${h.x0}..${h.x1} Y${h.y0}..${h.y1}`);
+    setPrompt(`Zona del mapa ajustada al programa: X${h.x0}..${h.x1} Y${h.y0}..${h.y1} · ` + hmRegridMsg(r, 'medidas'));
   });
   document.getElementById('cnc-hm-probe').addEventListener('click', () => {
     const txt = hmProbeProgram(hm());
@@ -6460,7 +6502,7 @@ document.getElementById('cnc-copy-btn').addEventListener('click', () => {
     hmAfterChange();
     setPrompt(vals.length === n ? `Leídos ${n} valores` : `Leídos ${vals.length} valores, se esperaban ${n}${vals.length > n ? ' (sobran: ignorados)' : ''}`);
   });
-  document.getElementById('cnc-hm-clear').addEventListener('click', () => { hm().values = []; hm().cur = 0; hmAfterChange(); setPrompt('Medidas del mapa borradas'); });
+  document.getElementById('cnc-hm-clear').addEventListener('click', () => { hm().values = []; hm().meas = []; hm().ref = null; hm().cur = 0; hmAfterChange(); setPrompt('Medidas del mapa borradas (también las guardadas de zonas anteriores)'); });
   // Entrada guiada punto a punto
   const gv = document.getElementById('cnc-hm-cur-val');
   const go = d => {
