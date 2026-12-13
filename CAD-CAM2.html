@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.43</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.44</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -564,6 +564,11 @@ input[type="number"]{font-variant-numeric:tabular-nums}
 .cnc-op-item .op-adv input,.cnc-op-item .op-adv select{width:100%;min-width:0;box-sizing:border-box;font-size:10.5px}
 .cnc-op-item .op-adv select.op-adv-wide{grid-column:2 / 5;width:100%;max-width:none}
 .cnc-op-item .op-adv .op-adv-info{grid-column:1 / 5;font-family:var(--font-mono);font-size:9.5px;color:var(--text-dim);white-space:normal}
+.cnc-op-item .op-adv .op-pass-row{grid-column:2 / 5;display:flex;gap:4px;min-width:0}
+.cnc-op-item .op-adv .op-pass-row input{flex:1;font-family:var(--font-mono);text-align:left}
+.cnc-op-item .op-adv .op-pass-row button{flex:none;width:24px;height:22px;padding:0;border-radius:5px;border:1px solid var(--border-light);background:var(--bg-panel);color:var(--text-secondary);cursor:pointer}
+.cnc-op-item .op-adv .op-pass-row button:hover{color:#5CC8FF;border-color:rgba(92,200,255,.6)}
+.cnc-op-item .op-adv input:disabled{opacity:.4}
 .cnc-op-item .op-badge-own{font-size:9px;color:#5CC8FF;margin-left:4px}
 .cnc-org{margin:4px 0 2px}
 .cnc-org-ref{display:flex;gap:12px;align-items:center;margin:6px 0 2px}
@@ -1089,7 +1094,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.43
+   CAD Pro + CNC — v12.44
+   v12.44: pasadas Z a medida por operación (lista de profundidades editable en ⚙; aviso si una pasada baja más que el paso de la herramienta)
    v12.43: orden de mecanizado por operación: automático (vecino más próximo + 2-opt, interiores antes que el contorno que los rodea, entrada de lazos por el punto más cercano, abiertos en ida y vuelta) o manual (▲▼ en cada elemento); ⚙ por operación: paso Z máx., última pasada de acabado, Z inicio, avance XY/Z y RPM (S al cambiar)
    v12.42: mapa de alturas: fuera de la zona medida, a elegir valor del borde más próximo (como antes) o extrapolar la pendiente del borde hasta N mm (limitado a ± tolerancia)
    v12.41: mapa de alturas: al cambiar zona o rejilla ya no se borran las medidas; se guardan con su posición real y se conservan las que coinciden con la nueva rejilla; la referencia Z0 sigue siendo el punto donde se hizo
@@ -1149,7 +1155,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.43';
+const APP_VERSION = '12.44';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -3797,7 +3803,7 @@ function cncMoveOpEntry(i, k, d){
 function cncOpOwnSummary(op){
   const a = [];
   if (op.order === 'manual') a.push('manual');
-  if (cncOpNum(op.stepDown) || cncOpNum(op.finishPass) || cncOpNum(op.zStart)) a.push('Z');
+  if (cncOpNum(op.stepDown) || cncOpNum(op.finishPass) || cncOpNum(op.zStart) || (Array.isArray(op.passList) && op.passList.length)) a.push('Z');
   if (cncOpNum(op.feed) || cncOpNum(op.feedZ)) a.push('F');
   if (cncOpNum(op.rpm)) a.push('S');
   return a.join('·');
@@ -3808,17 +3814,24 @@ function cncOpAdvHtml(op, i){
   const val = k => cncOpNum(op[k]) ? op[k] : '';
   const inp = (f, ph, stp, tip) => `<input type="number" data-i="${i}" data-f="${f}" value="${val(f)}" placeholder="${ph}" step="${stp}" min="0" title="${tip}">`;
   const eff = cncOpTool(t, op), dd = cncPassDepths(op, eff);
-  const info = dd.length ? `${dd.length} pasada${dd.length > 1 ? 's' : ''}: ${dd.map(v => '-' + (+v.toFixed(2))).slice(0, 14).join(' ')}${dd.length > 14 ? ' …' : ''}` : 'sin pasadas (profundidad 0)';
+  const fmtL = arr => arr.map(v => String(+v.toFixed(3))).join(' ');
+  const custom = Array.isArray(op.passList) && op.passList.length;
+  const auto = cncPassDepths(Object.assign({}, op, { passList: null }), eff);
+  const dis = custom ? 'disabled title="Sin efecto: mandan las pasadas a medida"' : '';
+  const warn = dd.maxInc > eff.step + 1e-6 ? ` · ⚠ una pasada baja ${+dd.maxInc.toFixed(2)} mm (> paso ${+eff.step.toFixed(2)})` : '';
+  const info = dd.length ? `${dd.length} pasada${dd.length > 1 ? 's' : ''}: ${dd.map(v => '-' + (+v.toFixed(2))).slice(0, 14).join(' ')}${dd.length > 14 ? ' …' : ''}${warn}` : 'sin pasadas (profundidad 0)';
   return `<div class="op-adv" data-i="${i}">
     <span>Orden</span><select class="op-adv-wide" data-i="${i}" data-f="order" title="Automático: vecino más próximo + mejora 2-opt; en cortes los interiores van antes que el contorno que los rodea. Manual: el orden de la lista de elementos (▲▼).">
       <option value="auto" ${cncOrderAuto(op) ? 'selected' : ''}>Automático (mínimo recorrido)</option>
       <option value="manual" ${cncOrderAuto(op) ? '' : 'selected'}>Manual (orden de la lista)</option></select>
-    <span>Paso Z</span>${inp('stepDown', t.step, 0.1, 'Bajada máxima por pasada (mm). Vacío = la de la herramienta. Las pasadas se igualan.')}
-    <span>Últ. pasada</span>${inp('finishPass', '—', 0.1, 'Profundidad de la última pasada (acabado fino), mm. Vacío = pasadas iguales.')}
-    <span>Z inicio</span>${inp('zStart', '0', 0.1, 'Profundidad ya cortada / en el aire (mm): la primera pasada empieza bajo ella. Vacío = desde la superficie.')}
+    <span>Paso Z</span>${inp('stepDown', t.step, 0.1, 'Bajada máxima por pasada (mm). Vacío = la de la herramienta. Las pasadas se igualan.').replace('<input', '<input ' + dis)}
+    <span>Últ. pasada</span>${inp('finishPass', '—', 0.1, 'Profundidad de la última pasada (acabado fino), mm. Vacío = pasadas iguales.').replace('<input', '<input ' + dis)}
+    <span>Z inicio</span>${inp('zStart', '0', 0.1, 'Profundidad ya cortada / en el aire (mm): la primera pasada empieza bajo ella. Vacío = desde la superficie.').replace('<input', '<input ' + dis)}
     <span>RPM</span>${inp('rpm', t.rpm, 500, 'Velocidad del mandrino en esta operación. Vacío = la de la herramienta. Se emite S al cambiar.')}
     <span>Avance XY</span>${inp('feed', t.feed, 50, 'Avance de corte (mm/min). Vacío = el de la herramienta.')}
     <span>Avance Z</span>${inp('feedZ', t.feedZ, 50, 'Avance de bajada (mm/min). Vacío = el de la herramienta.')}
+    <span title="Profundidad de cada pasada, separadas por espacios o ;">Pasadas Z</span>
+    <span class="op-adv-wide op-pass-row"><input type="text" class="op-pass-list" data-i="${i}" data-f="passList" value="${custom ? fmtL(op.passList) : ''}" placeholder="auto: ${fmtL(auto)}" title="Profundidad (mm, positiva) de CADA pasada, separadas por espacios o ;  Ej.: 1 3 5.5 6  · admite coma decimal (5,5). Si falta el fondo se añade; las que lo pasan se quitan. Vacío = automático."><button class="op-pass-edit" data-i="${i}" title="${custom ? 'Volver al cálculo automático' : 'Copiar las pasadas automáticas aquí para editarlas'}">${custom ? '↺' : '✎'}</button></span>
     <span class="op-adv-info">${info}</span>
   </div>`;
 }
@@ -3909,13 +3922,28 @@ function cncUpdateOpList(){
   list.querySelectorAll('.op-ent-mv').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); cncMoveOpEntry(parseInt(b.dataset.i), parseInt(b.dataset.k), parseInt(b.dataset.d)); }));
   list.querySelectorAll('.op-adv-btn').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const op = cncState.operations[parseInt(b.dataset.i)]; op.uiAdv = !op.uiAdv; cncUpdateOpList(); }));
   list.querySelectorAll('.op-adv').forEach(el => el.addEventListener('click', e => e.stopPropagation()));
+  list.querySelectorAll('.op-pass-edit').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const i = parseInt(b.dataset.i), op = cncState.operations[i]; if (!op) return;
+    if (Array.isArray(op.passList) && op.passList.length){ delete op.passList; cncRebuildAndRegen(); return; }
+    const t = getCNCToolById(op.toolId) || cncState.tools[0]; if (!t) return;
+    op.passList = Array.from(cncPassDepths(op, cncOpTool(t, op))).map(v => +v.toFixed(3));
+    cncRebuildAndRegen();
+    const inp = document.querySelector(`.op-pass-list[data-i="${i}"]`); if (inp){ inp.focus(); inp.select(); }
+    setPrompt(`Operación ${i + 1}: edita la profundidad de cada pasada (espacios entre valores) y pulsa Intro`);
+  }));
   list.querySelectorAll('.op-adv [data-f]').forEach(inp => {
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
     inp.addEventListener('change', () => {
       const op = cncState.operations[parseInt(inp.dataset.i)], f = inp.dataset.f;
       if (!op) return;
       if (f === 'order'){ op.order = inp.value === 'manual' ? 'manual' : 'auto'; }
-      else {
+      else if (f === 'passList'){
+        const raw = String(inp.value).trim();
+        const v = raw ? raw.split(/[\s;]+/).map(t => Math.abs(parseFloat(t.replace(',', '.')))).filter(x => isFinite(x) && x > 0) : [];
+        if (v.length) op.passList = v; else delete op.passList;
+        if (raw && !v.length) setPrompt('Pasadas Z: no se ha entendido la lista (ej.: 1 3 5.5 6)');
+      } else {
         const v = parseFloat(String(inp.value).replace(',', '.'));
         if (isFinite(v) && v > 0) op[f] = v; else delete op[f];
       }
@@ -4470,8 +4498,19 @@ function cncOpTool(tool, op){
 function cncPassDepths(op, tool){
   const d = Math.max(0, (typeof op.depth === 'number' && isFinite(op.depth)) ? op.depth : tool.depth);
   const out = [];
-  out.step = 0; out.top = 0; out.fin = 0;
+  out.step = 0; out.top = 0; out.fin = 0; out.custom = false; out.maxInc = 0;
   if (!(d > 0)) return out;
+  // v12.44: pasadas a medida (profundidades escritas por el usuario). Mandan sobre paso / última / Z inicio.
+  // Se ordenan, se quitan las repetidas y las que pasan del fondo; el fondo se añade si falta.
+  if (Array.isArray(op.passList) && op.passList.length){
+    const v = [...new Set(op.passList.map(Number).filter(x => isFinite(x) && x > 1e-6 && x < d - 1e-6).map(x => +x.toFixed(4)))].sort((a, b) => a - b);
+    v.push(d);
+    v.slice(0, 500).forEach(x => out.push(x));
+    let prev = 0;
+    for (const x of out){ out.maxInc = Math.max(out.maxInc, x - prev); prev = x; }
+    out.step = out[0]; out.custom = true;
+    return out;
+  }
   const st = tool.step > 0 ? tool.step : d;
   let top = cncOpNum(op.zStart) ? Math.min(op.zStart, d) : 0;
   if (top >= d - 1e-6) top = 0;                       // Z inicio >= profundidad: no tiene sentido, se ignora
@@ -4482,7 +4521,7 @@ function cncPassDepths(op, tool){
   const step = rough / n;
   for (let k = 0; k < n; k++) out.push(top + Math.min((k + 1) * step, rough));
   if (fin > 0) out.push(d);
-  out.step = step; out.top = top; out.fin = fin;
+  out.step = step; out.top = top; out.fin = fin; out.maxInc = Math.max(step, fin);
   return out;
 }
 // ── v12.43: orden de mínimo recorrido ───────────────────────────────────
@@ -5786,10 +5825,12 @@ function buildCNCProgram(){
       emit(`(Op ${num}/${opTotal}: ${op.type.toUpperCase()} - prof ${opDepth.toFixed(2)}mm en ${passes} pasadas${adjStr}${dirStr})`, -1);
       {
         const zx = [];
-        if (cncOpNum(op.stepDown)) zx.push(`paso max ${tool.step.toFixed(2)}`);
+        if (depths.custom) zx.push('a medida');
+        else if (cncOpNum(op.stepDown)) zx.push(`paso max ${tool.step.toFixed(2)}`);
         if (depths.top > 0) zx.push(`desde Z-${depths.top.toFixed(2)}`);
         if (depths.fin > 0) zx.push(`ultima pasada ${depths.fin.toFixed(2)}`);
         if (zx.length) emit(`(Pasadas Z: ${zx.join(', ')} -> ${depths.map(v => '-' + v.toFixed(2)).join(' ')})`, -1);
+        if (depths.custom && depths.maxInc > tool.step + 1e-6) emit(`(aviso: alguna pasada baja ${depths.maxInc.toFixed(2)} mm, mas que el paso de la herramienta ${tool.step.toFixed(2)} mm)`, -1);
         const fx = [];
         if (tool.feed !== runTool.feed) fx.push(`F${tool.feed}`);
         if (tool.feedZ !== runTool.feedZ) fx.push(`FZ${tool.feedZ}`);
@@ -5819,7 +5860,7 @@ function buildCNCProgram(){
         if (Math.abs(lastZ - tool.safe) > 0.01) addMove('rapid', [{x:lastX, y:lastY}], tool.safe, cncState.rapidZ, -1);
         const cycle = cncState.drillMode === 'cycle';
         if (cycle) emit('G98  (ciclo: volver a la Z inicial entre agujeros)', -1);
-        if (cycle && (depths.top > 0 || depths.fin > 0)) emit('(aviso: en ciclo G81/G83 no se aplican Z inicio ni ultima pasada; usa Taladros: G0/G1)', -1);
+        if (cycle && (depths.top > 0 || depths.fin > 0 || depths.custom)) emit('(aviso: en ciclo G81/G83 no se aplican Z inicio, ultima pasada ni pasadas a medida; usa Taladros: G0/G1)', -1);
         for (let pi = 0; pi < dPts.length; pi++){
           const p = dPts[pi];
           blockId++;
