@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.41</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.42</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1001,6 +1001,8 @@ details.cnc-more[open] > summary::before{content:'▾ '}
         <div class="cnc-row"><label>F palpado</label><input type="number" id="cnc-hm-feed" min="5" max="1000" step="10"></div>
         <div class="cnc-row" title="Altura del palpador entre puntos: debe superar la tolerancia"><label>Z seguro</label><input type="number" id="cnc-hm-safe" min="0.5" max="80" step="0.5"></div>
         <div class="cnc-row" title="Desviación máxima admitida respecto a P1 (Z0). Si alguna medida la supera, NO se compensa (probable error de medida)."><label>Tolerancia ±</label><input type="number" id="cnc-hm-tol" min="0.5" max="50" step="0.5"></div>
+        <div class="cnc-row" title="Qué Z se aplica a los cortes que quedan fuera de la zona medida"><label>Fuera zona</label><select id="cnc-hm-out" style="width:auto;max-width:none"><option value="edge">Valor del borde</option><option value="extrap">Extrapolar</option></select></div>
+        <div class="cnc-row" title="Hasta qué distancia fuera de la zona se prolonga la pendiente de la celda del borde; más allá se mantiene constante. Lo extrapolado se limita a ± la tolerancia."><label>Extrap. hasta</label><input type="number" id="cnc-hm-ext" min="0" max="2000" step="5"></div>
         <label class="cnc-hm-check" title="M0 antes de cada punto: para colocar la placa de contacto a mano"><input type="checkbox" id="cnc-hm-pause"> Pausa por punto</label>
       </div>
       <button class="cnc-btn" id="cnc-hm-fit">⤢ Ajustar zona al programa</button>
@@ -1077,7 +1079,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.41
+   CAD Pro + CNC — v12.42
+   v12.42: mapa de alturas: fuera de la zona medida, a elegir valor del borde más próximo (como antes) o extrapolar la pendiente del borde hasta N mm (limitado a ± tolerancia)
    v12.41: mapa de alturas: al cambiar zona o rejilla ya no se borran las medidas; se guardan con su posición real y se conservan las que coinciden con la nueva rejilla; la referencia Z0 sigue siendo el punto donde se hizo
    v12.40: imprimir: incluye marcas de importación, medidas, trayectorias y simulación (a elegir); zona pantalla/todo/ventana; papel A4–A0 y orientación; «ajustar a C×F hojas» o escala 1:N con solape, pie con nº de hoja y barra de escala; vista previa del reparto
    v12.39: cajeados: opción «45°» por operación (alivio de esquinas vivas: la fresa entra por la bisectriz hasta el vértice); en STEP, activa por defecto y los dog-bones menores que la fresa se hacen así
@@ -1135,7 +1138,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.41';
+const APP_VERSION = '12.42';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -1402,7 +1405,7 @@ const cncState = {
   pickingOrigin: false,
   // Mapa de alturas (Z0 virtual): alturas medidas de la cara del tablero, relativas a P1
   heightMap: { enabled: false, x0: 0, x1: 100, y0: 0, y1: 100, nx: 3, ny: 3,
-               depth: 10, feed: 100, safe: 12, pause: false, tol: 10, values: [] },        // '' = todas (origen del dibujo) · 'Placa_N' = solo esa placa, origen en su esquina   // mm que se dejan en las pasadas de desbaste (la última va a cota)
+               depth: 10, feed: 100, safe: 12, pause: false, tol: 10, values: [], outMode: 'edge', ext: 50 },        // '' = todas (origen del dibujo) · 'Placa_N' = solo esa placa, origen en su esquina   // mm que se dejan en las pasadas de desbaste (la última va a cota)
   simMoves: [], simMoveTimes: [], simTotalTime: 0, simT: 0,
   simPlaying: false, simSpeedMult: 1, simAnimId: null, simLastFrame: 0,
   gcodeLines: [], gcodeBlock: [], blockPoints: {}, blockZ: {},
@@ -4996,6 +4999,7 @@ function hmRegridMsg(r, what){
   return r.kept ? `${what}: ${r.kept} medida(s) conservada(s) en su sitio${miss ? `, faltan ${miss} punto(s) nuevos por medir` : ''}`
                 : `${what}: ningún punto nuevo coincide con los medidos; mide la rejilla (las medidas anteriores siguen guardadas)`;
 }
+function hmExtDist(hm){ return hm.outMode === 'extrap' ? Math.max(0, +hm.ext || 0) : 0; }
 function hmReady(hm){
   return hm && hm.values.length === hm.nx * hm.ny && hm.values.every(v => Number.isFinite(v));
 }
@@ -5003,12 +5007,17 @@ function hmHeight(hm, x, y){
   const ref = hmRefValue(hm);
   let fx = (x - hm.x0) / (hm.x1 - hm.x0) * (hm.nx - 1);
   let fy = (y - hm.y0) / (hm.y1 - hm.y0) * (hm.ny - 1);
-  fx = Math.max(0, Math.min(hm.nx - 1, fx));       // fuera de la zona: valor del borde (sin extrapolar)
-  fy = Math.max(0, Math.min(hm.ny - 1, fy));
-  const i0 = Math.min(hm.nx - 2, Math.floor(fx)), j0 = Math.min(hm.ny - 2, Math.floor(fy));
+  // fuera de la zona: 'edge' = valor del borde más próximo; 'extrap' = prolonga la pendiente de la
+  // celda del borde hasta `ext` mm y a partir de ahí se queda constante (v12.42)
+  const E = hmExtDist(hm);
+  const ex = E / ((hm.x1 - hm.x0) / (hm.nx - 1)), ey = E / ((hm.y1 - hm.y0) / (hm.ny - 1));
+  fx = Math.max(-ex, Math.min(hm.nx - 1 + ex, fx));
+  fy = Math.max(-ey, Math.min(hm.ny - 1 + ey, fy));
+  const i0 = Math.max(0, Math.min(hm.nx - 2, Math.floor(fx))), j0 = Math.max(0, Math.min(hm.ny - 2, Math.floor(fy)));
   const tx = fx - i0, ty = fy - j0;
   const v = (i, j) => hm.values[j * hm.nx + i] - ref;
-  return (v(i0, j0) * (1 - tx) + v(i0 + 1, j0) * tx) * (1 - ty) + (v(i0, j0 + 1) * (1 - tx) + v(i0 + 1, j0 + 1) * tx) * ty;
+  const h = (v(i0, j0) * (1 - tx) + v(i0 + 1, j0) * tx) * (1 - ty) + (v(i0, j0 + 1) * (1 - tx) + v(i0 + 1, j0 + 1) * tx) * ty;
+  return E > 0 ? Math.max(-hm.tol, Math.min(hm.tol, h)) : h;     // lo extrapolado nunca pasa de la tolerancia
 }
 // Aplica el mapa a un programa ya generado. Devuelve { lines, blocks, split }.
 /* ═══ Compensación de holgura (backlash) ═══
@@ -5120,16 +5129,18 @@ function hmApplyToProgram(lines, blocks, hm){
     };
     addCross(ax, bx, hm.x0, cw, hm.nx);
     addCross(ay, by, hm.y0, chh, hm.ny);
+    const EX = hmExtDist(hm);
+    if (EX > 0){ addCross(ax, bx, hm.x0 - EX, hm.x1 - hm.x0 + 2 * EX, 2); addCross(ay, by, hm.y0 - EX, hm.y1 - hm.y0 + 2 * EX, 2); }
     ts.sort((p, q) => p - q);
     const out = [0];
     for (let k = 1; k < ts.length; k++){
       const t0 = ts[k - 1], t1 = ts[k];
       if (t1 - t0 < 1e-9) continue;
       const mx = ax + (bx - ax) * (t0 + t1) / 2, my = ay + (by - ay) * (t0 + t1) / 2;
-      const inX = mx > hm.x0 && mx < hm.x1, inY = my > hm.y0 && my < hm.y1;
+      const inX = mx > hm.x0 - EX && mx < hm.x1 + EX, inY = my > hm.y0 - EX && my < hm.y1 + EX;
       let n = 1;
       if (inX && inY){
-        const i = Math.min(hm.nx - 2, Math.floor((mx - hm.x0) / cw)), j = Math.min(hm.ny - 2, Math.floor((my - hm.y0) / chh));
+        const i = Math.max(0, Math.min(hm.nx - 2, Math.floor((mx - hm.x0) / cw))), j = Math.max(0, Math.min(hm.ny - 2, Math.floor((my - hm.y0) / chh)));
         const v = (a, b) => hm.values[b * hm.nx + a];
         const dTw = v(i, j) - v(i + 1, j) - v(i, j + 1) + v(i + 1, j + 1);     // torsión de la celda
         const du = (bx - ax) * (t1 - t0) / cw, dv = (by - ay) * (t1 - t0) / chh;
@@ -5264,8 +5275,10 @@ function hmParseText(text){
 }
 function hmRenderUI(){
   const hm = cncState.heightMap;
-  const ids = { x0: 'cnc-hm-x0', x1: 'cnc-hm-x1', y0: 'cnc-hm-y0', y1: 'cnc-hm-y1', nx: 'cnc-hm-nx', ny: 'cnc-hm-ny', depth: 'cnc-hm-depth', feed: 'cnc-hm-feed', safe: 'cnc-hm-safe', tol: 'cnc-hm-tol' };
+  const ids = { x0: 'cnc-hm-x0', x1: 'cnc-hm-x1', y0: 'cnc-hm-y0', y1: 'cnc-hm-y1', nx: 'cnc-hm-nx', ny: 'cnc-hm-ny', depth: 'cnc-hm-depth', feed: 'cnc-hm-feed', safe: 'cnc-hm-safe', tol: 'cnc-hm-tol', outMode: 'cnc-hm-out', ext: 'cnc-hm-ext' };
+  if (!hm.outMode) hm.outMode = 'edge'; if (!Number.isFinite(hm.ext)) hm.ext = 50;
   for (const k in ids){ const el = document.getElementById(ids[k]); if (el && document.activeElement !== el) el.value = hm[k]; }
+  { const e = document.getElementById('cnc-hm-ext'); if (e) e.disabled = hm.outMode !== 'extrap'; }
   document.getElementById('cnc-hm-enabled').checked = hm.enabled;
   document.getElementById('cnc-hm-pause').checked = hm.pause;
   const order = hmProbeOrder(hm), pnum = {};
@@ -5356,7 +5369,7 @@ function hmRefreshStatus(syncGuided){
   const cov = cncState.hmCoverage;
   if (hm.enabled && typeof cov === 'number' && cov > 0){
     t += cov > 0.999 ? `\n⛔ TODO el corte queda FUERA de la zona medida: no se compensa según la cuadrícula. Pulsa «Ajustar zona al programa» y vuelve a medir.`
-                     : `\n⚠ ${(100 * cov).toFixed(1)}% de los puntos de corte quedan fuera de la zona medida (ahí se usa el valor del borde)`;
+                     : `\n⚠ ${(100 * cov).toFixed(1)}% de los puntos de corte quedan fuera de la zona medida (${hmExtDist(hm) > 0 ? `ahí se extrapola la pendiente del borde hasta ${hmExtDist(hm)} mm y más allá se mantiene` : 'ahí se usa el valor del borde más próximo'})`;
   }
   info.textContent = t + pw;
 }
@@ -5715,7 +5728,7 @@ function buildCNCProgram(){
               `(desnivel ${(Math.max(...rel) - Math.min(...rel)).toFixed(3)} mm - desviacion max ${hmMaxDev(hm).toFixed(3)} / tolerancia +-${hm.tol} mm - ${r.split} tramos subdivididos)`,
               `(cortes: cada G1 lleva Z inicial y final y la maquina interpola XYZ; partidos solo en la cuadricula, desviacion <= 0.005 mm)`,
               `(rapidos G0: suben a la altura programada sobre el punto mas alto de su recorrido)`];
-      if (cncState.hmCoverage > 0) head.push(`(AVISO: ${(100 * cncState.hmCoverage).toFixed(1)}% de los puntos de corte quedan FUERA de la zona medida X${hm.x0.toFixed(0)}..${hm.x1.toFixed(0)} Y${hm.y0.toFixed(0)}..${hm.y1.toFixed(0)}: ahi se usa el valor del borde)`);
+      if (cncState.hmCoverage > 0) head.push(`(AVISO: ${(100 * cncState.hmCoverage).toFixed(1)}% de los puntos de corte quedan FUERA de la zona medida X${hm.x0.toFixed(0)}..${hm.x1.toFixed(0)} Y${hm.y0.toFixed(0)}..${hm.y1.toFixed(0)}: ${hmExtDist(hm) > 0 ? `ahi se extrapola la pendiente del borde hasta ${hmExtDist(hm)} mm (limitado a +-${hm.tol} mm) y mas alla se mantiene` : 'ahi se usa el valor del borde mas proximo'})`);
     } else {
       head = ['(AVISO: mapa de alturas activado pero INCOMPLETO - programa SIN compensar)'];
     }
@@ -6058,6 +6071,8 @@ function cncRefreshOpsOverlay(){
       const o = cncWorkOrigin(cncPlateContext());
       const W = (x, y) => new Point(x + o.x, -(y + o.y));
       const zone = new Path.Rectangle(W(hmD.x0, hmD.y1), W(hmD.x1, hmD.y0));
+      const EXo = hmExtDist(hmD);
+      if (EXo > 0){ const ez = new Path.Rectangle(W(hmD.x0 - EXo, hmD.y1 + EXo), W(hmD.x1 + EXo, hmD.y0 - EXo)); ez.strokeColor = new Color('#3DD68C'); ez.strokeWidth = 1 / view.zoom; ez.dashArray = [3 / view.zoom, 6 / view.zoom]; ez.opacity = 0.5; cncOpsLayer.addChild(ez); }
       zone.strokeColor = new Color('#3DD68C'); zone.strokeWidth = 1.5 / view.zoom; zone.dashArray = [8 / view.zoom, 5 / view.zoom]; zone.opacity = 0.8;
       cncOpsLayer.addChild(zone);
       const ready = hmReady(hmD), ref = hmRefValue(hmD);
@@ -6462,6 +6477,8 @@ document.getElementById('cnc-copy-btn').addEventListener('click', () => {
     document.getElementById(id).addEventListener('change', () => { hm()[k] = num(id, mn, mx, d); hmRenderUI(); }));
   document.getElementById('cnc-hm-tol').addEventListener('change', () => { hm().tol = num('cnc-hm-tol', 0.5, 50, 10); hmAfterChange(); });
   document.getElementById('cnc-hm-pause').addEventListener('change', e => { hm().pause = e.target.checked; });
+  document.getElementById('cnc-hm-out').addEventListener('change', e => { hm().outMode = e.target.value === 'extrap' ? 'extrap' : 'edge'; hmAfterChange(); });
+  document.getElementById('cnc-hm-ext').addEventListener('change', () => { hm().ext = num('cnc-hm-ext', 0, 2000, 50); hmAfterChange(); });
   document.getElementById('cnc-hm-enabled').addEventListener('change', e => {
     hm().enabled = e.target.checked; hmAfterChange();
     setPrompt(e.target.checked ? (hmReady(hm()) ? 'Mapa de alturas ACTIVO: Z compensada' : 'Mapa de alturas activado, pero faltan medidas') : 'Mapa de alturas desactivado');
