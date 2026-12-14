@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.44</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.45</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1094,7 +1094,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.44
+   CAD Pro + CNC — v12.45
+   v12.45: STEP: si la colocación en filas deja piezas fuera se prueba colocación libre (MaxRects, apila piezas en los huecos de una fila) y se queda la que coloca más
    v12.44: pasadas Z a medida por operación (lista de profundidades editable en ⚙; aviso si una pasada baja más que el paso de la herramienta)
    v12.43: orden de mecanizado por operación: automático (vecino más próximo + 2-opt, interiores antes que el contorno que los rodea, entrada de lazos por el punto más cercano, abiertos en ida y vuelta) o manual (▲▼ en cada elemento); ⚙ por operación: paso Z máx., última pasada de acabado, Z inicio, avance XY/Z y RPM (S al cambiar)
    v12.42: mapa de alturas: fuera de la zona medida, a elegir valor del borde más próximo (como antes) o extrapolar la pendiente del borde hasta N mm (limitado a ± tolerancia)
@@ -1155,7 +1156,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.44';
+const APP_VERSION = '12.45';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -8099,7 +8100,75 @@ function stepPieceDims(a, rot){
 // Colocación en filas (FFDH): de mayor a menor alto; cada pieza en la primera fila donde quepa.
 // v12.36: la separación solo se aplica entre piezas; las piezas se ajustan a 0 contra los bordes de la zona.
 // v12.37: gx = separación horizontal (dentro de una fila), gy = vertical (entre filas).
+// v12.45: se prueban también varias colocaciones por rectángulos libres (MaxRects) y se queda
+// la que coloca más piezas (luego más superficie). Si empatan, gana la de filas de siempre.
 function stepLayout(pieces, AW, AH, gx, gy, autoRot){
+  const shelf = stepLayoutShelf(pieces, AW, AH, gx, gy, autoRot);
+  const area = L => L.placed.reduce((a, it) => a + it.w * it.h, 0);
+  const ext = L => { let mx = 0, my = 0; for (const it of L.placed){ mx = Math.max(mx, it.x + it.w); my = Math.max(my, it.y + it.h); } return mx * my; };
+  let best = shelf;
+  const better = (L, B) => (L.placed.length - B.placed.length) || (area(L) - area(B) > 1e-6 ? 1 : area(L) - area(B) < -1e-6 ? -1 : 0) || (ext(B) - ext(L) > 1e-6 ? 1 : 0);
+  if (shelf.over.length){
+    for (const sortK of ['h', 'area', 'side', 'w']) for (const heur of ['bl', 'bssf', 'baf']){
+      const L = stepLayoutMaxRects(pieces, AW, AH, gx, gy, autoRot, sortK, heur);
+      if (better(L, best) > 0) best = L;
+    }
+  }
+  return best;
+}
+function stepLayoutItems(pieces){
+  const items = [];
+  pieces.forEach((p, idx) => {
+    if (!p.on) return;
+    const [w, h] = stepPieceDims(p.a, p.rot);
+    const q = Math.max(1, Math.min(200, parseInt(p.qty) || 1));
+    for (let k = 0; k < q; k++) items.push({ p, idx, k, w, h, rot: p.rot });
+  });
+  return items;
+}
+// MaxRects: cada pieza ocupa (w+gx)×(h+gy) dentro de una zona (AW+gx)×(AH+gy); así la separación
+// queda solo entre piezas y las piezas pueden ir a 0 contra los bordes.
+function stepLayoutMaxRects(pieces, AW, AH, gx, gy, autoRot, sortK, heur){
+  const E = 1e-6;
+  const items = stepLayoutItems(pieces);
+  const key = { h: it => [it.h, it.w], w: it => [it.w, it.h], area: it => [it.w * it.h, Math.max(it.w, it.h)], side: it => [Math.max(it.w, it.h), Math.min(it.w, it.h)] }[sortK];
+  items.sort((A, B) => { const a = key(A), b = key(B); return (b[0] - a[0]) || (b[1] - a[1]); });
+  let free = [{ x: 0, y: 0, w: AW + gx, h: AH + gy }];
+  const placed = [], over = [];
+  for (const it of items){
+    const cands = [{ w: it.w, h: it.h, rot: it.rot, pref: 0 }];
+    if (autoRot && Math.abs(it.w - it.h) > E) cands.push({ w: it.h, h: it.w, rot: (it.rot + 90) % 360, pref: 1 });
+    let best = null;
+    for (const c of cands){
+      const W = c.w + gx, H = c.h + gy;
+      for (const f of free){
+        if (W > f.w + E || H > f.h + E) continue;
+        let s1, s2;
+        if (heur === 'bl'){ s1 = f.y + H; s2 = f.x; }
+        else if (heur === 'bssf'){ s1 = Math.min(f.w - W, f.h - H); s2 = Math.max(f.w - W, f.h - H); }
+        else { s1 = f.w * f.h - W * H; s2 = Math.min(f.w - W, f.h - H); }
+        if (!best || s1 < best.s1 - E || (Math.abs(s1 - best.s1) <= E && (s2 < best.s2 - E || (Math.abs(s2 - best.s2) <= E && c.pref < best.c.pref))))
+          best = { s1, s2, c, x: f.x, y: f.y, W, H };
+      }
+    }
+    if (!best){ over.push(it); continue; }
+    it.w = best.c.w; it.h = best.c.h; it.rot = best.c.rot; it.x = best.x; it.y = best.y;
+    placed.push(it);
+    // partir los rectángulos libres que toca la pieza
+    const R = { x: best.x, y: best.y, w: best.W, h: best.H }, nf = [];
+    for (const f of free){
+      if (R.x >= f.x + f.w - E || R.x + R.w <= f.x + E || R.y >= f.y + f.h - E || R.y + R.h <= f.y + E){ nf.push(f); continue; }
+      if (R.x > f.x + E) nf.push({ x: f.x, y: f.y, w: R.x - f.x, h: f.h });
+      if (R.x + R.w < f.x + f.w - E) nf.push({ x: R.x + R.w, y: f.y, w: f.x + f.w - R.x - R.w, h: f.h });
+      if (R.y > f.y + E) nf.push({ x: f.x, y: f.y, w: f.w, h: R.y - f.y });
+      if (R.y + R.h < f.y + f.h - E) nf.push({ x: f.x, y: R.y + R.h, w: f.w, h: f.y + f.h - R.y - R.h });
+    }
+    free = nf.filter((a, i) => !nf.some((b, j) => j !== i && a.x >= b.x - E && a.y >= b.y - E && a.x + a.w <= b.x + b.w + E && a.y + a.h <= b.y + b.h + E && (j < i || a.w * a.h < b.w * b.h - E)));
+  }
+  return { placed, over, rows: null };
+}
+// Colocación en filas (FFDH) de siempre
+function stepLayoutShelf(pieces, AW, AH, gx, gy, autoRot){
   const items = [];
   pieces.forEach((p, idx) => {
     if (!p.on) return;
@@ -8298,7 +8367,7 @@ function stepApplyLayout(pieces, opts){
   const fs = Math.max(10, Math.min(30, Math.min(gx, gy) * 0.9));
   const dimH = (x0, x1, y) => { mkPath([[x0, y], [x1, y]], '#f5a623'); mkPath([[x0, y - 4], [x0, y + 4]], '#f5a623'); mkPath([[x1, y - 4], [x1, y + 4]], '#f5a623'); const t = mkText((x0 + x1) / 2, y + 6, stepFmt(x1 - x0), fs, '#f5a623', 'left'); t.rotate(-90, new Point((x0 + x1) / 2, -(y + 6))); t.position = new Point((x0 + x1) / 2, -(y + 6 + t.bounds.height / 2)); };
   const dimV = (x, y0, y1) => { mkPath([[x, y0], [x, y1]], '#f5a623'); mkPath([[x - 4, y0], [x + 4, y0]], '#f5a623'); mkPath([[x - 4, y1], [x + 4, y1]], '#f5a623'); const t = mkText(x + 6, (y0 + y1) / 2, stepFmt(y1 - y0), fs, '#f5a623', 'left'); t.position = new Point(x + 6 + t.bounds.width / 2, -(y0 + y1) / 2); };
-  for (const row of lay.rows){
+  if (lay.rows) for (const row of lay.rows){
     const its = row.items;
     for (let i = 0; i < its.length; i++){
       const it = its[i];
@@ -8308,6 +8377,22 @@ function stepApplyLayout(pieces, opts){
     const first = its[0];
     const ri = lay.rows.indexOf(row);
     if (ri > 0) dimV(first.x + Math.min(40, first.w / 4), lay.rows[ri - 1].y + lay.rows[ri - 1].h, row.y);
+  } else {
+    // v12.45: colocación libre → cota hasta la vecina más próxima a la derecha y encima
+    const E = 1e-6, P = lay.placed;
+    for (const a of P){
+      mkText(a.x + a.w / 2, a.y + a.h / 2, `${a.idx + 1}. ${pieces[a.idx].name}`, Math.max(10, Math.min(60, Math.min(a.w, a.h) / 8)), 'rgba(160,170,180,0.55)');
+      let r = null, u = null;
+      for (const b of P){
+        if (b === a) continue;
+        const oy0 = Math.max(a.y, b.y), oy1 = Math.min(a.y + a.h, b.y + b.h);
+        if (oy1 - oy0 > E && b.x >= a.x + a.w - E && (!r || b.x < r.b.x)) r = { b, m: (oy0 + oy1) / 2 };
+        const ox0 = Math.max(a.x, b.x), ox1 = Math.min(a.x + a.w, b.x + b.w);
+        if (ox1 - ox0 > E && b.y >= a.y + a.h - E && (!u || b.y < u.b.y)) u = { b, m: ox0 + Math.min(40, (ox1 - ox0) / 4) };
+      }
+      if (r && r.b.x - (a.x + a.w) > E) dimH(a.x + a.w, r.b.x, r.m);
+      if (u && u.b.y - (a.y + a.h) > E) dimV(u.m, a.y + a.h, u.b.y);
+    }
   }
   // operaciones: taladros, cajeados, cortes interiores y, al final, encajes/contorno
   let made = 0;
