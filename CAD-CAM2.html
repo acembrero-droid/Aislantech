@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.46</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.47</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1094,7 +1094,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.46
+   CAD Pro + CNC — v12.47
+   v12.47: cajeado: sentido de giro de los anillos elegible por operación (↺ antihorario, por defecto y como antes / ↻ horario)
    v12.46: imprimir: cuadro de operaciones (leyenda) en la 1.ª hoja, en todas o en hoja aparte; esquina a elegir
    v12.45: STEP: si la colocación en filas deja piezas fuera se prueba colocación libre (MaxRects, apila piezas en los huecos de una fila) y se queda la que coloca más
    v12.44: pasadas Z a medida por operación (lista de profundidades editable en ⚙; aviso si una pasada baja más que el paso de la herramienta)
@@ -1157,7 +1158,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.46';
+const APP_VERSION = '12.47';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -3657,6 +3658,9 @@ function cncOpCutDir(op){
   const t = op ? getCNCToolById(op.toolId) : null;
   return (t && t.cutDir === 'cw') ? 'cw' : 'ccw';
 }
+// v12.47: sentido de los anillos del cajeado. Por defecto antihorario (lo que se hacía siempre;
+// con mandrino M3 es fresado concordante en un cajeado).
+function cncPocketDir(op){ return op && op.cutDir === 'cw' ? 'cw' : 'ccw'; }
 function cncOpSeedIdx(op, idx){ return Number.isInteger(op && op.seedIdx) ? op.seedIdx : idx; }
 function cncMoveOp(i, d){
   const ops = cncState.operations, j = i + d;
@@ -3861,7 +3865,7 @@ function cncUpdateOpList(){
         <option value="inside" ${op.offset==='inside'?'selected':''}>I</option>
         <option value="outside" ${op.offset==='outside'?'selected':''}>E</option>
       </select>` : '';
-    const dirSel = op.type === 'cut' ? (() => { const d = cncOpCutDir(op); return `<select class="op-cutdir" data-i="${i}" title="Sentido de corte: Antihorario / Horario">
+    const dirSel = (op.type === 'cut' || op.type === 'pocket') ? (() => { const d = op.type === 'pocket' ? cncPocketDir(op) : cncOpCutDir(op); return `<select class="op-cutdir" data-i="${i}" title="${op.type === 'pocket' ? 'Sentido de los anillos del cajeado: Antihorario (concordante con M3) / Horario (convencional con M3)' : 'Sentido de corte: Antihorario / Horario'}">
         <option value="ccw" ${d==='ccw'?'selected':''}>↺</option>
         <option value="cw" ${d==='cw'?'selected':''}>↻</option>
       </select>`; })() : '';
@@ -5823,7 +5827,7 @@ function buildCNCProgram(){
       const step = depths.step;
       const autoOrd = cncOrderAuto(op);
       const adjStr = Math.abs(opAdjust) > 1e-6 ? ` · ajuste ${opAdjust >= 0 ? '+' : ''}${opAdjust.toFixed(3)}mm` : '';
-      const dirStr = op.type === 'cut' ? `, corte ${cncOpCutDir(op) === 'cw' ? 'horario' : 'antihorario'}` : '';
+      const dirStr = op.type === 'cut' ? `, corte ${cncOpCutDir(op) === 'cw' ? 'horario' : 'antihorario'}` : op.type === 'pocket' ? `, anillos en sentido ${cncPocketDir(op) === 'cw' ? 'horario' : 'antihorario'}` : '';
       emit(`(Op ${num}/${opTotal}: ${op.type.toUpperCase()} - prof ${opDepth.toFixed(2)}mm en ${passes} pasadas${adjStr}${dirStr})`, -1);
       {
         const zx = [];
@@ -6012,6 +6016,8 @@ function buildCNCProgram(){
           if (!offsets.length){ emit('(cajeado demasiado pequeño)', -1); emit('', -1); continue; }
           let nRel = 0;
           if (op.cornerRelief){ const rr = pocketCornerRelief(offsets[0], boundary, toolR - opAdjust); offsets[0] = rr.ring; nRel = rr.n; }
+          // v12.47: sentido de giro de cada anillo según la operación (antihorario por defecto)
+          { const wantCCW = cncPocketDir(op) !== 'cw'; for (let k = 0; k < offsets.length; k++) if ((signedArea(offsets[k]) > 0) !== wantCCW) offsets[k] = offsets[k].slice().reverse(); }
           emit(`(Cajeado ${pki+1}/${pockets.length}: ${offsets.length} anillos x ${passes} pasadas Z${nRel ? `, ${nRel} esquina(s) a 45 grados` : ''})`, -1);
           if (autoOrd) offsets[0] = rotatePointsToStart(offsets[0], lastX, lastY);   // v12.43: entrar por el punto más cercano
           const startPt = offsets[0][0];
@@ -9231,7 +9237,7 @@ function printLegendHTML(){
       lado = cncState.drillMode === 'cycle' ? 'Ciclo G81/G83' : 'G0/G1';
     } else if (op.type === 'pocket'){
       n = (op.pockets || []).length;
-      lado = op.cornerRelief ? 'Esquinas 45°' : 'Esquinas con radio';
+      lado = (op.cornerRelief ? 'Esquinas 45°' : 'Esquinas con radio') + ' · ' + (cncPocketDir(op) === 'cw' ? 'horario' : 'antihorario');
     }
     const adj = (op.type !== 'drill' && Math.abs(op.adjust || 0) > 1e-6) ? ` · aj. ${op.adjust > 0 ? '+' : ''}${f(op.adjust)}` : '';
     return `<tr><td class="c"><span class="sw" style="background:${PRINT_OP_COLORS[op.type] || '#888'}"></span>${i + 1}</td>
