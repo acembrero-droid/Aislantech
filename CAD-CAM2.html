@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.45</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.46</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1094,7 +1094,8 @@ window.dispatchEvent(new Event('clipper-ready'));
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
-   CAD Pro + CNC — v12.45
+   CAD Pro + CNC — v12.46
+   v12.46: imprimir: cuadro de operaciones (leyenda) en la 1.ª hoja, en todas o en hoja aparte; esquina a elegir
    v12.45: STEP: si la colocación en filas deja piezas fuera se prueba colocación libre (MaxRects, apila piezas en los huecos de una fila) y se queda la que coloca más
    v12.44: pasadas Z a medida por operación (lista de profundidades editable en ⚙; aviso si una pasada baja más que el paso de la herramienta)
    v12.43: orden de mecanizado por operación: automático (vecino más próximo + 2-opt, interiores antes que el contorno que los rodea, entrada de lazos por el punto más cercano, abiertos en ida y vuelta) o manual (▲▼ en cada elemento); ⚙ por operación: paso Z máx., última pasada de acabado, Z inicio, avance XY/Z y RPM (S al cambiar)
@@ -1156,7 +1157,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.45';
+const APP_VERSION = '12.46';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -9131,7 +9132,7 @@ function printExtraLayers(){
   ].filter(e => e.layer && e.layer.children.length);
 }
 function printLoadOpts(){
-  const def = { area: 'screen', paper: 'A4', orient: 'auto', mode: 'fit', cols: 1, rows: 1, scaleN: 1, overlap: 10, margin: 10, color: 'color', lw: 0.25, footer: true, bar: true, inc: {} };
+  const def = { area: 'screen', paper: 'A4', orient: 'auto', mode: 'fit', cols: 1, rows: 1, scaleN: 1, overlap: 10, margin: 10, color: 'color', lw: 0.25, footer: true, bar: true, legend: 'none', legendPos: 'br', inc: {} };
   let saved = {}; try { saved = JSON.parse(localStorage.getItem('cadcnc.printopts.v1') || '{}') || {}; } catch (e){ saved = {}; }
   return Object.assign(def, saved, window._printLastOpts || {});
 }
@@ -9187,7 +9188,7 @@ function printScaleTxt(s){
   if (s >= 1) return (Math.abs(s - Math.round(s)) < 0.005 ? Math.round(s) : stepFmt(s)) + ':1';
   const n = 1 / s; return '1:' + (Math.abs(n - Math.round(n)) < 0.005 ? Math.round(n) : stepFmt(n));
 }
-function printPreviewSVG(lay, B){
+function printPreviewSVG(lay, B, o){
   const VW = 330, VH = 230;
   const tl = lay.tiles; const x0 = Math.min(...tl.map(t => t.x), B.x), y0 = Math.min(...tl.map(t => t.y), B.y);
   const x1 = Math.max(...tl.map(t => t.x + t.w), B.x + B.width), y1 = Math.max(...tl.map(t => t.y + t.h), B.y + B.height);
@@ -9198,8 +9199,52 @@ function printPreviewSVG(lay, B){
   tl.forEach((t, i) => {
     svg += `<rect x="${X(t.x)}" y="${Y(t.y)}" width="${(t.w * k).toFixed(1)}" height="${(t.h * k).toFixed(1)}" fill="none" stroke="#f5a623" stroke-dasharray="4 3"/>`;
     svg += `<text x="${X(t.x + t.w / 2)}" y="${Y(t.y + t.h / 2)}" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#f5a623">${i + 1}</text>`;
+    if (o && o.legend && (o.legend === 'all' || (o.legend === 'first' && i === 0)) && (cncState.operations || []).length){
+      const lw = t.w * 0.55, lh = Math.min(t.h * 0.6, t.h * (0.12 + 0.045 * cncState.operations.length));
+      const lx = /l$/.test(o.legendPos) ? t.x : t.x + t.w - lw, ly = /^t/.test(o.legendPos) ? t.y : t.y + t.h - lh;
+      svg += `<rect x="${X(lx)}" y="${Y(ly)}" width="${(lw * k).toFixed(1)}" height="${(lh * k).toFixed(1)}" fill="rgba(245,166,35,.25)" stroke="#f5a623"/>`;
+    }
   });
   return svg + '</svg>';
+}
+// v12.46: cuadro de operaciones (leyenda) para la impresión
+const PRINT_OP_COLORS = { cut: '#E8912A', drill: '#E5484D', pocket: '#2FA36B' };
+function printLegendHTML(){
+  const ops = cncState.operations || [];
+  if (!ops.length) return '';
+  const f = v => stepFmt(+(+v).toFixed(2));
+  const rows = ops.map((op, i) => {
+    const t = getCNCToolById(op.toolId) || cncState.tools[0];
+    if (!t) return '';
+    const eff = cncOpTool(t, op), dd = cncPassDepths(op, eff);
+    const depth = (typeof op.depth === 'number' && isFinite(op.depth)) ? op.depth : t.depth;
+    const pz = !dd.length ? '—' : dd.length <= 6 ? `${dd.length}: ${dd.map(v => '-' + f(v)).join(' ')}` : `${dd.length} de ~${f(dd.step)}`;
+    let n = 0, lado = '';
+    if (op.type === 'cut'){
+      n = (op.itemIds || []).length;
+      const nc = (cncState.cutContours[i] || []).length;
+      lado = ({ center: 'Centro', inside: 'Interior', outside: 'Exterior' }[op.offset || 'center']) + ' · ' + (cncOpCutDir(op) === 'cw' ? 'horario' : 'antihorario');
+      if (cncState.tabs.enabled && op.tabs !== false) lado += ' · patillas';
+      if (nc && nc !== n) n = `${n} (${nc} cont.)`;
+    } else if (op.type === 'drill'){
+      n = (op.points || []).length;
+      lado = cncState.drillMode === 'cycle' ? 'Ciclo G81/G83' : 'G0/G1';
+    } else if (op.type === 'pocket'){
+      n = (op.pockets || []).length;
+      lado = op.cornerRelief ? 'Esquinas 45°' : 'Esquinas con radio';
+    }
+    const adj = (op.type !== 'drill' && Math.abs(op.adjust || 0) > 1e-6) ? ` · aj. ${op.adjust > 0 ? '+' : ''}${f(op.adjust)}` : '';
+    return `<tr><td class="c"><span class="sw" style="background:${PRINT_OP_COLORS[op.type] || '#888'}"></span>${i + 1}</td>
+      <td>${OP_TYPE_ES[op.type] || op.type}</td><td>T${t.toolNumber} Ø${f(t.diam)}</td><td class="r">${f(depth)}</td>
+      <td>${pz}</td><td>${lado}${adj}</td><td class="r">${eff.feed} / ${eff.feedZ}</td><td class="r">${eff.rpm}</td>
+      <td class="r">${n}</td><td>${cncOrderAuto(op) ? 'auto' : 'manual'}</td></tr>`;
+  }).join('');
+  const used = [...new Set(ops.map(op => (getCNCToolById(op.toolId) || cncState.tools[0] || {}).id))].map(id => getCNCToolById(id)).filter(Boolean);
+  const tools = used.map(t => `T${t.toolNumber} ${escapeHtml(t.name || '')} Ø${f(t.diam)} (${t.spindleDir === 'M4' ? 'M4' : 'M3'})`).join(' · ');
+  const time = cncState.simTotalTime > 0 && typeof fmtTime === 'function' ? ` · tiempo estimado ${fmtTime(cncState.simTotalTime)}` : '';
+  return `<table class="leg-t"><caption>Operaciones CNC (${ops.length})${time}</caption>
+    <thead><tr><th>Nº</th><th>Tipo</th><th>Herr.</th><th>Prof. mm</th><th>Pasadas Z (mm)</th><th>Lado / sentido</th><th>F XY / F Z</th><th>RPM</th><th>Elem.</th><th>Orden</th></tr></thead>
+    <tbody>${rows}</tbody><tfoot><tr><td colspan="10">${tools}</td></tr></tfoot></table>`;
 }
 function printDialog(rect){
   const o = printLoadOpts();
@@ -9222,6 +9267,8 @@ function printDialog(rect){
       <div class="cnc-row"><label>Color</label><span>${sel('prn-color', [['color', 'Colores (blanco → negro)'], ['bw', 'Todo en negro']], o.color)} ${sel('prn-lw', [[0.13, 'Línea 0,13 mm'], [0.18, 'Línea 0,18 mm'], [0.25, 'Línea 0,25 mm'], [0.35, 'Línea 0,35 mm'], [0.5, 'Línea 0,5 mm']], o.lw)}</span></div>
       <label class="prn-chk"><input id="prn-footer" type="checkbox" ${o.footer ? 'checked' : ''}> Pie: nombre, escala, nº de hoja (fila/columna) y fecha</label>
       <label class="prn-chk"><input id="prn-bar" type="checkbox" ${o.bar ? 'checked' : ''}> Barra de escala (para comprobar la escala impresa)</label>
+      <div class="cnc-row" title="Tabla con cada operación: tipo, herramienta, profundidad, pasadas Z, lado, avances, RPM, nº de elementos y orden"><label>Cuadro de operaciones</label><span>${sel('prn-legend', [['none', 'No'], ['first', 'En la 1.ª hoja'], ['all', 'En todas las hojas'], ['sheet', 'En hoja aparte (al final)']], o.legend)} ${sel('prn-legpos', [['br', 'Abajo dcha.'], ['bl', 'Abajo izq.'], ['tr', 'Arriba dcha.'], ['tl', 'Arriba izq.']], o.legendPos)}</span></div>
+      ${(cncState.operations || []).length ? '' : '<div style="color:var(--text-secondary);font-size:11px">(no hay operaciones CNC: el cuadro saldría vacío)</div>'}
       <div id="prn-prev" style="margin-top:6px"></div>
       <div id="prn-sum" style="margin-top:4px"></div>
       <div style="margin-top:4px;color:var(--text-secondary)">Para que la escala sea exacta, en el diálogo de impresión elige escala 100 % / «Tamaño real» (no «Ajustar a la página») y el mismo papel.</div>
@@ -9238,6 +9285,8 @@ function printDialog(rect){
     o.margin = Math.max(0, Math.min(40, parseFloat(document.getElementById('prn-margin').value) || 0));
     o.color = document.getElementById('prn-color').value; o.lw = parseFloat(document.getElementById('prn-lw').value) || 0.25;
     o.footer = document.getElementById('prn-footer').checked; o.bar = document.getElementById('prn-bar').checked;
+    o.legend = document.getElementById('prn-legend').value; o.legendPos = document.getElementById('prn-legpos').value;
+    document.getElementById('prn-legpos').disabled = o.legend === 'none' || o.legend === 'sheet';
     return o;
   };
   showModal({ title: 'Imprimir', body, buttons: [
@@ -9251,9 +9300,9 @@ function printDialog(rect){
     read();
     if (o.area === 'window' && !o.rect){ document.getElementById('prn-prev').innerHTML = ''; document.getElementById('prn-sum').innerHTML = 'Pulsa «Elegir ventana» y arrastra en el dibujo.'; return; }
     const B = printBounds(o, extras), lay = printLayout(o, B), n = lay.tiles.length;
-    document.getElementById('prn-prev').innerHTML = printPreviewSVG(lay, B);
+    document.getElementById('prn-prev').innerHTML = printPreviewSVG(lay, B, o);
     const warn = n > 24 ? `<div style="color:#ff6b6b">✗ ${n} hojas: demasiadas. Reduce la escala o el número de hojas.</div>` : n > 6 ? `<div style="color:var(--accent-orange,#f5a623)">⚠ ${n} hojas</div>` : '';
-    document.getElementById('prn-sum').innerHTML = `<b>${n}</b> hoja(s) ${o.paper} ${lay.land ? 'horizontal' : 'vertical'} (${lay.cols} × ${lay.rows}) · escala <b>${printScaleTxt(lay.s)}</b> · zona ${stepFmt(B.width)} × ${stepFmt(B.height)} mm${n > 1 && lay.ov ? ` · solape ${stepFmt(lay.ov)} mm` : ''}${warn}`;
+    document.getElementById('prn-sum').innerHTML = `<b>${n}</b> hoja(s) ${o.paper} ${lay.land ? 'horizontal' : 'vertical'} (${lay.cols} × ${lay.rows}) · escala <b>${printScaleTxt(lay.s)}</b> · zona ${stepFmt(B.width)} × ${stepFmt(B.height)} mm${n > 1 && lay.ov ? ` · solape ${stepFmt(lay.ov)} mm` : ''}${o.legend === 'sheet' && (cncState.operations || []).length ? ' + 1 hoja con el cuadro de operaciones' : ''}${(o.legend === 'first' || o.legend === 'all') && (cncState.operations || []).length ? ' · el cuadro tapa una esquina del dibujo (recuadro naranja aprox.)' : ''}${warn}`;
   };
   render();
   const box = document.getElementById('app-modal-body');
@@ -9291,6 +9340,8 @@ function printRender(o, extras){
   const inner = Array.from(root.childNodes).map(n => new XMLSerializer().serializeToString(n)).join('');
   const nT = lay.tiles.length, date = new Date().toLocaleDateString('es-ES');
   const name = (typeof jobName !== 'undefined' && jobName) ? jobName : 'dibujo';
+  const legTbl = (o.legend && o.legend !== 'none') ? printLegendHTML() : '';
+  const legPos = ({ br: 'right:0;bottom:0', bl: 'left:0;bottom:0', tr: 'right:0;top:0', tl: 'left:0;top:0' })[o.legendPos] || 'right:0;bottom:0';
   const pages = lay.tiles.map((t, i) => {
     const vb = `${t.x.toFixed(4)} ${t.y.toFixed(4)} ${t.w.toFixed(4)} ${t.h.toFixed(4)}`;   // exportSVG conserva las coordenadas del dibujo
     // marcas de solape: dónde empieza la franja repetida con la hoja vecina
@@ -9313,8 +9364,10 @@ function printRender(o, extras){
     return `<div class="page"><div class="area" style="left:${o.margin}mm;top:${o.margin}mm;width:${lay.cw}mm;height:${lay.ch}mm">
       <svg class="drw" width="${lay.cw}mm" height="${lay.ch}mm" viewBox="${vb}" preserveAspectRatio="none"><use href="#prn-drw"/></svg>
       ${ovm ? `<svg class="ovm" width="${lay.cw}mm" height="${lay.ch}mm" viewBox="0 0 ${lay.cw} ${lay.ch}">${ovm}</svg>` : ''}
+      ${legTbl && (o.legend === 'all' || (o.legend === 'first' && i === 0)) ? `<div class="leg" style="${legPos};max-width:${lay.cw}mm;max-height:${lay.ch}mm">${legTbl}</div>` : ''}
       </div><div style="position:absolute;left:${o.margin}mm;top:${o.margin + lay.ch}mm;width:${lay.cw}mm">${foot}</div></div>`;
-  }).join('');
+  }).join('') + (legTbl && o.legend === 'sheet' ? `<div class="page"><div class="area" style="left:${o.margin}mm;top:${o.margin}mm;width:${lay.cw}mm;height:${lay.ch}mm"><div class="leg sheet">${legTbl}</div></div>
+      <div style="position:absolute;left:${o.margin}mm;top:${o.margin + lay.ch}mm;width:${lay.cw}mm">${o.footer ? `<div class="foot" style="height:${lay.fh}mm"><div class="txt">${escapeHtml(name)} · cuadro de operaciones · ${o.paper} · ${date} · CAD Pro + CNC v${APP_VERSION}</div></div>` : ''}</div></div>` : '');
   const css = `@page{size:${lay.pw}mm ${lay.ph}mm;margin:0}
     html,body{margin:0;padding:0;background:#888}
     .page{position:relative;width:${lay.pw}mm;height:${lay.ph}mm;background:#fff;overflow:hidden;margin:10px auto;box-shadow:0 2px 8px rgba(0,0,0,.4);page-break-after:always;break-after:page}
@@ -9327,10 +9380,27 @@ function printRender(o, extras){
     .foot{display:flex;align-items:center;gap:4mm;font:2.6mm/1.2 Arial,sans-serif;color:#333;padding-top:1.5mm;box-sizing:border-box}
     .barw{display:flex;align-items:center;gap:1.5mm;white-space:nowrap}
     .txt{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+    .leg{position:absolute;background:#fff;border:0.3mm solid #000;padding:1mm;box-sizing:border-box;overflow:hidden}
+    .leg.sheet{position:static;border:none;padding:0}
+    .leg-t{border-collapse:collapse;font:2.3mm/1.25 Arial,sans-serif;color:#000}
+    .leg.sheet .leg-t{font-size:3mm;width:100%}
+    .leg-t caption{font-weight:bold;text-align:left;padding-bottom:0.8mm}
+    .leg-t th,.leg-t td{border:0.15mm solid #888;padding:0.4mm 1mm;text-align:left;white-space:nowrap}
+    .leg-t th{background:#eee}
+    .leg-t td.r{text-align:right}.leg-t td.c{white-space:nowrap}
+    .leg-t tfoot td{border:none;padding-top:0.8mm;white-space:normal;color:#333}
+    .leg-t .sw{display:inline-block;width:2.2mm;height:2.2mm;margin-right:1mm;vertical-align:-0.3mm;border:0.1mm solid #000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     @media print{html,body{background:#fff}.page{margin:0;box-shadow:none}}`;
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Imprimir · ${escapeHtml(name)}</title><style>${css}</style></head><body>
     <svg width="0" height="0" style="position:absolute"><defs><g id="prn-drw">${inner}</g></defs></svg>${pages}
-    <script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script></body></html>`;
+    <script>window.onload=function(){
+      /* cuadro de operaciones: si no cabe, se reduce (zoom) para que no quede cortado */
+      document.querySelectorAll('.leg').forEach(function(l){var t=l.querySelector('table');if(!t)return;var box=l.classList.contains('sheet')?l.parentNode:l;
+        var cs=getComputedStyle(box),pw=parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight),ph=parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom);
+        for(var it=0;it<3;it++){var aw=box.clientWidth-pw-1,ah=box.clientHeight-ph-1,r=t.getBoundingClientRect();
+          var k=Math.min(aw/r.width,ah/r.height);if(k>=1)break;t.style.zoom=Math.max(0.2,(parseFloat(t.style.zoom)||1)*k*0.98);}
+        for(var j=0;j<12&&(box.scrollHeight>box.clientHeight+1||box.scrollWidth>box.clientWidth+1)&&(parseFloat(t.style.zoom)||1)>0.2;j++)t.style.zoom=(parseFloat(t.style.zoom)||1)*0.96;});
+      setTimeout(function(){window.print();},300);};<\/script></body></html>`;
   const win = window.open('', '_blank');
   if (!win){ setPrompt('Permite ventanas emergentes para imprimir'); return; }
   win.document.write(html); win.document.close();
