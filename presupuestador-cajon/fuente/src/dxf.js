@@ -20,18 +20,21 @@ const f = v => (Math.abs(v) < 1e-9 ? 0 : v).toFixed(4);
 const deg = r => { let d = r * 180 / Math.PI % 360; if (d < 0) d += 360; return d; };
 
 class Escritor {
-  constructor() { this.e = []; this.min = [Infinity, Infinity]; this.max = [-Infinity, -Infinity]; }
+  constructor() { this.e = []; this.min = [Infinity, Infinity]; this.max = [-Infinity, -Infinity]; this.ox = 0; }
   ext(x, y) { this.min = [Math.min(this.min[0], x), Math.min(this.min[1], y)]; this.max = [Math.max(this.max[0], x), Math.max(this.max[1], y)]; }
   linea(capa, x0, y0, x1, y1) {
+    x0 += this.ox; x1 += this.ox;
     this.ext(x0, y0); this.ext(x1, y1);
     this.e.push('0', 'LINE', '8', capa, '10', f(x0), '20', f(y0), '30', '0.0', '11', f(x1), '21', f(y1), '31', '0.0');
   }
   arco(capa, cx, cy, r, a0, a1) { // a0 -> a1 en sentido antihorario (convención DXF)
+    cx += this.ox;
     this.ext(cx - r, cy - r); this.ext(cx + r, cy + r);
     this.e.push('0', 'ARC', '8', capa, '10', f(cx), '20', f(cy), '30', '0.0', '40', f(r), '50', deg(a0).toFixed(6), '51', deg(a1).toFixed(6));
   }
-  circulo(capa, cx, cy, r) { this.ext(cx - r, cy - r); this.ext(cx + r, cy + r); this.e.push('0', 'CIRCLE', '8', capa, '10', f(cx), '20', f(cy), '30', '0.0', '40', f(r)); }
+  circulo(capa, cx, cy, r) { cx += this.ox; this.ext(cx - r, cy - r); this.ext(cx + r, cy + r); this.e.push('0', 'CIRCLE', '8', capa, '10', f(cx), '20', f(cy), '30', '0.0', '40', f(r)); }
   texto(capa, x, y, alto, txt, centrado = false, rot = 0) {
+    x += this.ox;
     this.ext(x, y);
     const g = ['0', 'TEXT', '8', capa, '10', f(x), '20', f(y), '30', '0.0', '40', f(alto), '1', txt];
     if (rot) g.push('50', rot.toFixed(3));
@@ -101,8 +104,16 @@ export function aBytes(txt) {
 /**
  * sec: resultado de seccion(); cfg: { ancho, apoyoIzq, apoyoDer, testero, pyl, referencia, fecha }
  */
-export function dxfSeccion(sec, cfg, { cotas = true, pyl = true } = {}) {
-  const w = new Escritor();
+export function dxfSeccion(sec, cfg, opciones = {}) {
+  const w = new Escritor(); dibujar(w, sec, cfg, opciones); return w.documento();
+}
+// Varias líneas en un mismo DXF, una al lado de otra (separación 250 mm).
+export function dxfVarias(items, opciones = {}) {
+  const w = new Escritor(); let x = 0;
+  for (const { sec, cfg, titulo } of items) { w.ox = x + 20; dibujar(w, sec, cfg, { ...opciones, titulo }); x += sec.P + 20 + 330; }
+  return w.documento();
+}
+function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = '' } = {}) {
   for (const p of sec.piezas) {
     w.contorno(p.capa, p.contorno);
     for (const isla of p.islas || []) w.contorno(p.capa, isla);
@@ -128,13 +139,13 @@ export function dxfSeccion(sec, cfg, { cotas = true, pyl = true } = {}) {
   w.texto('TEXTO', sec.P - 28, sec.H + 10, 5, 'EXTERIOR');
   const lt = cfg.ancho + cfg.apoyoIzq + cfg.apoyoDer;
   const lineas = [
-    'AISLANTECH - Cajón túnel a medida - SECCIÓN TRANSVERSAL',
+    `AISLANTECH - Cajón túnel a medida - SECCIÓN TRANSVERSAL${titulo ? ' - ' + titulo : ''}`,
     `Profundidad ${sec.P} mm · Pared interior ${sec.L} mm · Altura ${sec.H} mm · Ø cámara ${fmt(2 * r)} mm`,
     `Longitud ${lt} mm (hueco ${cfg.ancho} + apoyos ${cfg.apoyoIzq} / ${cfg.apoyoDer}) · Testeros OSB ${cfg.testero} mm`,
     `${cfg.referencia ? 'Ref.: ' + cfg.referencia + ' · ' : ''}Unidades: mm · Escala 1:1 · ${cfg.fecha || ''}`,
   ];
+  if (!sec.catalogo) lineas.push('CONFIGURACIÓN PERSONALIZADA - pendiente de revisión técnica');
   lineas.forEach((t, i) => w.texto('TEXTO', 0, -40 - i * 7, 4, t));
-  return w.documento();
 }
 
 function fmt(v) { return Number.isInteger(v) ? String(v) : v.toFixed(1).replace('.', ','); }

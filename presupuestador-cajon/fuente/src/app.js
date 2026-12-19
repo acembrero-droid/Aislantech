@@ -1,24 +1,40 @@
-import { seccion, OPCIONES, combinacionValida } from './geometria.js';
-import { dxfSeccion, aBytes } from './dxf.js';
-import { presupuesto, validar } from './precio.js';
+import { seccion, OPCIONES, combinacionValida, H0, LIMITES_PERSONALIZADA } from './geometria.js';
+import { dxfSeccion, dxfVarias, aBytes } from './dxf.js';
+import { presupuesto, totalPresupuesto, validar, material } from './precio.js';
 import { svgSeccion } from './svg.js';
 import { Visor3D } from './vista3d.js';
+import { modeloTermico, parametrosSolver, calcular, resumen, pintarCampo, proyectoAislantherm, CAMARA, VERSION_NUCLEO } from './termico.js';
 
 const TAR = window.AISLANTECH_TARIFAS;
 if (!TAR) throw new Error('Falta config/tarifas.js');
+const TERM = Object.assign({ ti: 20, te: 0, fRsiMin: 0.7, resolucion: 600 }, TAR.termico || {});
 const $ = id => document.getElementById(id);
 const eur = v => v.toLocaleString('es-ES', { style: 'currency', currency: TAR.moneda || 'EUR' });
 const num = (v, d = 0) => v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
+const dec = (v, d) => (v === null || v === undefined || !isFinite(v)) ? '—' : num(v, d);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 const MODO_INTERNO = new URLSearchParams(location.search).get('modo') === 'interno';
+const CLAVE_LS = 'aislantech.presupuestador.cajon.v2';
+const CLAVE_AISLANTHERM = 'aislantech.aislantherm.importar';
+const URL_AISLANTHERM = '../Aislantherm%20v2.html?importar=presupuestador';
+const fechaHoy = () => new Date().toLocaleDateString('es-ES');
 
-// ---------------- estado ----------------
-const CLAVES = ['ancho', 'apoyoIzq', 'apoyoDer', 'P', 'L', 'testero', 'cantidad', 'pyl', 'muro', 'referencia'];
-let cfg = leerHash() || { ...TAR.porDefecto, referencia: '' };
+// =========================== ESTADO ===========================
+const CLAVES = ['ancho', 'apoyoIzq', 'apoyoDer', 'personalizada', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'referencia'];
+const BOOL = ['personalizada', 'pyl'], TEXTO = ['referencia', 'material', 'camara'];
+const defecto = () => ({ ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
+let cfg = leerHash() || defecto();
+let lineas = [];        // [{ id, cfg, termico }]
+let editando = null;    // índice de la línea en edición o null
+let ultimo = null;      // { sec, pre, cfg } de la configuración en edición
+const cache = new Map(); // clave térmica -> { r, modelo, resumen }
+try { const s = JSON.parse(localStorage.getItem(CLAVE_LS)); if (s && Array.isArray(s.lineas)) lineas = s.lineas; } catch { /* sin almacenamiento */ }
+const guardar = () => { try { localStorage.setItem(CLAVE_LS, JSON.stringify({ lineas })); } catch { /* cuota o modo privado */ } };
 
 function leerHash() {
   if (!location.hash.slice(1)) return null;
-  const q = new URLSearchParams(location.hash.slice(1)), c = { ...TAR.porDefecto, referencia: '' };
-  for (const k of CLAVES) if (q.has(k)) c[k] = ['pyl', 'muro'].includes(k) ? q.get(k) === '1' : k === 'referencia' ? q.get(k) : Number(q.get(k));
+  const q = new URLSearchParams(location.hash.slice(1)), c = defecto();
+  for (const k of CLAVES) if (q.has(k)) c[k] = BOOL.includes(k) ? q.get(k) === '1' : TEXTO.includes(k) ? q.get(k) : Number(q.get(k));
   return c;
 }
 function escribirHash() {
@@ -27,95 +43,153 @@ function escribirHash() {
   history.replaceState(null, '', '#' + q.toString());
 }
 
-// ---------------- opciones tipo tarjeta ----------------
+// =========================== FORMULARIO ===========================
 function tarjetas(contenedor, nombre, valores, etiqueta) {
   $(contenedor).innerHTML = valores.map(v => `<label class="opt"><input type="radio" name="${nombre}" value="${v}"><span>${etiqueta(v)}</span></label>`).join('');
 }
-tarjetas('optP', 'P', OPCIONES.P, v => `<b>${v} mm</b><small>profundidad total</small>`);
+tarjetas('optP', 'P', OPCIONES.P, v => `<b>${v} mm</b><small>profundidad</small>`);
 tarjetas('optL', 'L', OPCIONES.L, v => `<b>${v} mm</b><small class="diam"></small>`);
 tarjetas('optT', 'testero', OPCIONES.testero, v => `<b>OSB ${v} mm</b><small>${v === 15 ? 'estándar' : 'reducido'}</small>`);
+$('material').innerHTML = (TAR.materiales || []).map(m => `<option value="${esc(m.id)}">${esc(m.nombre)} · λ ${num(m.lambda, 3)}</option>`).join('');
+$('camara').innerHTML = Object.entries(CAMARA).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+const LIM = LIMITES_PERSONALIZADA;
+$('limitesPer').textContent = `Profundidad ${LIM.P[0]}–${LIM.P[1]} mm · pared interior ${LIM.L[0]}–${LIM.L[1]} mm · altura ${LIM.H[0]}–${LIM.H[1]} mm. Cámara del rollo Ø = profundidad − pared interior − 15 mm (mínimo 100 mm).`;
 
 function volcarFormulario() {
-  for (const k of ['ancho', 'apoyoIzq', 'apoyoDer', 'cantidad', 'referencia']) $(k).value = cfg[k];
-  $('pyl').checked = !!cfg.pyl; $('muro').checked = !!cfg.muro;
+  for (const k of ['ancho', 'apoyoIzq', 'apoyoDer', 'cantidad', 'referencia', 'material', 'camara']) $(k).value = cfg[k] ?? '';
+  $('pyl').checked = !!cfg.pyl;
+  document.querySelector(`input[name="tipoSec"][value="${cfg.personalizada ? 'per' : 'cat'}"]`).checked = true;
+  $('Pp').value = cfg.P; $('Lp').value = cfg.L; $('Hp').value = cfg.H;
   for (const n of ['P', 'L', 'testero']) document.querySelectorAll(`input[name="${n}"]`).forEach(r => { r.checked = Number(r.value) === cfg[n]; });
+  mostrarTipo();
+}
+function mostrarTipo() {
+  const per = document.querySelector('input[name="tipoSec"]:checked').value === 'per';
+  $('secCatalogo').hidden = per; $('secPersonal').hidden = !per;
 }
 function leerFormulario() {
   const v = id => { const s = $(id).value.trim(); return s === '' ? NaN : Number(s); };
+  const per = document.querySelector('input[name="tipoSec"]:checked').value === 'per';
+  const radio = n => Number(document.querySelector(`input[name="${n}"]:checked`)?.value);
   cfg = {
     ancho: v('ancho'), apoyoIzq: v('apoyoIzq'), apoyoDer: v('apoyoDer'), cantidad: v('cantidad'),
-    referencia: $('referencia').value.trim(), pyl: $('pyl').checked, muro: $('muro').checked,
-    P: Number(document.querySelector('input[name="P"]:checked')?.value),
-    L: Number(document.querySelector('input[name="L"]:checked')?.value),
-    testero: Number(document.querySelector('input[name="testero"]:checked')?.value),
+    referencia: $('referencia').value.trim(), pyl: $('pyl').checked, material: $('material').value, camara: $('camara').value,
+    personalizada: per, testero: radio('testero'),
+    P: per ? v('Pp') : radio('P'), L: per ? v('Lp') : radio('L'), H: per ? v('Hp') : H0,
   };
 }
 
-// ---------------- render ----------------
+// =========================== CÁLCULO TÉRMICO ===========================
+const lambdaDe = c => material(TAR, c.material).lambda;
+const claveTermica = c => [c.P, c.L, c.H, lambdaDe(c), c.pyl ? 1 : 0, c.camara, TERM.ti, TERM.te, TERM.resolucion].join('|');
+function modeloDe(c) { const m = material(TAR, c.material); return modeloTermico(seccion(c), { mat: { nombre: m.nombre, lambda: m.lambda }, pyl: c.pyl, camara: c.camara }); }
+
+async function termica(c, alProgreso) {
+  const k = claveTermica(c);
+  if (cache.has(k) && cache.get(k).r) return cache.get(k);
+  const modelo = modeloDe(c);
+  const r = await calcular(parametrosSolver(modelo, { res: TERM.resolucion, ti: TERM.ti, te: TERM.te, mallado: true }), alProgreso);
+  const ent = { r, modelo, resumen: resumen(r, { ti: TERM.ti, te: TERM.te, fRsiMin: TERM.fRsiMin }) };
+  cache.set(k, ent);
+  while (cache.size > 8) cache.delete(cache.keys().next().value);   // los campos ocupan memoria
+  // las líneas con la misma configuración térmica reciben el resultado
+  let cambio = false;
+  for (const l of lineas) if (claveTermica(l.cfg) === k) { l.termico = { ...ent.resumen, clave: k }; cambio = true; }
+  if (cambio) { guardar(); pintarLineas(); }
+  return ent;
+}
+function resumenGuardado(c) {
+  const k = claveTermica(c);
+  if (cache.has(k)) return cache.get(k).resumen;
+  const l = lineas.find(x => x.termico && claveTermica(x.cfg) === k);
+  return l ? l.termico : null;
+}
+const progresoTxt = p => p && p.stage ? `${p.stage === 'U' ? 'Cálculo de U' : p.stage === 'fRsi' ? 'Cálculo de fRsi' : 'Comprobación de malla'} · iteración ${p.iter ?? ''}` : 'Calculando…';
+
+async function calcularEditor() {
+  if (!ultimo) return;
+  const c = { ...ultimo.cfg };
+  $('btnTermico').disabled = true; $('termEstado').textContent = 'Calculando con Aislantherm v2…';
+  try { await termica(c, p => { $('termEstado').textContent = progresoTxt(p); }); }
+  catch (e) { $('termEstado').innerHTML = `<span class="ko">Error en el cálculo: ${esc(e.message)}</span>`; }
+  finally { $('btnTermico').disabled = false; pintarTermico(); }
+}
+
+function kpisHtml(s) {
+  if (!s) return '';
+  const avisos = [];
+  if (!s.convergido) avisos.push('<div class="errbox">Cálculo no convergido: no uses estos valores.</div>');
+  if (s.malla !== null && s.malla >= 0.01) avisos.push(`<div class="warn">Malla: L2D varía ${dec(s.malla * 100, 2)} % (criterio &lt; 1 %).</div>`);
+  return `${avisos.join('')}
+    <div class="kpi"><div class="kpi-l">U<sub>sb</sub></div><div class="kpi-v">${dec(s.U, 3)} <small>W/(m²K)</small></div></div>
+    <div class="kpi ${s.cumpleFRsi ? 'ok' : 'bad'}"><div class="kpi-l">f<sub>Rsi</sub></div><div class="kpi-v">${dec(s.fRsi, 3)}</div><div class="kpi-s">${s.cumpleFRsi ? '✔ cumple' : '✘ no cumple'} ≥ ${dec(s.fRsiMin, 2)}</div></div>
+    <div class="kpi"><div class="kpi-l">θ<sub>si,min</sub></div><div class="kpi-v">${dec(s.tsiMin, 1)} <small>°C</small></div><div class="kpi-s">${s.ti} / ${s.te} °C</div></div>`;
+}
+function pintarTermico() {
+  const ok = !!ultimo;
+  $('btnTermico').disabled = !ok;
+  if (!ok) { $('termKpis').innerHTML = ''; $('campo').hidden = true; ['btnInforme', 'btnAislantherm', 'btnProyecto'].forEach(b => { $(b).disabled = true; }); return; }
+  const c = ultimo.cfg, ent = cache.get(claveTermica(c)), s = resumenGuardado(c);
+  $('termKpis').innerHTML = kpisHtml(s);
+  $('btnInforme').disabled = !s; $('btnAislantherm').disabled = $('btnProyecto').disabled = false;
+  if (ent && ent.r) { $('campo').hidden = false; pintarCampo($('campo'), ent.r, ent.modelo, TERM); }
+  else $('campo').hidden = true;
+  if (!$('btnTermico').disabled) $('termEstado').innerHTML = s
+    ? `Calculado con el núcleo Aislantherm ${esc(s.version)} · malla ${s.malla !== null ? dec(s.malla * 100, 2) + ' %' : '—'} · λ ${num(lambdaDe(c), 3)} (${esc(material(TAR, c.material).nombre)})`
+    : 'Sin calcular para esta configuración. Tarda unos segundos.';
+}
+
+// =========================== RENDER ===========================
 const visor = new Visor3D($('visor'), $('tip'));
-let ultimo = null;
 
 function actualizar({ reencuadrar = false } = {}) {
   leerFormulario();
-  // Con P = 210 solo existe la pared de 25 mm: se cambia automáticamente.
-  if (Number.isFinite(cfg.P) && Number.isFinite(cfg.L) && !combinacionValida(cfg.P, cfg.L)) {
+  if (!cfg.personalizada && Number.isFinite(cfg.P) && Number.isFinite(cfg.L) && !combinacionValida(cfg.P, cfg.L)) {
     const alt = OPCIONES.L.find(L => combinacionValida(cfg.P, L));
     document.querySelectorAll('input[name="L"]').forEach(r => { r.checked = Number(r.value) === alt; });
     aviso(`Con profundidad ${cfg.P} mm solo está disponible la pared interior de ${alt} mm`);
     cfg.L = alt;
   }
-  // estado de las opciones de pared según profundidad
   document.querySelectorAll('input[name="L"]').forEach(r => {
     const L = Number(r.value), ok = combinacionValida(cfg.P, L);
     r.disabled = !ok; r.closest('.opt').classList.toggle('off', !ok);
     r.closest('.opt').querySelector('.diam').textContent = ok ? `Ø cámara ${cfg.P - L - 15} mm` : 'no disponible';
   });
-  const errores = validar(cfg, TAR.limites, combinacionValida);
+  const errores = validar(cfg, TAR.limites);
   const lt = cfg.ancho + cfg.apoyoIzq + cfg.apoyoDer;
   $('longitudTotal').innerHTML = Number.isFinite(lt) ? `Longitud total del cajón: <b>${num(lt)} mm</b> (hueco + apoyos)` : '';
+  $('diamCamara').textContent = Number.isFinite(cfg.P - cfg.L) ? `Ø cámara del rollo: ${num(cfg.P - cfg.L - 15, 1)} mm · altura ${num(cfg.H)} mm` : '';
   $('errores').hidden = !errores.length;
-  $('errores').innerHTML = errores.length ? '<b>Revisa:</b><ul>' + errores.map(e => `<li>${e}</li>`).join('') + '</ul>' : '';
+  $('errores').innerHTML = errores.length ? '<b>Revisa:</b><ul>' + errores.map(e => `<li>${esc(e)}</li>`).join('') + '</ul>' : '';
   document.body.classList.toggle('invalido', errores.length > 0);
-  $('btnDxf').disabled = $('btnFicha').disabled = errores.length > 0;
-  if (errores.length) { $('presupuesto').innerHTML = '<p class="note">Corrige los datos para calcular el presupuesto.</p>'; return; }
+  $('btnDxf').disabled = $('btnAnadir').disabled = errores.length > 0;
+  if (errores.length) { ultimo = null; $('precioLinea').textContent = ''; pintarTermico(); return; }
 
-  const sec = seccion({ P: cfg.P, L: cfg.L });
+  const sec = seccion(cfg);
   const pre = presupuesto(sec, cfg, TAR);
   ultimo = { sec, pre, cfg: { ...cfg } };
-  const clave = `${pre.medidas.longitud}|${sec.P}`;
-  if (clave !== actualizar.clave) { reencuadrar = true; actualizar.clave = clave; }   // nuevas medidas: reencuadra
-  visor.construir(sec, cfg, { pyl: cfg.pyl, muro: cfg.muro, reencuadrar, corte: $('corte').checked, posCorte: $('posCorte').value / 100 });
+  const clave = `${pre.medidas.longitud}|${sec.P}|${sec.H}`;
+  if (clave !== actualizar.clave) { reencuadrar = true; actualizar.clave = clave; }
+  visor.construir(sec, cfg, { pyl: cfg.pyl, muro: $('muro').checked, reencuadrar, corte: $('corte').checked, posCorte: $('posCorte').value / 100 });
   if (reencuadrar && $('corte').checked) visor.encuadrarCorte();
   $('seccion').innerHTML = svgSeccion(sec, cfg);
-  pintarPresupuesto(pre);
+  $('precioLinea').innerHTML = `${sec.catalogo ? '' : '<span class="badge">Personalizada</span> '}Precio de esta línea: <b>${eur(pre.unidad)}</b> /ud × ${pre.cantidad} = <b>${eur(pre.base)}</b> + IVA`;
   pintarDatos(sec, pre);
+  pintarTermico();
   escribirHash();
 }
 
-function pintarPresupuesto(p) {
-  let h = '<table class="t precio">';
-  if (MODO_INTERNO) {
-    h += '<tr><th>Concepto (coste)</th><th class="r">Cant.</th><th class="r">Precio</th><th class="r">Importe</th></tr>';
-    for (const l of p.lineas) h += `<tr><td>${l.concepto}</td><td class="r">${num(l.cant, l.ud === 'ud' ? 0 : 3)} ${l.ud}</td><td class="r">${eur(l.precio)}</td><td class="r">${eur(l.importe)}</td></tr>`;
-    h += `<tr class="sub"><td colspan="3">Coste unitario × coeficiente ${num(TAR.coeficienteVenta, 2)}</td><td class="r">${eur(p.coste)}</td></tr>`;
-  }
-  h += `<tr><td colspan="3">Precio unitario</td><td class="r">${eur(p.unidad)}</td></tr>`;
-  h += `<tr><td colspan="3">Cantidad</td><td class="r">× ${p.cantidad}</td></tr>`;
-  h += `<tr><td colspan="3">Base imponible</td><td class="r">${eur(p.base)}</td></tr>`;
-  h += `<tr><td colspan="3">IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(p.iva)}</td></tr>`;
-  h += `<tr class="total"><td colspan="3">TOTAL</td><td class="r">${eur(p.total)}</td></tr></table>`;
-  $('presupuesto').innerHTML = h;
-}
-
 function pintarDatos(sec, p) {
-  const m = p.medidas, c = cfg;
+  const m = p.medidas, c = cfg, mat = material(TAR, c.material);
   const filas = [
-    ['Dimensiones (P × H × L)', `${sec.P} × ${sec.H} × ${num(m.longitud)} mm`],
+    ['Tipo', sec.catalogo ? 'Catálogo' : 'Personalizada · requiere revisión técnica'],
+    ['Dimensiones (P × H × L)', `${num(sec.P, 1)} × ${num(sec.H, 1)} × ${num(m.longitud)} mm`],
     ['Hueco / apoyos', `${c.ancho} mm · izq. ${c.apoyoIzq} mm · der. ${c.apoyoDer} mm`],
-    ['Pared interior (mínimo frente al rollo)', `${sec.L} mm EPS`],
-    ['Pared exterior (mínimo frente al rollo)', '15 mm EPS'],
-    ['Ø cámara del rollo', `${sec.rollo.D} mm`],
-    ['Abertura inferior entre paredes', `${sec.b - sec.a} mm`],
+    ['Pared interior (mínimo frente al rollo)', `${num(sec.L, 1)} mm`],
+    ['Pared exterior (mínimo frente al rollo)', '15 mm'],
+    ['Ø cámara del rollo', `${num(sec.rollo.D, 1)} mm`],
+    ['Abertura inferior entre paredes', `${num(sec.b - sec.a, 1)} mm`],
+    ['Material', `${mat.nombre} · λ ${num(mat.lambda, 3)} W/(m·K)`],
     ['Testeros', `2 × OSB ${c.testero} mm`],
     ['Volumen de EPS', `${num(m.volEPS, 4)} m³`],
     ['Cara interior', c.pyl ? 'placa de yeso laminado 12,5 mm (obra)' : 'sin placa'],
@@ -123,56 +197,221 @@ function pintarDatos(sec, p) {
   $('datos').innerHTML = filas.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
 }
 
-// ---------------- acciones ----------------
-function fechaHoy() { return new Date().toLocaleDateString('es-ES'); }
-function descargarDxf() {
+function descripcion(c) {
+  const mat = material(TAR, c.material);
+  return `${c.personalizada ? '<span class="badge">Personalizada</span> ' : ''}P ${num(c.P, 1)} · H ${num(c.H, 1)} · pared int. ${num(c.L, 1)} mm<br>
+    <small>L ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm (hueco ${c.ancho} + ${c.apoyoIzq}/${c.apoyoDer}) · ${esc(mat.nombre)} · testeros ${c.testero} mm${c.pyl ? ' · PYL' : ''}</small>`;
+}
+function calcLinea(l) {
+  try { const sec = seccion(l.cfg); return { sec, pre: presupuesto(sec, l.cfg, TAR), err: validar(l.cfg, TAR.limites) }; }
+  catch (e) { return { err: [e.message] }; }
+}
+function pintarLineas() {
+  $('nLineas').textContent = lineas.length ? `${lineas.length} línea${lineas.length > 1 ? 's' : ''}` : '';
+  ['btnTermTodas', 'btnDxfTodas', 'btnAislanthermTodas', 'btnImprimir', 'btnExportar', 'btnVaciar'].forEach(b => { $(b).disabled = !lineas.length; });
+  if (!lineas.length) { $('lineas').innerHTML = '<p class="note">Todavía no hay líneas. Configura un cajón y pulsa «Añadir al presupuesto». Puedes añadir tantas como ventanas tenga la obra.</p>'; return; }
+  const bases = [];
+  let h = `<div class="tabla-scroll"><table class="t lineas"><tr><th>#</th><th>Referencia</th><th>Configuración</th><th>Térmica</th><th class="r">Cant.</th><th class="r">Precio ud.</th><th class="r">Importe</th><th></th></tr>`;
+  lineas.forEach((l, i) => {
+    const { pre, err } = calcLinea(l);
+    if (pre && !err.length) bases.push(pre.base);
+    const s = l.termico && claveTermica(l.cfg) === l.termico.clave ? l.termico : (resumenGuardado(l.cfg) || null);
+    const term = s ? `<span class="${s.cumpleFRsi ? '' : 'ko'}">U ${dec(s.U, 3)}<br>f<sub>Rsi</sub> ${dec(s.fRsi, 3)}</span>` : `<button class="btn btn-out btn-xs" data-acc="term" data-i="${i}" type="button">Calcular</button>`;
+    h += `<tr class="${editando === i ? 'editando' : ''}"><td>${i + 1}</td><td>${esc(l.cfg.referencia) || '—'}</td><td>${descripcion(l.cfg)}${err.length ? `<div class="ko">${esc(err.join(' · '))}</div>` : ''}</td>
+      <td class="term">${term}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${pre ? eur(pre.unidad) : '—'}</td><td class="r"><b>${pre ? eur(pre.base) : '—'}</b></td>
+      <td class="acc"><button class="btn btn-out btn-xs" data-acc="editar" data-i="${i}" type="button">Editar</button><button class="btn btn-out btn-xs" data-acc="dup" data-i="${i}" type="button">Duplicar</button><button class="btn btn-out btn-xs" data-acc="dxf" data-i="${i}" type="button">DXF</button><button class="btn btn-out btn-xs" data-acc="informe" data-i="${i}" type="button">Informe</button><button class="btn btn-out btn-xs del" data-acc="borrar" data-i="${i}" type="button" aria-label="Eliminar línea ${i + 1}">✕</button></td></tr>`;
+  });
+  const T = totalPresupuesto(bases, TAR);
+  h += `<tr class="subt"><td colspan="6">Base imponible</td><td class="r">${eur(T.base)}</td><td></td></tr>
+        <tr class="subt"><td colspan="6">IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(T.iva)}</td><td></td></tr>
+        <tr class="total"><td colspan="6">TOTAL</td><td class="r">${eur(T.total)}</td><td></td></tr></table></div>`;
+  $('lineas').innerHTML = h;
+}
+
+// =========================== LÍNEAS ===========================
+function anadirOGuardar() {
   if (!ultimo) return;
-  const { sec, cfg: c } = ultimo;
-  const txt = dxfSeccion(sec, { ...c, fecha: fechaHoy() });
-  const nombre = `cajon_tunel_P${sec.P}_L${sec.L}_${c.ancho + c.apoyoIzq + c.apoyoDer}mm${c.referencia ? '_' + c.referencia.replace(/[^\w-]+/g, '_').slice(0, 30) : ''}.dxf`;
+  const s = resumenGuardado(ultimo.cfg);
+  const datos = { cfg: { ...ultimo.cfg }, termico: s ? { ...s, clave: claveTermica(ultimo.cfg) } : null };
+  if (editando !== null) { lineas[editando] = { ...lineas[editando], ...datos }; aviso(`Línea ${editando + 1} actualizada`); salirEdicion(); }
+  else { lineas.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...datos }); aviso(`Línea ${lineas.length} añadida al presupuesto`); $('referencia').value = ''; }
+  guardar(); pintarLineas(); actualizar();
+}
+function editar(i) {
+  editando = i; cfg = { ...defecto(), ...lineas[i].cfg }; volcarFormulario();
+  $('modoEdicion').hidden = false; $('modoEdicion').innerHTML = `Editando la <b>línea ${i + 1}</b>${lineas[i].cfg.referencia ? ' · ' + esc(lineas[i].cfg.referencia) : ''}`;
+  $('btnAnadir').textContent = `Guardar cambios en la línea ${i + 1}`; $('btnCancelar').hidden = false;
+  actualizar({ reencuadrar: true }); pintarLineas(); window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function salirEdicion() { editando = null; $('modoEdicion').hidden = true; $('btnAnadir').textContent = 'Añadir al presupuesto'; $('btnCancelar').hidden = true; pintarLineas(); }
+
+$('lineas').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-acc]'); if (!b) return;
+  const i = Number(b.dataset.i), l = lineas[i];
+  if (b.dataset.acc === 'editar') editar(i);
+  else if (b.dataset.acc === 'dup') { lineas.splice(i + 1, 0, { ...JSON.parse(JSON.stringify(l)), id: Date.now().toString(36) }); guardar(); pintarLineas(); aviso(`Línea ${i + 1} duplicada`); }
+  else if (b.dataset.acc === 'borrar') {
+    if (!confirm(`¿Eliminar la línea ${i + 1}${l.cfg.referencia ? ' (' + l.cfg.referencia + ')' : ''}?`)) return;
+    lineas.splice(i, 1); if (editando === i) salirEdicion(); else if (editando !== null && editando > i) editando--; guardar(); pintarLineas();
+  }
+  else if (b.dataset.acc === 'dxf') descargarDxf([{ cfg: l.cfg, titulo: `Línea ${i + 1}` }]);
+  else if (b.dataset.acc === 'term') { b.disabled = true; b.textContent = '…'; try { await termica(l.cfg); } catch (er) { aviso('Error: ' + er.message); } pintarLineas(); pintarTermico(); }
+  else if (b.dataset.acc === 'informe') informe(l.cfg, `Línea ${i + 1}`);
+});
+
+async function termicaTodas() {
+  const btn = $('btnTermTodas'); btn.disabled = true;
+  try {
+    for (let i = 0; i < lineas.length; i++) {
+      if (resumenGuardado(lineas[i].cfg)) continue;
+      btn.textContent = `Calculando ${i + 1}/${lineas.length}…`;
+      try { await termica(lineas[i].cfg); } catch (e) { aviso(`Línea ${i + 1}: ${e.message}`); }
+    }
+  } finally { btn.textContent = 'Calcular térmica de todas'; btn.disabled = false; pintarLineas(); pintarTermico(); }
+}
+
+// =========================== DXF ===========================
+function descargar(nombre, datos, tipo) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([aBytes(txt)], { type: 'application/dxf' }));
+  a.href = URL.createObjectURL(new Blob([datos], { type: tipo }));
   a.download = nombre; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+const slug = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '_').slice(0, 30);
+function descargarDxf(items) {
+  const lista = items.map(({ cfg: c, titulo }) => ({ sec: seccion(c), cfg: { ...c, fecha: fechaHoy() }, titulo }));
+  let nombre, txt;
+  if (lista.length === 1) {
+    const { sec, cfg: c, titulo } = lista[0];
+    txt = lista[0].titulo ? dxfVarias(lista) : dxfSeccion(sec, c);
+    nombre = `cajon_tunel_P${sec.P}_L${sec.L}_H${sec.H}_${c.ancho + c.apoyoIzq + c.apoyoDer}mm${c.referencia ? '_' + slug(c.referencia) : ''}${titulo ? '_' + slug(titulo) : ''}.dxf`;
+  } else { txt = dxfVarias(lista); nombre = `presupuesto_cajon_tunel_${lista.length}_lineas.dxf`; }
+  descargar(nombre, aBytes(txt), 'application/dxf');
   aviso(`DXF descargado: ${nombre}`);
 }
 
-function ficha() {
-  if (!ultimo) return;
-  const { sec, pre, cfg: c } = ultimo;
-  const img = visor.captura();
-  $('ficha').innerHTML = `
-    <div class="f-cab"><span class="logo">AISLAN<b>TECH</b></span><div><b>Cajón túnel a medida · Ficha técnica y presupuesto</b><br>${fechaHoy()}${c.referencia ? ' · Ref.: ' + escapar(c.referencia) : ''}</div></div>
-    <div class="f-g"><img src="${img}" alt="Modelo 3D"><div>${svgSeccion(sec, c)}</div></div>
-    <table class="t">${$('datos').innerHTML}</table>
-    <h3>Presupuesto</h3>${$('presupuesto').innerHTML}
-    <p class="note">${TAR.ejemplo ? '<b>TARIFA DE EJEMPLO, sin validez comercial.</b> ' : ''}Precio orientativo sujeto a revisión técnica. Geometría según el modelo paramétrico «Cajón a medida». Las prestaciones térmicas se acreditan aparte con el cálculo Aislantherm del cajón instalado.</p>`;
-  window.print();
+// =========================== AISLANTHERM ===========================
+function proyecto(items) { return proyectoAislantherm(items.map(({ cfg: c, titulo }) => ({ nombre: `${titulo ? titulo + ' · ' : ''}${c.referencia ? c.referencia + ' · ' : ''}P${c.P} L${c.L} H${c.H}`, modelo: modeloDe(c), ti: TERM.ti, te: TERM.te }))); }
+function abrirAislantherm(items) {
+  const datos = JSON.stringify(proyecto(items));
+  try { localStorage.setItem(CLAVE_AISLANTHERM, datos); }
+  catch { descargar('Aislantherm_v2_cajon.json', datos, 'application/json'); aviso('No se pudo pasar directamente: abre el .json descargado en Aislantherm v2'); return; }
+  window.open(URL_AISLANTHERM, '_blank');
 }
-const escapar = s => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
-function aviso(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(aviso._t); aviso._t = setTimeout(() => el.classList.remove('on'), 2600); }
+// =========================== IMPRESIÓN ===========================
+function imprimir(html, clase) {
+  $('impresion').className = 'impresion ' + clase; $('impresion').innerHTML = html;
+  setTimeout(() => window.print(), 60);
+}
+const cabecera = titulo => `<div class="f-cab"><span class="logo">AISLAN<b>TECH</b></span><div><b>${titulo}</b><br>${fechaHoy()}</div></div>`;
 
-// ---------------- eventos ----------------
-$('form').addEventListener('input', () => actualizar());
-$('form').addEventListener('change', () => actualizar());
+async function informe(c, titulo = '') {
+  aviso('Preparando el informe térmico…');
+  let ent;
+  try { ent = await termica(c); } catch (e) { aviso('Error en el cálculo: ' + e.message); return; }
+  const s = ent.resumen, sec = seccion(c), mat = material(TAR, c.material), cv = document.createElement('canvas');
+  cv.width = 1100; cv.height = 900; pintarCampo(cv, ent.r, ent.modelo, TERM);
+  const r = ent.r, mats = Object.values(ent.modelo.materiales);
+  const html = `${cabecera('Informe térmico · cajón túnel a medida')}
+  <h3>${esc(titulo)}${c.referencia ? ' · ' + esc(c.referencia) : ''}</h3>
+  <p>${sec.catalogo ? 'Sección de catálogo' : '<b>Sección personalizada (pendiente de revisión técnica)</b>'}: profundidad ${num(sec.P, 1)} mm, altura ${num(sec.H, 1)} mm, pared interior ${num(sec.L, 1)} mm, Ø cámara del rollo ${num(sec.rollo.D, 1)} mm. Longitud ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm.</p>
+  <div class="kpis imp">${kpisHtml(s)}<div class="kpi"><div class="kpi-l">L<sup>2D</sup></div><div class="kpi-v">${dec(s.L2D, 4)} <small>W/(m·K)</small></div></div></div>
+  <div class="f-g"><img src="${cv.toDataURL('image/png')}" alt="Campo de temperaturas"><div>${svgSeccion(sec, c)}</div></div>
+  <h3>Materiales</h3>
+  <table class="t">${mats.map(m => `<tr><th>${esc(m.nombre)}</th><td>${m.kind === 'solid' ? 'λ = ' + num(m.k, 3) + ' W/(m·K)' : m.kind === 'cav_vent' ? 'ambiente exterior, Rs = 0,13 m²K/W' : m.kind === 'cav_slight' ? '2 · λeq (ISO 10077-2)' : 'λeq según ISO 10077-2 (cavidad no ventilada)'}</td></tr>`).join('')}</table>
+  <h3>Condiciones y método</h3>
+  <table class="t">
+    <tr><th>Temperaturas</th><td>θi = ${TERM.ti} °C · θe = ${TERM.te} °C</td></tr>
+    <tr><th>U (ISO 10077-2)</th><td>Rsi = 0,13 · Rse = 0,04 m²K/W · U = L2D / altura (${num(sec.H, 1)} mm)</td></tr>
+    <tr><th>fRsi (ISO 13788)</th><td>Rsi = 0,25 m²K/W · criterio fRsi ≥ ${num(TERM.fRsiMin, 2)}</td></tr>
+    <tr><th>Contornos</th><td>Cara interior: placa${c.pyl ? ' de yeso 12,5 mm' : ''} (Rsi) · cara exterior (Rse) · base y coronación adiabáticas (cajón aislado)</td></tr>
+    <tr><th>Cálculo</th><td>Diferencias finitas 2D, gradiente conjugado · resolución ${TERM.resolucion} · convergencia ${s.convergido ? 'OK' : 'NO'} (balance U ${r.conv.U.balance.toExponential(1)}) · independencia de malla ΔL2D ${s.malla !== null ? dec(s.malla * 100, 2) + ' %' : '—'} (criterio &lt; 1 %)</td></tr>
+    <tr><th>Software</th><td>Núcleo Aislantherm ${esc(VERSION_NUCLEO)}. Batería de verificación con soluciones exactas (muro multicapa, Laplace 2D, λeq de cavidades, regiones anidadas): 9/9 casos OK.</td></tr>
+  </table>
+  <p class="note"><b>Alcance.</b> Cálculo del cajón aislado, con base y coronación adiabáticas. No incluye el puente térmico de su instalación en obra (muro, dintel, carpintería, guía). Para Ψ y el fRsi en obra hay que modelar el encuentro completo en Aislantherm v2. Los λ son ${TAR.ejemplo ? 'orientativos' : 'los de la tarifa'}: para documentación oficial usa el λD declarado (DoP) del material.${sec.catalogo ? '' : ' La geometría personalizada se genera con las reglas del modelo CAD de catálogo y debe revisarse antes de fabricar.'}</p>`;
+  imprimir(html, 'informe');
+}
+
+function imprimirPresupuesto() {
+  const bases = [];
+  let filas = '';
+  lineas.forEach((l, i) => {
+    const { sec, pre } = calcLinea(l); if (!pre) return; bases.push(pre.base);
+    const s = resumenGuardado(l.cfg);
+    filas += `<tr><td>${i + 1}</td><td class="mini">${svgSeccion(sec, l.cfg)}</td><td><b>${esc(l.cfg.referencia) || '—'}</b><br>${descripcion(l.cfg)}</td>
+      <td>${s ? `U ${dec(s.U, 3)}<br>fRsi ${dec(s.fRsi, 3)}` : '—'}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${eur(pre.unidad)}</td><td class="r">${eur(pre.base)}</td></tr>`;
+  });
+  const T = totalPresupuesto(bases, TAR);
+  imprimir(`${cabecera('Presupuesto · cajón túnel a medida')}
+    <table class="t lineas"><tr><th>#</th><th>Sección</th><th>Configuración</th><th>Térmica</th><th class="r">Cant.</th><th class="r">Precio ud.</th><th class="r">Importe</th></tr>${filas}
+    <tr class="subt"><td colspan="6">Base imponible</td><td class="r">${eur(T.base)}</td></tr><tr class="subt"><td colspan="6">IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(T.iva)}</td></tr>
+    <tr class="total"><td colspan="6">TOTAL</td><td class="r">${eur(T.total)}</td></tr></table>
+    <p class="note">${TAR.ejemplo ? '<b>TARIFA DE EJEMPLO, sin validez comercial.</b> ' : ''}Precio orientativo sujeto a revisión técnica. U y fRsi: cajón aislado, cálculo Aislantherm v2 (Rsi 0,13 / 0,25; θi ${TERM.ti} °C, θe ${TERM.te} °C). Las líneas personalizadas requieren revisión técnica antes de fabricar.</p>`, 'presupuesto');
+}
+
+// =========================== GUARDAR / ABRIR ===========================
+function exportar() {
+  descargar(`presupuesto_cajon_tunel_${new Date().toISOString().slice(0, 10)}.json`,
+    JSON.stringify({ formato: 'aislantech-presupuesto-cajon', version: 2, fecha: new Date().toISOString(), lineas }, null, 1), 'application/json');
+}
+function importar(fich) {
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const d = JSON.parse(rd.result);
+      if (d.formato !== 'aislantech-presupuesto-cajon' || !Array.isArray(d.lineas)) throw new Error('no es un presupuesto de cajón túnel');
+      const nuevas = d.lineas.filter(l => l && l.cfg).map(l => ({ id: l.id || Date.now().toString(36), cfg: { ...defecto(), ...l.cfg }, termico: l.termico || null }));
+      if (lineas.length && !confirm(`¿Sustituir las ${lineas.length} líneas actuales por las ${nuevas.length} del archivo?`)) return;
+      lineas = nuevas; salirEdicion(); guardar(); pintarLineas(); aviso(`${nuevas.length} líneas cargadas`);
+    } catch (e) { aviso('Archivo no válido: ' + e.message); }
+  };
+  rd.readAsText(fich);
+}
+
+function aviso(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(aviso._t); aviso._t = setTimeout(() => el.classList.remove('on'), 2800); }
+
+// =========================== EVENTOS ===========================
+$('form').addEventListener('input', e => { if (e.target.name !== 'tipoSec') actualizar(); });
+$('form').addEventListener('change', e => {
+  if (e.target.name === 'tipoSec') {       // al pasar a personalizada se parte de la sección actual
+    if (e.target.value === 'per') { $('Pp').value = cfg.P; $('Lp').value = cfg.L; $('Hp').value = cfg.H || H0; }
+    mostrarTipo();
+  }
+  actualizar();
+});
 $('form').addEventListener('submit', e => e.preventDefault());
-$('btnDxf').addEventListener('click', descargarDxf);
+$('btnAnadir').addEventListener('click', anadirOGuardar);
+$('btnCancelar').addEventListener('click', () => { salirEdicion(); cfg = defecto(); volcarFormulario(); actualizar({ reencuadrar: true }); });
+$('btnDxf').addEventListener('click', () => ultimo && descargarDxf([{ cfg: ultimo.cfg }]));
+$('btnTermico').addEventListener('click', calcularEditor);
+$('btnInforme').addEventListener('click', () => ultimo && informe(ultimo.cfg, editando !== null ? `Línea ${editando + 1}` : 'Configuración en edición'));
+$('btnAislantherm').addEventListener('click', () => ultimo && abrirAislantherm([{ cfg: ultimo.cfg }]));
+$('btnProyecto').addEventListener('click', () => ultimo && descargar('Aislantherm_v2_cajon.json', JSON.stringify(proyecto([{ cfg: ultimo.cfg }])), 'application/json'));
+$('btnTermTodas').addEventListener('click', termicaTodas);
+$('btnDxfTodas').addEventListener('click', () => descargarDxf(lineas.map((l, i) => ({ cfg: l.cfg, titulo: `Línea ${i + 1}` }))));
+$('btnAislanthermTodas').addEventListener('click', () => abrirAislantherm(lineas.map((l, i) => ({ cfg: l.cfg, titulo: `Línea ${i + 1}` }))));
+$('btnImprimir').addEventListener('click', imprimirPresupuesto);
+$('btnExportar').addEventListener('click', exportar);
+$('fichImportar').addEventListener('change', e => { if (e.target.files[0]) importar(e.target.files[0]); e.target.value = ''; });
+$('btnVaciar').addEventListener('click', () => { if (confirm('¿Vaciar el presupuesto? Se eliminan todas las líneas.')) { lineas = []; salirEdicion(); guardar(); pintarLineas(); } });
+$('muro').addEventListener('change', () => actualizar());
 $('corte').addEventListener('change', () => {
   $('posCorte').disabled = !$('corte').checked; actualizar();
   if ($('corte').checked) visor.encuadrarCorte(); else visor.encuadrar();
 });
 $('posCorte').addEventListener('input', () => actualizar());
-$('btnFicha').addEventListener('click', ficha);
 $('btnEncuadrar').addEventListener('click', () => ($('corte').checked ? visor.encuadrarCorte() : visor.encuadrar()));
-$('btnReiniciar').addEventListener('click', () => { cfg = { ...TAR.porDefecto, referencia: '' }; volcarFormulario(); actualizar({ reencuadrar: true }); });
+$('btnReiniciar').addEventListener('click', () => { salirEdicion(); cfg = defecto(); volcarFormulario(); actualizar({ reencuadrar: true }); });
 $('btnEnlace').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(location.href); aviso('Enlace copiado: abre esta misma configuración'); }
   catch { aviso('No se pudo copiar; copia la dirección de la barra del navegador'); }
 });
 $('avisoTarifa').hidden = !TAR.ejemplo;
 if (MODO_INTERNO) document.body.classList.add('interno');
+$('muro').checked = TAR.porDefecto.muro !== false;
 
 volcarFormulario();
 actualizar({ reencuadrar: true });
-window.PRESUPUESTADOR = { estado: () => ultimo, actualizar };
+pintarLineas();
+window.PRESUPUESTADOR = { estado: () => ultimo, lineas: () => lineas, actualizar, termica, cache };

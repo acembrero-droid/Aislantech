@@ -1,0 +1,406 @@
+
+// ============================================================================
+// AISLANTHERM v2 · NÚCLEO DE CÁLCULO (sin DOM: se ejecuta en Web Worker y en Node)
+// Métodos: ISO 10077-2 (Uf/Usb, cavidades), ISO 13788 / ISO 10211 (fRsi, balance)
+// ============================================================================
+const AT_VERSION = '2.0.0';
+const AT_C = { SIGMA: 5.67e-8, Tm: 283, C1: 0.025, C2: 0.73, C3: 1.14 };
+
+// Valores por defecto de resistencias superficiales (m²K/W)
+const AT_RS_U = { ext: 0.04, int: 0.13, intRed: 0.20, vent: 0.13 };     // cálculo de U (ISO 10077-2)
+const AT_RS_FRSI = { ext: 0.04, int: 0.25, intRed: 0.25, vent: 0.13 };  // cálculo de fRsi (ISO 13788)
+
+// Tipos de contorno
+// 1 Exterior (Rse) · 2 Interior medición (Rsi) · 3 Adiabático · 4 Interior secundario (Rsi, no se mide)
+// 5 Interior medición reducido (Rsi 0,20) · 6 (interno) cavidad bien ventilada → ambiente exterior
+const AT_INT_TYPES = [2, 4, 5], AT_MEAS_TYPES = [2, 5], AT_EXT_TYPES = [1, 6];
+
+// ─── λ equivalente de cavidad no ventilada (ISO 10077-2, apdo. cavidades no ventiladas) ───
+// dFlow, bPerp: dimensiones máximas (mm) en dirección del flujo y perpendicular; area en mm².
+// La cavidad se sustituye por un rectángulo equivalente con la misma área y la misma relación d/b.
+function AT_cavityLambda(dFlow, bPerp, area, emiss, flowDir, dT) {
+    const ratio = dFlow / bPerp;
+    const d = Math.sqrt(area * ratio), b = Math.sqrt(area / ratio); // mm
+    const dm = d / 1000;
+    const dTc = (dT === undefined || dT === null) ? 10 : dT;
+    let ha;
+    if (flowDir === 'down') ha = AT_C.C1 / dm;
+    else if (flowDir === 'up') ha = Math.max(AT_C.C1 / dm, AT_C.C3 * Math.cbrt(dTc));
+    else ha = (b < 5) ? AT_C.C1 / dm : Math.max(AT_C.C1 / dm, AT_C.C2 * Math.cbrt(dTc));
+    const E = 1 / (1 / emiss + 1 / emiss - 1);
+    const F = 0.5 * (1 + Math.sqrt(1 + (d / b) * (d / b)) - d / b);
+    const hr = 4 * AT_C.SIGMA * Math.pow(AT_C.Tm, 3) * E * F;
+    return { d, b, ha, hr, E, F, lambdaEq: dm * (ha + hr) };
+}
+
+function AT_polyArea(pts) {
+    let a = 0;
+    for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p.x * q.y - q.x * p.y; }
+    return Math.abs(a / 2);
+}
+
+// ─── Rasterizado por barrido (regla par-impar). El polígono más pequeño prevalece (islas) ───
+function AT_rasterize(polygons, nx, ny, x0, y0, h) {
+    const owner = new Int32Array(nx * ny).fill(-1);
+    const order = polygons.map((p, i) => i).sort((a, b) => AT_polyArea(polygons[b].pts) - AT_polyArea(polygons[a].pts));
+    for (const pi of order) {
+        const pts = polygons[pi].pts; let pyMin = Infinity, pyMax = -Infinity;
+        for (const p of pts) { if (p.y < pyMin) pyMin = p.y; if (p.y > pyMax) pyMax = p.y; }
+        const iMin = Math.max(0, Math.floor((pyMin - y0) / h - 0.5)), iMax = Math.min(ny - 1, Math.ceil((pyMax - y0) / h - 0.5));
+        for (let i = iMin; i <= iMax; i++) {
+            const y = y0 + (i + 0.5) * h, xs = [];
+            for (let k = 0, l = pts.length - 1; k < pts.length; l = k++) {
+                const a = pts[k], b = pts[l];
+                if ((a.y > y) !== (b.y > y)) xs.push(a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y));
+            }
+            xs.sort((u, v) => u - v);
+            for (let k = 0; k + 1 < xs.length; k += 2) {
+                const jS = Math.max(0, Math.ceil((xs[k] - x0) / h - 0.5)), jE = Math.min(nx - 1, Math.floor((xs[k + 1] - x0) / h - 0.5));
+                for (let j = jS; j <= jE; j++) owner[i * nx + j] = pi;
+            }
+        }
+    }
+    return owner;
+}
+
+// ─── Resolución del campo de temperaturas ───
+// p = { polygons:[{pts,matIdx}], materials:[{k,kind}], boundaryEdges:[{p1,p2,type}], bounds:{minX,maxX,minY,maxY},
+//       res, te, ti, Rs:{ext,int,intRed,vent}, emiss, flowDir:'h'|'up'|'down', dTcav, maxIter, tolT, T0 }
+function AT_solve(p, onProgress) {
+    const W = p.bounds.maxX - p.bounds.minX, H = p.bounds.maxY - p.bounds.minY;
+    const h = Math.max(W, H) / p.res, hm = h / 1000;
+    const nx = Math.max(3, Math.ceil(W / h - 1e-9)), ny = Math.max(3, Math.ceil(H / h - 1e-9));
+    const x0 = p.bounds.minX, y0 = p.bounds.minY, N = nx * ny;
+    const te = p.te, ti = p.ti, dT = ti - te;
+    if (Math.abs(dT) < 1e-9) throw new Error('T. interior y T. exterior no pueden ser iguales.');
+    const Rs = p.Rs, mats = p.materials;
+
+    // 1) Propietario de cada celda
+    const owner = AT_rasterize(p.polygons, nx, ny, x0, y0, h);
+    const kGrid = new Float64Array(N), bType = new Uint8Array(N), blocker = new Uint8Array(N);
+    let unassigned = 0, badK = 0;
+    const cavCells = new Map(); // polyIdx -> [cells]
+    for (let c = 0; c < N; c++) {
+        const o = owner[c]; if (o < 0) continue;
+        const m = mats[p.polygons[o].matIdx] || { kind: 'unassigned' };
+        if (m.kind === 'unassigned') { unassigned++; continue; }
+        if (m.kind === 'cav_vent') { bType[c] = 6; continue; }
+        if (m.kind === 'cav_unvent' || m.kind === 'cav_slight') { if (!cavCells.has(o)) cavCells.set(o, []); cavCells.get(o).push(c); kGrid[c] = -1; continue; }
+        if (!(m.k > 0)) { badK++; continue; }
+        kGrid[c] = m.k;
+    }
+    if (badK > 0) throw new Error('Hay áreas con un material sólido de conductividad λ ≤ 0. Corrige el material.');
+    if (unassigned > 0) throw new Error('Hay áreas sin material asignado (gris rayado). Asigna un material a todas las áreas.');
+
+    const cellOf = (x, y) => { const j = Math.floor((x - x0) / h), i = Math.floor((y - y0) / h); return (i >= 0 && i < ny && j >= 0 && j < nx) ? [i, j] : null; };
+    const stampEdge = (e, rad, fn) => {
+        const steps = Math.ceil(Math.hypot(e.p2.x - e.p1.x, e.p2.y - e.p1.y) / h * 2) || 1;
+        for (let s = 0; s <= steps; s++) {
+            const c = cellOf(e.p1.x + (s / steps) * (e.p2.x - e.p1.x), e.p1.y + (s / steps) * (e.p2.y - e.p1.y)); if (!c) continue;
+            for (let di = -rad; di <= rad; di++) for (let dj = -rad; dj <= rad; dj++) {
+                const ni = c[0] + di, nj = c[1] + dj; if (ni >= 0 && ni < ny && nj >= 0 && nj < nx) fn(ni * nx + nj);
+            }
+        }
+    };
+    // 2) Bloqueadores adiabáticos (cortan el aire exterior)
+    for (const e of p.boundaryEdges) if (e.type === 3) stampEdge(e, 1, c => { blocker[c] = 1; });
+
+    // 3) Aire exterior (conectado con el borde de la malla)
+    const isAirFree = c => owner[c] < 0 && !blocker[c];
+    const outer = new Uint8Array(N), q = [];
+    const seed = c => { if (isAirFree(c) && !outer[c]) { outer[c] = 1; q.push(c); } };
+    for (let i = 0; i < ny; i++) { seed(i * nx); seed(i * nx + nx - 1); }
+    for (let j = 0; j < nx; j++) { seed(j); seed((ny - 1) * nx + j); }
+    const nb = c => { const i = (c / nx) | 0, j = c - i * nx, r = []; if (j > 0) r.push(c - 1); if (j < nx - 1) r.push(c + 1); if (i > 0) r.push(c - nx); if (i < ny - 1) r.push(c + nx); return r; };
+    for (let hd = 0; hd < q.length; hd++) for (const n of nb(q[hd])) seed(n);
+
+    // 4) Huecos cerrados no dibujados → cavidades no ventiladas automáticas
+    const autoCav = [];
+    const seen = new Uint8Array(N);
+    for (let c = 0; c < N; c++) {
+        if (owner[c] >= 0 || outer[c] || blocker[c] || seen[c]) continue;
+        const cells = [c]; seen[c] = 1;
+        for (let hd = 0; hd < cells.length; hd++) for (const n of nb(cells[hd])) if (owner[n] < 0 && !outer[n] && !blocker[n] && !seen[n]) { seen[n] = 1; cells.push(n); }
+        autoCav.push(cells);
+    }
+
+    // 5) λeq de cavidades (por polígono y automáticas), con rectángulo equivalente
+    const cavities = [];
+    const applyCav = (cells, kind, label) => {
+        let iMin = Infinity, iMax = -Infinity, jMin = Infinity, jMax = -Infinity;
+        for (const c of cells) { const i = (c / nx) | 0, j = c - i * nx; if (i < iMin) iMin = i; if (i > iMax) iMax = i; if (j < jMin) jMin = j; if (j > jMax) jMax = j; }
+        const ext_x = (jMax - jMin + 1) * h, ext_y = (iMax - iMin + 1) * h, area = cells.length * h * h;
+        const vertical = p.flowDir === 'up' || p.flowDir === 'down';
+        const r = AT_cavityLambda(vertical ? ext_y : ext_x, vertical ? ext_x : ext_y, area, p.emiss, p.flowDir, p.dTcav);
+        const lam = r.lambdaEq * (kind === 'cav_slight' ? 2 : 1);
+        for (const c of cells) kGrid[c] = lam;
+        cavities.push({ label, kind, area_mm2: area, dFlow_mm: vertical ? ext_y : ext_x, bPerp_mm: vertical ? ext_x : ext_y, dEq_mm: r.d, bEq_mm: r.b, ha: r.ha, hr: r.hr, lambdaEq: lam });
+    };
+    for (const [pi, cells] of cavCells) applyCav(cells, mats[p.polygons[pi].matIdx].kind, 'Área ' + (pi + 1));
+    autoCav.forEach((cells, i) => { for (const c of cells) bType[c] = 0; applyCav(cells, 'cav_unvent', 'Hueco auto ' + (i + 1)); });
+
+    // 6) Contornos: semillas en el aire exterior cercano a cada arista y propagación
+    const bSeed = new Uint8Array(N);
+    for (const e of p.boundaryEdges) if (e.type === 1 || e.type === 2 || e.type === 4 || e.type === 5) stampEdge(e, 2, c => { bSeed[c] = e.type; });
+    const q2 = [];
+    for (let c = 0; c < N; c++) if (bSeed[c] && outer[c]) { bType[c] = bSeed[c]; q2.push(c); }
+    for (let hd = 0; hd < q2.length; hd++) {
+        const c = q2[hd], t = bType[c];
+        for (const n of nb(c)) if (outer[n] && !bType[n] && (bSeed[n] === 0 || bSeed[n] === t)) { bType[n] = t; q2.push(n); }
+    }
+
+    // 7) Coeficientes (W/(m·K)) de cada celda conductora con sus 4 vecinos
+    const solid = []; for (let c = 0; c < N; c++) if (kGrid[c] > 0) solid.push(c);
+    const S = solid.length;
+    if (!S) throw new Error('No hay celdas conductoras.');
+    const nIdx = new Int32Array(S * 4).fill(-1), G = new Float64Array(S * 4), Tb = new Float64Array(S * 4), bT = new Uint8Array(S * 4);
+    const rsOf = t => t === 1 ? Rs.ext : t === 5 ? Rs.intRed : t === 6 ? Rs.vent : Rs.int;
+    // Arista del contorno del modelo más cercana a una cara (decide el tipo en esquinas y planos de corte)
+    const E = p.boundaryEdges, nE = E.length;
+    const ebx = new Float64Array(nE * 4), etp = new Uint8Array(nE);
+    E.forEach((e, k) => { ebx[k * 4] = e.p1.x; ebx[k * 4 + 1] = e.p1.y; ebx[k * 4 + 2] = e.p2.x; ebx[k * 4 + 3] = e.p2.y; etp[k] = e.type; });
+    const bucket = new Map(), bs = 4 * h, key = (a, b) => a + ',' + b;
+    for (let k = 0; k < nE; k++) {
+        const ax = Math.floor(Math.min(ebx[k * 4], ebx[k * 4 + 2]) / bs), bx = Math.floor(Math.max(ebx[k * 4], ebx[k * 4 + 2]) / bs);
+        const ay = Math.floor(Math.min(ebx[k * 4 + 1], ebx[k * 4 + 3]) / bs), by = Math.floor(Math.max(ebx[k * 4 + 1], ebx[k * 4 + 3]) / bs);
+        for (let u = ax; u <= bx; u++) for (let v = ay; v <= by; v++) { const kk = key(u, v); if (!bucket.has(kk)) bucket.set(kk, []); bucket.get(kk).push(k); }
+    }
+    const nearestType = (mx, my) => {
+        let best = Infinity, bt = -1; const u0 = Math.floor(mx / bs), v0 = Math.floor(my / bs);
+        for (let u = u0 - 1; u <= u0 + 1; u++) for (let v = v0 - 1; v <= v0 + 1; v++) {
+            const lst = bucket.get(key(u, v)); if (!lst) continue;
+            for (const k of lst) {
+                const x1 = ebx[k * 4], y1 = ebx[k * 4 + 1], dx = ebx[k * 4 + 2] - x1, dy = ebx[k * 4 + 3] - y1, l2 = dx * dx + dy * dy;
+                const t = l2 > 0 ? Math.max(0, Math.min(1, ((mx - x1) * dx + (my - y1) * dy) / l2)) : 0;
+                const dd = Math.hypot(mx - (x1 + t * dx), my - (y1 + t * dy));
+                if (dd < best - 1e-12) { best = dd; bt = etp[k]; }
+            }
+        }
+        return best <= h ? bt : -1;
+    };
+    let nExt = 0, nInt = 0;
+    const OFF = [[-0.5, 0], [0.5, 0], [0, -0.5], [0, 0.5]];
+    for (let s = 0; s < S; s++) {
+        const c = solid[s], i = (c / nx) | 0, j = c - i * nx, k = kGrid[c];
+        const ns = [j > 0 ? c - 1 : -1, j < nx - 1 ? c + 1 : -1, i > 0 ? c - nx : -1, i < ny - 1 ? c + nx : -1];
+        for (let d = 0; d < 4; d++) {
+            const n = ns[d], b = s * 4 + d; if (n < 0) continue;
+            if (kGrid[n] > 0) { G[b] = 2 * k * kGrid[n] / (k + kGrid[n]); nIdx[b] = n; continue; }
+            let t = bType[n];
+            if (t !== 6 && (outer[n] || blocker[n])) {
+                const nt = nearestType(x0 + (j + 0.5 + OFF[d][0]) * h, y0 + (i + 0.5 + OFF[d][1]) * h);
+                if (nt === 3) t = 0; else if (nt > 0) t = nt; else if (blocker[n]) t = 0;
+            }
+            if (t) {
+                G[b] = hm / (rsOf(t) + hm / (2 * k)); Tb[b] = (t === 1 || t === 6) ? te : ti; bT[b] = t;
+                if (t === 1 || t === 6) nExt++; else nInt++;
+            }
+        }
+    }
+    if (!nExt) throw new Error('El contorno EXTERIOR no toca ninguna superficie del modelo.');
+    if (!nInt) throw new Error('El contorno INTERIOR no toca ninguna superficie del modelo.');
+
+    const fluxes = () => {
+        let pin = 0, pout = 0, meas = 0, tsMin = Infinity, tsAt = -1, tsDir = -1;
+        for (let s = 0; s < S; s++) for (let d = 0; d < 4; d++) {
+            const b = s * 4 + d, t = bT[b]; if (!t) continue;
+            const c = solid[s], qv = G[b] * (Tb[b] - T[c]);
+            if (t === 1 || t === 6) pout -= qv;
+            else {
+                pin += qv; if (t === 2 || t === 5) meas += qv;
+                const ts = T[c] + qv / (2 * kGrid[c]);
+                if (ts < tsMin) { tsMin = ts; tsAt = c; tsDir = d; }
+            }
+        }
+        return { pin, pout, meas, tsMin, tsAt, tsDir };
+    };
+    // 8) Sistema lineal simétrico definido positivo → gradiente conjugado precondicionado (Jacobi)
+    //    Criterio: residuo relativo ≤ tol (1e-10 por defecto) y balance energético < 1e-4 (ISO 10211)
+    const T = new Float64Array(N);
+    if (p.T0 && p.T0.length === N) T.set(p.T0); else T.fill((te + ti) / 2);
+    const sOf = new Int32Array(N).fill(-1); for (let s = 0; s < S; s++) sOf[solid[s]] = s;
+    const nS = new Int32Array(S * 4).fill(-1), diag = new Float64Array(S), rhs = new Float64Array(S);
+    for (let s = 0; s < S; s++) for (let d = 0; d < 4; d++) {
+        const b = s * 4 + d, g = G[b]; if (g === 0) continue;
+        diag[s] += g;
+        if (nIdx[b] >= 0) nS[b] = sOf[nIdx[b]]; else rhs[s] += g * Tb[b];
+    }
+    const x = new Float64Array(S); for (let s = 0; s < S; s++) x[s] = T[solid[s]];
+    const Ax = (v, out) => {
+        for (let s = 0; s < S; s++) {
+            const b = s * 4; let acc = diag[s] * v[s];
+            for (let d = 0; d < 4; d++) { const n = nS[b + d]; if (n >= 0) acc -= G[b + d] * v[n]; }
+            out[s] = acc;
+        }
+    };
+    const r = new Float64Array(S), z = new Float64Array(S), pv = new Float64Array(S), Ap = new Float64Array(S);
+    Ax(x, Ap);
+    let bn = 0; for (let s = 0; s < S; s++) { r[s] = rhs[s] - Ap[s]; bn += rhs[s] * rhs[s]; }
+    bn = Math.sqrt(bn) || 1;
+    let rz = 0; for (let s = 0; s < S; s++) { z[s] = r[s] / diag[s]; pv[s] = z[s]; rz += r[s] * z[s]; }
+    const maxIter = p.maxIter || 50000, tol = p.tolRes || 1e-10;
+    let it = 0, relRes = 1, maxDelta = 0, balance = Infinity, converged = false, fl = null;
+    const sync = () => { for (let s = 0; s < S; s++) T[solid[s]] = x[s]; };
+    while (it < maxIter) {
+        Ax(pv, Ap);
+        let pAp = 0; for (let s = 0; s < S; s++) pAp += pv[s] * Ap[s];
+        if (!(pAp > 0)) break;
+        const alpha = rz / pAp; let rn = 0;
+        for (let s = 0; s < S; s++) { x[s] += alpha * pv[s]; r[s] -= alpha * Ap[s]; rn += r[s] * r[s]; }
+        it++;
+        relRes = Math.sqrt(rn) / bn;
+        if (relRes < tol) break;
+        let rzN = 0; for (let s = 0; s < S; s++) { z[s] = r[s] / diag[s]; rzN += r[s] * z[s]; }
+        const beta = rzN / rz; rz = rzN;
+        for (let s = 0; s < S; s++) pv[s] = z[s] + beta * pv[s];
+        if (onProgress && it % 100 === 0) onProgress({ iter: it, relRes });
+    }
+    sync();
+    maxDelta = relRes;
+    fl = fluxes();
+    balance = Math.abs(fl.pin - fl.pout) / ((Math.abs(fl.pin) + Math.abs(fl.pout)) / 2 || 1);
+    converged = relRes < tol * 10 && balance < 1e-4;
+    let tsX = null, tsY = null;
+    if (fl.tsAt >= 0) {
+        const i = (fl.tsAt / nx) | 0, j = fl.tsAt - i * nx, off = [[-0.5, 0], [0.5, 0], [0, -0.5], [0, 0.5]][fl.tsDir];
+        tsX = x0 + (j + 0.5 + off[0]) * h; tsY = y0 + (i + 0.5 + off[1]) * h;
+    }
+    return {
+        T, kGrid, grid: { nx, ny, h, x0, y0 }, iterations: it, relRes, balance, converged,
+        phiIn: fl.pin, phiOut: fl.pout, phiMeas: fl.meas, L2D: fl.meas / dT,
+        tsiMin: fl.tsAt >= 0 ? fl.tsMin : ti, tsiMinX: tsX, tsiMinY: tsY,
+        fRsi: fl.tsAt >= 0 ? (fl.tsMin - te) / dT : 1, cavities, cells: S
+    };
+}
+
+// ─── Análisis completo: U con Rsi 0,13/0,20 · fRsi con Rsi 0,25 · comprobación de malla ───
+function AT_analyze(p, onProgress) {
+    const prog = (stage) => (s) => onProgress && onProgress(Object.assign({ stage }, s));
+    const rsU = Object.assign({}, AT_RS_U, p.RsU || {}), rsF = Object.assign({}, AT_RS_FRSI, p.RsF || {});
+    const u = AT_solve(Object.assign({}, p, { Rs: rsU }), prog('U'));
+    const f = AT_solve(Object.assign({}, p, { Rs: rsF, T0: u.T }), prog('fRsi'));
+    const out = {
+        version: AT_VERSION, L2D: u.L2D, U: p.lp > 0 ? u.L2D / p.lp : null, lp: p.lp,
+        fRsi: f.fRsi, tsiMin: f.tsiMin, tsiMinX: f.tsiMinX, tsiMinY: f.tsiMinY,
+        fRsi013: u.fRsi, tsiMin013: u.tsiMin,
+        conv: { U: { it: u.iterations, relRes: u.relRes, balance: u.balance, ok: u.converged }, F: { it: f.iterations, relRes: f.relRes, balance: f.balance, ok: f.converged } },
+        cavities: u.cavities, grid: u.grid, cells: u.cells, T: u.T, kGrid: u.kGrid, TF: f.T,
+        rsU, rsF
+    };
+    if (p.psiRefs && p.psiRefs.length) {
+        const sum = p.psiRefs.reduce((a, r) => a + (r.U || 0) * (r.l_mm || 0) / 1000, 0);
+        out.psi = u.L2D - sum; out.psiRefSum = sum;
+    }
+    if (p.meshCheck) {
+        const c = AT_solve(Object.assign({}, p, { Rs: rsU, res: Math.max(50, Math.round(p.res / 2)) }), prog('Malla'));
+        out.mesh = { resCoarse: Math.round(p.res / 2), L2Dcoarse: c.L2D, change: Math.abs(u.L2D - c.L2D) / Math.abs(u.L2D) };
+    }
+    return out;
+}
+
+// ============================================================================
+// BATERÍA DE VERIFICACIÓN (casos con solución exacta conocida)
+// ============================================================================
+function AT_rect(x1, y1, x2, y2) { return [{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }]; }
+function AT_edge(x1, y1, x2, y2, type) { return { p1: { x: x1, y: y1 }, p2: { x: x2, y: y2 }, type }; }
+function AT_valAt(r, x, y) { const g = r.grid, j = Math.floor((x - g.x0) / g.h), i = Math.floor((y - g.y0) / g.h); return r.T[i * g.nx + j]; }
+function AT_interp(r, x, y) { // bilineal entre centros de celda
+    const g = r.grid, fx = (x - g.x0) / g.h - 0.5, fy = (y - g.y0) / g.h - 0.5, j = Math.floor(fx), i = Math.floor(fy), a = fx - j, b = fy - i;
+    const v = (ii, jj) => r.T[ii * g.nx + jj];
+    return (1 - a) * (1 - b) * v(i, j) + a * (1 - b) * v(i, j + 1) + (1 - a) * b * v(i + 1, j) + a * b * v(i + 1, j + 1);
+}
+
+function AT_runVerification(onProgress) {
+    const out = [];
+    const tick = (name) => onProgress && onProgress({ test: name });
+    const ZERO = { ext: 1e-9, int: 1e-9, intRed: 1e-9, vent: 1e-9 };
+
+    // V1 · Muro multicapa 1D: U exacta = 1/(Rsi + Σd/λ + Rse); fRsi exacta = 1 − U'·Rsi(0,25)
+    tick('V1');
+    {
+        const layers = [{ d: 115, k: 0.87 }, { d: 80, k: 0.039 }, { d: 15, k: 0.13 }];
+        const mats = layers.map(l => ({ k: l.k, kind: 'solid' })); let x = 0; const polys = [];
+        layers.forEach((l, i) => { polys.push({ pts: AT_rect(x, 0, x + l.d, 200), matIdx: i }); x += l.d; });
+        const edges = [AT_edge(0, 0, 0, 200, 1), AT_edge(210, 0, 210, 200, 2), AT_edge(0, 200, 210, 200, 3), AT_edge(0, 0, 210, 0, 3)];
+        const base = { polygons: polys, materials: mats, boundaryEdges: edges, bounds: { minX: -10, maxX: 220, minY: -15, maxY: 215 }, res: 460, te: 0, ti: 20, emiss: 0.9, flowDir: 'h', lp: 0.2 };
+        const R = layers.reduce((a, l) => a + l.d / 1000 / l.k, 0);
+        const Uex = 1 / (0.13 + R + 0.04), U25 = 1 / (0.25 + R + 0.04), fex = 1 - U25 * 0.25;
+        const a = AT_analyze(base);
+        out.push({ id: 'V1a', name: 'Muro multicapa 1D · U (Rsi 0,13 / Rse 0,04)', calc: a.U, ref: Uex, unit: 'W/m²K', err: Math.abs(a.U - Uex) / Uex, tol: 0.001, rel: true, balance: a.conv.U.balance });
+        out.push({ id: 'V1b', name: 'Muro multicapa 1D · fRsi (Rsi 0,25)', calc: a.fRsi, ref: fex, unit: '–', err: Math.abs(a.fRsi - fex), tol: 0.002, rel: false, balance: a.conv.F.balance });
+        const psiRes = AT_analyze(Object.assign({}, base, { psiRefs: [{ U: Uex, l_mm: 200 }] }));
+        out.push({ id: 'V1c', name: 'Ψ de un muro homogéneo respecto a sí mismo (debe ser 0)', calc: psiRes.psi, ref: 0, unit: 'W/mK', err: Math.abs(psiRes.psi), tol: 0.0005, rel: false, balance: psiRes.conv.U.balance });
+    }
+
+    // V2 · Bandas paralelas al flujo con Rs≈0: L2D exacto = Σ λi·bi / d
+    tick('V2');
+    {
+        const mats = [{ k: 0.035, kind: 'solid' }, { k: 0.13, kind: 'solid' }];
+        const polys = [{ pts: AT_rect(0, 0, 100, 60), matIdx: 0 }, { pts: AT_rect(0, 60, 100, 100), matIdx: 1 }];
+        const edges = [AT_edge(0, 0, 0, 100, 1), AT_edge(100, 0, 100, 100, 2), AT_edge(0, 100, 100, 100, 3), AT_edge(0, 0, 100, 0, 3)];
+        const r = AT_solve({ polygons: polys, materials: mats, boundaryEdges: edges, bounds: { minX: -10, maxX: 110, minY: -10, maxY: 110 }, res: 480, te: 0, ti: 20, emiss: 0.9, flowDir: 'h', Rs: ZERO });
+        const ex = (0.035 * 0.06 + 0.13 * 0.04) / 0.1;
+        out.push({ id: 'V2', name: 'Bandas paralelas al flujo (2 materiales, Rs≈0) · L2D', calc: r.L2D, ref: ex, unit: 'W/mK', err: Math.abs(r.L2D - ex) / ex, tol: 0.002, rel: true, balance: r.balance });
+    }
+
+    // V3 · Conducción 2D pura (Laplace): cuadrado λ=1, cara superior 20 °C, resto 0 °C (Rs≈0).
+    // Solución analítica por serie de Fourier; en el centro T = ΔT/4 exacto. Criterio: |ΔT| ≤ 0,1 K (como ISO 10211).
+    tick('V3');
+    {
+        const a = 100;
+        const polys = [{ pts: AT_rect(0, 0, a, a), matIdx: 0 }];
+        const edges = [AT_edge(0, a, a, a, 2), AT_edge(0, 0, a, 0, 1), AT_edge(0, 0, 0, a, 1), AT_edge(a, 0, a, a, 1)];
+        const r = AT_solve({ polygons: polys, materials: [{ k: 1, kind: 'solid' }], boundaryEdges: edges, bounds: { minX: -5, maxX: a + 5, minY: -5, maxY: a + 5 }, res: 440, te: 0, ti: 20, emiss: 0.9, flowDir: 'h', Rs: ZERO });
+        const series = (x, y) => { let s = 0; for (let n = 1; n < 400; n += 2) { const t = n * Math.PI; s += 4 / t * Math.sin(t * x / a) * Math.exp(t * (y - a) / a) * (1 - Math.exp(-2 * t * y / a)) / (1 - Math.exp(-2 * t)); } return 20 * s; };
+        const pts = [[50, 50], [25, 75], [50, 90], [75, 25], [10, 50]];
+        let worst = 0, worstP = null;
+        for (const [x, y] of pts) { const d = Math.abs(AT_interp(r, x, y) - series(x, y)); if (d > worst) { worst = d; worstP = [x, y]; } }
+        out.push({ id: 'V3a', name: 'Laplace 2D · T en el centro (exacto ΔT/4 = 5,000 °C)', calc: AT_interp(r, 50, 50), ref: 5, unit: '°C', err: Math.abs(AT_interp(r, 50, 50) - 5), tol: 0.1, rel: false, balance: r.balance });
+        out.push({ id: 'V3b', name: 'Laplace 2D · máx. desviación en 5 puntos vs serie de Fourier (peor: ' + worstP.join(',') + ' mm)', calc: worst, ref: 0, unit: 'K', err: worst, tol: 0.1, rel: false, balance: r.balance });
+    }
+
+    // V4 · Ecuaciones de cavidad: comprobación de implementación contra cálculo manual
+    tick('V4');
+    {
+        const cases = [
+            { d: 20, b: 40, e: 0.9, dir: 'h', ref: 0.099507 },
+            { d: 3, b: 40, e: 0.9, dir: 'h', ref: 0.037162 },
+            { d: 40, b: 4, e: 0.9, dir: 'h', ref: 0.113312 },
+            { d: 190, b: 190, e: 0.9, dir: 'h', ref: 0.863875 },
+            { d: 20, b: 40, e: 0.9, dir: 'up', ref: 0.117173 },
+            { d: 20, b: 40, e: 0.9, dir: 'down', ref: 0.093052 }
+        ];
+        let worst = 0;
+        cases.forEach(c => { const r = AT_cavityLambda(c.d, c.b, c.d * c.b, c.e, c.dir, 10); worst = Math.max(worst, Math.abs(r.lambdaEq - c.ref) / c.ref); });
+        out.push({ id: 'V4', name: 'λeq de cavidad: 6 casos (horizontal, estrecha, b<5 mm, cámara Ø190, ascendente, descendente) vs cálculo manual', calc: worst, ref: 0, unit: 'err. rel.', err: worst, tol: 0.0001, rel: false, balance: null });
+    }
+
+    // V5 · Cavidad integrada en el solver: OSB 15 | aire 20 mm | OSB 15, flujo horizontal → serie exacta
+    tick('V5');
+    {
+        const mats = [{ k: 0.13, kind: 'solid' }, { k: 0, kind: 'cav_unvent' }];
+        const polys = [{ pts: AT_rect(0, 0, 15, 40), matIdx: 0 }, { pts: AT_rect(15, 0, 35, 40), matIdx: 1 }, { pts: AT_rect(35, 0, 50, 40), matIdx: 0 }];
+        const edges = [AT_edge(0, 0, 0, 40, 1), AT_edge(50, 0, 50, 40, 2), AT_edge(0, 40, 50, 40, 3), AT_edge(0, 0, 50, 0, 3)];
+        const r = AT_solve({ polygons: polys, materials: mats, boundaryEdges: edges, bounds: { minX: -5, maxX: 55, minY: -10, maxY: 50 }, res: 480, te: 0, ti: 20, emiss: 0.9, flowDir: 'h', dTcav: 10, Rs: AT_RS_U });
+        const lam = AT_cavityLambda(20, 40, 800, 0.9, 'h', 10).lambdaEq;
+        const Uex = 1 / (0.13 + 0.04 + 2 * 0.015 / 0.13 + 0.02 / lam), L2Dex = Uex * 0.04;
+        out.push({ id: 'V5', name: 'Cavidad no ventilada dentro del solver (OSB|aire 20 mm|OSB) · L2D', calc: r.L2D, ref: L2Dex, unit: 'W/mK', err: Math.abs(r.L2D - L2Dex) / L2Dex, tol: 0.002, rel: true, balance: r.balance });
+    }
+
+    // V6 · Isla (región anidada): un núcleo de 20×20 mm de XPS dentro de madera; debe tomar λ del núcleo
+    tick('V6');
+    {
+        const mats = [{ k: 0.13, kind: 'solid' }, { k: 0.034, kind: 'solid' }];
+        const polys = [{ pts: AT_rect(0, 0, 60, 60), matIdx: 0 }, { pts: AT_rect(20, 20, 40, 40), matIdx: 1 }];
+        const edges = [AT_edge(0, 0, 0, 60, 1), AT_edge(60, 0, 60, 60, 2), AT_edge(0, 60, 60, 60, 3), AT_edge(0, 0, 60, 0, 3)];
+        const r = AT_solve({ polygons: polys, materials: mats, boundaryEdges: edges, bounds: { minX: -5, maxX: 65, minY: -5, maxY: 65 }, res: 280, te: 0, ti: 20, emiss: 0.9, flowDir: 'h', Rs: AT_RS_U });
+        const k = AT_valAt({ T: r.kGrid, grid: r.grid }, 30, 30);
+        out.push({ id: 'V6', name: 'Región anidada (isla) toma su propio material · λ en el centro', calc: k, ref: 0.034, unit: 'W/mK', err: Math.abs(k - 0.034), tol: 1e-9, rel: false, balance: r.balance });
+    }
+
+    out.forEach(o => { o.pass = o.err <= o.tol && (o.balance === null || o.balance < 1e-4); });
+    return out;
+}
+
+if (typeof module !== 'undefined') module.exports = { AT_solve, AT_analyze, AT_cavityLambda, AT_runVerification, AT_rasterize, AT_VERSION };
+

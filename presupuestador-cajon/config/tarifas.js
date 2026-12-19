@@ -13,8 +13,14 @@ window.AISLANTECH_TARIFAS = {
   ejemplo: true,
   moneda: 'EUR',
 
-  // Costes de material y fabricación (sin IVA)
-  eps_m3: 95,                       // €/m³ de EPS cortado (paredes + tapa)
+  // Material del cajón: precio y conductividad para el cálculo térmico.
+  // λ ORIENTATIVOS: para el informe térmico usa el λD declarado (DoP / marcado CE) del EPS que fabricáis.
+  materiales: [
+    { id: 'eps_g', nombre: 'EPS grafitado', lambda: 0.031, precio_m3: 110 },
+    { id: 'eps', nombre: 'EPS blanco', lambda: 0.036, precio_m3: 95 },
+  ],
+
+  // Costes de fabricación (sin IVA)
   osbInserto_ml: 1.2,               // €/m de inserto OSB 9 × 40
   pvcPerfil_ml: 2.5,                // €/m de perfil inferior PVC (se cuentan los dos)
   testero_m2: { 15: 18, 9: 12 },    // €/m² de tablero OSB para testeros, según espesor
@@ -24,11 +30,16 @@ window.AISLANTECH_TARIFAS = {
   pyl_m2: 6,                        // €/m² si incluirPyl = true
 
   coeficienteVenta: 1.6,            // PVP unitario = coste × coeficiente
+  recargoPersonalizada: 0,          // fracción sobre el PVP de las líneas con medidas personalizadas (ej. 0.10 = 10 %)
   iva: 0.21,
 
   // Límites de fabricación (PROVISIONALES: confirmar con producción)
   limites: { anchoMin: 400, anchoMax: 4000, apoyoMin: 30, apoyoMax: 300, longitudMax: 4500, cantidadMax: 200 },
 
+  // Cálculo térmico (Aislantherm v2): condiciones del informe
+  termico: { ti: 20, te: 0, fRsiMin: 0.70, resolucion: 600 },
+
   // Valores con los que se abre la página
-  porDefecto: { ancho: 1000, apoyoIzq: 80, apoyoDer: 80, P: 250, L: 45, testero: 15, cantidad: 1, pyl: true, muro: true },
+  porDefecto: { ancho: 1000, apoyoIzq: 80, apoyoDer: 80, personalizada: false, P: 250, L: 45, H: 230, testero: 15,
+    material: 'eps_g', camara: 'cav_vent', cantidad: 1, pyl: true, muro: true },
 };

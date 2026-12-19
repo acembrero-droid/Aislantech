@@ -8,7 +8,7 @@
 //   Caras interiores de las paredes: x = L + 9 (interior) y x = P − 24 (exterior),
 //   simétricas respecto al eje del rollo.
 
-export const H = 230;                       // altura del cajón (fija en todas las configuraciones)
+export const H0 = 230;                      // altura del cajón en todas las configuraciones de catálogo
 export const OPCIONES = {
   P: [210, 250, 270],                        // PROFUNDIDAD_SISTEMA (_210, _240 -> 250, _270)
   L: [25, 35, 45],                           // List_5Ycac (_50, _60, _80): pared interior mínima
@@ -67,9 +67,32 @@ function espejo(segs, m, invertir) {
 function rect(x0, y0, x1, y1) { return new Trazo(x0, y0).L(x1, y0).L(x1, y1).L(x0, y1).cerrar(); }
 
 export function combinacionValida(P, L) { return !NO_VALIDAS.some(c => c.P === P && c.L === L); }
+export function esCatalogo({ P, L, H = H0 }) { return OPCIONES.P.includes(P) && OPCIONES.L.includes(L) && H === H0 && combinacionValida(P, L); }
 
-export function seccion({ P, L }) {
-  if (!OPCIONES.P.includes(P) || !OPCIONES.L.includes(L)) throw new Error('Profundidad o pared interior fuera de catálogo');
+// Límites de las medidas personalizadas y comprobación de que las reglas del boceto siguen
+// produciendo una sección coherente (no sustituye a la revisión técnica en CAD).
+export const LIMITES_PERSONALIZADA = { P: [180, 400], L: [20, 100], H: [200, 350] };
+export function validarGeometria({ P, L, H = H0 }) {
+  const e = [], LIM = LIMITES_PERSONALIZADA;
+  for (const [k, v, n] of [['P', P, 'Profundidad'], ['L', L, 'Pared interior'], ['H', H, 'Altura']])
+    if (!Number.isFinite(v) || v < LIM[k][0] || v > LIM[k][1]) e.push(`${n}: entre ${LIM[k][0]} y ${LIM[k][1]} mm`);
+  if (e.length) return e;
+  const r = (P - L - 15) / 2, a = L + 9, cx = L + r, cy = H - 22 - r;
+  if (r < 50) e.push(`Cámara del rollo demasiado pequeña: Ø ${2 * r} mm (mínimo 100 mm). Aumenta la profundidad o reduce la pared interior.`);
+  else {
+    const d = Math.hypot(a - cx, 20 - cy);
+    if (d <= r + 1) e.push('La cámara del rollo invade el arranque de las paredes: aumenta la altura o reduce el Ø de la cámara.');
+    else {
+      const th = Math.atan2(20 - cy, a - cx) - Math.acos(r / d);
+      if (cy + r * Math.sin(th) <= 21) e.push('Geometría no válida: la cara de la pared no sube hacia la cámara. Aumenta la altura.');
+    }
+  }
+  return e;
+}
+
+export function seccion({ P, L, H = H0 }) {
+  const err = validarGeometria({ P, L, H });
+  if (err.length) throw new Error(err.join(' · '));
   const a = L + 9, b = P - 24;                 // caras interiores de las paredes
   const r = (P - L - 15) / 2, cx = L + r, cy = H - 22 - r;
   const Hg = H - 20;                            // eje de las ranuras de la tapa
@@ -83,6 +106,7 @@ export function seccion({ P, L }) {
   cara.L(cx + r * Math.cos(thT), cy + r * Math.sin(thT));
   cara.A(cx, cy, r, thS, false);
   cara.L(a, Hg - RAN.y1);
+  const nRanura = cara.segs.length;
   // ranura en cola de milano (hacia x decreciente)
   cara.A(a - RAN.rLabio, Hg - RAN.y1, RAN.rLabio, 120 * D2R, true);
   cara.L(a - 9 + RAN.rFondo * Math.cos(-60 * D2R), Hg - RAN.y2 + RAN.rFondo * Math.sin(-60 * D2R));
@@ -92,6 +116,7 @@ export function seccion({ P, L }) {
   cara.L(a - RAN.rLabio + RAN.rLabio * Math.cos(240 * D2R), Hg + RAN.y1 + RAN.rLabio * Math.sin(240 * D2R));
   cara.A(a - RAN.rLabio, Hg + RAN.y1, RAN.rLabio, 0, true);
   const caraInt = cara.segs;                                   // (a,20) -> (a, Hg+y1)
+  const ranura = caraInt.slice(nRanura);                       // (a, Hg−y1) -> (a, Hg+y1)
 
   // --- Lengüeta izquierda de la tapa, bajando de (a+0.5, Hg+y1) a (a+0.5, Hg−y1) ---
   const h = RAN.holgura, rl = RAN.rLabio + h, rf = RAN.rFondo - h;
@@ -146,7 +171,26 @@ export function seccion({ P, L }) {
     { id: 'clipInt', nombre: 'Perfil inferior PVC · lado interior', material: 'PVC', capa: 'PVC_PERFILES', contorno: clip(x => x), islas: [rect(9, 28.75, 15, 38.85)] },
     { id: 'clipExt', nombre: 'Perfil inferior PVC · lado exterior', material: 'PVC', capa: 'PVC_PERFILES', contorno: clip(x => P - x), islas: [rect(P - 15, 28.75, P - 9, 38.85)] },
   ];
-  return { P, L, H, a, b, rollo: { cx, cy, r, D: 2 * r }, piezas, testero, abertura: { x0: a, x1: b } };
+  // --- Regiones de aire para el cálculo térmico (no son piezas) ---
+  const thSup = Math.atan2(yTapa - cy, ex);                    // ángulo del corte círculo / cara inferior de la tapa
+  const cam = new Trazo(a, 0).L(b, 0).L(b, 20)
+    .L(2 * cx - (cx + r * Math.cos(thT)), cy + r * Math.sin(thT))
+    .A(cx, cy, r, Math.PI - thS, true).L(b, yTapa).L(cx + ex, yTapa)
+    .A(cx, cy, r, Math.PI - thSup, true).L(a, yTapa).L(a, cy + r * Math.sin(thS))
+    .A(cx, cy, r, thT, true).L(a, 20);
+  const camara = cam.cerrar();
+  // holgura de la lengüeta (0,5 mm) entre ranura de la pared y lengüeta de la tapa
+  const gapLeng = (top) => new Trazo(a, yTapa).L(a, Hg - RAN.y1).S(ranura).L(a, top).L(a + h, top).L(a + h, Hg + RAN.y1)
+    .S(lengIzq).L(a + h, yTapa).cerrar();
+  const holguras = [
+    gapLeng(H),
+    espejo(gapLeng(H - 1), cx, true),
+    rect(b - 6, H - 1, P, H),                                  // sobre el escalón de la tapa y la pared exterior
+    rect(P - 1, H - 30, P, H - 1),                             // remate vertical exterior
+    rect(9, H - 40.5, 9.5, H), rect(0, H - 40.5, 9, H - 40),   // alrededor del inserto OSB
+  ];
+  return { P, L, H, a, b, rollo: { cx, cy, r, D: 2 * r }, piezas, testero, abertura: { x0: a, x1: b }, aire: { camara, holguras },
+    catalogo: esCatalogo({ P, L, H }) };
 }
 
 // Polilínea de un contorno (para áreas, 3D y SVG). tol = longitud máx. de cuerda en mm.

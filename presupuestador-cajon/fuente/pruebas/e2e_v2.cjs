@@ -1,0 +1,143 @@
+// Prueba de extremo a extremo de la versión multilínea.
+// Uso: node pruebas/e2e_v2.cjs <url de presupuestador-cajon/index.html> <carpeta de salida>
+// La URL debe servirse por HTTP con «Aislantherm v2.html» en la carpeta padre (como en aislantech.es).
+const { chromium } = require('playwright');
+const fs = require('fs');
+const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process.exitCode = 1; };
+(async () => {
+  const [, , url, out] = process.argv;
+  fs.mkdirSync(out, { recursive: true });
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const ctx = await b.newContext({ viewport: { width: 1500, height: 1300 }, acceptDownloads: true });
+  const p = await ctx.newPage();
+  const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
+  await ctx.route(/fonts\.(googleapis|gstatic)|cdnjs|cloudflareinsights/, r => r.abort());
+  await p.goto(url); await p.waitForTimeout(1200);
+  const lineas = () => p.evaluate(() => PRESUPUESTADOR.lineas());
+  ok(await p.isVisible('#lineas >> text=Todavía no hay líneas'), 'presupuesto vacío al empezar');
+
+  // Línea 1: catálogo 250/45
+  await p.fill('#referencia', 'V-01 salón'); await p.fill('#cantidad', '3');
+  await p.click('#btnAnadir'); await p.waitForTimeout(300);
+  // Línea 2: catálogo 270/25 ancho 1800
+  await p.click('#optP label:has-text("270")'); await p.click('#optL label:has-text("25")');
+  await p.fill('#ancho', '1800'); await p.fill('#referencia', 'V-02 dormitorio'); await p.fill('#cantidad', '2');
+  await p.click('#btnAnadir'); await p.waitForTimeout(300);
+  // Línea 3: personalizada 300/60/280
+  await p.click('.seg label:has-text("personalizadas")'); await p.waitForTimeout(200);
+  ok(await p.isVisible('#secPersonal') && !(await p.isVisible('#secCatalogo')), 'cambio a medidas personalizadas');
+  ok(await p.inputValue('#Pp') === '270', 'personalizada parte de la sección actual (P=270)');
+  await p.fill('#Pp', '300'); await p.fill('#Lp', '60'); await p.fill('#Hp', '280'); await p.fill('#referencia', 'V-03 a medida'); await p.fill('#cantidad', '1');
+  await p.waitForTimeout(400);
+  const e3 = await p.evaluate(() => { const e = PRESUPUESTADOR.estado(); return { P: e.sec.P, L: e.sec.L, H: e.sec.H, D: e.sec.rollo.D, cat: e.sec.catalogo }; });
+  ok(e3.P === 300 && e3.L === 60 && e3.H === 280 && e3.D === 225 && e3.cat === false, 'geometría personalizada ' + JSON.stringify(e3));
+  await p.screenshot({ path: out + '/personalizada.png', fullPage: true });
+  // validación: H fuera de límites
+  await p.fill('#Hp', '500'); await p.waitForTimeout(200);
+  ok(await p.isDisabled('#btnAnadir') && (await p.textContent('#errores')).length > 0, 'H=500 rechazada: ' + (await p.textContent('#errores')).replace(/\s+/g, ' ').slice(0, 90));
+  await p.fill('#Hp', '280'); await p.waitForTimeout(200);
+  await p.click('#btnAnadir'); await p.waitForTimeout(300);
+  let L = await lineas();
+  ok(L.length === 3, '3 líneas añadidas');
+  const filas = await p.$$eval('#lineas table tr', trs => trs.map(t => t.innerText.replace(/\s+/g, ' ').trim()));
+  console.log(filas.join('\n'));
+  const totalTxt = await p.textContent('#lineas tr.total');
+  ok(/TOTAL/.test(totalTxt), 'total presupuesto: ' + totalTxt.replace(/\s+/g, ' '));
+
+  // Térmica del editor (línea 3 sigue en el editor)
+  const t0 = Date.now();
+  await p.click('#btnTermico');
+  await p.waitForFunction(() => !document.getElementById('btnTermico').disabled && document.querySelector('#termKpis .kpi'), null, { timeout: 120000 });
+  console.log('cálculo térmico', ((Date.now() - t0) / 1000).toFixed(1), 's ·', (await p.textContent('#termKpis')).replace(/\s+/g, ' '));
+  ok(await p.isVisible('#campo'), 'campo de temperaturas pintado');
+  await p.locator('#campo').screenshot({ path: out + '/campo.png' });
+  await p.screenshot({ path: out + '/termico.png', fullPage: true });
+  L = await lineas();
+  ok(L[2].termico && L[2].termico.U > 0, 'la línea 3 recibe U=' + (L[2].termico && L[2].termico.U.toFixed(3)));
+
+  // Calcular todas
+  await p.click('#btnTermTodas');
+  await p.waitForFunction(() => PRESUPUESTADOR.lineas().every(l => l.termico), null, { timeout: 240000 });
+  L = await lineas();
+  console.log('U/fRsi:', L.map(l => `${l.cfg.referencia}: U ${l.termico.U.toFixed(3)} fRsi ${l.termico.fRsi.toFixed(3)}`).join(' | '));
+  ok(L.every(l => l.termico.convergido), 'todas convergen');
+
+  // Editar línea 2: cambiar material y testero
+  await p.click('#lineas button[data-acc=editar][data-i="1"]'); await p.waitForTimeout(400);
+  ok(await p.isVisible('#modoEdicion') && (await p.textContent('#btnAnadir')).includes('línea 2'), 'modo edición línea 2');
+  ok(await p.inputValue('#ancho') === '1800', 'editor carga la línea 2');
+  await p.selectOption('#material', 'eps'); await p.click('#btnAnadir'); await p.waitForTimeout(300);
+  L = await lineas();
+  ok(L[1].cfg.material === 'eps' && L.length === 3, 'línea 2 actualizada sin añadir otra');
+  ok(!L[1].termico || L[1].termico.clave !== undefined, 'térmica de la línea 2 invalidada o recalculada al cambiar λ');
+  const termL2 = await p.textContent('#lineas tr:nth-child(3) td.term');
+  console.log('celda térmica línea 2 tras cambiar material:', termL2.trim());
+
+  // Duplicar y borrar
+  await p.click('#lineas button[data-acc=dup][data-i="0"]'); await p.waitForTimeout(200);
+  ok((await lineas()).length === 4, 'duplicar');
+  p.once('dialog', d => d.accept());
+  await p.click('#lineas button[data-acc=borrar][data-i="1"]'); await p.waitForTimeout(200);
+  ok((await lineas()).length === 3, 'borrar');
+
+  // DXF de todas
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#btnDxfTodas')]);
+  const fdxf = out + '/' + dl.suggestedFilename(); await dl.saveAs(fdxf);
+  const dxf = fs.readFileSync(fdxf, 'latin1');
+  ok(dxf.startsWith('  0\r\nSECTION') || dxf.includes('AC1009'), 'DXF de todas: ' + dl.suggestedFilename() + ' ' + dxf.length + ' bytes, PERSONALIZADA=' + dxf.includes('PERSONALIZADA'));
+  // DXF de una línea
+  const [dl1] = await Promise.all([p.waitForEvent('download'), p.click('#lineas button[data-acc=dxf][data-i="2"]')]);
+  await dl1.saveAs(out + '/' + dl1.suggestedFilename()); console.log('DXF línea:', dl1.suggestedFilename());
+
+  // Proyecto Aislantherm (.json)
+  const [dj] = await Promise.all([p.waitForEvent('download'), p.click('#btnProyecto')]);
+  const fj = out + '/aislantherm.json'; await dj.saveAs(fj);
+  const pj = JSON.parse(fs.readFileSync(fj, 'utf8'));
+  ok(pj.format === 'aislantherm' && pj.workspaces.length === 1 && pj.workspaces[0].polygons.length > 5, `proyecto Aislantherm: ${pj.workspaces[0].polygons.length} polígonos, ${pj.materials.length} materiales`);
+
+  // Abrir todas en Aislantherm v2
+  const [pa] = await Promise.all([ctx.waitForEvent('page'), p.click('#btnAislanthermTodas')]);
+  const errA = []; pa.on('pageerror', e => errA.push(e.message));
+  await pa.waitForLoadState('load'); await pa.waitForTimeout(1500);
+  const estA = await pa.evaluate(() => ({ tabs: document.querySelectorAll('.tab, .ws-tab, [data-ws]').length, status: (document.getElementById('status') || document.querySelector('.status') || {}).textContent }));
+  console.log('Aislantherm:', JSON.stringify(estA));
+  ok(/presupuestador/.test(estA.status || ''), 'Aislantherm v2 carga las secciones del presupuestador');
+  await pa.screenshot({ path: out + '/aislantherm.png' });
+  ok(!errA.length, 'Aislantherm sin errores JS ' + errA.join(' | '));
+  await pa.close();
+
+  // Informe térmico (impresión): sustituir window.print
+  await p.evaluate(() => { window.print = () => { window.__impreso = (window.__impreso || 0) + 1; }; });
+  await p.click('#lineas button[data-acc=informe][data-i="2"]');
+  await p.waitForFunction(() => window.__impreso >= 1, null, { timeout: 120000 });
+  await p.emulateMedia({ media: 'print' });
+  await p.pdf({ path: out + '/informe.pdf', format: 'A4', printBackground: true });
+  await p.screenshot({ path: out + '/informe.png', fullPage: true });
+  await p.emulateMedia({ media: 'screen' });
+  ok((await p.textContent('#impresion')).includes('Informe térmico'), 'informe térmico generado');
+  await p.click('#btnImprimir'); await p.waitForFunction(() => window.__impreso >= 2);
+  await p.emulateMedia({ media: 'print' }); await p.pdf({ path: out + '/presupuesto.pdf', format: 'A4', printBackground: true }); await p.emulateMedia({ media: 'screen' });
+  ok(true, 'presupuesto impreso a PDF');
+
+  // Exportar / persistencia / importar
+  const [de] = await Promise.all([p.waitForEvent('download'), p.click('#btnExportar')]);
+  const fe = out + '/presupuesto.json'; await de.saveAs(fe);
+  await p.reload(); await p.waitForTimeout(1200);
+  ok((await lineas()).length === 3, 'las líneas persisten tras recargar');
+  p.once('dialog', d => d.accept()); await p.click('#btnVaciar'); await p.waitForTimeout(200);
+  ok((await lineas()).length === 0, 'vaciar');
+  await p.setInputFiles('#fichImportar', fe); await p.waitForTimeout(400);
+  ok((await lineas()).length === 3, 'importar presupuesto .json');
+  await p.screenshot({ path: out + '/final.png', fullPage: true });
+
+  // Móvil
+  const m = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  await m.route(/fonts\.(googleapis|gstatic)|cloudflareinsights/, r => r.abort());
+  await m.goto(url); await m.waitForTimeout(1500);
+  const sw = await m.evaluate(() => document.documentElement.scrollWidth);
+  ok(sw <= 390, 'móvil sin desbordamiento horizontal (scrollWidth ' + sw + ')');
+  await m.screenshot({ path: out + '/movil.png', fullPage: true });
+
+  ok(!errs.filter(e => !/ERR_FAILED|net::/.test(e)).length, 'sin errores JS propios ' + errs.join(' | '));
+  await b.close();
+})().catch(e => { console.error(e); process.exit(1); });

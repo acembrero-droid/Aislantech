@@ -1,6 +1,6 @@
 # Presupuestador 3D · Cajón túnel a medida (AISLANTECH)
 
-App web estática. El cliente introduce las medidas del hueco y las variables del cajón. La app genera el modelo 3D, calcula el presupuesto y descarga la sección transversal en DXF.
+App web estática. El cliente monta un **presupuesto de varias líneas** (una por ventana o tipo de cajón). Cada línea puede ser de catálogo o tener **medidas personalizadas**. Para cada una la app genera el modelo 3D, la sección DXF y el **informe térmico** con el núcleo de cálculo de Aislantherm v2. La sección también se puede abrir en Aislantherm v2 para seguir trabajando.
 
 ## Qué se sube a la web
 
@@ -14,16 +14,27 @@ presupuestador-cajon/
   js/app.js           <- aplicación compilada (incluye three.js)
 ```
 
-También funciona abriendo `presupuestador-cajon/index.html` con doble clic, sin servidor.
+También funciona abriendo `presupuestador-cajon/index.html` con doble clic, sin servidor. El único botón que necesita la web publicada es «Abrir en Aislantherm v2»: busca `../Aislantherm v2.html`, es decir, en la carpeta padre, como en aislantech.es. El botón «Proyecto Aislantherm (.json)» funciona siempre.
 
 ## Funciones
 
-- **Entradas**: ancho del hueco, apoyo izquierdo y derecho, profundidad (210/250/270), pared interior (25/35/45), testeros OSB (15/9), cantidad, referencia de obra y placa de yeso de obra (sí/no).
-- **3D** (three.js): paredes, tapa, inserto OSB, perfiles PVC, testeros, placa de yeso y jambas de referencia, con cotas de hueco, apoyos y longitud. Pasando el ratón por encima se ve el nombre de cada pieza. Opción **Corte**, con un deslizador para elegir dónde cortar.
-- **Sección DXF**: AutoCAD R12, con arcos verdaderos, una capa por pieza (EPS interior/exterior/tapa, OSB, PVC, PYL, eje del rollo, cotas, texto), cotas y un cajetín de texto. Unidades en mm.
-- **Presupuesto**: se calcula con volúmenes reales (área de cada pieza × longitud) y la tarifa de `config/tarifas.js`. Con `index.html?modo=interno` se ve el desglose de costes.
-- **Ficha técnica**: botón de impresión que genera una A4 con la vista 3D, la sección, los datos técnicos y el precio.
-- **Enlace compartible**: la configuración completa queda en la URL (`#ancho=...`).
+- **Presupuesto multilínea**: las líneas se pueden añadir, editar, duplicar y eliminar. Cada línea lleva su referencia, cantidad, precio por unidad e importe, y el presupuesto suma la base, el IVA y el total. Las líneas se guardan en el navegador (`localStorage`) y se pueden exportar o importar como `.json`. Hay impresión A4 del presupuesto, con la sección de cada línea y su U y fRsi.
+- **Sección de catálogo**: profundidad 210/250/270, pared interior 25/35/45 y altura 230.
+- **Sección personalizada**: profundidad 180–400, pared interior 20–100 y altura 200–350 mm, con las mismas reglas del boceto de Onshape. Se rechaza cualquier medida que dé una geometría imposible: Ø de cámara menor de 100, la cara inferior sin tangencia o una abertura que invade el arranque. Estas líneas aparecen marcadas como **PERSONALIZADA** en la tabla, el DXF y el informe, y llevan el recargo `recargoPersonalizada` de la tarifa.
+- **Variables**: material del cajón, con λ y €/m³ según la tarifa; estado de la cámara del rollo; placa de yeso de obra; testeros OSB de 15 o 9 mm; hueco y apoyos.
+- **3D** (three.js): con corte, jambas, cotas y el nombre de cada pieza al pasar el ratón.
+- **DXF**: AutoCAD R12 con arcos verdaderos y una capa por pieza. Se puede descargar por línea o **todas las líneas en un solo DXF**, colocadas una al lado de otra con su título.
+- **Térmica** (`src/termico.js`): usa el mismo núcleo que Aislantherm v2 (`src/termico/aislantherm-core.txt`, copiado de `<script id="at-core">`) dentro de un Web Worker. Da U<sub>sb</sub> y L2D (ISO 10077-2, Rsi 0,13 / Rse 0,04), fRsi y θsi,min (ISO 13788, Rsi 0,25), comprueba la independencia de malla y dibuja el campo de temperaturas. La cara interior es la de la pared gruesa, con la placa de yeso si se marca; la base y la coronación son adiabáticas.
+- **Informe térmico** imprimible por línea: campo, sección, materiales y λ, condiciones, método, convergencia, malla, versión del núcleo y alcance.
+- **Aislantherm v2**: «Abrir en Aislantherm v2» pasa la sección por `localStorage` (`aislantech.aislantherm.importar`) y abre `Aislantherm v2.html?importar=presupuestador`. «Todas a Aislantherm» abre una pestaña por línea. Ya llegan los contornos asignados, los materiales y la anchura b = H. Se ha comprobado que Aislantherm, al calcular la sección importada, da **la misma U, L2D y fRsi** que el presupuestador (P300/L60/H280: U 0,412, L2D 0,1155, fRsi 0,895).
+- **Enlace compartible**: la línea que se está editando queda en la URL (`#ancho=...`). Con `?modo=interno` se ve el desglose de costes.
+
+### Límites del cálculo térmico (léelos antes de usar los valores)
+
+- Es el **cajón aislado**, no el encuentro en obra. No incluye el muro, el dintel, la carpintería ni la guía. Para Ψ y el fRsi reales de la instalación hay que modelar el encuentro completo en Aislantherm v2, y para eso sirve el botón de exportar.
+- Los λ de `config/tarifas.js` son **de ejemplo**: 0,031 para el EPS grafitado y 0,036 para el EPS blanco. Los de OSB (0,13), PVC (0,17) y PYL (0,25) son valores tabulados estándar. Para documentación oficial hay que usar el λD declarado (DoP).
+- Las holguras de las juntas (0,5 mm) se tratan como cavidades no ventiladas. La cámara del rollo se trata por defecto como **bien ventilada**, porque la ranura de lama mide unos 25 mm.
+- Resolución: 600 celdas en el lado mayor, la misma opción «Alta» de Aislantherm, para que los dos den la misma cifra. Entre 500 y 600 celdas, fRsi varía unas 5 milésimas (0,890 → 0,895). La comprobación de malla de la norma solo vigila L2D.
 
 ## Geometría: de dónde sale y qué está comprobado
 
@@ -42,7 +53,6 @@ Comprobación (`npm test`):
 
 - La chapa o registro inferior (las piezas de chapa de Onshape), los rebajes de los testeros (Boceto 5), el agujero de eje y la junta transversal de la tapa.
 - La forma de los testeros es una aproximación: todo el contorno menos la pared exterior y el inserto. Se ha deducido de las vistas de Onshape, no del boceto.
-- Las prestaciones térmicas, que se calculan aparte con Aislantherm v2 o el configurador térmico.
 
 ## Desarrollo
 
@@ -50,21 +60,29 @@ Comprobación (`npm test`):
 npm install
 npm run build      # fuente/src/*.js -> ../js/app.js
 npm test           # geometría frente a Onshape + DXF de las 7 combinaciones válidas
+npm run test:termico   # batería de verificación del núcleo (9 casos) + 2 casos de referencia del cajón
 ```
 
-`pruebas/e2e_navegador.cjs` es la prueba en navegador con Playwright: medidas, opciones, corte, error de validación, DXF, enlace, modo interno, ficha y móvil.
+`pruebas/e2e_v2.cjs` es la prueba en navegador con Playwright. Cubre: 3 líneas (2 de catálogo y 1 personalizada), validación, térmica de una línea y de todas, edición, duplicar, borrar, DXF por línea y de todas, proyecto Aislantherm, apertura en Aislantherm v2, informe, impresión, persistencia, exportar e importar, y móvil. Necesita servidor HTTP con `Aislantherm v2.html` en la carpeta padre:
+
+```bash
+node pruebas/e2e_v2.cjs http://localhost:8765/presupuestador-cajon/index.html /tmp/salida
+```
+
+Además, `pruebas/volcar.mjs P L H` vuelca la geometría a JSON. Las piezas y las regiones de aire cubren exactamente el rectángulo P × H: se ha comprobado con shapely en 614 combinaciones personalizadas, sin solapes ni huecos.
 
 ## Antes de cobrar con Redsys
 
-1. **El precio lo calcula el servidor.** El servidor tiene que recalcular el importe con `src/precio.js` (es una función pura que se puede reutilizar en Node) a partir de la configuración, y ese importe es el que se firma para Redsys. El precio que muestra el navegador es solo informativo.
+1. **El precio lo calcula el servidor.** El servidor tiene que recalcular el importe de **cada línea** con `src/precio.js` (`presupuesto` y `totalPresupuesto` son funciones puras que se pueden reutilizar en Node) a partir de las configuraciones, y ese importe es el que se firma para Redsys. El precio que muestra el navegador es solo informativo.
 2. La tarifa de `config/tarifas.js` es pública: cualquiera puede leerla. El `modo=interno` solo cambia la vista y **no protege nada**. Si los costes y el coeficiente deben ser privados, el servidor tiene que devolver solo el PVP.
 3. La firma HMAC-SHA256 y la clave del comercio van únicamente en el servidor. El pedido se confirma con la notificación online de Redsys, no con la página de retorno.
+4. **Las líneas personalizadas** deberían pasar por revisión técnica antes de cobrarse, como pedido sujeto a confirmación, porque su geometría no está contrastada con el CAD.
 
 ## Integración con el Worker de pagos que ya existe (`worker/`)
 
 Este repositorio ya tiene un Worker de Cloudflare (`aislantech-payment`) que hace tres cosas para los perfiles de EPS grafitado: recalcula el precio en el servidor, paga con Redsys y guarda la tarifa en un panel `/admin` (KV). Para cobrar el cajón túnel, lo coherente es reutilizarlo:
 1. Añadir al panel/KV la tarifa del cajón y quitar `config/tarifas.js` del navegador: la página la leerá de `/api/precios`.
-2. Añadir en el Worker un tipo de pedido «cajón túnel» que recalcule el importe con `fuente/src/geometria.js` + `fuente/src/precio.js` y genere el DXF de la sección con `fuente/src/dxf.js` para el email interno.
+2. Añadir en el Worker un tipo de pedido «cajón túnel» que reciba las líneas, recalcule cada importe con `fuente/src/geometria.js` + `fuente/src/precio.js` y genere el DXF (`dxfVarias`) para el email interno.
 3. Activar el botón de pago de la página.
 
 Pendiente: no está hecho en esta versión.

@@ -1,0 +1,1797 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Aislantherm v2 · Análisis Térmico (ISO 10077-2 · ISO 13788 · ISO 10211)</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #EDD00E; --primary-dark: #B8860B; --primary-light: #FFF8DC;
+            --secondary: #3E3E3E; --light: #F5F5F5; --dark: #333; --gray: #666;
+            --radius: 8px; --transition: all 0.2s ease;
+            --blue: #1976d2; --red: #d32f2f; --green: #2e7d32; --orange: #ff9800;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family:'Open Sans',sans-serif; background:var(--light); color:var(--gray); overflow-x:hidden; }
+        h1,h2,h3,.card-title,.btn { font-family:'Montserrat',sans-serif; font-weight:600; color:var(--dark); }
+        .container { width:100%; max-width:1600px; margin:0 auto; padding:20px; }
+        .header-container { display:flex; justify-content:space-between; align-items:center; padding:15px 0; border-bottom:2px solid var(--primary); margin-bottom:20px; flex-wrap:wrap; }
+        .logo-aislan { color:var(--secondary); font-size:1.5rem; font-weight:700; } .logo-tech { color:var(--primary); font-size:1.5rem; font-weight:800; }
+        .main-layout { display:flex; flex-wrap:wrap; gap:20px; align-items:flex-start; }
+        .sidebar { flex:0 0 340px; display:flex; flex-direction:column; gap:15px; }
+        .workspace { flex:1; min-width:500px; } .workspace-inner { max-width:850px; margin:0 auto; }
+        @media (max-width:950px) { .sidebar,.workspace { flex:1 1 100%; min-width:100%; } .workspace-inner { max-width:100%; } }
+
+        .card { background:#fff; border-radius:var(--radius); box-shadow:0 5px 15px rgba(0,0,0,0.05); border-top:4px solid var(--primary); }
+        .card-body { padding:1.2rem; }
+        .controls-stack { display:flex; flex-direction:column; gap:1.2rem; }
+        .control-group { display:flex; flex-direction:column; gap:6px; }
+        label { font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--secondary); }
+        input,select { padding:8px 12px; border:1px solid #ddd; border-radius:var(--radius); font-size:0.85rem; width:100%; background:#fdfdfd; transition:var(--transition); }
+        input:focus,select:focus { border-color:var(--primary); outline:none; background:#fff; box-shadow:0 0 0 3px var(--primary-light); }
+
+        .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:12px 16px; border-radius:var(--radius); font-weight:700; border:none; cursor:pointer; transition:var(--transition); font-size:0.85rem; width:100%; }
+        .btn-primary { background:var(--primary); color:var(--dark); } .btn-primary:hover { background:var(--primary-dark); color:#fff; }
+        .btn-success { background:var(--green); color:#fff; font-size:1rem; padding:15px; } .btn-success:hover:not(:disabled) { background:#1b5e20; transform:translateY(-2px); box-shadow:0 4px 8px rgba(46,125,50,0.3); }
+        .btn-outline { background:transparent; border:2px solid #ddd; color:var(--secondary); } .btn-outline:hover { background:#f0f0f0; border-color:#ccc; }
+        .btn-edit { background:#0288d1; color:#fff; } .btn-edit:hover { background:#01579b; }
+        button:disabled { opacity:0.5; cursor:not-allowed; }
+
+        .mode-switch { display:flex; background:#eee; border-radius:var(--radius); overflow:hidden; border:1px solid #ddd; }
+        .mode-btn { flex:1; padding:8px 2px; font-weight:700; font-size:0.75rem; border:none; background:transparent; cursor:pointer; color:#666; transition:var(--transition); }
+        .mode-btn.active { background:var(--secondary); color:#fff; }
+
+        .tabs-header { display:flex; align-items:flex-end; border-bottom:2px solid var(--primary); background:#e8e8e8; padding:8px 10px 0; border-radius:8px 8px 0 0; }
+        .tabs-list { display:flex; overflow-x:auto; flex:1; gap:4px; }
+        .tabs-list::-webkit-scrollbar { height:4px; } .tabs-list::-webkit-scrollbar-thumb { background:#ccc; border-radius:2px; }
+        .tab-item { background:#dcdcdc; color:#666; padding:10px 14px; border-radius:6px 6px 0 0; cursor:pointer; font-size:0.85rem; font-weight:600; display:flex; align-items:center; gap:6px; transition:0.2s; border:1px solid transparent; border-bottom:none; position:relative; bottom:-2px; }
+        .tab-item:hover:not(.active) { background:#ebebeb; color:#333; }
+        .tab-item.active { background:#fff; color:var(--primary-dark); font-weight:700; border-color:#ddd; border-top:3px solid var(--primary); border-bottom:2px solid #fff; z-index:2; }
+        .tab-name { display:inline-block; min-width:40px; cursor:text; outline:none; }
+        .tab-icon-btn { color:#aaa; cursor:pointer; font-size:0.75rem; padding:3px; border-radius:4px; transition:0.2s; margin-left:2px; }
+        .tab-icon-btn:hover { color:#333; background:#e0e0e0; } .tab-close:hover { color:var(--red); background:rgba(211,47,47,0.1); }
+        .global-tab-actions { display:flex; gap:5px; padding-left:10px; padding-bottom:6px; }
+        .global-tab-btn { background:#fff; border:1px solid #ccc; color:#555; border-radius:4px; padding:6px 12px; cursor:pointer; font-size:0.8rem; font-weight:600; transition:0.2s; }
+        .global-tab-btn:hover { background:#f5f5f5; border-color:var(--primary); color:var(--primary-dark); }
+
+        .status-bar { background:var(--primary-light); border-left:4px solid var(--primary); padding:10px 15px; border-radius:0 0 var(--radius) var(--radius); font-weight:600; font-size:0.85rem; display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:15px; }
+        .canvas-wrapper { position:relative; background:#fff; border:1px solid #ddd; overflow:hidden; box-shadow:inset 0 0 10px rgba(0,0,0,0.05); border-top:none; }
+        canvas { display:block; width:100%; height:auto; cursor:crosshair; background-image:radial-gradient(#ddd 1px,transparent 1px); background-size:20px 20px; }
+        canvas.grabbing { cursor:grabbing !important; }
+
+        .legend-panel { display:flex; flex-wrap:wrap; gap:0.5rem; background:#fff; padding:12px; border-radius:var(--radius); align-items:center; border:1px solid #ddd; margin-bottom:15px; min-height:45px; }
+        .legend-color { width:16px; height:16px; border-radius:3px; border:1px solid rgba(0,0,0,0.2); }
+        .boundary-legend { display:flex; gap:1rem; align-items:center; margin-left:auto; font-size:0.75rem; font-weight:700; border-left:1px solid #ddd; padding-left:15px; }
+        .boundary-swatch { width:12px; height:12px; border-radius:50%; display:inline-block; border:1px solid #000; vertical-align:-2px; margin-right:4px; }
+
+        #customMatPanel { background:#fafafa; padding:15px; border-radius:8px; border:1px dashed #ccc; margin-top:10px; display:none; }
+        .result-card { display:none; background:var(--green); color:#fff; padding:20px; border-radius:var(--radius); text-align:center; margin-bottom:20px; }
+        hr.divider { border:none; border-top:1px solid #eee; margin:5px 0; }
+        .btn-group-row { display:flex; gap:10px; flex-wrap:wrap; }
+        .btn-sm { padding:8px; }
+
+        /* Estilo para modal de confirmación */
+        #confirmModal { display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.5); z-index:9999; align-items:center; justify-content:center; }
+        .modal-content { background:#fff; padding:25px; border-radius:var(--radius); width:320px; text-align:center; box-shadow:0 10px 25px rgba(0,0,0,0.2); }
+
+        /* ── v2 ── */
+        .v2badge { background:var(--secondary); color:#fff; font-size:0.65rem; font-weight:800; padding:3px 7px; border-radius:4px; margin-left:6px; vertical-align:middle; }
+        .hdr-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+        .result-card { background:#fff !important; color:var(--dark) !important; text-align:left !important; border:1px solid #ddd; border-top:4px solid var(--green); }
+        .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin-bottom:14px; }
+        .kpi { background:#f7f9f7; border:1px solid #e3e8e3; border-radius:8px; padding:10px 12px; }
+        .kpi.ok { border-color:#a5d6a7; background:#f1f8f1; } .kpi.bad { border-color:#ef9a9a; background:#fdf1f1; }
+        .kpi-l { font-size:0.7rem; font-weight:700; text-transform:uppercase; color:#555; }
+        .kpi-v { font-family:'Montserrat',sans-serif; font-size:1.35rem; font-weight:800; color:#222; margin:4px 0; }
+        .kpi-v small { font-size:0.7rem; font-weight:600; color:#666; }
+        .kpi-s { font-size:0.72rem; color:#666; }
+        table.det { width:100%; border-collapse:collapse; font-size:0.76rem; margin-top:6px; }
+        table.det th, table.det td { border-bottom:1px solid #eee; padding:5px 6px; text-align:left; vertical-align:top; }
+        table.det th { background:#fafafa; font-weight:700; color:#444; }
+        .warn { background:#fff3e0; border-left:4px solid var(--orange); padding:8px 10px; font-size:0.78rem; margin:8px 0; border-radius:4px; color:#5d4037; }
+        .errbox { background:#fdecea; border-left:4px solid var(--red); padding:8px 10px; font-size:0.78rem; margin:8px 0; border-radius:4px; color:#611a15; }
+        .okbox { background:#edf7ed; border-left:4px solid var(--green); padding:8px 10px; font-size:0.78rem; margin:8px 0; border-radius:4px; color:#1e4620; }
+        #infoModal { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:9998; align-items:flex-start; justify-content:center; overflow:auto; padding:30px 10px; }
+        #infoModal .box { background:#fff; border-radius:8px; max-width:980px; width:100%; padding:22px 26px; box-shadow:0 10px 25px rgba(0,0,0,0.25); color:#333; font-size:0.85rem; line-height:1.45; }
+        #infoModal h2 { margin-bottom:10px; } #infoModal h3 { margin:14px 0 6px; font-size:0.95rem; }
+        #infoModal ul { margin-left:18px; }
+        .pill { display:inline-block; padding:2px 8px; border-radius:10px; font-weight:700; font-size:0.72rem; }
+        .pill.ok { background:#c8e6c9; color:#1b5e20; } .pill.ko { background:#ffcdd2; color:#b71c1c; } .pill.na { background:#eee; color:#555; }
+        .psi-row { display:flex; gap:6px; margin-top:4px; }
+        .chk { display:flex; gap:6px; align-items:center; text-transform:none !important; font-weight:600 !important; font-size:0.78rem !important; cursor:pointer; }
+        .chk input { width:auto; }
+        #resultBtns .btn { width:auto; flex:0 1 auto; }
+    </style>
+</head>
+<body>
+
+<!-- MODAL DE CONFIRMACIÓN -->
+<div id="confirmModal">
+    <div class="modal-content">
+        <div style="color:var(--red); font-size:3rem; margin-bottom:15px;"><i class="fas fa-exclamation-circle"></i></div>
+        <h3 style="margin-top:0; color:var(--dark);">Eliminar Perfil</h3>
+        <p id="confirmMessage" style="font-size:0.9rem; color:var(--gray); margin-bottom:20px;">¿Estás seguro de que quieres eliminar esta pestaña?</p>
+        <div style="display:flex; gap:10px; justify-content:center;">
+            <button id="confirmCancelBtn" class="btn btn-outline" style="flex:1; padding:10px;">Cancelar</button>
+            <button id="confirmOkBtn" class="btn" style="flex:1; padding:10px; background:var(--red); color:#fff;">Eliminar</button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL INFORMACIÓN / VERIFICACIÓN -->
+<div id="infoModal"><div class="box"><div id="infoContent"></div><div style="text-align:right;margin-top:16px;"><button id="infoClose" class="btn btn-outline" style="width:auto;padding:8px 18px;">Cerrar</button></div></div></div>
+
+<div class="container">
+    <div class="header-container">
+        <div>
+            <span class="logo-aislan">AISLAN</span><span class="logo-tech">THERM</span><span class="v2badge">v2</span>
+            <small style="margin-left:10px;opacity:0.6;font-weight:400;border-left:1px solid #ccc;padding-left:10px;">Aislantes técnicos del Mediterráneo</small>
+        </div>
+        <div class="hdr-actions">
+            <div id="solverStatus" style="font-weight:bold;color:var(--red);display:none;">
+                <i class="fas fa-circle-notch fa-spin"></i> Calculando... <span id="calcProgress"></span>
+            </div>
+            <button id="btnVerify" class="global-tab-btn" title="Ejecuta la batería de verificación del solver"><i class="fas fa-vial"></i> Verificación</button>
+            <button id="btnMethod" class="global-tab-btn" title="Método de cálculo, hipótesis y límites"><i class="fas fa-book"></i> Método</button>
+        </div>
+    </div>
+
+    <div class="main-layout">
+        <aside class="sidebar">
+            <div class="card"><div class="card-body controls-stack">
+                <div class="control-group">
+                    <label><i class="fas fa-file-upload"></i> 1. Archivo / Proyecto</label>
+                    <div class="btn-group-row">
+                        <label class="btn btn-outline" style="flex:1;padding:8px;cursor:pointer;text-align:center;margin:0;"><i class="fas fa-upload"></i> Importar DXF<input type="file" id="dxfFile" accept=".dxf" style="display:none;"></label>
+                        <label class="btn btn-outline" style="flex:1;padding:8px;cursor:pointer;text-align:center;margin:0;"><i class="fas fa-folder-open"></i> Cargar (.json)<input type="file" id="jsonFile" accept=".json" style="display:none;"></label>
+                    </div>
+                    <button id="btnSaveProject" class="btn btn-primary btn-sm"><i class="fas fa-save"></i> Guardar Proyecto</button>
+                </div>
+                <div class="control-group"><label title="Ajusta si el DXF tiene huecos">Tolerancia de Unión (mm)</label><input type="number" id="tolInput" value="0.1" step="0.1"></div>
+                <hr class="divider">
+                <div class="control-group">
+                    <label><i class="fas fa-mouse-pointer"></i> 2. Herramientas</label>
+                    <div class="mode-switch">
+                        <button id="btnModeMat" class="mode-btn active" title="Pintar Materiales"><i class="fas fa-fill-drip"></i></button>
+                        <button id="btnModeBound" class="mode-btn" title="Pintar Contornos"><i class="fas fa-vector-square"></i></button>
+                        <button id="btnModeCrop" class="mode-btn" title="Recortar Área"><i class="fas fa-crop-alt"></i></button>
+                        <button id="btnModePan" class="mode-btn" title="Mover Vista"><i class="fas fa-hand-paper"></i></button>
+                    </div>
+                </div>
+                <div class="control-group" style="background:#f9f9f9;padding:15px;border-radius:var(--radius);border:1px solid #eee;">
+                    <label id="brushLabel">3. Acción Activa</label>
+                    
+                    <div id="matBrushContainer">
+                        <select id="matSelect" style="font-weight:bold;"></select>
+                        <button id="btnShowCustomMat" class="btn btn-outline btn-sm"><i class="fas fa-plus"></i> Crear Nuevo Material</button>
+                    </div>
+                    
+                    <div id="customMatPanel">
+                        <div class="control-group"><label>Nombre</label><input type="text" id="customMatName" placeholder="Ej: Espuma PUR"></div>
+                        <div class="control-group"><label>Conductividad (λ) W/m·K</label><input type="number" id="customMatK" step="0.001" value="0.035"></div>
+                        <div class="control-group"><label>Color</label><input type="color" id="customMatColor" value="#ff9800" style="height:38px;padding:0;width:100%;"></div>
+                        <div class="btn-group-row" style="margin-top:10px;"><button id="btnCancelCustomMat" class="btn btn-outline" style="flex:1">Cancelar</button><button id="btnAddCustomMat" class="btn btn-primary" style="flex:1">Guardar</button></div>
+                    </div>
+                    
+                    <div id="boundaryTools" style="display:none; flex-direction:column; gap:8px;">
+                        <select id="boundSelect" style="font-weight:bold;">
+                            <option value="1" style="color:var(--blue);">Exterior (Rse 0,04)</option>
+                            <option value="2" style="color:var(--red);">Interior · medición (Rsi 0,13)</option>
+                            <option value="5" style="color:#ad1457;">Interior · medición, zona reducida (Rsi 0,20)</option>
+                            <option value="4" style="color:var(--orange);">Interior secundario (Rsi 0,13, no se mide)</option>
+                            <option value="3" style="color:#757575;">Adiabático (plano de corte)</option>
+                            <option value="0" style="color:#000;">Borrar contorno</option>
+                        </select>
+                        <div class="btn-group-row">
+                            <button id="btnAutoBound" class="btn btn-outline btn-sm" style="flex:1" title="Asignar Ext/Int/Adiabáticamente de forma automática (Respeta Medición Interior)"><i class="fas fa-magic"></i> Auto-Contorno</button>
+                            <button id="btnRotateBound" class="btn btn-outline btn-sm" style="flex:1" title="Rotar orientación de la auto-asignación"><i class="fas fa-sync-alt"></i> Girar</button>
+                        </div>
+                    </div>
+                    
+                    <div id="cropHelpText" style="display:none;font-size:0.75rem;color:#666;"><i class="fas fa-info-circle"></i> Arrastra en el lienzo para delimitar la zona de simulación.</div>
+                    <div id="panHelpText" style="display:none;font-size:0.75rem;color:#666;"><i class="fas fa-hand-paper"></i> Arrastra para mover la vista del perfil.</div>
+                </div>
+                <hr class="divider">
+                <div class="control-group">
+                    <label><i class="fas fa-sliders-h"></i> 4. Condiciones de Ensayo</label>
+                    <div class="btn-group-row">
+                        <div class="control-group" style="flex:1"><label>T. Ext (ºC)</label><input type="number" id="tExt" value="0"></div>
+                        <div class="control-group" style="flex:1"><label>T. Int (ºC)</label><input type="number" id="tInt" value="20"></div>
+                    </div>
+                    <div class="btn-group-row" style="margin-top:5px;">
+                        <div class="control-group" style="flex:1"><label title="Ancho proyectado del elemento para obtener U = L2D / b. Se propone automáticamente según el contorno interior de medición; revísalo.">Ancho b<sub>f</sub> / b<sub>sb</sub> (mm) <i class="fas fa-magic" style="color:var(--primary-dark)"></i></label><input type="number" id="LpInput" value="100"></div>
+                        <div class="control-group" style="flex:1"><label title="Emisividad de las superficies de las cavidades (0,90 para materiales no metálicos)">Emisividad cav. (ε)</label><input type="number" id="emissInput" value="0.90" step="0.05" min="0.05" max="1.0"></div>
+                    </div>
+                    <div class="btn-group-row" style="margin-top:5px;">
+                        <div class="control-group" style="flex:1"><label title="Dirección del flujo de calor a través de las cavidades (ISO 10077-2). En un cajón en muro el flujo es horizontal.">Flujo en cavidades</label><select id="flowDir"><option value="h">Horizontal</option><option value="up">Ascendente</option><option value="down">Descendente</option></select></div>
+                        <div class="control-group" style="flex:1"><label title="Diferencia de temperatura supuesta en cada cavidad para la convección (ISO 10077-2: 10 K salvo cálculo iterativo)">ΔT cavidad (K)</label><input type="number" id="dTcav" value="10" step="1" min="1"></div>
+                    </div>
+                    <div class="btn-group-row" style="margin-top:5px;">
+                        <div class="control-group" style="flex:1"><label title="Resistencia superficial en las cavidades bien ventiladas (por defecto 0,13, criterio ISO 6946 para cámaras muy ventiladas)">Rs cav. ventilada</label><input type="number" id="rsVent" value="0.13" step="0.01"></div>
+                        <div class="control-group" style="flex:1"><label title="Valor mínimo exigido de fRsi. Ej.: criterio PHI clima templado-frío 0,70. Ajusta a la zona climática y a la exigencia aplicable.">f<sub>Rsi</sub> mínimo</label><input type="number" id="fRsiMin" value="0.70" step="0.01"></div>
+                    </div>
+                </div>
+                <hr class="divider">
+                <div class="control-group">
+                    <label><i class="fas fa-ruler-combined"></i> 5. Ψ lineal (opcional)</label>
+                    <small style="font-size:0.72rem;color:#888;">Ψ = L<sup>2D</sup> − Σ U<sub>j</sub>·l<sub>j</sub>. Introduce los elementos de referencia (muro, carpintería…) con su U y su longitud en la sección.</small>
+                    <div class="psi-row"><input type="number" class="psiU" placeholder="U₁ (W/m²K)" step="0.001"><input type="number" class="psiL" placeholder="l₁ (mm)" step="1"></div>
+                    <div class="psi-row"><input type="number" class="psiU" placeholder="U₂ (W/m²K)" step="0.001"><input type="number" class="psiL" placeholder="l₂ (mm)" step="1"></div>
+                    <div class="psi-row"><input type="number" class="psiU" placeholder="U₃ (W/m²K)" step="0.001"><input type="number" class="psiL" placeholder="l₃ (mm)" step="1"></div>
+                </div>
+                <div class="control-group"><label title="Número de celdas cuadradas en el lado mayor del área de cálculo">Resolución de malla (celdas en el lado mayor)</label><select id="gridRes" style="font-weight:600;"><option value="200">Mínima (200)</option><option value="400" selected>Media (400)</option><option value="600">Alta (600)</option><option value="1000">Ultra (1000) · lento</option></select>
+                    <label class="chk" title="Repite el cálculo con la mitad de resolución y compara L2D (criterio ISO 10211: variación < 1 %)"><input type="checkbox" id="meshCheck"> Comprobar independencia de malla</label></div>
+                <div class="control-group" style="margin-top:10px;"><button id="calcBtn" class="btn btn-success" disabled><i class="fas fa-play-circle"></i> EJECUTAR SIMULACIÓN</button></div>
+            </div></div>
+        </aside>
+
+        <main class="workspace"><div class="workspace-inner">
+            <div class="tabs-header">
+                <div class="tabs-list" id="tabsContainer"></div>
+                <div class="global-tab-actions">
+                    <button class="global-tab-btn" id="btnAddTab"><i class="fas fa-plus"></i> Nuevo</button>
+                    <button class="global-tab-btn" id="btnDuplicateTab"><i class="fas fa-copy"></i> Duplicar</button>
+                </div>
+            </div>
+            <div class="canvas-wrapper"><canvas id="canvas" width="1100" height="700"></canvas></div>
+            <div class="status-bar" id="status"><div><i class="fas fa-info-circle"></i> <span id="statusText">Esperando archivo DXF...</span></div>
+                <div class="btn-group-row">
+                    <button id="btnRotate" class="btn btn-outline btn-sm" title="Rotar 90º"><i class="fas fa-sync-alt"></i></button>
+                    <button id="btnZoomInterior" class="btn btn-outline btn-sm" title="Centrar en Medición Interior (Rojo)"><i class="fas fa-crosshairs"></i></button>
+                    <button id="btnZoomReset" class="btn btn-outline btn-sm" title="Centrar Vista"><i class="fas fa-compress-arrows-alt"></i></button>
+                </div>
+            </div>
+            <div class="legend-panel" id="legend"></div>
+            <div id="resultBtns" class="btn-group-row" style="justify-content:center;margin-bottom:20px;">
+                <button id="btnToggleIso" class="btn btn-outline" style="display:none;"><i class="fas fa-water"></i> Isotermas</button>
+                <button id="btnToggleField" class="btn btn-outline" style="display:none;" title="Alterna el campo mostrado: cálculo de U (Rsi 0,13) o de fRsi (Rsi 0,25)"><i class="fas fa-layer-group"></i> <span id="fieldLabel">Campo: fRsi (Rsi 0,25)</span></button>
+                <button id="btnCopyRes" class="btn btn-outline" style="display:none;"><i class="fas fa-copy"></i> Copiar resumen</button>
+                <button id="btnBackToEdit" class="btn btn-edit" style="display:none;"><i class="fas fa-pencil-alt"></i> Editar Geometría</button>
+                <!-- Botón de informe PDF eliminado -->
+            </div>
+            <div id="result" class="result-card"></div>
+        </div></main>
+    </div>
+</div>
+
+<script id="at-core">
+// ============================================================================
+// AISLANTHERM v2 · NÚCLEO DE CÁLCULO (sin DOM: se ejecuta en Web Worker y en Node)
+// Métodos: ISO 10077-2 (Uf/Usb, cavidades), ISO 13788 / ISO 10211 (fRsi, balance)
+// ============================================================================
+const AT_VERSION = '2.0.0';
+const AT_C = { SIGMA: 5.67e-8, Tm: 283, C1: 0.025, C2: 0.73, C3: 1.14 };
+
+// Valores por defecto de resistencias superficiales (m²K/W)
+const AT_RS_U = { ext: 0.04, int: 0.13, intRed: 0.20, vent: 0.13 };     // cálculo de U (ISO 10077-2)
+const AT_RS_FRSI = { ext: 0.04, int: 0.25, intRed: 0.25, vent: 0.13 };  // cálculo de fRsi (ISO 13788)
+
+// Tipos de contorno
+// 1 Exterior (Rse) · 2 Interior medición (Rsi) · 3 Adiabático · 4 Interior secundario (Rsi, no se mide)
+// 5 Interior medición reducido (Rsi 0,20) · 6 (interno) cavidad bien ventilada → ambiente exterior
+const AT_INT_TYPES = [2, 4, 5], AT_MEAS_TYPES = [2, 5], AT_EXT_TYPES = [1, 6];
+
+// ─── λ equivalente de cavidad no ventilada (ISO 10077-2, apdo. cavidades no ventiladas) ───
+// dFlow, bPerp: dimensiones máximas (mm) en dirección del flujo y perpendicular; area en mm².
+// La cavidad se sustituye por un rectángulo equivalente con la misma área y la misma relación d/b.
+function AT_cavityLambda(dFlow, bPerp, area, emiss, flowDir, dT) {
+    const ratio = dFlow / bPerp;
+    const d = Math.sqrt(area * ratio), b = Math.sqrt(area / ratio); // mm
+    const dm = d / 1000;
+    const dTc = (dT === undefined || dT === null) ? 10 : dT;
+    let ha;
+    if (flowDir === 'down') ha = AT_C.C1 / dm;
+    else if (flowDir === 'up') ha = Math.max(AT_C.C1 / dm, AT_C.C3 * Math.cbrt(dTc));
+    else ha = (b < 5) ? AT_C.C1 / dm : Math.max(AT_C.C1 / dm, AT_C.C2 * Math.cbrt(dTc));
+    const E = 1 / (1 / emiss + 1 / emiss - 1);
+    const F = 0.5 * (1 + Math.sqrt(1 + (d / b) * (d / b)) - d / b);
+    const hr = 4 * AT_C.SIGMA * Math.pow(AT_C.Tm, 3) * E * F;
+    return { d, b, ha, hr, E, F, lambdaEq: dm * (ha + hr) };
+}
+
+function AT_polyArea(pts) {
+    let a = 0;
+    for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p.x * q.y - q.x * p.y; }
+    return Math.abs(a / 2);
+}
+
+// ─── Rasterizado por barrido (regla par-impar). El polígono más pequeño prevalece (islas) ───
+function AT_rasterize(polygons, nx, ny, x0, y0, h) {
+    const owner = new Int32Array(nx * ny).fill(-1);
+    const order = polygons.map((p, i) => i).sort((a, b) => AT_polyArea(polygons[b].pts) - AT_polyArea(polygons[a].pts));
+    for (const pi of order) {
+        const pts = polygons[pi].pts; let pyMin = Infinity, pyMax = -Infinity;
+        for (const p of pts) { if (p.y < pyMin) pyMin = p.y; if (p.y > pyMax) pyMax = p.y; }
+        const iMin = Math.max(0, Math.floor((pyMin - y0) / h - 0.5)), iMax = Math.min(ny - 1, Math.ceil((pyMax - y0) / h - 0.5));
+        for (let i = iMin; i <= iMax; i++) {
+            const y = y0 + (i + 0.5) * h, xs = [];
+            for (let k = 0, l = pts.length - 1; k < pts.length; l = k++) {
+                const a = pts[k], b = pts[l];
+                if ((a.y > y) !== (b.y > y)) xs.push(a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y));
+            }
+            xs.sort((u, v) => u - v);
+            for (let k = 0; k + 1 < xs.length; k += 2) {
+                const jS = Math.max(0, Math.ceil((xs[k] - x0) / h - 0.5)), jE = Math.min(nx - 1, Math.floor((xs[k + 1] - x0) / h - 0.5));
+                for (let j = jS; j <= jE; j++) owner[i * nx + j] = pi;
+            }
+        }
+    }
+    return owner;
+}
+
+// ─── Resolución del campo de temperaturas ───
+// p = { polygons:[{pts,matIdx}], materials:[{k,kind}], boundaryEdges:[{p1,p2,type}], bounds:{minX,maxX,minY,maxY},
+//       res, te, ti, Rs:{ext,int,intRed,vent}, emiss, flowDir:'h'|'up'|'down', dTcav, maxIter, tolT, T0 }
+function AT_solve(p, onProgress) {
+    const W = p.bounds.maxX - p.bounds.minX, H = p.bounds.maxY - p.bounds.minY;
+    const h = Math.max(W, H) / p.res, hm = h / 1000;
+    const nx = Math.max(3, Math.ceil(W / h - 1e-9)), ny = Math.max(3, Math.ceil(H / h - 1e-9));
+    const x0 = p.bounds.minX, y0 = p.bounds.minY, N = nx * ny;
+    const te = p.te, ti = p.ti, dT = ti - te;
+    if (Math.abs(dT) < 1e-9) throw new Error('T. interior y T. exterior no pueden ser iguales.');
+    const Rs = p.Rs, mats = p.materials;
+
+    // 1) Propietario de cada celda
+    const owner = AT_rasterize(p.polygons, nx, ny, x0, y0, h);
+    const kGrid = new Float64Array(N), bType = new Uint8Array(N), blocker = new Uint8Array(N);
+    let unassigned = 0, badK = 0;
+    const cavCells = new Map(); // polyIdx -> [cells]
+    for (let c = 0; c < N; c++) {
+        const o = owner[c]; if (o < 0) continue;
+        const m = mats[p.polygons[o].matIdx] || { kind: 'unassigned' };
+        if (m.kind === 'unassigned') { unassigned++; continue; }
+        if (m.kind === 'cav_vent') { bType[c] = 6; continue; }
+        if (m.kind === 'cav_unvent' || m.kind === 'cav_slight') { if (!cavCells.has(o)) cavCells.set(o, []); cavCells.get(o).push(c); kGrid[c] = -1; continue; }
+        if (!(m.k > 0)) { badK++; continue; }
+        kGrid[c] = m.k;
+    }
+    if (badK > 0) throw new Error('Hay áreas con un material sólido de conductividad λ ≤ 0. Corrige el material.');
+    if (unassigned > 0) throw new Error('Hay áreas sin material asignado (gris rayado). Asigna un material a todas las áreas.');
+
+    const cellOf = (x, y) => { const j = Math.floor((x - x0) / h), i = Math.floor((y - y0) / h); return (i >= 0 && i < ny && j >= 0 && j < nx) ? [i, j] : null; };
+    const stampEdge = (e, rad, fn) => {
+        const steps = Math.ceil(Math.hypot(e.p2.x - e.p1.x, e.p2.y - e.p1.y) / h * 2) || 1;
+        for (let s = 0; s <= steps; s++) {
+            const c = cellOf(e.p1.x + (s / steps) * (e.p2.x - e.p1.x), e.p1.y + (s / steps) * (e.p2.y - e.p1.y)); if (!c) continue;
+            for (let di = -rad; di <= rad; di++) for (let dj = -rad; dj <= rad; dj++) {
+                const ni = c[0] + di, nj = c[1] + dj; if (ni >= 0 && ni < ny && nj >= 0 && nj < nx) fn(ni * nx + nj);
+            }
+        }
+    };
+    // 2) Bloqueadores adiabáticos (cortan el aire exterior)
+    for (const e of p.boundaryEdges) if (e.type === 3) stampEdge(e, 1, c => { blocker[c] = 1; });
+
+    // 3) Aire exterior (conectado con el borde de la malla)
+    const isAirFree = c => owner[c] < 0 && !blocker[c];
+    const outer = new Uint8Array(N), q = [];
+    const seed = c => { if (isAirFree(c) && !outer[c]) { outer[c] = 1; q.push(c); } };
+    for (let i = 0; i < ny; i++) { seed(i * nx); seed(i * nx + nx - 1); }
+    for (let j = 0; j < nx; j++) { seed(j); seed((ny - 1) * nx + j); }
+    const nb = c => { const i = (c / nx) | 0, j = c - i * nx, r = []; if (j > 0) r.push(c - 1); if (j < nx - 1) r.push(c + 1); if (i > 0) r.push(c - nx); if (i < ny - 1) r.push(c + nx); return r; };
+    for (let hd = 0; hd < q.length; hd++) for (const n of nb(q[hd])) seed(n);
+
+    // 4) Huecos cerrados no dibujados → cavidades no ventiladas automáticas
+    const autoCav = [];
+    const seen = new Uint8Array(N);
+    for (let c = 0; c < N; c++) {
+        if (owner[c] >= 0 || outer[c] || blocker[c] || seen[c]) continue;
+        const cells = [c]; seen[c] = 1;
+        for (let hd = 0; hd < cells.length; hd++) for (const n of nb(cells[hd])) if (owner[n] < 0 && !outer[n] && !blocker[n] && !seen[n]) { seen[n] = 1; cells.push(n); }
+        autoCav.push(cells);
+    }
+
+    // 5) λeq de cavidades (por polígono y automáticas), con rectángulo equivalente
+    const cavities = [];
+    const applyCav = (cells, kind, label) => {
+        let iMin = Infinity, iMax = -Infinity, jMin = Infinity, jMax = -Infinity;
+        for (const c of cells) { const i = (c / nx) | 0, j = c - i * nx; if (i < iMin) iMin = i; if (i > iMax) iMax = i; if (j < jMin) jMin = j; if (j > jMax) jMax = j; }
+        const ext_x = (jMax - jMin + 1) * h, ext_y = (iMax - iMin + 1) * h, area = cells.length * h * h;
+        const vertical = p.flowDir === 'up' || p.flowDir === 'down';
+        const r = AT_cavityLambda(vertical ? ext_y : ext_x, vertical ? ext_x : ext_y, area, p.emiss, p.flowDir, p.dTcav);
+        const lam = r.lambdaEq * (kind === 'cav_slight' ? 2 : 1);
+        for (const c of cells) kGrid[c] = lam;
+        cavities.push({ label, kind, area_mm2: area, dFlow_mm: vertical ? ext_y : ext_x, bPerp_mm: vertical ? ext_x : ext_y, dEq_mm: r.d, bEq_mm: r.b, ha: r.ha, hr: r.hr, lambdaEq: lam });
+    };
+    for (const [pi, cells] of cavCells) applyCav(cells, mats[p.polygons[pi].matIdx].kind, 'Área ' + (pi + 1));
+    autoCav.forEach((cells, i) => { for (const c of cells) bType[c] = 0; applyCav(cells, 'cav_unvent', 'Hueco auto ' + (i + 1)); });
+
+    // 6) Contornos: semillas en el aire exterior cercano a cada arista y propagación
+    const bSeed = new Uint8Array(N);
+    for (const e of p.boundaryEdges) if (e.type === 1 || e.type === 2 || e.type === 4 || e.type === 5) stampEdge(e, 2, c => { bSeed[c] = e.type; });
+    const q2 = [];
+    for (let c = 0; c < N; c++) if (bSeed[c] && outer[c]) { bType[c] = bSeed[c]; q2.push(c); }
+    for (let hd = 0; hd < q2.length; hd++) {
+        const c = q2[hd], t = bType[c];
+        for (const n of nb(c)) if (outer[n] && !bType[n] && (bSeed[n] === 0 || bSeed[n] === t)) { bType[n] = t; q2.push(n); }
+    }
+
+    // 7) Coeficientes (W/(m·K)) de cada celda conductora con sus 4 vecinos
+    const solid = []; for (let c = 0; c < N; c++) if (kGrid[c] > 0) solid.push(c);
+    const S = solid.length;
+    if (!S) throw new Error('No hay celdas conductoras.');
+    const nIdx = new Int32Array(S * 4).fill(-1), G = new Float64Array(S * 4), Tb = new Float64Array(S * 4), bT = new Uint8Array(S * 4);
+    const rsOf = t => t === 1 ? Rs.ext : t === 5 ? Rs.intRed : t === 6 ? Rs.vent : Rs.int;
+    // Arista del contorno del modelo más cercana a una cara (decide el tipo en esquinas y planos de corte)
+    const E = p.boundaryEdges, nE = E.length;
+    const ebx = new Float64Array(nE * 4), etp = new Uint8Array(nE);
+    E.forEach((e, k) => { ebx[k * 4] = e.p1.x; ebx[k * 4 + 1] = e.p1.y; ebx[k * 4 + 2] = e.p2.x; ebx[k * 4 + 3] = e.p2.y; etp[k] = e.type; });
+    const bucket = new Map(), bs = 4 * h, key = (a, b) => a + ',' + b;
+    for (let k = 0; k < nE; k++) {
+        const ax = Math.floor(Math.min(ebx[k * 4], ebx[k * 4 + 2]) / bs), bx = Math.floor(Math.max(ebx[k * 4], ebx[k * 4 + 2]) / bs);
+        const ay = Math.floor(Math.min(ebx[k * 4 + 1], ebx[k * 4 + 3]) / bs), by = Math.floor(Math.max(ebx[k * 4 + 1], ebx[k * 4 + 3]) / bs);
+        for (let u = ax; u <= bx; u++) for (let v = ay; v <= by; v++) { const kk = key(u, v); if (!bucket.has(kk)) bucket.set(kk, []); bucket.get(kk).push(k); }
+    }
+    const nearestType = (mx, my) => {
+        let best = Infinity, bt = -1; const u0 = Math.floor(mx / bs), v0 = Math.floor(my / bs);
+        for (let u = u0 - 1; u <= u0 + 1; u++) for (let v = v0 - 1; v <= v0 + 1; v++) {
+            const lst = bucket.get(key(u, v)); if (!lst) continue;
+            for (const k of lst) {
+                const x1 = ebx[k * 4], y1 = ebx[k * 4 + 1], dx = ebx[k * 4 + 2] - x1, dy = ebx[k * 4 + 3] - y1, l2 = dx * dx + dy * dy;
+                const t = l2 > 0 ? Math.max(0, Math.min(1, ((mx - x1) * dx + (my - y1) * dy) / l2)) : 0;
+                const dd = Math.hypot(mx - (x1 + t * dx), my - (y1 + t * dy));
+                if (dd < best - 1e-12) { best = dd; bt = etp[k]; }
+            }
+        }
+        return best <= h ? bt : -1;
+    };
+    let nExt = 0, nInt = 0;
+    const OFF = [[-0.5, 0], [0.5, 0], [0, -0.5], [0, 0.5]];
+    for (let s = 0; s < S; s++) {
+        const c = solid[s], i = (c / nx) | 0, j = c - i * nx, k = kGrid[c];
+        const ns = [j > 0 ? c - 1 : -1, j < nx - 1 ? c + 1 : -1, i > 0 ? c - nx : -1, i < ny - 1 ? c + nx : -1];
+        for (let d = 0; d < 4; d++) {
+            const n = ns[d], b = s * 4 + d; if (n < 0) continue;
+            if (kGrid[n] > 0) { G[b] = 2 * k * kGrid[n] / (k + kGrid[n]); nIdx[b] = n; continue; }
+            let t = bType[n];
+            if (t !== 6 && (outer[n] || blocker[n])) {
+                const nt = nearestType(x0 + (j + 0.5 + OFF[d][0]) * h, y0 + (i + 0.5 + OFF[d][1]) * h);
+                if (nt === 3) t = 0; else if (nt > 0) t = nt; else if (blocker[n]) t = 0;
+            }
+            if (t) {
+                G[b] = hm / (rsOf(t) + hm / (2 * k)); Tb[b] = (t === 1 || t === 6) ? te : ti; bT[b] = t;
+                if (t === 1 || t === 6) nExt++; else nInt++;
+            }
+        }
+    }
+    if (!nExt) throw new Error('El contorno EXTERIOR no toca ninguna superficie del modelo.');
+    if (!nInt) throw new Error('El contorno INTERIOR no toca ninguna superficie del modelo.');
+
+    const fluxes = () => {
+        let pin = 0, pout = 0, meas = 0, tsMin = Infinity, tsAt = -1, tsDir = -1;
+        for (let s = 0; s < S; s++) for (let d = 0; d < 4; d++) {
+            const b = s * 4 + d, t = bT[b]; if (!t) continue;
+            const c = solid[s], qv = G[b] * (Tb[b] - T[c]);
+            if (t === 1 || t === 6) pout -= qv;
+            else {
+                pin += qv; if (t === 2 || t === 5) meas += qv;
+                const ts = T[c] + qv / (2 * kGrid[c]);
+                if (ts < tsMin) { tsMin = ts; tsAt = c; tsDir = d; }
+            }
+        }
+        return { pin, pout, meas, tsMin, tsAt, tsDir };
+    };
+    // 8) Sistema lineal simétrico definido positivo → gradiente conjugado precondicionado (Jacobi)
+    //    Criterio: residuo relativo ≤ tol (1e-10 por defecto) y balance energético < 1e-4 (ISO 10211)
+    const T = new Float64Array(N);
+    if (p.T0 && p.T0.length === N) T.set(p.T0); else T.fill((te + ti) / 2);
+    const sOf = new Int32Array(N).fill(-1); for (let s = 0; s < S; s++) sOf[solid[s]] = s;
+    const nS = new Int32Array(S * 4).fill(-1), diag = new Float64Array(S), rhs = new Float64Array(S);
+    for (let s = 0; s < S; s++) for (let d = 0; d < 4; d++) {
+        const b = s * 4 + d, g = G[b]; if (g === 0) continue;
+        diag[s] += g;
+        if (nIdx[b] >= 0) nS[b] = sOf[nIdx[b]]; else rhs[s] += g * Tb[b];
+    }
+    const x = new Float64Array(S); for (let s = 0; s < S; s++) x[s] = T[solid[s]];
+    const Ax = (v, out) => {
+        for (let s = 0; s < S; s++) {
+            const b = s * 4; let acc = diag[s] * v[s];
+            for (let d = 0; d < 4; d++) { const n = nS[b + d]; if (n >= 0) acc -= G[b + d] * v[n]; }
+            out[s] = acc;
+        }
+    };
+    const r = new Float64Array(S), z = new Float64Array(S), pv = new Float64Array(S), Ap = new Float64Array(S);
+    Ax(x, Ap);
+    let bn = 0; for (let s = 0; s < S; s++) { r[s] = rhs[s] - Ap[s]; bn += rhs[s] * rhs[s]; }
+    bn = Math.sqrt(bn) || 1;
+    let rz = 0; for (let s = 0; s < S; s++) { z[s] = r[s] / diag[s]; pv[s] = z[s]; rz += r[s] * z[s]; }
+    const maxIter = p.maxIter || 50000, tol = p.tolRes || 1e-10;
+    let it = 0, relRes = 1, maxDelta = 0, balance = Infinity, converged = false, fl = null;
+    const sync = () => { for (let s = 0; s < S; s++) T[solid[s]] = x[s]; };
+    while (it < maxIter) {
+        Ax(pv, Ap);
+        let pAp = 0; for (let s = 0; s < S; s++) pAp += pv[s] * Ap[s];
+        if (!(pAp > 0)) break;
+        const alpha = rz / pAp; let rn = 0;
+        for (let s = 0; s < S; s++) { x[s] += alpha * pv[s]; r[s] -= alpha * Ap[s]; rn += r[s] * r[s]; }
+        it++;
+        relRes = Math.sqrt(rn) / bn;
+        if (relRes < tol) break;
+        let rzN = 0; for (let s = 0; s < S; s++) { z[s] = r[s] / diag[s]; rzN += r[s] * z[s]; }
+        const beta = rzN / rz; rz = rzN;
+        for (let s = 0; s < S; s++) pv[s] = z[s] + beta * pv[s];
+        if (onProgress && it % 100 === 0) onProgress({ iter: it, relRes });
+    }
+    sync();
+    maxDelta = relRes;
+    fl = fluxes();
+    balance = Math.abs(fl.pin - fl.pout) / ((Math.abs(fl.pin) + Math.abs(fl.pout)) / 2 || 1);
+    converged = relRes < tol * 10 && balance < 1e-4;
+    let tsX = null, tsY = null;
+    if (fl.tsAt >= 0) {
+        const i = (fl.tsAt / nx) | 0, j = fl.tsAt - i * nx, off = [[-0.5, 0], [0.5, 0], [0, -0.5], [0, 0.5]][fl.tsDir];
+        tsX = x0 + (j + 0.5 + off[0]) * h; tsY = y0 + (i + 0.5 + off[1]) * h;
+    }
+    return {
+        T, kGrid, grid: { nx, ny, h, x0, y0 }, iterations: it, relRes, balance, converged,
+        phiIn: fl.pin, phiOut: fl.pout, phiMeas: fl.meas, L2D: fl.meas / dT,
+        tsiMin: fl.tsAt >= 0 ? fl.tsMin : ti, tsiMinX: tsX, tsiMinY: tsY,
+        fRsi: fl.tsAt >= 0 ? (fl.tsMin - te) / dT : 1, cavities, cells: S
+    };
+}
+
+// ─── Análisis completo: U con Rsi 0,13/0,20 · fRsi con Rsi 0,25 · comprobación de malla ───
+function AT_analyze(p, onProgress) {
+    const prog = (stage) => (s) => onProgress && onProgress(Object.assign({ stage }, s));
+    const rsU = Object.assign({}, AT_RS_U, p.RsU || {}), rsF = Object.assign({}, AT_RS_FRSI, p.RsF || {});
+    const u = AT_solve(Object.assign({}, p, { Rs: rsU }), prog('U'));
+    const f = AT_solve(Object.assign({}, p, { Rs: rsF, T0: u.T }), prog('fRsi'));
+    const out = {
+        version: AT_VERSION, L2D: u.L2D, U: p.lp > 0 ? u.L2D / p.lp : null, lp: p.lp,
+        fRsi: f.fRsi, tsiMin: f.tsiMin, tsiMinX: f.tsiMinX, tsiMinY: f.tsiMinY,
+        fRsi013: u.fRsi, tsiMin013: u.tsiMin,
+        conv: { U: { it: u.iterations, relRes: u.relRes, balance: u.balance, ok: u.converged }, F: { it: f.iterations, relRes: f.relRes, balance: f.balance, ok: f.converged } },
+        cavities: u.cavities, grid: u.grid, cells: u.cells, T: u.T, kGrid: u.kGrid, TF: f.T,
+        rsU, rsF
+    };
+    if (p.psiRefs && p.psiRefs.length) {
+        const sum = p.psiRefs.reduce((a, r) => a + (r.U || 0) * (r.l_mm || 0) / 1000, 0);
+        out.psi = u.L2D - sum; out.psiRefSum = sum;
+    }
+    if (p.meshCheck) {
+        const c = AT_solve(Object.assign({}, p, { Rs: rsU, res: Math.max(50, Math.round(p.res / 2)) }), prog('Malla'));
+        out.mesh = { resCoarse: Math.round(p.res / 2), L2Dcoarse: c.L2D, change: Math.abs(u.L2D - c.L2D) / Math.abs(u.L2D) };
+    }
+    return out;
+}
+
+// ============================================================================
+// BATERÍA DE VERIFICACIÓN (casos con solución exacta conocida)
+// ============================================================================
+function AT_rect(x1, y1, x2, y2) { return [{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }]; }
+function AT_edge(x1, y1, x2, y2, type) { return { p1: { x: x1, y: y1 }, p2: { x: x2, y: y2 }, type }; }
+function AT_valAt(r, x, y) { const g = r.grid, j = Math.floor((x - g.x0) / g.h), i = Math.floor((y - g.y0) / g.h); return r.T[i * g.nx + j]; }
+function AT_interp(r, x, y) { // bilineal entre centros de celda
+    const g = r.grid, fx = (x - g.x0) / g.h - 0.5, fy = (y - g.y0) / g.h - 0.5, j = Math.floor(fx), i = Math.floor(fy), a = fx - j, b = fy - i;
+    const v = (ii, jj) => r.T[ii * g.nx + jj];
+    return (1 - a) * (1 - b) * v(i, j) + a * (1 - b) * v(i, j + 1) + (1 - a) * b * v(i + 1, j) + a * b * v(i + 1, j + 1);
+}
+
+function AT_runVerification(onProgress) {
+    const out = [];
+    const tick = (name) => onProgress && onProgress({ test: name });
+    const ZERO = { ext: 1e-9, int: 1e-9, intRed: 1e-9, vent: 1e-9 };
+
+    // V1 · Muro multicapa 1D: U exacta = 1/(Rsi + Σd/λ + Rse); fRsi exacta = 1 − U'·Rsi(0,25)
+    tick('V1');
+    {
+        const layers = [{ d: 115, k: 0.87 }, { d: 80, k: 0.039 }, { d: 15, k: 0.13 }];
+        const mats = layers.map(l => ({ k: l.k, kind: 'solid' })); let x = 0; const polys = [];
+        layers.forEach((l, i) => { polys.push({ pts: AT_rect(x, 0, x + l.d, 200), matIdx: i }); x += l.d; });
+        const edges = [AT_edge(0, 0, 0, 200, 1), AT_edge(210, 0, 210, 200, 2), AT_edge(0, 200, 210, 200, 3), AT_edge(0, 0, 210, 0, 3)];
+        const base = { polygons: polys, materials: mats, boundaryEdges: edges, bounds: { minX: -10, maxX: 220, minY: -15, maxY: 215 }, res: 460, te: 0, ti: 20, emiss: 0.9, flowDir: 'h', lp: 0.2 };
+        const R = layers.reduce((a, l) => a + l.d / 1000 / l.k, 0);
+        const Uex = 1 / (0.13 + R + 0.04), U25 = 1 / (0.25 + R + 0.04), fex = 1 - U25 * 0.25;
+        const a = AT_analyze(base);
+        out.push({ id: 'V1a', name: 'Muro multicapa 1D · U (Rsi 0,13 / Rse 0,04)', calc: a.U, ref: Uex, unit: 'W/m²K', err: Math.abs(a.U - Uex) / Uex, tol: 0.001, rel: true, balance: a.conv.U.balance });
+        out.push({ id: 'V1b', name: 'Muro multicapa 1D · fRsi (Rsi 0,25)', calc: a.fRsi, ref: fex, unit: '–', err: Math.abs(a.fRsi - fex), tol: 0.002, rel: false, balance: a.conv.F.balance });
+        const psiRes = AT_analyze(Object.assign({}, base, { psiRefs: [{ U: Uex, l_mm: 200 }] }));
+        out.push({ id: 'V1c', name: 'Ψ de un muro homogéneo respecto a sí mismo (debe ser 0)', calc: psiRes.psi, ref: 0, unit: 'W/mK', err: Math.abs(psiRes.psi), tol: 0.0005, rel: false, balance: psiRes.conv.U.balance });
+    }
+
+    // V2 · Bandas paralelas al flujo con Rs≈0: L2D exacto = Σ λi·bi / d
+    tick('V2');
+    {
+        const mats = [{ k: 0.035, kind: 'solid' }, { k: 0.13, kind: 'solid' }];
+        const polys = [{ pts: AT_rect(0, 0, 100, 60), matIdx: 0 }, { pts: AT_rect(0, 60, 100, 100), matIdx: 1 }];
+        const edges = [AT_edge(0, 0, 0, 100, 1), AT_edge(100, 0, 100, 100, 2), AT_edge(0, 100, 100, 100, 3), AT_edge(0, 0, 100, 0, 3)];
+        const r = AT_solve({ polygons: polys, materials: mats, boundaryEdges: edges, bounds: { minX: -10, maxX: 110, minY: -10, maxY: 110 }, res: 480, te: 0, ti: 20, emiss: 0.9, flowDir: 'h', Rs: ZERO });
+        const ex = (0.035 * 0.06 + 0.13 * 0.04) / 0.1;
+        out.push({ id: 'V2', name: 'Bandas paralelas al flujo (2 materiales, Rs≈0) · L2D', calc: r.L2D, ref: ex, unit: 'W/mK', err: Math.abs(r.L2D - ex) / ex, tol: 0.002, rel: true, balance: r.balance });
+    }
+
+    // V3 · Conducción 2D pura (Laplace): cuadrado λ=1, cara superior 20 °C, resto 0 °C (Rs≈0).
+    // Solución analítica por serie de Fourier; en el centro T = ΔT/4 exacto. Criterio: |ΔT| ≤ 0,1 K (como ISO 10211).
+    tick('V3');
+    {
+        const a = 100;
+        const polys = [{ pts: AT_rect(0, 0, a, a), matIdx: 0 }];
+        const edges = [AT_edge(0, a, a, a, 2), AT_edge(0, 0, a, 0, 1), AT_edge(0, 0, 0, a, 1), AT_edge(a, 0, a, a, 1)];
+        const r = AT_solve({ polygons: polys, materials: [{ k: 1, kind: 'solid' }], boundaryEdges: edges, bounds: { minX: -5, maxX: a + 5, minY: -5, maxY: a + 5 }, res: 440, te: 0, ti: 20, emiss: 0.9, flowDir: 'h', Rs: ZERO });
+        const series = (x, y) => { let s = 0; for (let n = 1; n < 400; n += 2) { const t = n * Math.PI; s += 4 / t * Math.sin(t * x / a) * Math.exp(t * (y - a) / a) * (1 - Math.exp(-2 * t * y / a)) / (1 - Math.exp(-2 * t)); } return 20 * s; };
+        const pts = [[50, 50], [25, 75], [50, 90], [75, 25], [10, 50]];
+        let worst = 0, worstP = null;
+        for (const [x, y] of pts) { const d = Math.abs(AT_interp(r, x, y) - series(x, y)); if (d > worst) { worst = d; worstP = [x, y]; } }
+        out.push({ id: 'V3a', name: 'Laplace 2D · T en el centro (exacto ΔT/4 = 5,000 °C)', calc: AT_interp(r, 50, 50), ref: 5, unit: '°C', err: Math.abs(AT_interp(r, 50, 50) - 5), tol: 0.1, rel: false, balance: r.balance });
+        out.push({ id: 'V3b', name: 'Laplace 2D · máx. desviación en 5 puntos vs serie de Fourier (peor: ' + worstP.join(',') + ' mm)', calc: worst, ref: 0, unit: 'K', err: worst, tol: 0.1, rel: false, balance: r.balance });
+    }
+
+    // V4 · Ecuaciones de cavidad: comprobación de implementación contra cálculo manual
+    tick('V4');
+    {
+        const cases = [
+            { d: 20, b: 40, e: 0.9, dir: 'h', ref: 0.099507 },
+            { d: 3, b: 40, e: 0.9, dir: 'h', ref: 0.037162 },
+            { d: 40, b: 4, e: 0.9, dir: 'h', ref: 0.113312 },
+            { d: 190, b: 190, e: 0.9, dir: 'h', ref: 0.863875 },
+            { d: 20, b: 40, e: 0.9, dir: 'up', ref: 0.117173 },
+            { d: 20, b: 40, e: 0.9, dir: 'down', ref: 0.093052 }
+        ];
+        let worst = 0;
+        cases.forEach(c => { const r = AT_cavityLambda(c.d, c.b, c.d * c.b, c.e, c.dir, 10); worst = Math.max(worst, Math.abs(r.lambdaEq - c.ref) / c.ref); });
+        out.push({ id: 'V4', name: 'λeq de cavidad: 6 casos (horizontal, estrecha, b<5 mm, cámara Ø190, ascendente, descendente) vs cálculo manual', calc: worst, ref: 0, unit: 'err. rel.', err: worst, tol: 0.0001, rel: false, balance: null });
+    }
+
+    // V5 · Cavidad integrada en el solver: OSB 15 | aire 20 mm | OSB 15, flujo horizontal → serie exacta
+    tick('V5');
+    {
+        const mats = [{ k: 0.13, kind: 'solid' }, { k: 0, kind: 'cav_unvent' }];
+        const polys = [{ pts: AT_rect(0, 0, 15, 40), matIdx: 0 }, { pts: AT_rect(15, 0, 35, 40), matIdx: 1 }, { pts: AT_rect(35, 0, 50, 40), matIdx: 0 }];
+        const edges = [AT_edge(0, 0, 0, 40, 1), AT_edge(50, 0, 50, 40, 2), AT_edge(0, 40, 50, 40, 3), AT_edge(0, 0, 50, 0, 3)];
+        const r = AT_solve({ polygons: polys, materials: mats, boundaryEdges: edges, bounds: { minX: -5, maxX: 55, minY: -10, maxY: 50 }, res: 480, te: 0, ti: 20, emiss: 0.9, flowDir: 'h', dTcav: 10, Rs: AT_RS_U });
+        const lam = AT_cavityLambda(20, 40, 800, 0.9, 'h', 10).lambdaEq;
+        const Uex = 1 / (0.13 + 0.04 + 2 * 0.015 / 0.13 + 0.02 / lam), L2Dex = Uex * 0.04;
+        out.push({ id: 'V5', name: 'Cavidad no ventilada dentro del solver (OSB|aire 20 mm|OSB) · L2D', calc: r.L2D, ref: L2Dex, unit: 'W/mK', err: Math.abs(r.L2D - L2Dex) / L2Dex, tol: 0.002, rel: true, balance: r.balance });
+    }
+
+    // V6 · Isla (región anidada): un núcleo de 20×20 mm de XPS dentro de madera; debe tomar λ del núcleo
+    tick('V6');
+    {
+        const mats = [{ k: 0.13, kind: 'solid' }, { k: 0.034, kind: 'solid' }];
+        const polys = [{ pts: AT_rect(0, 0, 60, 60), matIdx: 0 }, { pts: AT_rect(20, 20, 40, 40), matIdx: 1 }];
+        const edges = [AT_edge(0, 0, 0, 60, 1), AT_edge(60, 0, 60, 60, 2), AT_edge(0, 60, 60, 60, 3), AT_edge(0, 0, 60, 0, 3)];
+        const r = AT_solve({ polygons: polys, materials: mats, boundaryEdges: edges, bounds: { minX: -5, maxX: 65, minY: -5, maxY: 65 }, res: 280, te: 0, ti: 20, emiss: 0.9, flowDir: 'h', Rs: AT_RS_U });
+        const k = AT_valAt({ T: r.kGrid, grid: r.grid }, 30, 30);
+        out.push({ id: 'V6', name: 'Región anidada (isla) toma su propio material · λ en el centro', calc: k, ref: 0.034, unit: 'W/mK', err: Math.abs(k - 0.034), tol: 1e-9, rel: false, balance: r.balance });
+    }
+
+    out.forEach(o => { o.pass = o.err <= o.tol && (o.balance === null || o.balance < 1e-4); });
+    return out;
+}
+
+if (typeof module !== 'undefined') module.exports = { AT_solve, AT_analyze, AT_cavityLambda, AT_runVerification, AT_rasterize, AT_VERSION };
+
+</script>
+<script>
+// =========================== APLICACIÓN PRINCIPAL ===========================
+const App = (() => {
+    // ─── CONSTANTES Y CATÁLOGO ───
+    // kind: 'solid' | 'cav_unvent' (λeq ISO 10077-2) | 'cav_slight' (2·λeq) | 'cav_vent' (ambiente exterior) | 'unassigned'
+    const materials = [
+        { name: "— Sin asignar —", k: 0, color: "#e0e0e0", kind: 'unassigned' },
+        { name: "Cavidad aire NO ventilada (λeq ISO 10077-2)", k: 0, color: "#ecf0f1", kind: 'cav_unvent' },
+        { name: "Cavidad aire ligeramente ventilada (2·λeq)", k: 0, color: "#d5dbdb", kind: 'cav_slight' },
+        { name: "Cavidad aire BIEN ventilada (= exterior)", k: 0, color: "#b3e5fc", kind: 'cav_vent' },
+        { name: "Aluminio", k: 160.0, color: "#95a5a6", kind: 'solid' },
+        { name: "Acero (Carbono)", k: 50.0, color: "#546e7a", kind: 'solid' },
+        { name: "Acero Inoxidable", k: 17.0, color: "#b0bec5", kind: 'solid' },
+        { name: "Poliamida 25% FV", k: 0.30, color: "#d35400", kind: 'solid' },
+        { name: "PVC Rígido", k: 0.17, color: "#9b59b6", kind: 'solid' },
+        { name: "EPDM / Juntas", k: 0.25, color: "#2c3e50", kind: 'solid' },
+        { name: "Silicona", k: 0.35, color: "#00bcd4", kind: 'solid' },
+        { name: "Madera Blanda", k: 0.13, color: "#d3a36a", kind: 'solid' },
+        { name: "Madera Dura", k: 0.18, color: "#8d6e63", kind: 'solid' },
+        { name: "Tablero OSB", k: 0.13, color: "#c9a227", kind: 'solid' },
+        { name: "Vidrio Sódico", k: 1.0, color: "#81d4fa", kind: 'solid' },
+        { name: "Ladrillo Macizo (CTE)", k: 0.87, color: "#d84315", kind: 'solid' },
+        { name: "Aislante XPS (CTE)", k: 0.034, color: "#f1c40f", kind: 'solid' },
+        { name: "Aislante EPS (CTE)", k: 0.039, color: "#ffee58", kind: 'solid' },
+        { name: "Poliuretano PUR (CTE)", k: 0.028, color: "#f39c12", kind: 'solid' },
+        { name: "Lana Mineral MW (CTE)", k: 0.035, color: "#a1887f", kind: 'solid' }
+    ];
+    const migrateMaterial = (m) => {
+        if (m.kind) return m;
+        const n = (m.name || '').toLowerCase();
+        const air = n.includes('cámara aire') || n.includes('cavidad');
+        if (air && n.includes('bien')) return Object.assign(m, { kind: 'cav_vent' });
+        if (air && n.includes('lig')) return Object.assign(m, { kind: 'cav_slight' });
+        if (air) return Object.assign(m, { kind: 'cav_unvent' });
+        return Object.assign(m, { kind: 'solid' });
+    };
+    // ─── WORKSPACE FACTORY ───
+    const createWS = (name) => ({
+        name, polygons: [], boundaryEdges: [], boundaryAdj: [],
+        minX: 0, maxX: 0, minY: 0, maxY: 0, cropRect: null, calcBounds: null,
+        zoomLevel: 1, offsetX: 0, offsetY: 0, baseScale: 1,
+        T: null, kGrid: null, showThermalMap: false, showIsotherms: false,
+        lastU: 0, lastFlux: 0, lastL2D: 0, lastFRsi: 0, lastTsiMin: 0,
+        lastTsiMinX: null, lastTsiMinY: null, lastAlgo: "FDM · gradiente conjugado (v2)",
+        results: null, TF: null,
+        settings: { tol: 0.1, Lp: 100, tExt: 0, tInt: 20, res: 400, emiss: 0.90, flowDir: 'h', dTcav: 10, rsVent: 0.13, fRsiMin: 0.70, meshCheck: false, psi: [] }
+    });
+
+    // ─── ESTADO GLOBAL ───
+    let workspaces = [createWS("Perfil 1")], currentWsIdx = 0, wsCounter = 1;
+    let ws = () => workspaces[currentWsIdx];
+    let polygons = [], boundaryEdges = [], boundaryAdj = [];
+    let minX, maxX, minY, maxY, cropRect, calcBounds, zoomLevel = 1, offsetX = 0, offsetY = 0, baseScale = 1;
+    let T = null, kGrid = null, showThermalMap = false, showIsotherms = false;
+    let lastU = 0, lastFlux = 0, lastL2D = 0, lastFRsi = 0, lastTsiMin = 0, lastTsiMinX = null, lastTsiMinY = null, lastAlgo = "FDM Métrico";
+    let results = null, TF = null, fieldMode = 'F';
+    let selectedPoly = -1, hoveredPolyIdx = -1, hoveredEdgeIdx = -1, editMode = 'MATERIAL';
+    let isDragging = false, dragStartX = 0, dragStartY = 0, hasDragged = false;
+    let isCropping = false, cropStartX = 0, cropStartY = 0;
+    let autoBoundaryState = 0;
+    let tabToDelete = null;
+    let solverWorker = null;
+    let workerTimeout = null;
+    const canvas = document.getElementById('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+    // ─── UTILIDADES ───
+    const $ = id => document.getElementById(id);
+    const getVal = (id, fallback) => { const el = $(id); if (!el) return fallback; const v = parseFloat(String(el.value).replace(',', '.')); return isNaN(v) ? fallback : v; };
+    const fmt = (v, n = 3) => (v === null || v === undefined || !isFinite(v)) ? '—' : v.toFixed(n).replace('.', ',');
+    const readPsi = () => Array.from(document.querySelectorAll('.psi-row')).map(r => ({ U: parseFloat(r.querySelector('.psiU').value), l_mm: parseFloat(r.querySelector('.psiL').value) }));
+    const setStatus = (msg, type = 'info') => {
+        const st = $('statusText'), bar = $('status');
+        if (st) st.textContent = msg;
+        if (bar) {
+            bar.className = `status-bar ${type}`;
+            const icons = { error: 'fa-exclamation-triangle', success: 'fa-check-circle', info: 'fa-info-circle' };
+            const icon = bar.querySelector('i'); if (icon) icon.className = `fas ${icons[type] || icons.info}`;
+        }
+    };
+
+    // ─── SYNC STATE ←→ WORKSPACE ───
+    const saveState = () => {
+        const w = ws(); if (!w) return;
+        Object.assign(w, { polygons, boundaryEdges, boundaryAdj, minX, maxX, minY, maxY, cropRect, calcBounds, zoomLevel, offsetX, offsetY, baseScale, T, kGrid, showThermalMap, showIsotherms, lastU, lastFlux, lastL2D, lastFRsi, lastTsiMin, lastTsiMinX, lastTsiMinY, lastAlgo, results, TF });
+        w.settings = { tol: getVal('tolInput', 0.1), Lp: getVal('LpInput', 100), tExt: getVal('tExt', 0), tInt: getVal('tInt', 20), res: parseInt($('gridRes').value) || 400, emiss: getVal('emissInput', 0.9),
+            flowDir: $('flowDir').value, dTcav: getVal('dTcav', 10), rsVent: getVal('rsVent', 0.13), fRsiMin: getVal('fRsiMin', 0.70), meshCheck: $('meshCheck').checked, psi: readPsi() };
+    };
+
+    const loadState = (idx, skipSave = false) => {
+        if (!skipSave) saveState();
+        currentWsIdx = idx; const w = ws();
+        ({ polygons, boundaryEdges, boundaryAdj, minX, maxX, minY, maxY, cropRect, calcBounds, zoomLevel, offsetX, offsetY, baseScale, T, kGrid, showThermalMap, showIsotherms, lastU, lastFlux, lastL2D, lastFRsi, lastTsiMin, lastTsiMinX, lastTsiMinY, lastAlgo } = w);
+        results = w.results || null; TF = w.TF || null;
+        if (showThermalMap && (!results || !T)) showThermalMap = false;
+        if (w.settings) {
+            $('tolInput').value = w.settings.tol; $('LpInput').value = w.settings.Lp;
+            $('tExt').value = w.settings.tExt; $('tInt').value = w.settings.tInt;
+            $('gridRes').value = w.settings.res; $('emissInput').value = w.settings.emiss;
+            const st = w.settings;
+            $('flowDir').value = st.flowDir || 'h'; $('dTcav').value = st.dTcav ?? 10; $('rsVent').value = st.rsVent ?? 0.13; $('fRsiMin').value = st.fRsiMin ?? 0.70; $('meshCheck').checked = !!st.meshCheck;
+            document.querySelectorAll('.psi-row').forEach((r, i) => { const v = (st.psi || [])[i] || {}; r.querySelector('.psiU').value = isFinite(v.U) ? v.U : ''; r.querySelector('.psiL').value = isFinite(v.l_mm) ? v.l_mm : ''; });
+        }
+        updateResultUI(); updateCalcButton(); renderTabs(); draw(); updateLegendUI();
+    };
+
+    // ─── ACTUALIZACIÓN DE UI ───
+    const updateCalcButton = () => { $('calcBtn').disabled = polygons.length === 0; };
+    const resultSummaryText = () => {
+        if (!results) return '';
+        const r = results, L = [];
+        L.push(`Aislantherm v${r.version} · ${ws().name}`);
+        L.push(`U = ${fmt(r.U)} W/(m²K)  (b = ${fmt(r.lp * 1000, 1)} mm; Rsi ${fmt(r.rsU.int, 2)}/${fmt(r.rsU.intRed, 2)}, Rse ${fmt(r.rsU.ext, 2)})`);
+        L.push(`L2D = ${fmt(r.L2D, 4)} W/(m·K)`);
+        if (r.psi !== undefined) L.push(`Ψ = ${fmt(r.psi, 4)} W/(m·K)  (Σ U·l = ${fmt(r.psiRefSum, 4)})`);
+        L.push(`fRsi(0,25) = ${fmt(r.fRsi)}  ·  Tsi,min = ${fmt(r.tsiMin, 2)} °C  (θi ${fmt(r.ti, 1)} / θe ${fmt(r.te, 1)} °C)`);
+        L.push(`Convergencia U: ${r.conv.U.it} it, residuo ${r.conv.U.relRes.toExponential(1)}, balance ${r.conv.U.balance.toExponential(1)} · fRsi: ${r.conv.F.it} it, balance ${r.conv.F.balance.toExponential(1)}`);
+        if (r.mesh) L.push(`Malla: ${r.grid.nx}×${r.grid.ny} (h=${fmt(r.grid.h, 3)} mm); con resolución ${r.mesh.resCoarse}: ΔL2D = ${fmt(r.mesh.change * 100, 2)} %`);
+        r.cavities.forEach(c => L.push(`Cavidad ${c.label}: ${c.kind}, ${fmt(c.dFlow_mm, 1)}×${fmt(c.bPerp_mm, 1)} mm, λeq = ${fmt(c.lambdaEq, 4)} W/(m·K)`));
+        return L.join('\n');
+    };
+    const updateResultUI = () => {
+        const res = $('result'), back = $('btnBackToEdit'), iso = $('btnToggleIso'), fld = $('btnToggleField'), cp = $('btnCopyRes');
+        if (showThermalMap && results) {
+            const r = results, fmin = getVal('fRsiMin', 0.70), okF = r.fRsi >= fmin - 1e-12;
+            const convOk = r.conv.U.ok && r.conv.F.ok, meshOk = !r.mesh || r.mesh.change < 0.01;
+            let warn = '';
+            if (!convOk) warn += `<div class="errbox"><b>Cálculo NO convergido.</b> Residuo/balance fuera de criterio (balance U ${r.conv.U.balance.toExponential(1)}, fRsi ${r.conv.F.balance.toExponential(1)}; criterio &lt; 1·10⁻⁴). No uses estos valores.</div>`;
+            if (r.mesh && !meshOk) warn += `<div class="warn"><b>Malla insuficiente:</b> L2D varía ${fmt(r.mesh.change * 100, 2)} % al reducir la resolución (criterio ISO 10211 &lt; 1 %). Aumenta la resolución.</div>`;
+            if (!r.U && r.U !== 0) warn += `<div class="warn">Introduce el ancho b para obtener U.</div>`;
+            const cavRows = r.cavities.map(c => `<tr><td>${c.label}</td><td>${{ cav_unvent: 'No ventilada', cav_slight: 'Lig. ventilada (×2)' }[c.kind] || c.kind}</td><td>${fmt(c.dFlow_mm, 1)} × ${fmt(c.bPerp_mm, 1)}</td><td>${fmt(c.dEq_mm, 1)} × ${fmt(c.bEq_mm, 1)}</td><td>${fmt(c.ha, 2)}</td><td>${fmt(c.hr, 2)}</td><td><b>${fmt(c.lambdaEq, 4)}</b></td></tr>`).join('');
+            res.style.display = 'block';
+            res.innerHTML = `${warn}
+            <div class="kpis">
+              <div class="kpi"><div class="kpi-l">U (U<sub>f</sub> / U<sub>sb</sub>)</div><div class="kpi-v">${fmt(r.U)} <small>W/(m²K)</small></div><div class="kpi-s">b = ${fmt(r.lp * 1000, 1)} mm · Rsi ${fmt(r.rsU.int, 2)} (red. ${fmt(r.rsU.intRed, 2)}) · Rse ${fmt(r.rsU.ext, 2)}</div></div>
+              <div class="kpi"><div class="kpi-l">L<sup>2D</sup></div><div class="kpi-v">${fmt(r.L2D, 4)} <small>W/(m·K)</small></div><div class="kpi-s">Flujo por los contornos de medición / Δθ</div></div>
+              <div class="kpi"><div class="kpi-l">Ψ lineal</div><div class="kpi-v">${r.psi !== undefined ? fmt(r.psi, 4) : '—'} <small>W/(m·K)</small></div><div class="kpi-s">${r.psi !== undefined ? 'Σ U·l = ' + fmt(r.psiRefSum, 4) + ' W/(m·K)' : 'Introduce referencias (apartado 5)'}</div></div>
+              <div class="kpi ${okF ? 'ok' : 'bad'}"><div class="kpi-l">f<sub>Rsi</sub> (Rsi 0,25)</div><div class="kpi-v">${fmt(r.fRsi)}</div><div class="kpi-s">T<sub>si,min</sub> = ${fmt(r.tsiMin, 1)} °C · ${okF ? '✔ cumple' : '✘ NO cumple'} ≥ ${fmt(fmin, 2)}</div></div>
+            </div>
+            <table class="det">
+              <tr><th style="width:34%">Comprobación</th><th>Resultado</th></tr>
+              <tr><td>Convergencia (U, Rsi 0,13)</td><td><span class="pill ${r.conv.U.ok ? 'ok' : 'ko'}">${r.conv.U.ok ? 'OK' : 'NO'}</span> ${r.conv.U.it} iteraciones · residuo ${r.conv.U.relRes.toExponential(1)} · balance ${r.conv.U.balance.toExponential(1)}</td></tr>
+              <tr><td>Convergencia (fRsi, Rsi 0,25)</td><td><span class="pill ${r.conv.F.ok ? 'ok' : 'ko'}">${r.conv.F.ok ? 'OK' : 'NO'}</span> ${r.conv.F.it} iteraciones · residuo ${r.conv.F.relRes.toExponential(1)} · balance ${r.conv.F.balance.toExponential(1)}</td></tr>
+              <tr><td>Independencia de malla</td><td>${r.mesh ? `<span class="pill ${meshOk ? 'ok' : 'ko'}">${meshOk ? 'OK' : 'NO'}</span> ΔL2D = ${fmt(r.mesh.change * 100, 2)} % (${r.grid.nx}×${r.grid.ny} frente a resolución ${r.mesh.resCoarse})` : '<span class="pill na">no comprobada</span> activa «Comprobar independencia de malla»'}</td></tr>
+              <tr><td>Malla</td><td>${r.grid.nx} × ${r.grid.ny} celdas · h = ${fmt(r.grid.h, 3)} mm · ${r.cells} celdas conductoras</td></tr>
+              <tr><td>fRsi con Rsi 0,13 (solo referencia)</td><td>${fmt(r.fRsi013)} · T<sub>si,min</sub> ${fmt(r.tsiMin013, 1)} °C</td></tr>
+            </table>
+            ${r.cavities.length ? `<table class="det" style="margin-top:10px"><tr><th>Cavidad</th><th>Tipo</th><th>d × b (mm)</th><th>Rect. equiv. (mm)</th><th>h<sub>a</sub></th><th>h<sub>r</sub></th><th>λ<sub>eq</sub> W/(m·K)</th></tr>${cavRows}</table>` : ''}`;
+            back.style.display = 'inline-flex'; iso.style.display = 'inline-flex'; fld.style.display = 'inline-flex'; cp.style.display = 'inline-flex';
+            iso.classList.toggle('active', showIsotherms);
+            $('fieldLabel').textContent = fieldMode === 'F' ? 'Campo: fRsi (Rsi 0,25)' : 'Campo: U (Rsi 0,13)';
+        } else {
+            res.style.display = 'none'; back.style.display = 'none'; iso.style.display = 'none'; fld.style.display = 'none'; cp.style.display = 'none'; iso.classList.remove('active');
+        }
+    };
+    const updateLegendUI = () => {
+        const usedMatIndices = new Set();
+        polygons.forEach(p => usedMatIndices.add(p.matIdx));
+
+        const usedBoundTypes = new Set();
+        boundaryEdges.forEach(e => {
+            if (e.type > 0) usedBoundTypes.add(e.type);
+        });
+
+        let legendHTML = '';
+        if (usedMatIndices.size === 0 && usedBoundTypes.size === 0) {
+            legendHTML = '<span style="font-size:0.75rem; color:#888;">El diseño actual está vacío. Importa un DXF para visualizar la leyenda.</span>';
+        } else {
+            Array.from(usedMatIndices).sort((a,b) => a-b).forEach(idx => {
+                const m = materials[idx];
+                if (m) {
+                    legendHTML += `
+                    <div style="display:flex; align-items:center; gap:8px; font-size:0.75rem; padding:6px 10px; border-radius:4px; border:1px solid #ddd; background:#fafafa; cursor:default;">
+                        <div class="legend-color" style="background:${m.color}"></div><span>${m.name}</span>
+                    </div>`;
+                }
+            });
+
+            if (usedBoundTypes.size > 0) {
+                legendHTML += `<div class="boundary-legend">`;
+                const boundLabels = { 1: {n:'Ext.', c:'#1976d2'}, 2: {n:'Int. medición', c:'#d32f2f'}, 3: {n:'Adiab.', c:'#757575'}, 4: {n:'Int. sec.', c:'#ff9800'}, 5: {n:'Int. Rsi 0,20', c:'#ad1457'} };
+                Array.from(usedBoundTypes).sort((a,b) => a-b).forEach(type => {
+                    if (boundLabels[type]) {
+                        legendHTML += `<span><span class="boundary-swatch" style="background:${boundLabels[type].c}"></span> ${boundLabels[type].n}</span>`;
+                    }
+                });
+                legendHTML += `</div>`;
+            }
+        }
+        $('legend').innerHTML = legendHTML;
+    };
+    const updateMaterialUI = () => {
+        const sel = $('matSelect'), current = sel.value;
+        sel.innerHTML = materials.map((m, i) => `<option value="${i}">${m.name}${m.kind === 'solid' ? ` (λ=${m.k})` : ''}</option>`).join('') + '<option value="CUSTOM">+ Nuevo Material...</option>';
+        if (current && parseInt(current) < materials.length) sel.value = current; else sel.value = "1";
+        updateLegendUI();
+    };
+
+    // ─── PESTAÑAS Y ELIMINACIÓN CON MODAL ───
+    const renderTabs = () => {
+        $('tabsContainer').innerHTML = workspaces.map((w, i) => `
+            <div class="tab-item ${i === currentWsIdx ? 'active' : ''}" onclick="App.switchTab(${i})">
+                ${w.T ? '<i class="fas fa-check-circle" style="color:#2e7d32"></i>' : '<i class="fas fa-drafting-compass"></i>'}
+                <span id="tab-name-${i}" class="tab-name" contenteditable="false"
+                    onblur="App.saveTabName(event,${i})"
+                    onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">${w.name}</span>
+                <button class="tab-icon-btn" onclick="event.stopPropagation();App.renameTab(${i})"><i class="fas fa-pencil-alt"></i></button>
+                ${workspaces.length > 1 ? `<button class="tab-icon-btn tab-close" onclick="App.removeTab(event,${i})"><i class="fas fa-times"></i></button>` : ''}
+            </div>`).join('');
+    };
+    const addTab = () => { saveState(); wsCounter++; workspaces.push(createWS("Perfil " + wsCounter)); loadState(workspaces.length - 1, true); };
+    const duplicateTab = () => { saveState(); wsCounter++; const src = ws(), keep = { T: src.T, TF: src.TF, kGrid: src.kGrid }; src.T = src.TF = src.kGrid = null; const clone = JSON.parse(JSON.stringify(src)); Object.assign(src, keep); clone.name = src.name + " (Copia)"; clone.showThermalMap = false; clone.showIsotherms = false; clone.results = null; workspaces.push(clone); loadState(workspaces.length - 1, true); };
+    
+    const removeTab = (e, idx) => {
+        e.stopPropagation();
+        if (workspaces.length === 1) return;
+        tabToDelete = idx;
+        $('confirmMessage').innerText = `¿Eliminar perfil "${workspaces[idx].name}"?`;
+        $('confirmModal').style.display = 'flex';
+    };
+
+    const executeRemoveTab = () => {
+        if (tabToDelete === null) return;
+        const idx = tabToDelete;
+        tabToDelete = null;
+        $('confirmModal').style.display = 'none';
+
+        if (idx !== currentWsIdx) saveState();
+        workspaces.splice(idx, 1);
+        if (idx < currentWsIdx) currentWsIdx--;
+        else if (currentWsIdx >= workspaces.length) currentWsIdx = workspaces.length - 1;
+        loadState(currentWsIdx, true);
+    };
+
+    const cancelRemoveTab = () => {
+        tabToDelete = null;
+        $('confirmModal').style.display = 'none';
+    };
+
+    const renameTab = (idx) => {
+        const span = document.getElementById('tab-name-' + idx);
+        if (span) { span.contentEditable = "true"; span.focus(); document.getSelection().selectAllChildren(span); }
+    };
+    const saveTabName = (e, idx) => {
+        const name = e.target.innerText.trim();
+        workspaces[idx].name = name || workspaces[idx].name;
+        e.target.innerText = workspaces[idx].name;
+        e.target.contentEditable = "false"; renderTabs();
+    };
+
+    // ─── HERRAMIENTAS Y MODOS ───
+    const switchMode = (mode, btnId, msg) => {
+        editMode = mode;
+        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+        $(btnId).classList.add('active');
+        $('matBrushContainer').style.display = mode === 'MATERIAL' ? 'flex' : 'none';
+        $('boundaryTools').style.display = mode === 'BOUNDARY' ? 'flex' : 'none';
+        $('cropHelpText').style.display = mode === 'CROP' ? 'block' : 'none';
+        $('panHelpText').style.display = mode === 'PAN' ? 'block' : 'none';
+        setStatus(msg); draw();
+    };
+    const setBrushMaterial = (idx) => {
+        if (editMode !== 'MATERIAL') switchMode('MATERIAL', 'btnModeMat', 'Modo Materiales');
+        $('matSelect').value = idx; setStatus(`Pincel: ${materials[idx].name}`);
+    };
+
+    // ─── TRANSFORMACIONES ───
+    const getTransform = () => {
+        const cw = canvas.width, ch = canvas.height, cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, s = baseScale * zoomLevel;
+        return { s, tx: x => offsetX + cw / 2 + (x - cx) * s, ty: y => offsetY + ch / 2 - (y - cy) * s };
+    };
+    const getWorld = (sx, sy) => {
+        const cw = canvas.width, ch = canvas.height, cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, s = baseScale * zoomLevel;
+        return { x: cx + (sx - offsetX - cw / 2) / s, y: cy - (sy - offsetY - ch / 2) / s };
+    };
+
+    // ─── RECÁLCULO DE LÍMITES ───
+    const recalcBounds = () => {
+        if (!polygons.length) return;
+        const all = polygons.flatMap(p => p.pts);
+        let rMinX = Math.min(...all.map(p => p.x)), rMaxX = Math.max(...all.map(p => p.x));
+        let rMinY = Math.min(...all.map(p => p.y)), rMaxY = Math.max(...all.map(p => p.y));
+        const w = rMaxX - rMinX || 10, h = rMaxY - rMinY || 10;
+        minX = rMinX - w * 0.15; maxX = rMaxX + w * 0.15;
+        minY = rMinY - h * 0.15; maxY = rMaxY + h * 0.15;
+        $('LpInput').value = Math.round(h);
+        baseScale = Math.min((canvas.width - 80) / (maxX - minX || 1), (canvas.height - 80) / (maxY - minY || 1));
+        zoomLevel = 1; offsetX = 0; offsetY = 0;
+    };
+    
+    // ─── AUTO BOUNDARIES ───
+    const applyAutoBoundaries = () => {
+        if (!polygons.length) {
+            setStatus('No hay geometría para asignar contornos.', 'error');
+            return;
+        }
+        let modified = false;
+        
+        let bMinX = Infinity, bMaxX = -Infinity, bMinY = Infinity, bMaxY = -Infinity;
+        boundaryEdges.forEach(e => {
+            bMinX = Math.min(bMinX, e.p1.x, e.p2.x);
+            bMaxX = Math.max(bMaxX, e.p1.x, e.p2.x);
+            bMinY = Math.min(bMinY, e.p1.y, e.p2.y);
+            bMaxY = Math.max(bMaxY, e.p1.y, e.p2.y);
+        });
+
+        const eps = Math.max(getVal('tolInput', 0.1) * 2, 0.5);
+
+        let startEdgeIdx = -1;
+        for (let i = 0; i < boundaryEdges.length; i++) {
+            const e = boundaryEdges[i];
+            if (Math.abs(e.p1.x - bMinX) <= eps || Math.abs(e.p2.x - bMinX) <= eps) {
+                startEdgeIdx = i; break;
+            }
+        }
+
+        const outerLoop = new Set();
+        if (startEdgeIdx !== -1) {
+            const q = [startEdgeIdx];
+            outerLoop.add(startEdgeIdx);
+            let head = 0;
+            while(head < q.length) {
+                const curr = q[head++];
+                boundaryAdj[curr].forEach(nxt => {
+                    if (!outerLoop.has(nxt)) {
+                        outerLoop.add(nxt);
+                        q.push(nxt);
+                    }
+                });
+            }
+        } else {
+            boundaryEdges.forEach((_, i) => outerLoop.add(i));
+        }
+
+        const isCut = new Array(boundaryEdges.length).fill(false);
+        boundaryEdges.forEach((e, i) => {
+            if (!outerLoop.has(i)) return;
+            const isTop = Math.abs(e.p1.y - bMaxY) <= eps && Math.abs(e.p2.y - bMaxY) <= eps;
+            const isBot = Math.abs(e.p1.y - bMinY) <= eps && Math.abs(e.p2.y - bMinY) <= eps;
+            const isLef = Math.abs(e.p1.x - bMinX) <= eps && Math.abs(e.p2.x - bMinX) <= eps;
+            const isRig = Math.abs(e.p1.x - bMaxX) <= eps && Math.abs(e.p2.x - bMaxX) <= eps;
+
+            if (autoBoundaryState === 0 || autoBoundaryState === 2) {
+                if (isTop || isBot) isCut[i] = true;
+            } else {
+                if (isLef || isRig) isCut[i] = true;
+            }
+        });
+
+        outerLoop.forEach(i => {
+            if (isCut[i]) {
+                const e = boundaryEdges[i];
+                if (e.type !== 3) {
+                    e.type = 3;
+                    modified = true;
+                }
+            }
+        });
+
+        const visited = new Set();
+        const components = [];
+
+        outerLoop.forEach(i => {
+            if (isCut[i] || visited.has(i)) return;
+            const comp = [];
+            const q = [i];
+            visited.add(i);
+            let head = 0;
+            while(head < q.length) {
+                const curr = q[head++];
+                comp.push(curr);
+                boundaryAdj[curr].forEach(nxt => {
+                    if (outerLoop.has(nxt) && !isCut[nxt] && !visited.has(nxt)) {
+                        visited.add(nxt);
+                        q.push(nxt);
+                    }
+                });
+            }
+            components.push(comp);
+        });
+
+        let minCompCx = Infinity, maxCompCx = -Infinity;
+        let minCompCy = Infinity, maxCompCy = -Infinity;
+        
+        const compStats = components.map(comp => {
+            let sumX = 0, sumY = 0;
+            comp.forEach(i => {
+                const e = boundaryEdges[i];
+                sumX += (e.p1.x + e.p2.x) / 2;
+                sumY += (e.p1.y + e.p2.y) / 2;
+            });
+            const cx = sumX / comp.length;
+            const cy = sumY / comp.length;
+            minCompCx = Math.min(minCompCx, cx);
+            maxCompCx = Math.max(maxCompCx, cx);
+            minCompCy = Math.min(minCompCy, cy);
+            maxCompCy = Math.max(maxCompCy, cy);
+            return { comp, cx, cy };
+        });
+
+        const cx = (bMinX + bMaxX) / 2;
+        const cy = (bMinY + bMaxY) / 2;
+        const midCx = minCompCx !== Infinity ? (minCompCx + maxCompCx) / 2 : cx;
+        const midCy = minCompCy !== Infinity ? (minCompCy + maxCompCy) / 2 : cy;
+
+        compStats.forEach(stat => {
+            let newType = 0;
+            if (autoBoundaryState === 0) newType = stat.cx <= midCx ? 1 : 2;
+            else if (autoBoundaryState === 2) newType = stat.cx >= midCx ? 1 : 2;
+            else if (autoBoundaryState === 1) newType = stat.cy >= midCy ? 1 : 2;
+            else if (autoBoundaryState === 3) newType = stat.cy <= midCy ? 1 : 2;
+
+            stat.comp.forEach(i => {
+                const e = boundaryEdges[i];
+                if (e.type !== newType) {
+                    e.type = newType;
+                    modified = true;
+                }
+            });
+        });
+
+        if (modified) {
+            draw();
+            updateLegendUI();
+            const orientations = ['Izquierda (Ext)', 'Superior (Ext)', 'Derecha (Ext)', 'Inferior (Ext)'];
+            setStatus(`Contornos trazados automáticamente. Orientación: Exterior en la parte ${orientations[autoBoundaryState]}.`, 'success');
+        } else {
+            setStatus('Los contornos ya están asignados correctamente para esta orientación.', 'info');
+        }
+    };
+
+    // ─── PARSER DXF OPTIMIZADO ───
+    const parseDXF = (text) => {
+        const lines = text.split(/\r?\n/); let idx = 0, segments = [], curE = null, curPoly = null;
+        const getP = () => (idx < lines.length - 1) ? [parseInt(lines[idx++].trim()), lines[idx++].trim()] : null;
+        const addBulge = (p1, p2, bulge) => {
+            if (!bulge || Math.abs(bulge) < 1e-5) { segments.push({ x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y }); return; }
+            const dx = p2.x - p1.x, dy = p2.y - p1.y, dist = Math.hypot(dx, dy); if (dist < 1e-6) return;
+            const theta = 4 * Math.atan(bulge), r = Math.abs(dist / (2 * Math.sin(theta / 2))), dir = bulge > 0 ? 1 : -1;
+            const cx = (p1.x + p2.x) / 2 + (-dy / dist * dir) * r * Math.cos(theta / 2), cy = (p1.y + p2.y) / 2 + (dx / dist * dir) * r * Math.cos(theta / 2);
+            let a1 = Math.atan2(p1.y - cy, p1.x - cx), a2 = Math.atan2(p2.y - cy, p2.x - cx);
+            if (bulge > 0 && a2 <= a1) a2 += 2 * Math.PI; if (bulge < 0 && a2 >= a1) a2 -= 2 * Math.PI;
+            const N = Math.max(6, Math.floor(Math.abs(a2 - a1) * r / 2));
+            let px = p1.x, py = p1.y;
+            for (let i = 1; i <= N; i++) { const a = a1 + (a2 - a1) * i / N; segments.push({ x1: px, y1: py, x2: cx + r * Math.cos(a), y2: cy + r * Math.sin(a) }); px = segments[segments.length - 1].x2; py = segments[segments.length - 1].y2; }
+        };
+        const flushE = (e) => {
+            if (!e || e.ignore) return;
+            if (e.type === 'VERTEX' && curPoly) curPoly.vertices.push({ x: e.x || 0, y: e.y || 0, bulge: e.bulge || 0 });
+            else if (e.type === 'LINE' && e.x1 !== undefined) segments.push({ x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2 });
+            else if ((e.type === 'CIRCLE' || e.type === 'ARC') && e.r > 0) {
+                let rs = (e.startAngle || 0) * Math.PI / 180, re = (e.endAngle || 360) * Math.PI / 180;
+                if (e.type === 'ARC' && re <= rs) re += 2 * Math.PI;
+                const N = Math.max(12, Math.floor(Math.abs(re - rs) * e.r / 2));
+                let px = e.cx + e.r * Math.cos(rs), py = e.cy + e.r * Math.sin(rs);
+                for (let i = 1; i <= N; i++) { const a = rs + (re - rs) * i / N; segments.push({ x1: px, y1: py, x2: e.cx + e.r * Math.cos(a), y2: e.cy + e.r * Math.sin(a) }); px = segments[segments.length - 1].x2; py = segments[segments.length - 1].y2; }
+            } else if ((e.type === 'LWPOLYLINE' || e.type === 'POLYLINE') && e.vertices?.length) {
+                for (let i = 0; i < e.vertices.length - 1; i++) addBulge(e.vertices[i], e.vertices[i + 1], e.vertices[i].bulge);
+                if (e.closed && e.vertices.length > 2) addBulge(e.vertices[e.vertices.length - 1], e.vertices[0], e.vertices[e.vertices.length - 1].bulge);
+            }
+        };
+        while (idx < lines.length) {
+            const p = getP(); if (!p) break; const [c, v] = p;
+            if (c === 0) {
+                flushE(curE);
+                if (['LINE', 'CIRCLE', 'ARC', 'LWPOLYLINE'].includes(v)) curE = { type: v, vertices: [] };
+                else if (v === 'POLYLINE') { curE = { type: v, vertices: [], closed: false }; curPoly = curE; }
+                else if (v === 'VERTEX') curE = { type: 'VERTEX', x: 0, y: 0, bulge: 0 };
+                else if (v === 'SEQEND' && curPoly) { curE = curPoly; curE.type = 'LWPOLYLINE'; flushE(curE); curPoly = null; curE = null; }
+                else curE = null;
+            } else if (curE) {
+                const val = parseFloat(v);
+                if (c === 67 && v === '1') curE.ignore = true;
+                const handlers = {
+                    LINE: { 10: 'x1', 20: 'y1', 11: 'x2', 21: 'y2' },
+                    CIRCLE: { 10: 'cx', 20: 'cy', 40: 'r' }, ARC: { 10: 'cx', 20: 'cy', 40: 'r', 50: 'startAngle', 51: 'endAngle' },
+                    LWPOLYLINE: {}, POLYLINE: {}, VERTEX: { 10: 'x', 20: 'y', 42: 'bulge' }
+                };
+                const h = handlers[curE.type];
+                if (h && h[c]) curE[h[c]] = val;
+                else if (curE.type === 'LWPOLYLINE' || curE.type === 'POLYLINE') {
+                    if (c === 70) curE.closed = (parseInt(v) & 1) !== 0;
+                    else if (c === 10 && curE.type === 'LWPOLYLINE') curE.vertices.push({ x: val, y: 0, bulge: 0 });
+                    else if (c === 20 && curE.type === 'LWPOLYLINE' && curE.vertices.length) curE.vertices[curE.vertices.length - 1].y = val;
+                    else if (c === 42 && curE.type === 'LWPOLYLINE' && curE.vertices.length) curE.vertices[curE.vertices.length - 1].bulge = val;
+                }
+            }
+        }
+        flushE(curE); return segments.filter(s => Math.hypot(s.x2 - s.x1, s.y2 - s.y1) > 1e-6);
+    };
+
+    // ─── TOPOLOGÍA ───
+    const buildTopology = (raw, tol) => {
+        const pts = []; raw.forEach(s => { pts.push({ x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 }); });
+        for (let i = 0; i < raw.length; i++) {
+            const s1 = raw[i];
+            for (let j = i + 1; j < raw.length; j++) {
+                const s2 = raw[j], den = (s1.x2 - s1.x1) * (s2.y2 - s2.y1) - (s1.y2 - s1.y1) * (s2.x2 - s2.x1);
+                if (Math.abs(den) > 1e-7) {
+                    const u = ((s2.x1 - s1.x1) * (s2.y2 - s2.y1) - (s2.y1 - s1.y1) * (s2.x2 - s2.x1)) / den;
+                    const v = ((s2.x1 - s1.x1) * (s1.y2 - s1.y1) - (s2.y1 - s1.y1) * (s1.x2 - s1.x1)) / den;
+                    if (u > -1e-5 && u < 1 + 1e-5 && v > -1e-5 && v < 1 + 1e-5) pts.push({ x: s1.x1 + u * (s1.x2 - s1.x1), y: s1.y1 + u * (s1.y2 - s1.y1) });
+                }
+            }
+        }
+        const segments = [];
+        raw.forEach(s => {
+            const tVals = [0, 1], l2 = (s.x2 - s.x1) ** 2 + (s.y2 - s.y1) ** 2; if (l2 < 1e-7) return;
+            pts.forEach(p => { const t = ((p.x - s.x1) * (s.x2 - s.x1) + (p.y - s.y1) * (s.y2 - s.y1)) / l2; if (t > 1e-5 && t < 1 - 1e-5 && Math.hypot(p.x - (s.x1 + t * (s.x2 - s.x1)), p.y - (s.y1 + t * (s.y2 - s.y1))) <= tol) tVals.push(t); });
+            tVals.sort((a, b) => a - b); let prevT = tVals[0];
+            for (let k = 1; k < tVals.length; k++) { if (tVals[k] - prevT < 1e-5) continue; segments.push({ x1: s.x1 + prevT * (s.x2 - s.x1), y1: s.y1 + prevT * (s.y2 - s.y1), x2: s.x1 + tVals[k] * (s.x2 - s.x1), y2: s.y1 + tVals[k] * (s.y2 - s.y1) }); prevT = tVals[k]; }
+        });
+        const vertices = [], grid = new Map();
+        const getV = (x, y) => {
+            const gx = Math.round(x / tol), gy = Math.round(y / tol);
+            for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const key = `${gx + dx},${gy + dy}`; if (grid.has(key)) for (const v of grid.get(key)) if (Math.hypot(v.x - x, v.y - y) <= tol) return v; }
+            const v = { id: vertices.length, x, y, adj: [] }; vertices.push(v); const k = `${gx},${gy}`; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(v); return v;
+        };
+        const uniqueEdges = new Map();
+        segments.forEach(s => { const v1 = getV(s.x1, s.y1), v2 = getV(s.x2, s.y2); if (v1.id !== v2.id) uniqueEdges.set(`${Math.min(v1.id, v2.id)}-${Math.max(v1.id, v2.id)}`, { v1, v2 }); });
+        const adj = new Map();
+        uniqueEdges.forEach((_, key) => { const [id1, id2] = key.split('-').map(Number); if (!adj.has(id1)) adj.set(id1, new Set()); if (!adj.has(id2)) adj.set(id2, new Set()); adj.get(id1).add(id2); adj.get(id2).add(id1); });
+        let pruned = true;
+        while (pruned) { pruned = false; for (const [vId, neighbors] of adj.entries()) { if (neighbors.size === 1) { const nId = Array.from(neighbors)[0]; neighbors.delete(nId); if (adj.has(nId)) adj.get(nId).delete(vId); uniqueEdges.delete(`${Math.min(vId, nId)}-${Math.max(vId, nId)}`); pruned = true; } } }
+        const halfEdges = [];
+        uniqueEdges.forEach(e => {
+            const h1 = { from: e.v1, to: e.v2, angle: Math.atan2(e.v2.y - e.v1.y, e.v2.x - e.v1.x), used: false };
+            const h2 = { from: e.v2, to: e.v1, angle: Math.atan2(e.v1.y - e.v2.y, e.v1.x - e.v2.x), used: false };
+            h1.rev = h2; h2.rev = h1; e.v1.adj.push(h1); e.v2.adj.push(h2); halfEdges.push(h1, h2);
+        });
+        vertices.forEach(v => v.adj.sort((a, b) => a.angle - b.angle));
+        const rawFaces = [];
+        halfEdges.forEach(he => { if (he.used) return; const pts = []; let curr = he, loops = 0; while (!curr.used && loops < 10000) { curr.used = true; pts.push({ x: curr.from.x, y: curr.from.y }); curr = curr.to.adj[(curr.to.adj.indexOf(curr.rev) - 1 + curr.to.adj.length) % curr.to.adj.length]; loops++; } if (pts.length > 2) { let area = 0; for (let i = 0; i < pts.length; i++) area += pts[i].x * pts[(i + 1) % pts.length].y - pts[(i + 1) % pts.length].x * pts[i].y; rawFaces.push({ pts, signedArea: area / 2, area: Math.abs(area / 2), matIdx: 0 }); } });
+        let maxA = -1, sign = 1;
+        rawFaces.forEach(f => { if (f.area > maxA) { maxA = f.area; sign = Math.sign(f.signedArea); } });
+        return rawFaces.filter(f => Math.sign(f.signedArea) !== sign && f.area > 1e-4).sort((a, b) => b.area - a.area);
+    };
+
+    const extractBoundaryEdges = (polys, tol) => {
+        const map = new Map(), rT = v => Math.round(v / tol) * tol;
+        polys.forEach(poly => {
+            for (let i = 0; i < poly.pts.length; i++) {
+                const p1 = poly.pts[i], p2 = poly.pts[(i + 1) % poly.pts.length];
+                const k1 = `${rT(p1.x)},${rT(p1.y)}-${rT(p2.x)},${rT(p2.y)}`, k2 = `${rT(p2.x)},${rT(p2.y)}-${rT(p1.x)},${rT(p1.y)}`;
+                if (map.has(k1)) map.get(k1).count++; else if (map.has(k2)) map.get(k2).count++; else map.set(k1, { p1, p2, count: 1, type: 0 });
+            }
+        });
+        const edges = Array.from(map.values()).filter(e => e.count === 1).map(e => ({ p1: e.p1, p2: e.p2, type: 0 }));
+        boundaryAdj = edges.map(() => []);
+        for (let i = 0; i < edges.length; i++) {
+            for (let j = i + 1; j < edges.length; j++) {
+                const d1 = Math.hypot(edges[i].p1.x - edges[j].p1.x, edges[i].p1.y - edges[j].p1.y);
+                const d2 = Math.hypot(edges[i].p1.x - edges[j].p2.x, edges[i].p1.y - edges[j].p2.y);
+                const d3 = Math.hypot(edges[i].p2.x - edges[j].p1.x, edges[i].p2.y - edges[j].p1.y);
+                const d4 = Math.hypot(edges[i].p2.x - edges[j].p2.x, edges[i].p2.y - edges[j].p2.y);
+                if (Math.min(d1, d2, d3, d4) < tol * 2) { boundaryAdj[i].push(j); boundaryAdj[j].push(i); }
+            }
+        }
+        return edges;
+    };
+
+    let _hatch = null;
+    const hatch = () => {
+        if (_hatch) return _hatch;
+        const c = document.createElement('canvas'); c.width = c.height = 10; const x = c.getContext('2d');
+        x.fillStyle = '#eeeeee'; x.fillRect(0, 0, 10, 10); x.strokeStyle = '#9e9e9e'; x.lineWidth = 2;
+        x.beginPath(); x.moveTo(0, 10); x.lineTo(10, 0); x.moveTo(-5, 5); x.lineTo(5, -5); x.moveTo(5, 15); x.lineTo(15, 5); x.stroke();
+        _hatch = ctx.createPattern(c, 'repeat'); return _hatch;
+    };
+    // ─── DIBUJO (adaptado para arrays planos) ───
+    const draw = (opts = {}) => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (!polygons.length) return;
+        const { tx, ty, s } = getTransform();
+        const g = results ? results.grid : null;
+        const drawThermal = opts.drawThermal ?? !!(showThermalMap && T && g);
+        const drawIsos = opts.drawIsos ?? !!(showIsotherms && T && g);
+        const drawMarker = opts.drawMarker ?? (showThermalMap && results && results.tsiMinX !== null && fieldMode === 'F');
+        const Tshow = (fieldMode === 'F' && TF) ? TF : T;
+
+        if (drawThermal && kGrid) {
+            const te = ws().settings.tExt, ti = ws().settings.tInt;
+            const cs = g.h * s;
+            for (let i = 0; i < g.ny; i++) {
+                for (let j = 0; j < g.nx; j++) {
+                    const idx = i * g.nx + j;
+                    if (kGrid[idx] > 0) {
+                        const f = Math.max(0, Math.min(1, (Tshow[idx] - te) / (ti - te || 1)));
+                        ctx.fillStyle = `hsl(${(1 - f) * 240}, 75%, 50%)`;
+                        ctx.fillRect(tx(g.x0 + j * g.h), ty(g.y0 + i * g.h) - cs, cs + 0.6, cs + 0.6);
+                    }
+                }
+            }
+        }
+
+        ctx.globalAlpha = drawThermal ? 0.3 : 1.0;
+        polygons.forEach((p, i) => {
+            ctx.beginPath(); ctx.moveTo(tx(p.pts[0].x), ty(p.pts[0].y));
+            p.pts.forEach(pt => ctx.lineTo(tx(pt.x), ty(pt.y))); ctx.closePath();
+            const mt = materials[p.matIdx] || materials[0];
+            ctx.fillStyle = (mt.kind === 'unassigned' && !drawThermal) ? hatch() : mt.color; ctx.fill();
+            if (!drawThermal && editMode === 'MATERIAL' && i === hoveredPolyIdx) { ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.fill(); }
+            ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+        });
+        ctx.globalAlpha = 1.0;
+
+        boundaryEdges.forEach((edge, i) => {
+            if (edge.type === 0 && drawThermal) return;
+            ctx.beginPath(); ctx.moveTo(tx(edge.p1.x), ty(edge.p1.y)); ctx.lineTo(tx(edge.p2.x), ty(edge.p2.y));
+            const colors = { 1: '#1976d2', 2: '#d32f2f', 3: '#757575', 4: '#ff9800', 5: '#ad1457' };
+            ctx.strokeStyle = colors[edge.type] || 'rgba(0,0,0,0.1)';
+            ctx.lineWidth = (!drawThermal && editMode === 'BOUNDARY' && i === hoveredEdgeIdx) ? 8 : (edge.type ? 4 : 1.5);
+            ctx.stroke();
+        });
+
+        if (drawIsos) {
+            const te = ws().settings.tExt, ti = ws().settings.tInt, cs = g.h * s, isos = new Set([13]);
+            for (let t = Math.ceil(Math.min(te, ti)); t <= Math.floor(Math.max(te, ti)); t += 2) isos.add(t);
+            ctx.font = '300 9px "Open Sans", sans-serif';
+            for (let i = 0; i < g.ny; i++) {
+                for (let j = 0; j < g.nx; j++) {
+                    const idx = i * g.nx + j;
+                    if (kGrid[idx] <= 0) continue;
+                    for (const iso of isos) {
+                        if (j < g.nx - 1) {
+                            const r = idx + 1;
+                            if (kGrid[r] > 0 && ((Tshow[idx] <= iso && Tshow[r] > iso) || (Tshow[idx] >= iso && Tshow[r] < iso))) {
+                                const px = tx(g.x0 + (j + 1) * g.h), py = ty(g.y0 + (i + 0.5) * g.h);
+                                ctx.fillStyle = iso === 13 ? 'rgba(180,0,0,0.9)' : 'rgba(0,0,0,0.45)'; ctx.fillRect(px, py, 1.4, 1.4);
+                                if (i % 45 === 0) { ctx.fillStyle = 'rgba(0,0,0,0.85)'; ctx.fillText(iso + '°', px + 3, py - 2); }
+                            }
+                        }
+                        if (i < g.ny - 1) {
+                            const u = idx + g.nx;
+                            if (kGrid[u] > 0 && ((Tshow[idx] <= iso && Tshow[u] > iso) || (Tshow[idx] >= iso && Tshow[u] < iso))) {
+                                const px = tx(g.x0 + (j + 0.5) * g.h), py = ty(g.y0 + (i + 1) * g.h);
+                                ctx.fillStyle = iso === 13 ? 'rgba(180,0,0,0.9)' : 'rgba(0,0,0,0.45)'; ctx.fillRect(px, py, 1.4, 1.4);
+                                if (j % 45 === 0) { ctx.fillStyle = 'rgba(0,0,0,0.85)'; ctx.fillText(iso + '°', px + 3, py - 2); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (drawMarker) {
+            const px = tx(results.tsiMinX), py = ty(results.tsiMinY);
+            ctx.beginPath(); ctx.arc(px, py, 9, 0, 2 * Math.PI); ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.stroke();
+            ctx.beginPath(); ctx.arc(px, py, 9, 0, 2 * Math.PI); ctx.strokeStyle = '#d32f2f'; ctx.lineWidth = 2.5; ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(px - 14, py); ctx.lineTo(px + 14, py); ctx.moveTo(px, py - 14); ctx.lineTo(px, py + 14); ctx.stroke();
+            const tm = ctx.measureText('Tsi,min');
+            ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(px + 12, py - 16, tm.width + 4, 18);
+            ctx.fillStyle = '#d32f2f'; ctx.font = "bold 16px 'Montserrat', sans-serif"; ctx.fillText('Tsi,min', px + 14, py - 2);
+        }
+
+        if (!drawThermal && (cropRect || calcBounds)) {
+            ctx.save(); ctx.setLineDash([5, 5]); ctx.strokeStyle = '#e74c3c'; ctx.lineWidth = 2; ctx.fillStyle = 'rgba(231,76,60,0.05)';
+            const box = cropRect ? { minX: Math.min(cropRect.x1, cropRect.x2), maxX: Math.max(cropRect.x1, cropRect.x2), minY: Math.min(cropRect.y1, cropRect.y2), maxY: Math.max(cropRect.y1, cropRect.y2) } : calcBounds;
+            ctx.fillRect(tx(box.minX), ty(box.maxY), tx(box.maxX) - tx(box.minX), ty(box.minY) - ty(box.maxY));
+            ctx.strokeRect(tx(box.minX), ty(box.maxY), tx(box.maxX) - tx(box.minX), ty(box.minY) - ty(box.maxY)); ctx.restore();
+        }
+    };
+
+    // ─── SOLVER EN WEB WORKER (núcleo #at-core) ───
+    const makeWorker = () => {
+        const src = $('at-core').textContent + `
+self.onmessage = function (e) {
+    const m = e.data;
+    try {
+        if (m.mode === 'analyze') {
+            const r = AT_analyze(m.params, pr => self.postMessage({ type: 'progress', value: pr }));
+            self.postMessage({ type: 'done', result: r }, [r.T.buffer, r.TF.buffer, r.kGrid.buffer]);
+        } else if (m.mode === 'verify') {
+            const r = AT_runVerification(pr => self.postMessage({ type: 'progress', value: pr }));
+            self.postMessage({ type: 'done', result: r });
+        }
+    } catch (err) { self.postMessage({ type: 'error', message: (err && err.message) || String(err) }); }
+};`;
+        return new Worker(URL.createObjectURL(new Blob([src], { type: 'application/javascript' })));
+    };
+    const setBusy = (on) => { $('solverStatus').style.display = on ? 'block' : 'none'; $('calcBtn').disabled = on || polygons.length === 0; $('btnVerify').disabled = on; };
+
+    const runSolver = () => {
+        if (!polygons.length || !boundaryEdges.some(e => e.type === 1) || !boundaryEdges.some(e => e.type === 2 || e.type === 5)) {
+            setStatus('❌ Falta marcar contorno Exterior (azul) e Interior de medición (rojo).', 'error'); return;
+        }
+        const nUn = polygons.filter(p => (materials[p.matIdx] || {}).kind === 'unassigned').length;
+        if (nUn) { setStatus(`❌ Hay ${nUn} área(s) sin material (rayadas en gris). Asigna un material a todas antes de calcular.`, 'error'); draw(); return; }
+
+        if (!calcBounds) {
+            let bMinX = Infinity, bMaxX = -Infinity, bMinY = Infinity, bMaxY = -Infinity;
+            polygons.forEach(p => p.pts.forEach(pt => { bMinX = Math.min(bMinX, pt.x); bMaxX = Math.max(bMaxX, pt.x); bMinY = Math.min(bMinY, pt.y); bMaxY = Math.max(bMaxY, pt.y); }));
+            const mX = (bMaxX - bMinX) * 0.05 || 10, mY = (bMaxY - bMinY) * 0.05 || 10;
+            calcBounds = { minX: bMinX - mX, maxX: bMaxX + mX, minY: bMinY - mY, maxY: bMaxY + mY };
+            if (ws()) ws().calcBounds = calcBounds;
+            draw();
+        }
+        if (!(getVal('LpInput', 0) > 0)) {
+            let tMinX = Infinity, tMaxX = -Infinity, tMinY = Infinity, tMaxY = -Infinity;
+            boundaryEdges.forEach(e => { if (e.type === 2 || e.type === 5) { tMinX = Math.min(tMinX, e.p1.x, e.p2.x); tMaxX = Math.max(tMaxX, e.p1.x, e.p2.x); tMinY = Math.min(tMinY, e.p1.y, e.p2.y); tMaxY = Math.max(tMaxY, e.p1.y, e.p2.y); } });
+            const autoLp = Math.max(tMaxX - tMinX, tMaxY - tMinY);
+            if (isFinite(autoLp) && autoLp > 0) $('LpInput').value = autoLp.toFixed(2);
+        }
+        saveState();
+        const te = getVal('tExt', 0), ti = getVal('tInt', 20);
+        if (te === ti) { setStatus('❌ T. interior y T. exterior deben ser distintas.', 'error'); return; }
+        const rsVent = getVal('rsVent', 0.13);
+        const params = {
+            polygons: polygons.map(p => ({ pts: p.pts, matIdx: p.matIdx })),
+            materials: materials.map(m => ({ k: m.k, kind: m.kind || 'solid' })),
+            boundaryEdges: boundaryEdges.map(e => ({ p1: e.p1, p2: e.p2, type: e.type })),
+            bounds: calcBounds, res: parseInt($('gridRes').value) || 400, te, ti,
+            emiss: getVal('emissInput', 0.9), flowDir: $('flowDir').value, dTcav: getVal('dTcav', 10),
+            lp: getVal('LpInput', 100) / 1000, meshCheck: $('meshCheck').checked,
+            psiRefs: readPsi().filter(r => isFinite(r.U) && isFinite(r.l_mm)),
+            RsU: { vent: rsVent }, RsF: { vent: rsVent }
+        };
+        if (solverWorker) { solverWorker.terminate(); solverWorker = null; }
+        if (workerTimeout) { clearTimeout(workerTimeout); workerTimeout = null; }
+        setBusy(true); $('calcProgress').innerText = '';
+        const wsIdx = currentWsIdx;
+        solverWorker = makeWorker();
+        const fail = (msg) => {
+            if (workerTimeout) { clearTimeout(workerTimeout); workerTimeout = null; }
+            setStatus('Error en el cálculo: ' + msg, 'error'); setBusy(false);
+            if (solverWorker) { solverWorker.terminate(); solverWorker = null; }
+        };
+        solverWorker.onmessage = (e) => {
+            const msg = e.data;
+            if (msg.type === 'progress') {
+                const v = msg.value; $('calcProgress').innerText = `${v.stage || ''} · iter. ${v.iter} · residuo ${v.relRes ? v.relRes.toExponential(1) : ''}`;
+            } else if (msg.type === 'done') {
+                if (workerTimeout) { clearTimeout(workerTimeout); workerTimeout = null; }
+                solverWorker.terminate(); solverWorker = null; setBusy(false);
+                if (wsIdx !== currentWsIdx) loadState(wsIdx);
+                const r = msg.result;
+                T = r.T; TF = r.TF; kGrid = r.kGrid;
+                results = Object.assign({}, r, { T: undefined, TF: undefined, kGrid: undefined, te, ti });
+                lastU = r.U; lastL2D = r.L2D; lastFlux = r.L2D * (ti - te); lastFRsi = r.fRsi; lastTsiMin = r.tsiMin; lastTsiMinX = r.tsiMinX; lastTsiMinY = r.tsiMinY;
+                lastAlgo = `FDM v${r.version} · PCG (${r.grid.nx}×${r.grid.ny})`;
+                showThermalMap = true; fieldMode = 'F';
+                saveState(); updateResultUI(); renderTabs();
+                let cMinX = Infinity, cMaxX = -Infinity, cMinY = Infinity, cMaxY = -Infinity, cFound = false;
+                boundaryEdges.forEach(ed => { if (ed.type === 2 || ed.type === 5) { cMinX = Math.min(cMinX, ed.p1.x, ed.p2.x); cMaxX = Math.max(cMaxX, ed.p1.x, ed.p2.x); cMinY = Math.min(cMinY, ed.p1.y, ed.p2.y); cMaxY = Math.max(cMaxY, ed.p1.y, ed.p2.y); cFound = true; } });
+                if (cFound) {
+                    const tw = cMaxX - cMinX || 10, th = cMaxY - cMinY || 10, tcx = (cMinX + cMaxX) / 2, tcy = (cMinY + cMaxY) / 2;
+                    zoomLevel = Math.min(1, Math.min((canvas.width - 80) / tw, (canvas.height - 80) / th) / baseScale);
+                    const cgx = (minX + maxX) / 2, cgy = (minY + maxY) / 2, sc = baseScale * zoomLevel;
+                    offsetX = (cgx - tcx) * sc; offsetY = (tcy - cgy) * sc;
+                }
+                draw();
+                const ok = r.conv.U.ok && r.conv.F.ok && (!r.mesh || r.mesh.change < 0.01);
+                setStatus(ok ? '✅ Análisis completado y convergido.' : '⚠️ Análisis completado con avisos: revisa la tabla de comprobaciones.', ok ? 'success' : 'error');
+            } else if (msg.type === 'error') fail(msg.message);
+        };
+        solverWorker.onerror = (err) => fail(err.message || 'fallo del proceso de cálculo');
+        workerTimeout = setTimeout(() => fail('tiempo excedido (10 min). Reduce la resolución.'), 600000);
+        solverWorker.postMessage({ mode: 'analyze', params });
+    };
+
+    // ─── VERIFICACIÓN Y MÉTODO ───
+    const openInfo = (html) => { $('infoContent').innerHTML = html; $('infoModal').style.display = 'flex'; };
+    const runVerification = () => {
+        openInfo(`<h2><i class="fas fa-vial"></i> Verificación del solver</h2><p id="verProg">Ejecutando casos de verificación… (puede tardar 20–60 s)</p>`);
+        $('btnVerify').disabled = true;
+        const w = makeWorker();
+        w.onmessage = (e) => {
+            const m = e.data;
+            if (m.type === 'progress') { const p = $('verProg'); if (p && m.value.test) p.textContent = 'Ejecutando caso ' + m.value.test + '…'; }
+            else if (m.type === 'done') {
+                w.terminate(); $('btnVerify').disabled = false;
+                const rows = m.result.map(r => `<tr><td><b>${r.id}</b></td><td>${r.name}</td><td>${Math.abs(r.calc) < 1e-3 && r.calc !== 0 ? r.calc.toExponential(2) : fmt(r.calc, 5)} ${r.unit}</td><td>${fmt(r.ref, 5)}</td><td>${r.err.toExponential(2)}${r.rel ? ' (rel.)' : ''}</td><td>${r.tol}</td><td>${r.balance === null ? '—' : r.balance.toExponential(1)}</td><td><span class="pill ${r.pass ? 'ok' : 'ko'}">${r.pass ? 'OK' : 'FALLO'}</span></td></tr>`).join('');
+                const all = m.result.every(r => r.pass);
+                openInfo(`<h2><i class="fas fa-vial"></i> Verificación del solver · v${AT_VERSION}</h2>
+                <div class="${all ? 'okbox' : 'errbox'}">${all ? 'Todos los casos superan su criterio.' : 'Hay casos que NO superan su criterio. No uses el programa hasta revisarlo.'} Ejecutado el ${new Date().toLocaleString('es-ES')}.</div>
+                <table class="det"><tr><th>Id</th><th>Caso</th><th>Calculado</th><th>Referencia</th><th>Error</th><th>Tolerancia</th><th>Balance</th><th></th></tr>${rows}
+                <tr><td><b>D</b></td><td>ISO 10077-2, anexo D (casos de referencia de perfiles y cajones)</td><td colspan="5">Requiere las geometrías y valores publicados en la norma. Importa cada caso como DXF, calcúlalo y compáralo con la tolerancia que fija la norma.</td><td><span class="pill na">PENDIENTE</span></td></tr></table>
+                <h3>Qué demuestra cada caso</h3>
+                <ul>
+                <li><b>V1</b>: muro multicapa 1D con solución exacta (U = 1/(Rsi + Σd/λ + Rse); fRsi = 1 − U·0,25). Comprueba conducción, resistencias superficiales, el cálculo de fRsi con Rsi 0,25, Ψ = 0 en un caso homogéneo y que las esquinas con los planos de corte adiabáticos no crean puentes térmicos falsos.</li>
+                <li><b>V2</b>: dos materiales en paralelo al flujo (solución exacta). Comprueba la conductancia entre materiales distintos.</li>
+                <li><b>V3</b>: conducción 2D pura frente a la solución analítica (serie de Fourier). Criterio |Δθ| ≤ 0,1 K, el mismo que usa ISO 10211 para validar programas.</li>
+                <li><b>V4</b>: ecuaciones de λeq de cavidades frente a un cálculo manual independiente (comprueba la implementación de las fórmulas, no sustituye a los casos de la norma).</li>
+                <li><b>V5</b>: cavidad no ventilada integrada en el solver (OSB | aire | OSB) frente al cálculo en serie exacto.</li>
+                <li><b>V6</b>: una región anidada (isla) toma su propio material, no el del polígono que la contiene (en la versión original tomaba el del contenedor).</li>
+                </ul>
+                <p style="font-size:0.78rem;color:#777">Balance = |Φentra − Φsale| / Φmedio. Criterio de convergencia: residuo relativo ≤ 1·10⁻¹⁰ y balance &lt; 1·10⁻⁴.</p>`);
+            } else if (m.type === 'error') { w.terminate(); $('btnVerify').disabled = false; openInfo(`<h2>Verificación</h2><div class="errbox">Error: ${m.message}</div>`); }
+        };
+        w.postMessage({ mode: 'verify' });
+    };
+    const showMethod = () => openInfo(`<h2><i class="fas fa-book"></i> Método de cálculo · Aislantherm v${AT_VERSION}</h2>
+        <h3>Modelo numérico</h3>
+        <ul><li>Conducción estacionaria 2D por diferencias finitas sobre malla de celdas cuadradas (resolución = celdas en el lado mayor). Conductancia entre celdas por media armónica.</li>
+        <li>Sistema resuelto con gradiente conjugado precondicionado (Jacobi). Se detiene con residuo relativo ≤ 1·10⁻¹⁰. Se informa el balance energético (entra/sale); criterio &lt; 1·10⁻⁴.</li>
+        <li>Comprobación opcional de independencia de malla: se recalcula con la mitad de resolución y se exige ΔL2D &lt; 1 % (criterio ISO 10211).</li></ul>
+        <h3>Condiciones de contorno</h3>
+        <ul><li><b>Cálculo de U</b> (ISO 10077-2): Rse = 0,04; Rsi = 0,13; Rsi = 0,20 en zonas de radiación/convección reducida (contorno «medición, zona reducida»). U = L2D / b.</li>
+        <li><b>Cálculo de fRsi</b> (ISO 13788): segundo cálculo con Rsi = 0,25 en todas las superficies interiores. f<sub>Rsi</sub> = (θsi,min − θe)/(θi − θe). En la versión original se calculaba con Rsi = 0,13, lo que da valores optimistas.</li>
+        <li><b>Ψ</b> = L2D − Σ U<sub>j</sub>·l<sub>j</sub> con los elementos de referencia que introduzcas.</li>
+        <li>Adiabático: los planos de corte no intercambian calor. Las caras se asignan según la arista del modelo más cercana, para que las esquinas no pierdan contacto con el ambiente.</li></ul>
+        <h3>Cavidades de aire</h3>
+        <ul><li>Se calculan siempre con conductividad equivalente; ya no hay λ fijo de aire. Esto vale tanto para las áreas pintadas como «Cavidad» como para los huecos cerrados no dibujados.</li>
+        <li>No ventilada: λeq = d·(h<sub>a</sub> + h<sub>r</sub>). Horizontal: h<sub>a</sub> = C1/d si b &lt; 5 mm; si no, máx(C1/d; C2·ΔT<sup>1/3</sup>). Ascendente: máx(C1/d; C3·ΔT<sup>1/3</sup>). Descendente: C1/d. Constantes C1 = 0,025 W/(m·K), C2 = 0,73 y C3 = 1,14 W/(m²K<sup>4/3</sup>), ΔT = 10 K por defecto.</li>
+        <li>h<sub>r</sub> = 4σ·E·F·T<sub>m</sub>³, con E = 1/(1/ε₁ + 1/ε₂ − 1), F = ½(1 + √(1 + d²/b²) − d/b) y T<sub>m</sub> = 283 K.</li>
+        <li>Formas irregulares: rectángulo equivalente con la misma área y la misma relación d/b que el rectángulo envolvente.</li>
+        <li>Ligeramente ventilada: 2·λeq. Bien ventilada: se trata como ambiente exterior (θe) con Rs configurable (0,13 por defecto, criterio ISO 6946).</li>
+        <li>Criterio orientativo según la abertura al ambiente: ≤ 2 mm no ventilada; &gt; 2 y ≤ 10 mm ligeramente ventilada; &gt; 10 mm bien ventilada. Contrástalo con la norma (puede haber reglas específicas para cajones de persiana).</li></ul>
+        <h3>Límites conocidos (revisar con el texto de la norma)</h3>
+        <ul><li>Las constantes y reglas de cavidades se han implementado según el texto de ISO 10077-2. Contrástalas con tu ejemplar de la norma antes de emitir documentación oficial.</li>
+        <li>No se divide automáticamente una cavidad conectada por ranuras ≤ 2 mm: si procede, dibújalas como áreas separadas.</li>
+        <li>La cámara del rollo de un cajón comunica con el exterior por la ranura de salida de la lama. Clasifícala (no ventilada, ligeramente ventilada o bien ventilada) según las reglas de la norma para esa abertura; el resultado depende mucho de esa elección.</li>
+        <li>La validación con los casos del anexo D de ISO 10077-2 está pendiente (ver «Verificación»).</li></ul>`);
+
+    // ─── EVENT LISTENERS ───
+    const init = () => {
+        $('btnModeMat').onclick = () => switchMode('MATERIAL', 'btnModeMat', 'Modo Materiales');
+        $('btnModeBound').onclick = () => switchMode('BOUNDARY', 'btnModeBound', 'Modo Contornos: SHIFT+Clic para continuos.');
+        $('btnModeCrop').onclick = () => switchMode('CROP', 'btnModeCrop', 'Modo Área: Arrastra para delimitar.');
+        $('btnModePan').onclick = () => switchMode('PAN', 'btnModePan', 'Modo Mover: Arrastra la vista.');
+        $('btnShowCustomMat').onclick = () => { $('customMatPanel').style.display = 'block'; $('matSelect').value = 'CUSTOM'; };
+        $('btnCancelCustomMat').onclick = () => { $('customMatPanel').style.display = 'none'; $('matSelect').value = '1'; updateLegendUI(); };
+        $('btnAddCustomMat').onclick = () => {
+            const name = $('customMatName').value || 'Material Especial', k = getVal('customMatK', 0.1), color = $('customMatColor').value;
+            if (!(k > 0)) { setStatus('La conductividad debe ser mayor que 0.', 'error'); return; }
+            materials.push({ name, k, color, kind: 'solid' }); updateMaterialUI(); $('matSelect').value = materials.length - 1;
+            $('customMatPanel').style.display = 'none'; setStatus(`Material "${name}" añadido.`);
+        };
+        $('matSelect').onchange = function () { if (this.value === 'CUSTOM') $('customMatPanel').style.display = 'block'; else { $('customMatPanel').style.display = 'none'; } };
+        
+        $('btnAutoBound').onclick = () => { applyAutoBoundaries(); saveState(); };
+        $('btnRotateBound').onclick = () => { autoBoundaryState = (autoBoundaryState + 1) % 4; applyAutoBoundaries(); saveState(); };
+
+        $('btnBackToEdit').onclick = () => { showThermalMap = false; showIsotherms = false; updateResultUI(); setStatus('Modo edición activado.'); draw(); };
+        $('btnToggleIso').onclick = () => { showIsotherms = !showIsotherms; updateResultUI(); draw(); };
+        $('btnRotate').onclick = () => {
+            if (!polygons.length) return;
+            const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+            polygons.forEach(p => p.pts.forEach(pt => { const dx = pt.x - cx, dy = pt.y - cy; pt.x = cx - dy; pt.y = cy + dx; }));
+            recalcBounds(); calcBounds = null; boundaryEdges = extractBoundaryEdges(polygons, getVal('tolInput', 0.1)); draw(); updateLegendUI();
+        };
+        $('btnZoomReset').onclick = () => { zoomLevel = 1; offsetX = 0; offsetY = 0; draw(); };
+        $('btnZoomInterior').onclick = () => {
+            if (!polygons.length) return;
+            let tMinX = Infinity, tMaxX = -Infinity, tMinY = Infinity, tMaxY = -Infinity;
+            let found = false;
+            boundaryEdges.forEach(e => {
+                if (e.type === 2) {
+                    tMinX = Math.min(tMinX, e.p1.x, e.p2.x);
+                    tMaxX = Math.max(tMaxX, e.p1.x, e.p2.x);
+                    tMinY = Math.min(tMinY, e.p1.y, e.p2.y);
+                    tMaxY = Math.max(tMaxY, e.p1.y, e.p2.y);
+                    found = true;
+                }
+            });
+            if (!found) { setStatus('No hay contorno interior (rojo) marcado.', 'error'); return; }
+            const tw = tMaxX - tMinX || 10, th = tMaxY - tMinY || 10;
+            const tcx = (tMinX + tMaxX) / 2, tcy = (tMinY + tMaxY) / 2;
+            zoomLevel = Math.min((canvas.width - 80) / tw, (canvas.height - 80) / th) / baseScale;
+            const cgx = (minX + maxX) / 2, cgy = (minY + maxY) / 2, s = baseScale * zoomLevel;
+            offsetX = (cgx - tcx) * s; offsetY = (tcy - cgy) * s;
+            draw();
+            setStatus('Vista centrada en el borde interior de medición.');
+        };
+        $('calcBtn').onclick = runSolver;
+        $('btnVerify').onclick = runVerification;
+        $('btnMethod').onclick = showMethod;
+        $('infoClose').onclick = () => { $('infoModal').style.display = 'none'; };
+        $('btnToggleField').onclick = () => { fieldMode = fieldMode === 'F' ? 'U' : 'F'; updateResultUI(); draw(); };
+        $('btnCopyRes').onclick = () => { const t = resultSummaryText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => setStatus('Resumen copiado al portapapeles.', 'success')).catch(() => { openInfo('<h2>Resumen</h2><pre style="white-space:pre-wrap;font-size:0.8rem">' + t.replace(/</g, '&lt;') + '</pre>'); }); };
+        $('btnSaveProject').onclick = () => {
+            saveState();
+            if (!polygons.length && workspaces.length === 1) { setStatus('No hay geometría. Importa un DXF.', 'error'); return; }
+            const lite = workspaces.map(w => { const c = Object.assign({}, w); delete c.T; delete c.TF; delete c.kGrid; c.showThermalMap = false; c.showIsotherms = false; return c; });
+            const blob = new Blob([JSON.stringify({ format: 'aislantherm', version: AT_VERSION, materials, workspaces: lite })], { type: 'application/json' });
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Aislantherm_v2_Proyecto.json'; a.click();
+            setStatus('✅ Proyecto guardado.', 'success');
+        };
+        $('dxfFile').onchange = e => {
+            const file = e.target.files[0]; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => {
+                try {
+                    const tol = getVal('tolInput', 0.1), segments = parseDXF(ev.target.result);
+                    if (!segments.length) throw new Error('Sin entidades 2D válidas.');
+                    polygons = buildTopology(segments, tol);
+                    if (polygons.length) {
+                        recalcBounds(); cropRect = null; calcBounds = null; boundaryEdges = extractBoundaryEdges(polygons, tol);
+                        T = null; showThermalMap = false; showIsotherms = false;
+                        updateCalcButton(); updateResultUI(); saveState(); renderTabs();
+                        setStatus(`✅ DXF importado (${polygons.length} áreas).`, 'success'); draw(); updateLegendUI();
+                    } else throw new Error('No se formaron áreas cerradas. Ajusta la Tolerancia.');
+                } catch (err) { setStatus('Error DXF: ' + err.message, 'error'); }
+            };
+            reader.readAsText(file); e.target.value = '';
+        };
+        // Carga de proyecto: desde archivo .json o pasado por el presupuestador de cajón túnel (localStorage)
+        const cargarProyecto = (texto, origen) => {
+                try {
+                    const data = JSON.parse(texto);
+                    const legacy = !data.version;
+                    if (data.materials?.length) { materials.length = 0; materials.push(...data.materials.map(migrateMaterial)); }
+                    if (data.workspaces?.length) {
+                        workspaces = data.workspaces.map(w => Object.assign(w, { T: null, TF: null, kGrid: null, results: null, showThermalMap: false, showIsotherms: false }));
+                        wsCounter = workspaces.length; loadState(0, true);
+                    }
+                    else if (data.polygons) {
+                        const w = createWS('Perfil Importado'); Object.assign(w, data); workspaces = [w]; wsCounter = 1; loadState(0, true);
+                        if (data.minX === undefined) recalcBounds();
+                    } else throw new Error('Formato inválido.');
+                    updateMaterialUI(); recalcBounds(); draw(); updateLegendUI(); setStatus(legacy ? '✅ Proyecto v1 cargado. Las cámaras de aire pasan a calcularse con λeq (ISO 10077-2): vuelve a calcular.' : origen === 'presupuestador' ? `✅ ${workspaces.length > 1 ? 'Secciones' : 'Sección'} del presupuestador de cajón túnel cargada${workspaces.length > 1 ? 's (' + workspaces.length + ' pestañas)' : ''}. Pulsa «Calcular». Para Ψ del encuentro en obra, añade muro, dintel y carpintería.` : '✅ Proyecto cargado.', 'success');
+                } catch (err) { setStatus('Error: ' + err.message, 'error'); }
+        };
+        $('jsonFile').onchange = e => {
+            const file = e.target.files[0]; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => cargarProyecto(ev.target.result, 'archivo');
+            reader.readAsText(file); e.target.value = '';
+        };
+        if (new URLSearchParams(location.search).get('importar') === 'presupuestador') {
+            let texto = null;
+            try { texto = localStorage.getItem('aislantech.aislantherm.importar'); } catch (e) { /* almacenamiento no disponible */ }
+            if (texto) cargarProyecto(texto, 'presupuestador');
+            else setStatus('No hay ninguna sección pendiente del presupuestador. Usa «Cargar (.json)» con el archivo descargado.', 'error');
+        }
+        $('btnAddTab').onclick = addTab;
+        $('btnDuplicateTab').onclick = duplicateTab;
+        
+        $('confirmOkBtn').onclick = executeRemoveTab;
+        $('confirmCancelBtn').onclick = cancelRemoveTab;
+
+        // Zoom con rueda (suavizado)
+        $('canvas').onwheel = e => {
+            e.preventDefault();
+            if (!polygons.length) return;
+            const rect = canvas.getBoundingClientRect();
+            const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+            const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+            const wBefore = getWorld(mx, my);
+            const zoomFactor = Math.pow(1.08, -e.deltaY / 100);
+            zoomLevel = Math.max(0.1, Math.min(zoomLevel * zoomFactor, 50));
+            const cw = canvas.width, ch = canvas.height, cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+            offsetX = mx - cw / 2 - (wBefore.x - cx) * baseScale * zoomLevel;
+            offsetY = my - ch / 2 + (wBefore.y - cy) * baseScale * zoomLevel;
+            draw();
+        };
+
+        $('canvas').onmousedown = e => {
+            if (!polygons.length) return;
+            const rect = canvas.getBoundingClientRect();
+            const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+            const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+            const w = getWorld(mx, my);
+            if (editMode === 'CROP' && !showThermalMap && e.button === 0) {
+                isCropping = true;
+                cropStartX = w.x;
+                cropStartY = w.y;
+                cropRect = { x1: w.x, y1: w.y, x2: w.x, y2: w.y };
+                return;
+            }
+            isDragging = true;
+            hasDragged = false;
+            dragStartX = mx - offsetX;
+            dragStartY = my - offsetY;
+            canvas.classList.add('grabbing');
+            canvas._dragStartClient = { x: e.clientX, y: e.clientY };
+        };
+
+        $('canvas').onmousemove = e => {
+            if (!polygons.length) return;
+            const rect = canvas.getBoundingClientRect();
+            const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+            const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+            if (isDragging) {
+                const ds = canvas._dragStartClient;
+                if (ds && Math.hypot(e.clientX - ds.x, e.clientY - ds.y) > 5) {
+                    hasDragged = true;
+                }
+                if (editMode === 'PAN' || showThermalMap || editMode === 'MATERIAL' || editMode === 'BOUNDARY') {
+                    offsetX = mx - dragStartX;
+                    offsetY = my - dragStartY;
+                    draw();
+                }
+                return;
+            }
+            if (showThermalMap || editMode === 'PAN') return;
+            const w = getWorld(mx, my);
+            if (isCropping) {
+                cropRect.x2 = w.x;
+                cropRect.y2 = w.y;
+                draw();
+                return;
+            }
+            let updated = false;
+            if (editMode === 'BOUNDARY') {
+                let minD = Infinity, hE = -1;
+                boundaryEdges.forEach((edge, i) => {
+                    const dx = edge.p2.x - edge.p1.x, dy = edge.p2.y - edge.p1.y, l2 = dx * dx + dy * dy;
+                    const t = Math.max(0, Math.min(1, ((w.x - edge.p1.x) * dx + (w.y - edge.p1.y) * dy) / l2));
+                    const dist = Math.hypot(w.x - (edge.p1.x + t * dx), w.y - (edge.p1.y + t * dy));
+                    if (dist < minD) { minD = dist; hE = i; }
+                });
+                if (minD * baseScale * zoomLevel > 12) hE = -1;
+                if (hE !== hoveredEdgeIdx) { hoveredEdgeIdx = hE; updated = true; }
+            } else if (editMode === 'MATERIAL') {
+                let hP = -1;
+                for (let i = polygons.length - 1; i >= 0; i--) {
+                    let inside = false;
+                    const pts = polygons[i].pts;
+                    for (let k = 0, l = pts.length - 1; k < pts.length; l = k++) {
+                        if (((pts[k].y > w.y) !== (pts[l].y > w.y)) && (w.x < (pts[l].x - pts[k].x) * (w.y - pts[k].y) / (pts[l].y - pts[k].y) + pts[k].x)) {
+                            inside = !inside;
+                        }
+                    }
+                    if (inside) { hP = i; break; }
+                }
+                if (hP !== hoveredPolyIdx) { hoveredPolyIdx = hP; updated = true; }
+            }
+            if (updated) draw();
+        };
+
+        window.addEventListener('mouseup', e => {
+            if (isDragging) {
+                isDragging = false;
+                canvas.classList.remove('grabbing');
+            }
+            if (isCropping) {
+                isCropping = false;
+                if (Math.hypot(cropRect.x1 - cropRect.x2, cropRect.y1 - cropRect.y2) < 5 / baseScale / zoomLevel) {
+                    cropRect = null;
+                    calcBounds = null;
+                    setStatus('Área restablecida.');
+                } else {
+                    const m = 5 / baseScale / zoomLevel;
+                    calcBounds = {
+                        minX: Math.min(cropRect.x1, cropRect.x2) - m,
+                        maxX: Math.max(cropRect.x1, cropRect.x2) + m,
+                        minY: Math.min(cropRect.y1, cropRect.y2) - m,
+                        maxY: Math.max(cropRect.y1, cropRect.y2) + m
+                    };
+                    setStatus('Área acotada.');
+                }
+                draw();
+            }
+        });
+
+        $('canvas').onmouseup = e => {
+            if (!polygons.length) return;
+            if (hasDragged) return;
+            if (showThermalMap || editMode === 'PAN') return;
+            if (editMode === 'BOUNDARY' && hoveredEdgeIdx !== -1) {
+                const activeType = parseInt($('boundSelect').value);
+                if (e.shiftKey) {
+                    let queue = [[hoveredEdgeIdx, [hoveredEdgeIdx]]], visited = new Set([hoveredEdgeIdx]);
+                    while (queue.length) {
+                        const [curr, path] = queue.shift();
+                        if (boundaryEdges[curr].type && curr !== hoveredEdgeIdx) {
+                            path.forEach(id => boundaryEdges[id].type = activeType);
+                            break;
+                        }
+                        for (const n of boundaryAdj[curr]) {
+                            if (!visited.has(n)) {
+                                visited.add(n);
+                                queue.push([n, [...path, n]]);
+                            }
+                        }
+                    }
+                } else {
+                    boundaryEdges[hoveredEdgeIdx].type = activeType;
+                }
+                draw();
+                updateLegendUI();
+
+                let tMinX = Infinity, tMaxX = -Infinity, tMinY = Infinity, tMaxY = -Infinity, hasType2 = false;
+                boundaryEdges.forEach(edge => {
+                    if (edge.type === 2) {
+                        tMinX = Math.min(tMinX, edge.p1.x, edge.p2.x);
+                        tMaxX = Math.max(tMaxX, edge.p1.x, edge.p2.x);
+                        tMinY = Math.min(tMinY, edge.p1.y, edge.p2.y);
+                        tMaxY = Math.max(tMaxY, edge.p1.y, edge.p2.y);
+                        hasType2 = true;
+                    }
+                });
+                if (hasType2) {
+                    const autoLp = Math.max(tMaxX - tMinX, tMaxY - tMinY);
+                    if (autoLp > 0 && autoLp !== Infinity && autoLp !== -Infinity) {
+                        $('LpInput').value = autoLp.toFixed(2);
+                        if (ws()) { ws().settings.Lp = autoLp; saveState(); }
+                    }
+                }
+            }
+            if (editMode === 'MATERIAL' && hoveredPolyIdx !== -1) {
+                const mat = parseInt($('matSelect').value);
+                if (!isNaN(mat)) {
+                    polygons[hoveredPolyIdx].matIdx = mat;
+                    selectedPoly = hoveredPolyIdx;
+                    draw();
+                    updateLegendUI();
+                }
+            }
+        };
+
+        document.querySelectorAll('#tolInput, #LpInput, #tExt, #tInt, #gridRes, #emissInput, #flowDir, #dTcav, #rsVent, #fRsiMin, #meshCheck, .psiU, .psiL').forEach(el => el.onchange = () => { if (ws()) saveState(); if (showThermalMap) updateResultUI(); });
+        updateMaterialUI();
+        renderTabs();
+        draw();
+    };
+
+    return {
+        switchTab: loadState,
+        addTab,
+        duplicateTab,
+        removeTab,
+        renameTab,
+        saveTabName,
+        setBrush: setBrushMaterial,
+        init,
+        setStatus,
+        updateSettings: () => { if (ws()) saveState(); },
+        // Acceso de solo lectura / pruebas automatizadas
+        _state: () => ({ polygons, boundaryEdges, materials, results, showThermalMap }),
+        _setMaterial: (polyIdx, matIdx) => { if (polygons[polyIdx]) { polygons[polyIdx].matIdx = matIdx; draw(); updateLegendUI(); } }
+    };
+})();
+
+window.addEventListener('DOMContentLoaded', () => {
+    App.init();
+    window.setStatus = App.setStatus;
+});
+</script>
+</body>
+</html>
