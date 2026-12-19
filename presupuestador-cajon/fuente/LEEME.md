@@ -16,6 +16,8 @@ presupuestador-cajon/
 
 También funciona abriendo `presupuestador-cajon/index.html` con doble clic, sin servidor. El único botón que necesita la web publicada es «Abrir en Aislantherm v2»: busca `../Aislantherm v2.html`, es decir, en la carpeta padre, como en aislantech.es. El botón «Proyecto Aislantherm (.json)» funciona siempre.
 
+**Caché.** Cloudflare deja que el navegador guarde JS y CSS 4 horas y el HTML 10 minutos. Por eso `index.html` carga `estilo.css`, `tarifas.js` y `app.js` con `?v=<huella del contenido>`, que `npm run build` actualiza sola. **Si editas `config/tarifas.js` a mano, ejecuta después `npm run version`.** Si no, los navegadores que ya tengan la tarifa anterior la seguirán usando hasta 4 horas.
+
 ## Funciones
 
 - **Presupuesto multilínea**: las líneas se pueden añadir, editar, duplicar y eliminar. Cada línea lleva su referencia, cantidad, precio por unidad e importe, y el presupuesto suma la base, el IVA y el total. Las líneas se guardan en el navegador (`localStorage`) y se pueden exportar o importar como `.json`. Hay impresión A4 del presupuesto, con la sección de cada línea y su U y fRsi.
