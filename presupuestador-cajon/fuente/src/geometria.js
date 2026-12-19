@@ -1,0 +1,169 @@
+// Generador paramétrico de la sección del cajón túnel «Cajón a medida».
+// Reglas deducidas del Boceto 1 de Onshape (Part Studio 81beee15d4ee9b6556837312)
+// y comprobadas contra la sección real exportada (P = 250, L = 45). Unidades: mm.
+//
+//   x = 0 cara interior (pared gruesa), x = P cara exterior; y = 0 base, y = H coronación.
+//   Círculo del rollo: tangente a 22 mm de la coronación, a L mm de la cara interior
+//   y a 15 mm de la cara exterior  ->  Ø = P − L − 15.
+//   Caras interiores de las paredes: x = L + 9 (interior) y x = P − 24 (exterior),
+//   simétricas respecto al eje del rollo.
+
+export const H = 230;                       // altura del cajón (fija en todas las configuraciones)
+export const OPCIONES = {
+  P: [210, 250, 270],                        // PROFUNDIDAD_SISTEMA (_210, _240 -> 250, _270)
+  L: [25, 35, 45],                           // List_5Ycac (_50, _60, _80): pared interior mínima
+  testero: [15, 9],                          // List_7YPF: Por_defecto 15 mm / OSB3_9mm
+};
+// Combinaciones que en Onshape no generan geometría (comprobado renderizando las 18 combinaciones).
+export const NO_VALIDAS = [{ P: 210, L: 35 }, { P: 210, L: 45 }];
+
+const D2R = Math.PI / 180;
+// Constantes de la ranura de cola de milano (medidas en el boceto): ver comprobación en pruebas/.
+const RAN = { y1: 11.9226, y2: 10.7679, prof: 10, rLabio: 3, rFondo: 1, holgura: 0.5 };
+
+class Trazo {
+  constructor(x, y) { this.segs = []; this.x = x; this.y = y; this.x0 = x; this.y0 = y; }
+  L(x, y) {
+    if (Math.hypot(x - this.x, y - this.y) > 1e-9) this.segs.push({ t: 'L', x0: this.x, y0: this.y, x1: x, y1: y });
+    this.x = x; this.y = y; return this;
+  }
+  // Arco desde el punto actual (que debe estar sobre la circunferencia) hasta el ángulo a1.
+  A(cx, cy, r, a1, ccw) {
+    const a0 = Math.atan2(this.y - cy, this.x - cx);
+    if (Math.abs(Math.hypot(this.x - cx, this.y - cy) - r) > 1e-6) throw new Error('Arco: el punto inicial no está sobre la circunferencia');
+    this.segs.push({ t: 'A', cx, cy, r, a0, a1, ccw });
+    this.x = cx + r * Math.cos(a1); this.y = cy + r * Math.sin(a1); return this;
+  }
+  S(segs) { // añade segmentos ya construidos (deben empezar en el punto actual)
+    for (const s of segs) {
+      const p = inicio(s);
+      if (Math.hypot(p[0] - this.x, p[1] - this.y) > 1e-6) this.L(p[0], p[1]);
+      this.segs.push(s); const q = fin(s); this.x = q[0]; this.y = q[1];
+    }
+    return this;
+  }
+  cerrar() { this.L(this.x0, this.y0); return this.segs; }
+}
+
+export function inicio(s) { return s.t === 'L' ? [s.x0, s.y0] : [s.cx + s.r * Math.cos(s.a0), s.cy + s.r * Math.sin(s.a0)]; }
+export function fin(s) { return s.t === 'L' ? [s.x1, s.y1] : [s.cx + s.r * Math.cos(s.a1), s.cy + s.r * Math.sin(s.a1)]; }
+export function barrido(s) { // ángulo recorrido con signo (rad)
+  const tau = 2 * Math.PI;
+  if (s.ccw) { let d = (s.a1 - s.a0) % tau; if (d <= 1e-12) d += tau; return d; }
+  let d = (s.a0 - s.a1) % tau; if (d <= 1e-12) d += tau; return -d;
+}
+
+// Simetría respecto a x = m. Con invertir = true además invierte el sentido de recorrido.
+function espejo(segs, m, invertir) {
+  const mir = s => s.t === 'L'
+    ? { t: 'L', x0: 2 * m - s.x0, y0: s.y0, x1: 2 * m - s.x1, y1: s.y1 }
+    : { t: 'A', cx: 2 * m - s.cx, cy: s.cy, r: s.r, a0: Math.PI - s.a0, a1: Math.PI - s.a1, ccw: !s.ccw };
+  const rev = s => s.t === 'L'
+    ? { t: 'L', x0: s.x1, y0: s.y1, x1: s.x0, y1: s.y0 }
+    : { ...s, a0: s.a1, a1: s.a0, ccw: !s.ccw };
+  const out = segs.map(mir);
+  return invertir ? out.reverse().map(rev) : out;
+}
+function rect(x0, y0, x1, y1) { return new Trazo(x0, y0).L(x1, y0).L(x1, y1).L(x0, y1).cerrar(); }
+
+export function combinacionValida(P, L) { return !NO_VALIDAS.some(c => c.P === P && c.L === L); }
+
+export function seccion({ P, L }) {
+  if (!OPCIONES.P.includes(P) || !OPCIONES.L.includes(L)) throw new Error('Profundidad o pared interior fuera de catálogo');
+  const a = L + 9, b = P - 24;                 // caras interiores de las paredes
+  const r = (P - L - 15) / 2, cx = L + r, cy = H - 22 - r;
+  const Hg = H - 20;                            // eje de las ranuras de la tapa
+  const yTapa = H - 40;                         // cara inferior de la tapa
+
+  // --- Cara interior de la pared interior, de (a,20) a (a, Hg + y1), subiendo ---
+  const qx = a, qy = 20, dx = qx - cx, dy = qy - cy, d = Math.hypot(dx, dy);
+  const thT = Math.atan2(dy, dx) - Math.acos(r / d);         // punto de tangencia (lado interior)
+  const thS = Math.acos((a - cx) / r);                         // corte del círculo con x = a (mitad superior)
+  const cara = new Trazo(a, 20);
+  cara.L(cx + r * Math.cos(thT), cy + r * Math.sin(thT));
+  cara.A(cx, cy, r, thS, false);
+  cara.L(a, Hg - RAN.y1);
+  // ranura en cola de milano (hacia x decreciente)
+  cara.A(a - RAN.rLabio, Hg - RAN.y1, RAN.rLabio, 120 * D2R, true);
+  cara.L(a - 9 + RAN.rFondo * Math.cos(-60 * D2R), Hg - RAN.y2 + RAN.rFondo * Math.sin(-60 * D2R));
+  cara.A(a - 9, Hg - RAN.y2, RAN.rFondo, -180 * D2R, false);
+  cara.L(a - RAN.prof, Hg + RAN.y2);
+  cara.A(a - 9, Hg + RAN.y2, RAN.rFondo, 60 * D2R, false);
+  cara.L(a - RAN.rLabio + RAN.rLabio * Math.cos(240 * D2R), Hg + RAN.y1 + RAN.rLabio * Math.sin(240 * D2R));
+  cara.A(a - RAN.rLabio, Hg + RAN.y1, RAN.rLabio, 0, true);
+  const caraInt = cara.segs;                                   // (a,20) -> (a, Hg+y1)
+
+  // --- Lengüeta izquierda de la tapa, bajando de (a+0.5, Hg+y1) a (a+0.5, Hg−y1) ---
+  const h = RAN.holgura, rl = RAN.rLabio + h, rf = RAN.rFondo - h;
+  const len = new Trazo(a + h, Hg + RAN.y1);
+  len.A(a - RAN.rLabio, Hg + RAN.y1, rl, 240 * D2R, false);
+  len.L(a - 9 + rf * Math.cos(60 * D2R), Hg + RAN.y2 + rf * Math.sin(60 * D2R));
+  len.A(a - 9, Hg + RAN.y2, rf, 180 * D2R, true);
+  len.L(a - 9 - rf, Hg - RAN.y2);
+  len.A(a - 9, Hg - RAN.y2, rf, 300 * D2R, true);
+  len.L(a - RAN.rLabio + rl * Math.cos(120 * D2R), Hg - RAN.y1 + rl * Math.sin(120 * D2R));
+  len.A(a - RAN.rLabio, Hg - RAN.y1, rl, 0, false);
+  const lengIzq = len.segs;
+
+  // --- Clip PVC (perfil inferior), lado interior centrado en x = 12 ---
+  const clip = (s) => { // s(x) transforma la x local del clip interior
+    const pts = [[0, 0], [24, 0], [24, 1], [13.3, 1], [13.3, 28.1], [15.65, 28.1], [15.65, 39.5], [8.35, 39.5], [8.35, 28.1], [10.7, 28.1], [10.7, 1], [0, 1]]
+      .map(([x, y]) => [s(x), y]);
+    const t = new Trazo(...pts[0]); pts.slice(1).forEach(p => t.L(...p)); return t.cerrar();
+  };
+  const ranuraClip = (s) => [[10.7, 1], [10.7, 28.1], [8.35, 28.1], [8.35, 39.5], [15.65, 39.5], [15.65, 28.1], [13.3, 28.1], [13.3, 1]].map(([x, y]) => [s(x), y]);
+
+  // --- Pared interior (EPS) ---
+  const pi = new Trazo(0, H - 40.5).L(0, 1);
+  ranuraClip(x => x).forEach(p => pi.L(...p));
+  pi.L(24, 1).L(24, 0).L(a, 0).L(a, 20).S(caraInt).L(a, H).L(9.5, H).L(9.5, H - 40.5);
+  const paredInt = pi.cerrar();
+
+  // --- Pared exterior (EPS): simétrica de la cara interior respecto al eje del rollo ---
+  const caraExtBajando = espejo(caraInt, cx, true);              // (b, Hg+y1) -> (b, 20)
+  const pe = new Trazo(P, 1).L(P, H - 30).L(P - 1, H - 30).L(P - 1, H - 1).L(b, H - 1).L(b, Hg + RAN.y1)
+    .S(caraExtBajando).L(b, 1);
+  ranuraClip(x => P - x).reverse().forEach(p => pe.L(...p));
+  const paredExt = pe.cerrar();
+
+  // --- Tapa superior (EPS) con lengüetas y cara inferior siguiendo el rollo ---
+  const ex = Math.sqrt(r * r - (yTapa - cy) ** 2);
+  const tp = new Trazo(a + h, yTapa).L(cx - ex, yTapa);
+  tp.A(cx, cy, r, Math.atan2(yTapa - cy, ex), false);
+  tp.L(b - h, yTapa).L(b - h, Hg - RAN.y1).S(espejo(lengIzq, cx, true)).L(b - h, H - 1).L(b - 6, H - 1).L(b - 6, H).L(a + h, H)
+    .L(a + h, Hg + RAN.y1).S(lengIzq);
+  const tapa = tp.cerrar();
+
+  // --- Testero (OSB): todo el contorno salvo la pared exterior y el inserto OSB ---
+  const te = new Trazo(0, 0).L(b, 0).L(b, 20).S(espejo(caraInt, cx, false)).L(b, H).L(9.5, H).L(9.5, H - 40.5).L(0, H - 40.5);
+  const testero = te.cerrar();
+
+  const piezas = [
+    { id: 'paredInt', nombre: 'Pared interior', material: 'EPS', capa: 'EPS_PARED_INTERIOR', contorno: paredInt },
+    { id: 'paredExt', nombre: 'Pared exterior', material: 'EPS', capa: 'EPS_PARED_EXTERIOR', contorno: paredExt },
+    { id: 'tapa', nombre: 'Tapa superior', material: 'EPS', capa: 'EPS_TAPA', contorno: tapa },
+    { id: 'inserto', nombre: 'Inserto superior OSB 9 × 40', material: 'OSB', capa: 'OSB_INSERTO', contorno: rect(0, H - 40, 9, H) },
+    { id: 'clipInt', nombre: 'Perfil inferior PVC · lado interior', material: 'PVC', capa: 'PVC_PERFILES', contorno: clip(x => x), islas: [rect(9, 28.75, 15, 38.85)] },
+    { id: 'clipExt', nombre: 'Perfil inferior PVC · lado exterior', material: 'PVC', capa: 'PVC_PERFILES', contorno: clip(x => P - x), islas: [rect(P - 15, 28.75, P - 9, 38.85)] },
+  ];
+  return { P, L, H, a, b, rollo: { cx, cy, r, D: 2 * r }, piezas, testero, abertura: { x0: a, x1: b } };
+}
+
+// Polilínea de un contorno (para áreas, 3D y SVG). tol = longitud máx. de cuerda en mm.
+export function teselar(segs, tol = 0.5) {
+  const out = [];
+  for (const s of segs) {
+    if (s.t === 'L') { out.push([s.x0, s.y0]); continue; }
+    const sw = barrido(s), n = Math.max(2, Math.ceil(Math.abs(sw) * s.r / tol));
+    for (let i = 0; i < n; i++) { const t = s.a0 + sw * i / n; out.push([s.cx + s.r * Math.cos(t), s.cy + s.r * Math.sin(t)]); }
+  }
+  return out;
+}
+export function area(pts) {
+  let A = 0; for (let i = 0; i < pts.length; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length]; A += x1 * y2 - x2 * y1; }
+  return A / 2;
+}
+export function areaPieza(p, tol = 0.2) {
+  // Las «islas» del clip son una línea interior del boceto; se considera la cabeza maciza.
+  return Math.abs(area(teselar(p.contorno, tol)));
+}

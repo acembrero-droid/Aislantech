@@ -1,0 +1,18 @@
+{
+  "name": "presupuestador",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node pruebas/geometria.test.mjs && node pruebas/dxf_todas.mjs pruebas/salida",
+    "build": "esbuild src/app.js --bundle --format=iife --target=es2020 --minify --legal-comments=eof --outfile=../js/app.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
+  },
+  "type": "module"
+}

@@ -1,0 +1,140 @@
+// Exportación DXF (AutoCAD R12 / AC1009, el formato más compatible: AutoCAD, BricsCAD,
+// LibreCAD, QCAD, DraftSight, Onshape, Revit/ArchiCAD como importación). Unidades: mm.
+// Las rectas se escriben como LINE y los arcos como ARC verdaderos (no polilíneas).
+import { barrido } from './geometria.js';
+
+const CAPAS = [
+  // nombre, color ACI, tipo de línea
+  ['EPS_PARED_INTERIOR', 1, 'CONTINUOUS'],
+  ['EPS_PARED_EXTERIOR', 5, 'CONTINUOUS'],
+  ['EPS_TAPA', 3, 'CONTINUOUS'],
+  ['OSB_INSERTO', 30, 'CONTINUOUS'],
+  ['PVC_PERFILES', 6, 'CONTINUOUS'],
+  ['PYL_OBRA', 8, 'CONTINUOUS'],
+  ['EJE_ROLLO', 4, 'DASHED'],
+  ['COTAS', 2, 'CONTINUOUS'],
+  ['TEXTO', 7, 'CONTINUOUS'],
+];
+
+const f = v => (Math.abs(v) < 1e-9 ? 0 : v).toFixed(4);
+const deg = r => { let d = r * 180 / Math.PI % 360; if (d < 0) d += 360; return d; };
+
+class Escritor {
+  constructor() { this.e = []; this.min = [Infinity, Infinity]; this.max = [-Infinity, -Infinity]; }
+  ext(x, y) { this.min = [Math.min(this.min[0], x), Math.min(this.min[1], y)]; this.max = [Math.max(this.max[0], x), Math.max(this.max[1], y)]; }
+  linea(capa, x0, y0, x1, y1) {
+    this.ext(x0, y0); this.ext(x1, y1);
+    this.e.push('0', 'LINE', '8', capa, '10', f(x0), '20', f(y0), '30', '0.0', '11', f(x1), '21', f(y1), '31', '0.0');
+  }
+  arco(capa, cx, cy, r, a0, a1) { // a0 -> a1 en sentido antihorario (convención DXF)
+    this.ext(cx - r, cy - r); this.ext(cx + r, cy + r);
+    this.e.push('0', 'ARC', '8', capa, '10', f(cx), '20', f(cy), '30', '0.0', '40', f(r), '50', deg(a0).toFixed(6), '51', deg(a1).toFixed(6));
+  }
+  circulo(capa, cx, cy, r) { this.ext(cx - r, cy - r); this.ext(cx + r, cy + r); this.e.push('0', 'CIRCLE', '8', capa, '10', f(cx), '20', f(cy), '30', '0.0', '40', f(r)); }
+  texto(capa, x, y, alto, txt, centrado = false, rot = 0) {
+    this.ext(x, y);
+    const g = ['0', 'TEXT', '8', capa, '10', f(x), '20', f(y), '30', '0.0', '40', f(alto), '1', txt];
+    if (rot) g.push('50', rot.toFixed(3));
+    if (centrado) g.push('72', '1', '11', f(x), '21', f(y), '31', '0.0');
+    this.e.push(...g);
+  }
+  contorno(capa, segs) {
+    for (const s of segs) {
+      if (s.t === 'L') this.linea(capa, s.x0, s.y0, s.x1, s.y1);
+      else if (barrido(s) > 0) this.arco(capa, s.cx, s.cy, s.r, s.a0, s.a1);
+      else this.arco(capa, s.cx, s.cy, s.r, s.a1, s.a0);
+    }
+  }
+  // Cota lineal sencilla (líneas + flechas oblicuas + texto). dir: 'h' o 'v'.
+  cota(p0, p1, off, txt, dir, alto = 3.5) {
+    const C = 'COTAS', t = 2;
+    if (dir === 'h') {
+      const y = off, [x0, y0] = p0, [x1, y1] = p1;
+      this.linea(C, x0, y0, x0, y + Math.sign(y - y0) * 2); this.linea(C, x1, y1, x1, y + Math.sign(y - y1) * 2);
+      this.linea(C, x0, y, x1, y);
+      this.linea(C, x0 - t / 2, y - t / 2, x0 + t / 2, y + t / 2); this.linea(C, x1 - t / 2, y - t / 2, x1 + t / 2, y + t / 2);
+      this.texto(C, (x0 + x1) / 2, y + 1.5, alto, txt, true);
+    } else {
+      const x = off, [x0, y0] = p0, [x1, y1] = p1;
+      this.linea(C, x0, y0, x + Math.sign(x - x0) * 2, y0); this.linea(C, x1, y1, x + Math.sign(x - x1) * 2, y1);
+      this.linea(C, x, y0, x, y1);
+      this.linea(C, x - t / 2, y0 - t / 2, x + t / 2, y0 + t / 2); this.linea(C, x - t / 2, y1 - t / 2, x + t / 2, y1 + t / 2);
+      this.texto(C, x - 1.5, (y0 + y1) / 2, alto, txt, true, 90);
+    }
+  }
+  documento() {
+    const pad = 5, mn = this.min.map(v => v - pad), mx = this.max.map(v => v + pad);
+    const h = ['0', 'SECTION', '2', 'HEADER',
+      '9', '$ACADVER', '1', 'AC1009',
+      '9', '$DWGCODEPAGE', '3', 'ANSI_1252',
+      '9', '$INSBASE', '10', '0.0', '20', '0.0', '30', '0.0',
+      '9', '$EXTMIN', '10', f(mn[0]), '20', f(mn[1]), '30', '0.0',
+      '9', '$EXTMAX', '10', f(mx[0]), '20', f(mx[1]), '30', '0.0',
+      '9', '$LIMMIN', '10', f(mn[0]), '20', f(mn[1]),
+      '9', '$LIMMAX', '10', f(mx[0]), '20', f(mx[1]),
+      '9', '$LTSCALE', '40', '5.0',
+      '0', 'ENDSEC'];
+    const t = ['0', 'SECTION', '2', 'TABLES',
+      '0', 'TABLE', '2', 'LTYPE', '70', '2',
+      '0', 'LTYPE', '2', 'CONTINUOUS', '70', '0', '3', 'Solid line', '72', '65', '73', '0', '40', '0.0',
+      '0', 'LTYPE', '2', 'DASHED', '70', '0', '3', '__ __ __', '72', '65', '73', '2', '40', '0.75', '49', '0.5', '49', '-0.25',
+      '0', 'ENDTAB',
+      '0', 'TABLE', '2', 'LAYER', '70', String(CAPAS.length + 1),
+      '0', 'LAYER', '2', '0', '70', '0', '62', '7', '6', 'CONTINUOUS',
+      ...CAPAS.flatMap(([n, c, lt]) => ['0', 'LAYER', '2', n, '70', '0', '62', String(c), '6', lt]),
+      '0', 'ENDTAB',
+      '0', 'TABLE', '2', 'STYLE', '70', '1',
+      '0', 'STYLE', '2', 'STANDARD', '70', '0', '40', '0.0', '41', '1.0', '50', '0.0', '71', '0', '42', '2.5', '3', 'txt', '4', '',
+      '0', 'ENDTAB',
+      '0', 'ENDSEC'];
+    return [...h, ...t, '0', 'SECTION', '2', 'ENTITIES', ...this.e, '0', 'ENDSEC', '0', 'EOF'].join('\r\n') + '\r\n';
+  }
+}
+
+// Texto -> bytes Windows-1252 (coincide con Latin-1 en U+00A0–U+00FF, suficiente para el español).
+export function aBytes(txt) {
+  const b = new Uint8Array(txt.length);
+  for (let i = 0; i < txt.length; i++) { const c = txt.charCodeAt(i); b[i] = c < 256 ? c : 63; }
+  return b;
+}
+
+/**
+ * sec: resultado de seccion(); cfg: { ancho, apoyoIzq, apoyoDer, testero, pyl, referencia, fecha }
+ */
+export function dxfSeccion(sec, cfg, { cotas = true, pyl = true } = {}) {
+  const w = new Escritor();
+  for (const p of sec.piezas) {
+    w.contorno(p.capa, p.contorno);
+    for (const isla of p.islas || []) w.contorno(p.capa, isla);
+  }
+  if (pyl && cfg.pyl) { // placa de yeso de obra sobre la cara interior
+    const t = 12.5; w.linea('PYL_OBRA', 0, 0, -t, 0); w.linea('PYL_OBRA', -t, 0, -t, sec.H); w.linea('PYL_OBRA', -t, sec.H, 0, sec.H);
+    w.texto('TEXTO', -t / 2, sec.H / 2, 3, 'PYL 12,5 (obra)', true, 90);
+  }
+  const { cx, cy, r } = sec.rollo;
+  w.circulo('EJE_ROLLO', cx, cy, r);
+  w.linea('EJE_ROLLO', cx - 6, cy, cx + 6, cy); w.linea('EJE_ROLLO', cx, cy - 6, cx, cy + 6);
+  w.texto('TEXTO', cx, cy - 14, 4, `Ø cámara rollo ${fmt(2 * r)}`, true);
+
+  if (cotas) {
+    const { P, H, L } = sec;
+    w.cota([0, 0], [P, 0], -22, `${fmt(P)}`, 'h');
+    w.cota([P, 0], [P, H], P + 22, `${fmt(H)}`, 'v');
+    w.cota([0, cy], [L, cy], cy + 16, `${fmt(L)}`, 'h', 3);
+    w.cota([P - 15, cy], [P, cy], cy + 16, '15', 'h', 3);
+    w.cota([sec.a, 0], [sec.b, 0], -10, `abertura ${fmt(sec.b - sec.a)}`, 'h', 3);
+  }
+  w.texto('TEXTO', 2, sec.H + 10, 5, 'INTERIOR');
+  w.texto('TEXTO', sec.P - 28, sec.H + 10, 5, 'EXTERIOR');
+  const lt = cfg.ancho + cfg.apoyoIzq + cfg.apoyoDer;
+  const lineas = [
+    'AISLANTECH - Cajón túnel a medida - SECCIÓN TRANSVERSAL',
+    `Profundidad ${sec.P} mm · Pared interior ${sec.L} mm · Altura ${sec.H} mm · Ø cámara ${fmt(2 * r)} mm`,
+    `Longitud ${lt} mm (hueco ${cfg.ancho} + apoyos ${cfg.apoyoIzq} / ${cfg.apoyoDer}) · Testeros OSB ${cfg.testero} mm`,
+    `${cfg.referencia ? 'Ref.: ' + cfg.referencia + ' · ' : ''}Unidades: mm · Escala 1:1 · ${cfg.fecha || ''}`,
+  ];
+  lineas.forEach((t, i) => w.texto('TEXTO', 0, -40 - i * 7, 4, t));
+  return w.documento();
+}
+
+function fmt(v) { return Number.isInteger(v) ? String(v) : v.toFixed(1).replace('.', ','); }

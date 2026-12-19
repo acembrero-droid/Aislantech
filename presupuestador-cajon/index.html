@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cajón túnel a medida · Presupuesto 3D · AISLANTECH</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><span class="logo">AISLAN<b>TECH</b></span><span class="sub">Cajón túnel a medida · presupuesto 3D</span></div>
+    <div class="acciones-cab">
+      <button class="btn btn-out btn-sm" id="btnEnlace" type="button">Copiar enlace</button>
+      <button class="btn btn-out btn-sm" id="btnReiniciar" type="button">Valores por defecto</button>
+    </div>
+  </header>
+
+  <div id="avisoTarifa" class="warn" hidden><b>Tarifa de ejemplo.</b> Los precios de esta página son provisionales y no constituyen oferta. Edita <code>config/tarifas.js</code> con la tarifa real.</div>
+
+  <div class="layout">
+    <!-- ===================== FORMULARIO ===================== -->
+    <form id="form" class="col-form" novalidate>
+      <section class="card">
+        <h2>1 · Medidas del hueco <span class="h-note">visto desde el interior</span></h2>
+        <div class="g3">
+          <div><label class="l" for="ancho">Ancho del hueco</label><div class="ud"><input id="ancho" name="ancho" type="number" inputmode="numeric" step="1"><span>mm</span></div></div>
+          <div><label class="l" for="apoyoIzq">Apoyo izquierdo</label><div class="ud"><input id="apoyoIzq" name="apoyoIzq" type="number" inputmode="numeric" step="1"><span>mm</span></div></div>
+          <div><label class="l" for="apoyoDer">Apoyo derecho</label><div class="ud"><input id="apoyoDer" name="apoyoDer" type="number" inputmode="numeric" step="1"><span>mm</span></div></div>
+        </div>
+        <p class="note" id="longitudTotal"></p>
+      </section>
+
+      <section class="card">
+        <h2>2 · Profundidad del sistema</h2>
+        <div class="opciones" id="optP" role="radiogroup" aria-label="Profundidad"></div>
+        <h2 class="mt">3 · Pared interior (lado cálido)</h2>
+        <div class="opciones" id="optL" role="radiogroup" aria-label="Pared interior"></div>
+        <p class="note">La pared gruesa va siempre hacia el interior. El diámetro de la cámara del rollo resulta de la profundidad y la pared: Ø = P − pared interior − 15 mm.</p>
+        <h2 class="mt">4 · Testeros laterales</h2>
+        <div class="opciones" id="optT" role="radiogroup" aria-label="Testeros"></div>
+      </section>
+
+      <section class="card">
+        <h2>5 · Pedido</h2>
+        <div class="g2">
+          <div><label class="l" for="cantidad">Cantidad</label><input id="cantidad" name="cantidad" type="number" min="1" step="1"></div>
+          <div><label class="l" for="referencia">Referencia / obra</label><input id="referencia" name="referencia" type="text" maxlength="60" placeholder="Ej.: Vivienda 3B · ventana salón"></div>
+        </div>
+        <div class="g2 mt">
+          <label class="chk"><input type="checkbox" id="pyl"> Placa de yeso 12,5 mm en la cara interior (obra)</label>
+          <label class="chk"><input type="checkbox" id="muro"> Mostrar jambas del hueco</label>
+        </div>
+      </section>
+      <div id="errores" class="errbox" hidden></div>
+    </form>
+
+    <!-- ===================== VISOR + RESULTADOS ===================== -->
+    <div class="col-vista">
+      <section class="card visor-card">
+        <div class="visor-cab">
+          <h2>Modelo 3D</h2>
+          <div class="visor-btns">
+            <label class="chk"><input type="checkbox" id="corte"> Corte</label>
+            <input type="range" id="posCorte" min="5" max="95" step="1" value="50" aria-label="Posición del corte" disabled>
+            <button class="btn btn-out btn-sm" id="btnEncuadrar" type="button">Encuadrar</button>
+          </div>
+        </div>
+        <div id="visor" class="visor" aria-label="Modelo 3D del cajón"></div>
+        <p class="note">Arrastra para girar, rueda para acercar y botón derecho para desplazar. Pasa el ratón por encima para ver cada pieza.</p>
+      </section>
+
+      <div class="g-res">
+        <section class="card">
+          <div class="visor-cab">
+            <h2>Sección transversal</h2>
+            <button class="btn btn-primary btn-sm" id="btnDxf" type="button">Descargar sección DXF</button>
+          </div>
+          <div id="seccion" class="seccion"></div>
+          <div class="leyenda"><span><i style="background:#e4e7ea"></i>EPS</span><span><i style="background:#d8b43a"></i>OSB</span><span><i style="background:#7e5fa8"></i>PVC</span><span><i class="dash"></i>Cámara del rollo</span></div>
+        </section>
+
+        <section class="card">
+          <h2>Presupuesto</h2>
+          <div id="presupuesto"></div>
+          <button class="btn btn-go" id="btnPedido" type="button" disabled title="Pendiente de integrar el pago Redsys en el servidor">Pagar con tarjeta (Redsys) · próximamente</button>
+          <button class="btn btn-out mt-s full" id="btnFicha" type="button">Ficha técnica / imprimir</button>
+          <p class="note mt-s">Precio orientativo sujeto a revisión técnica. El importe definitivo lo calcula el servidor al confirmar el pedido.</p>
+        </section>
+      </div>
+
+      <section class="card">
+        <h2>Datos técnicos</h2>
+        <table class="t" id="datos"></table>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- Ficha técnica (solo impresión) -->
+<div id="ficha" class="ficha"></div>
+<div id="tip" class="tip"></div>
+<div id="toast" class="toast"></div>
+
+<script src="config/tarifas.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
