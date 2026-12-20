@@ -1,17 +1,19 @@
 // Vista 2D de la sección (SVG) con cotas principales. Misma geometría que el DXF.
 import { teselar } from './geometria.js';
+import { placaDe } from './placa.js';
 
 const RELLENO = { EPS: '#e4e7ea', OSB: '#d8b43a', ACERO: '#6f7b86', ACUSTICA: '#5d4037' };
 const n = v => (Number.isInteger(v) ? v : +v.toFixed(1)).toString().replace('.', ',');
 
-export function svgSeccion(sec, cfg) {
-  const { P, H } = sec, m = 42, mPyl = cfg.pyl ? 14 : 0;
+export function svgSeccion(sec, cfg, catalogoPlacas) {
+  const pl = placaDe(cfg, catalogoPlacas), tP = pl ? pl.espesorTotal : 0;
+  const { P, H } = sec, m = 42, mPyl = pl ? tP + 2 : 0;
   const vb = [-m - mPyl, -m, P + 2 * m + mPyl, H + 2 * m + 8];
   const Y = y => H - y; // SVG con y hacia abajo
   const camino = segs => 'M' + teselar(segs, 0.4).map(([x, y]) => `${x.toFixed(2)},${Y(y).toFixed(2)}`).join('L') + 'Z';
   let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.join(' ')}" class="svg-seccion" role="img" aria-label="Sección transversal del cajón">`;
-  s += `<defs><pattern id="pyl" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" stroke="#bbb" stroke-width="1"/></pattern></defs>`;
-  if (cfg.pyl) s += `<rect x="-12.5" y="0" width="12.5" height="${H}" fill="url(#pyl)" stroke="#999" stroke-width=".5"><title>Placa de yeso laminado 12,5 mm (obra)</title></rect>`;
+  s += `<defs><pattern id="tramaPyl" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" stroke="#bbb" stroke-width="1"/></pattern></defs>`;
+  if (pl) for (let i = 0; i < pl.capas; i++) s += `<rect x="${-(i + 1) * pl.espesor}" y="0" width="${pl.espesor}" height="${H}" fill="url(#tramaPyl)" stroke="#999" stroke-width=".5"><title>Placa de yeso ${pl.texto} (obra; solo cálculo, no se suministra)</title></rect>`;
   const { cx, cy, r } = sec.rollo;
   for (const p of sec.piezas) {
     s += `<path d="${camino(p.contorno)}" fill="${RELLENO[p.material]}" stroke="#333" stroke-width=".45"><title>${p.nombre} (${p.material})</title></path>`;

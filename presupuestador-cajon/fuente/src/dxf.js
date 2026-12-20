@@ -2,6 +2,7 @@
 // LibreCAD, QCAD, DraftSight, Onshape, Revit/ArchiCAD como importación). Unidades: mm.
 // Las rectas se escriben como LINE y los arcos como ARC verdaderos (no polilíneas).
 import { barrido } from './geometria.js';
+import { placaDe } from './placa.js';
 
 const CAPAS = [
   // nombre, color ACI, tipo de línea
@@ -120,9 +121,13 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = '' } = {}) {
     w.contorno(p.capa, p.contorno);
     for (const isla of p.islas || []) w.contorno(p.capa, isla);
   }
-  if (pyl && cfg.pyl) { // placa de yeso de obra sobre la cara interior
-    const t = 12.5; w.linea('PYL_OBRA', 0, 0, -t, 0); w.linea('PYL_OBRA', -t, 0, -t, sec.H); w.linea('PYL_OBRA', -t, sec.H, 0, sec.H);
-    w.texto('TEXTO', -t / 2, sec.H / 2, 3, 'PYL 12,5 (obra, solo cálculo)', true, 90);
+  const pl = pyl ? placaDe(cfg, cfg.catalogoPlacas) : null;
+  if (pl) { // placa(s) de yeso de obra sobre la cara interior (solo cálculo)
+    for (let i = 0; i < pl.capas; i++) {
+      const x0 = -i * pl.espesor, x1 = -(i + 1) * pl.espesor;
+      w.linea('PYL_OBRA', x0, 0, x1, 0); w.linea('PYL_OBRA', x1, 0, x1, sec.H); w.linea('PYL_OBRA', x1, sec.H, x0, sec.H);
+    }
+    w.texto('TEXTO', -pl.espesorTotal / 2, sec.H / 2, 3, `PYL ${pl.texto} (obra, solo cálculo)`, true, 90);
   }
   const { cx, cy, r } = sec.rollo;
   w.circulo('EJE_ROLLO', cx, cy, r);

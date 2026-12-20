@@ -6,7 +6,7 @@
 <title>Cajón túnel a medida · Presupuesto 3D · AISLANTECH</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilo.css?v=7db4f00a62">
+<link rel="stylesheet" href="css/estilo.css?v=a351a60f74">
 </head>
 <body>
 <div class="wrap">
@@ -69,7 +69,12 @@
         <div class="g2 mt-s">
           <div><label class="l" for="lamina">Lámina acústica de alta densidad <span class="h-note">pared interior, lado del rollo</span></label><select id="lamina"></select></div>
         </div>
-        <label class="chk mt-s"><input type="checkbox" id="pyl"> Placa de yeso 12,5 mm en la cara interior <small>(solo para el cálculo térmico: es de obra, no se suministra ni se cobra)</small></label>
+        <label class="chk mt-s"><input type="checkbox" id="pyl"> Placa de yeso en la cara interior <small>(solo para el cálculo térmico y acústico: es de obra, no se suministra ni se cobra)</small></label>
+        <div class="g3 mt-s placa-op" id="pylOpciones">
+          <div><label class="l" for="pylCapas">Capas</label><select id="pylCapas"></select></div>
+          <div><label class="l" for="pylEspesor">Espesor de cada placa</label><select id="pylEspesor"></select></div>
+          <div><label class="l" for="pylTipo">Tipo</label><select id="pylTipo"></select></div>
+        </div>
       </section>
 
       <section class="card">
@@ -186,7 +191,7 @@
 <div id="tip" class="tip"></div>
 <div id="toast" class="toast"></div>
 
-<script src="config/tarifas.js?v=3b7e4835ab"></script>
-<script src="js/app.js?v=42300da2eb"></script>
+<script src="config/tarifas.js?v=36198ebfb7"></script>
+<script src="js/app.js?v=a7771cb2df"></script>
 </body>
 </html>

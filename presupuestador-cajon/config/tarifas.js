@@ -43,7 +43,16 @@ window.AISLANTECH_TARIFAS = {
   laminaAcustica: { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, densidad: 1600, precio_m2: { 3: 9, 4: 11, 5: 13 } },
 
   // Estimación acústica de referencia (ley de masa del DB-HR; NO es un ensayo). Masas orientativas.
-  acustica: { densidadEPS: 20, densidadOSB: 600, pyl_kg_m2: 9 },   // densidadEPS: solo para materiales sin densidad
+  acustica: { densidadEPS: 20, densidadOSB: 600 },   // densidadEPS: solo para materiales sin densidad
+
+  // Placas de yeso de la cara interior (obra: NO se cobran; solo cálculo térmico y acústico). λ en W/(m·K), masa en kg/m²
+  // por placa según espesor. Valores ORIENTATIVOS de fichas técnicas: sustitúyelos por los del fabricante que uséis.
+  //  · estándar tipo A (EN 520): λ ≤ 0,25; 12,5 mm 8,1–8,9 kg/m², 15 mm 9,8–11,5 kg/m² según fabricante.
+  //  · acústica alta densidad (≈ 1000 kg/m³): Knauf Diamant 12,8 / 15,5 kg/m², λ 0,27; Pladur FONIC 12,5 ≈ 12,4 kg/m².
+  placasYeso: {
+    estandar: { nombre: 'Placa de yeso laminado estándar (tipo A)', corto: 'estándar', lambda: 0.25, masa: { 12.5: 8.6, 15: 10.5 } },
+    acustica: { nombre: 'Placa de yeso acústica de alta densidad', corto: 'acústica alta densidad', lambda: 0.27, masa: { 12.5: 12.8, 15: 15.5 } },
+  },
 
   coeficienteVenta: 1.6,            // PVP unitario = coste × coeficiente
   recargoPersonalizada: 0,          // fracción sobre el PVP de las líneas con medidas personalizadas (ej. 0.10 = 10 %)
@@ -57,7 +66,7 @@ window.AISLANTECH_TARIFAS = {
 
   // Valores con los que se abre la página
   porDefecto: { ancho: 1000, apoyoIzq: 80, apoyoDer: 80, personalizada: false, P: 250, L: 45, H: 230, testero: 15,
-    material: 'eps_g', camara: 'cav_vent', cantidad: 1, pyl: true, lamina: 0, muro: true },
+    material: 'eps_g', camara: 'cav_vent', cantidad: 1, pyl: true, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', lamina: 0, muro: true },
 
   // Obra de referencia que se dibuja en el 3D (no entra en el cálculo térmico ni en el precio)
   obra: { muro: 300, holgura: 20, canto: 250 },

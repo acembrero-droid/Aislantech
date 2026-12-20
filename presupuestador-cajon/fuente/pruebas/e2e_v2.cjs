@@ -30,6 +30,14 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   await p.uncheck('#pyl'); await p.waitForTimeout(200);
   ok(/no estimable/.test(await p.textContent('#acustica')), 'acústica sin placa ni lámina: no estimable');
   await p.check('#pyl'); await p.waitForTimeout(200);
+  // Placas de yeso: 2 × 15 mm acústicas de alta densidad (no se cobran; cambian la térmica y la acústica)
+  const pre0 = await p.evaluate(() => PRESUPUESTADOR.estado().pre.unidad);
+  await p.selectOption('#pylCapas', '2'); await p.selectOption('#pylEspesor', '15'); await p.selectOption('#pylTipo', 'acustica'); await p.waitForTimeout(300);
+  const pl = await p.evaluate(() => ({ u: PRESUPUESTADOR.estado().pre.unidad, c: PRESUPUESTADOR.estado().cfg, ac: document.getElementById('acustica').textContent, svg: document.querySelectorAll('#seccion rect[fill="url(#tramaPyl)"]').length }));
+  ok(pl.u === pre0 && pl.c.pylCapas === 2 && pl.c.pylEspesor === 15 && pl.c.pylTipo === 'acustica' && /≈ 46 dB/.test(pl.ac) && pl.svg === 2, `2 placas acústicas de 15 mm: precio igual (${pl.u}), Dn,e,A ≈ 46, 2 placas en la sección`);
+  await p.uncheck('#pyl'); await p.waitForTimeout(150);
+  ok(await p.isDisabled('#pylCapas'), 'opciones de placa desactivadas sin placa');
+  await p.check('#pyl'); await p.selectOption('#pylCapas', '1'); await p.selectOption('#pylEspesor', '12.5'); await p.selectOption('#pylTipo', 'estandar'); await p.waitForTimeout(200);
   // Línea 1: catálogo 250/45
   await p.fill('#referencia', 'V-01 salón'); await p.fill('#cantidad', '3');
   await p.click('#btnAnadir'); await p.waitForTimeout(300);
