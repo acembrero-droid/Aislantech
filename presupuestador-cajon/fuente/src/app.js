@@ -197,7 +197,7 @@ function actualizar({ reencuadrar = false } = {}) {
 }
 
 // =========================== ACÚSTICA (referencia) ===========================
-const opcAcustica = () => ({ ...(TAR.acustica || {}), ...(LAMINA.densidad ? { densidadLamina: LAMINA.densidad } : {}) });
+const opcAcustica = (c = cfg) => { const d = material(TAR, c.material).densidad; return { ...(TAR.acustica || {}), ...(LAMINA.densidad ? { densidadLamina: LAMINA.densidad } : {}), ...(d > 0 ? { densidadEPS: d } : {}) }; };
 const dB = v => num(Math.round(v));
 function pintarAcustica(sec) {
   const a = atenuacion(sec, cfg, opcAcustica());
@@ -228,7 +228,7 @@ function pintarDatos(sec, p) {
     ['Testeros', `2 × OSB ${c.testero} mm`],
     ['Volumen de EPS', `${num(m.volEPS, 4)} m³`],
     ['Lámina acústica (cara del rollo, pared interior)', c.lamina ? `${esc(LAMINA.nombre)} ${c.lamina} mm · ${num(m.m2Lamina, 3)} m² · λ ${num(LAMINA.lambda, 3)}` : 'sin lámina'],
-    ['Atenuación acústica (referencia, no ensayada)', (() => { const a = atenuacion(sec, c, opcAcustica()); return a.fiable ? `D<sub>n,e,A</sub> ≈ ${dB(a.Dne)} dB (estimación por ley de masa)` : 'no estimable sin placa de yeso ni lámina'; })()],
+    ['Atenuación acústica (referencia, no ensayada)', (() => { const a = atenuacion(sec, c, opcAcustica(c)); return a.fiable ? `D<sub>n,e,A</sub> ≈ ${dB(a.Dne)} dB (estimación por ley de masa)` : 'no estimable sin placa de yeso ni lámina'; })()],
     ['Cara interior', c.pyl ? 'placa de yeso laminado 12,5 mm (obra; solo para el cálculo, no se suministra)' : 'sin placa'],
   ];
   $('datos').innerHTML = filas.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
@@ -332,7 +332,7 @@ function descargarDxf(items) {
 function descargarIfc(items) {
   const lista = items.map(({ cfg: c, titulo }) => {
     const sec = seccion(c), m = material(TAR, c.material);
-    return { sec, cfg: c, pre: presupuesto(sec, c, TAR), termico: resumenGuardado(c), titulo, matEPS: { nombre: m.nombre, lambda: m.lambda }, lamina: LAMINA };
+    return { sec, cfg: c, pre: presupuesto(sec, c, TAR), termico: resumenGuardado(c), titulo, matEPS: { nombre: m.nombre, lambda: m.lambda, densidad: m.densidad }, lamina: LAMINA };
   });
   const sinTermica = lista.filter(x => !x.termico).length;
   const c0 = lista[0].cfg, s0 = lista[0].sec;

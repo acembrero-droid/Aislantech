@@ -48,7 +48,7 @@ const TIPO_PARTE = { EPS: '.INSULATION.', OSB: '.USERDEFINED.', ACERO: '.USERDEF
 const OBJ_PARTE = { EPS: '$', OSB: "'Tablero OSB'", ACERO: "'Pieza de acero galvanizado'", ACUSTICA: "'Lámina acústica'" };
 
 /**
- * items: [{ sec, cfg, pre, termico, titulo, matEPS: { nombre, lambda }, lamina: { nombre, lambda } }]
+ * items: [{ sec, cfg, pre, termico, titulo, matEPS: { nombre, lambda, densidad }, lamina: { nombre, lambda } }]
  * opciones: { fecha (Date), lambdaFijos: { OSB, ACERO, ACERO_T }, nucleo (versión), condiciones: { ti, te, fRsiMin } }
  */
 export function ifcCajones(items, opciones = {}) {
@@ -149,7 +149,7 @@ export function ifcCajones(items, opciones = {}) {
       const entre = ENTRE_TESTEROS.includes(p.id);
       const solidos = [extrusionSeccion(perfilDe(p.contorno, p.islas, p.nombre), entre ? z0 + t : z0, entre ? z1 - t : z1)];
       let me;
-      if (p.material === 'EPS') me = material('EPS', it.matEPS.nombre, it.matEPS.lambda, 'Aislamiento');
+      if (p.material === 'EPS') me = material('EPS', it.matEPS.nombre, it.matEPS.lambda, 'Aislamiento', it.matEPS.densidad);
       else if (p.material === 'OSB') me = material('OSB', 'Tablero OSB', F.OSB, 'Madera');
       else if (p.material === 'ACUSTICA') me = material('ACUSTICA', `${lam.nombre || 'Lámina acústica de alta densidad'} (λ provisional)`, lam.lambda ?? 0.25, 'Acústico');
       else me = material('ACERO', 'Acero galvanizado', F.ACERO, 'Acero', 7850);

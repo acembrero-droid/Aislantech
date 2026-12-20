@@ -19,10 +19,11 @@ window.AISLANTECH_TARIFAS = {
   // Si el Worker no responde, se usan los precios de este archivo.
   servidorPrecios: 'https://aislantech-payment.a-cembrero.workers.dev/api/precios-cajon',
 
-  // Material del cajón: precio y conductividad para el cálculo térmico.
+  // Material del cajón: precio, conductividad para el cálculo térmico y densidad (kg/m³) para la estimación acústica
+  // y el BIM. Sin densidad se usa acustica.densidadEPS.
   // λ ORIENTATIVOS: para el informe térmico usa el λD declarado (DoP / marcado CE) del EPS que fabricáis.
   materiales: [
-    { id: 'eps_g', nombre: 'EPS grafitado', lambda: 0.031, precio_m3: 110 },
+    { id: 'eps_g', nombre: 'EPS grafitado', lambda: 0.031, precio_m3: 110, densidad: 32 },
     { id: 'eps', nombre: 'EPS blanco', lambda: 0.036, precio_m3: 95 },
   ],
 
@@ -42,7 +43,7 @@ window.AISLANTECH_TARIFAS = {
   laminaAcustica: { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, densidad: 1600, precio_m2: { 3: 9, 4: 11, 5: 13 } },
 
   // Estimación acústica de referencia (ley de masa del DB-HR; NO es un ensayo). Masas orientativas.
-  acustica: { densidadEPS: 20, densidadOSB: 600, pyl_kg_m2: 9 },
+  acustica: { densidadEPS: 20, densidadOSB: 600, pyl_kg_m2: 9 },   // densidadEPS: solo para materiales sin densidad
 
   coeficienteVenta: 1.6,            // PVP unitario = coste × coeficiente
   recargoPersonalizada: 0,          // fracción sobre el PVP de las líneas con medidas personalizadas (ej. 0.10 = 10 %)
