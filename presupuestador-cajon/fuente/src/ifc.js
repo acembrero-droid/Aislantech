@@ -76,8 +76,10 @@ export function ifcCajones(items, opciones = {}) {
   const de = (u, e) => w.add(`IFCDERIVEDUNITELEMENT(${u},${e})`);
   const uLambda = w.add(`IFCDERIVEDUNIT((${de(W, 1)},${de(M, -1)},${de(K, -1)}),.THERMALCONDUCTANCEUNIT.,$)`);
   const uU = w.add(`IFCDERIVEDUNIT((${de(W, 1)},${de(M, -2)},${de(K, -1)}),.THERMALTRANSMITTANCEUNIT.,$)`);
+  const Pa = w.add(`IFCSIUNIT(*,.PRESSUREUNIT.,$,.PASCAL.)`), seg = w.add(`IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.)`);
+  const uV = w.add(`IFCDERIVEDUNIT((${de(M, 1)},${de(seg, -1)}),.LINEARVELOCITYUNIT.,$)`);
   const eur = w.add(`IFCMONETARYUNIT('EUR')`);
-  const unidades = w.add(`IFCUNITASSIGNMENT((${[mm, m2, m3, rad, kg, gc, uLambda, uU, eur].join(',')}))`);
+  const unidades = w.add(`IFCUNITASSIGNMENT((${[mm, m2, m3, rad, kg, gc, uLambda, uU, Pa, seg, uV, eur].join(',')}))`);
   const ctx = w.add(`IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,${A3()},$)`);
   const body = w.add(`IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,${ctx},$,.MODEL_VIEW.,$)`);
 
@@ -195,6 +197,24 @@ export function ifcCajones(items, opciones = {}) {
       pv('Metodo', TX(`Diferencias finitas 2D, núcleo Aislantherm ${s.version || opciones.nucleo || ''}; cajón aislado, base y coronación adiabáticas`)),
     ] : [pv('Estado', LB('Sin calcular'), 'Calcula la térmica en el presupuestador antes de exportar')];
     pset('Pset_AislantechCajonTermico', [cajon], pt);
+    const r = it.persiana;
+    if (r) {                                   // persiana de referencia: rollo en la cámara y, si se pidió, viento
+      const BO = b => `IFCBOOLEAN(${b ? '.T.' : '.F.'})`, v = r.viento;
+      const pp = [
+        pv('AltoHueco', L_(r.alto)), pv('SistemaLama', LB(r.sistema)), pv('DiametroEje', L_(r.eje)),
+        pv('DiametroRollo', L_(+r.D.toFixed(1)), 'Persiana subida, √(eje² + k · alto); estimación'), pv('RolloCabeEnCamara', BO(r.cabe)),
+        pv('Estado', LB({ ok: 'Cumple', panos: `Necesita ${v && v.panos} paños`, consultar: 'Fuera de la tabla ensayada: consultar', 'no-cabe': 'El rollo no cabe en la cámara' }[r.estado])),
+      ];
+      if (v) pp.push(
+        pv('ZonaEolica', LB(v.zona), 'CTE DB-SE-AE, Anejo D, Figura D.1'), pv('VelocidadBasica', `IFCLINEARVELOCITYMEASURE(${real(v.vb)})`),
+        pv('GradoAspereza', LB(v.entorno)), pv('AlturaReferencia', L_(v.altura * 1000), 'Altura del hueco más alto de la obra'),
+        pv('PresionViento', `IFCPRESSUREMEASURE(${real(Math.round(v.pa))})`, `p = ½·1,25·vb²·ce·Cp, Cp ${it.cp ?? 0.18}`),
+        pv('ClaseVientoRequerida', LB(v.clase || '< V2'), 'UNE-EN 13659'),
+        ...(v.fuera ? [] : [pv('AnchoMaximoPano', L_(Math.round(v.anchoMax))), pv('NumeroPanos', `IFCCOUNTMEASURE(${v.panos})`)]),
+      );
+      if (r.estado !== 'ok' && r.alternativa) pp.push(pv('SistemaAlternativo', LB(`${r.alternativa.sistema} · eje Ø ${r.alternativa.eje}`)));
+      pset('Pset_AislantechPersiana', [cajon], pp);
+    }
     const m = pre && pre.medidas;
     if (m) {
       const q = [

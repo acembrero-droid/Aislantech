@@ -111,19 +111,41 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   const [dl1] = await Promise.all([p.waitForEvent('download'), p.click('#lineas button[data-acc=dxf][data-i="2"]')]);
   await dl1.saveAs(out + '/' + dl1.suggestedFilename()); console.log('DXF línea:', dl1.suggestedFilename());
 
-  // Ventana y persiana (solo 3D)
-  ok(await p.isChecked('#ventana') && /cabe/.test(await p.textContent('#rolloInfo')), 'ventana activa: ' + (await p.textContent('#rolloInfo')).slice(0, 70));
-  const precioAntes = await p.evaluate(() => PRESUPUESTADOR.estado().pre.unidad);
-  await p.fill('#ventanaAlto', '3000'); await p.selectOption('#ventanaLama', 'pvc45'); await p.waitForTimeout(300);
-  ok(/NO CABE/.test(await p.textContent('#rolloInfo')) && precioAntes === await p.evaluate(() => PRESUPUESTADOR.estado().pre.unidad), 'persiana PVC de 3 m: aviso «no cabe» y precio sin cambios');
+  // Persiana y viento (comunes al presupuesto; no cambian el precio) + ventana 3D
+  ok(await p.isChecked('#ventana') && /cabe/.test(await p.textContent('#rolloInfo')), 'ventana activa: ' + (await p.textContent('#rolloInfo')).slice(0, 90));
+  ok(/Cumple/.test(await p.textContent('#persianaRes')), 'persiana por defecto (alto 1200): ' + (await p.textContent('#persianaRes')).replace(/\s+/g, ' ').slice(0, 110));
+  const precioAntes = await p.evaluate(() => PRESUPUESTADOR.estado().pre.unidad), anchoAntes = await p.inputValue('#ancho');
+  await p.fill('#alto', '3000'); await p.selectOption('#perSistema', 'EXTR-73-E'); await p.waitForTimeout(300);
+  const res1 = (await p.textContent('#persianaRes')).replace(/\s+/g, ' ');
+  ok(/NO CABE/.test(await p.textContent('#rolloInfo')) && /no cabe/.test(res1) && /Alternativa: \S+ con eje/.test(res1) && precioAntes === await p.evaluate(() => PRESUPUESTADOR.estado().pre.unidad), 'EXTR-73-E de 3 m: rollo no cabe, alternativa y precio sin cambios · ' + res1.slice(0, 140));
   await p.locator('.visor-card').screenshot({ path: out + '/ventana.png' });
-  await p.fill('#ventanaAlto', '1200'); await p.selectOption('#ventanaLama', 'alu37'); await p.waitForTimeout(200);
+  const chips = await p.locator('#lineas .per-chip').allTextContents();
+  ok(chips.length === 3 && chips.every(t => /EXTR-73-E/.test(t)) && await p.locator('#lineas .per-chip.ko').count() >= 1, 'el sistema es común a las 3 líneas: ' + chips.map(t => t.replace(/^Persiana: /, '').slice(0, 48)).join(' | '));
+  await p.selectOption('#perSistema', 'CONF-39-A'); await p.selectOption('#perEje', '60');
+  await p.check('#vientoOn'); await p.selectOption('#vientoZona', 'C'); await p.selectOption('#vientoEntorno', 'IV'); await p.fill('#vientoAltura', '10');
+  await p.fill('#ancho', '1500'); await p.fill('#alto', '1850'); await p.waitForTimeout(300);
+  const res2 = (await p.textContent('#persianaRes')).replace(/\s+/g, ' ');
+  ok(/Cumple/.test(res2) && /p ≈ 169 Pa/.test(res2) && /clase V3/.test(res2) && /1 paño/.test(res2), 'viento zona C · IV · 10 m, 1500 × 1850: ' + res2.slice(0, 200));
+  await p.fill('#ancho', '3000'); await p.waitForTimeout(300);
+  const res3 = (await p.textContent('#persianaRes')).replace(/\s+/g, ' ');
+  ok(/Necesita 2 paños/.test(res3) && /Alternativa/.test(res3), '3000 × 1850: ' + res3.slice(0, 160));
+  await p.fill('#alto', '2400'); await p.waitForTimeout(300);
+  ok(/Consultar/.test(await p.textContent('#persianaRes')) && /fuera de la tabla/.test(await p.textContent('#persianaRes')), 'alto 2400 > 2250 ensayado: consultar al fabricante');
+  ok(await p.evaluate(() => { const v = PRESUPUESTADOR.persiana(); return v.on && v.zona === 'C' && v.sistema === 'CONF-39-A' && JSON.parse(localStorage.getItem('aislantech.presupuestador.cajon.persiana')).altura === 10; }), 'ajustes de persiana y viento guardados');
+  await p.fill('#ancho', anchoAntes); await p.fill('#alto', '1200'); await p.waitForTimeout(200);
+  ok(await p.locator('#lineas .per-chip.ok').count() === 3 && /viento V3/.test(await p.textContent('#lineas')), 'líneas con su comprobación de viento: ' + (await p.locator('#lineas .per-chip').first().textContent()).slice(0, 90));
+  // Enlace a la página de viento con los huecos del presupuesto
+  const [pv] = await Promise.all([p.context().waitForEvent('page'), p.click('#lnkViento')]);
+  await pv.waitForLoadState('domcontentloaded'); await pv.waitForTimeout(800);
+  const v2 = await pv.evaluate(() => ({ z: document.getElementById('zonaDisplay').value, n: huecos.length, alt: document.getElementById('altura').value, sis: sistemasSeleccionados.join(), txt: document.getElementById('resultadosHuecos').innerText }));
+  ok(v2.z.startsWith('Zona C') && v2.n === 3 && v2.alt === '10' && v2.sis === 'CONF-39-A' && /V3/.test(v2.txt), `página de viento abierta con ${v2.n} huecos, ${v2.z}, z ${v2.alt} m, ${v2.sis}`);
+  await pv.close();
 
   // BIM (IFC4) de todas y de una línea
   const [di] = await Promise.all([p.waitForEvent('download'), p.click('#btnIfcTodas')]);
   const fifc = out + '/' + di.suggestedFilename(); await di.saveAs(fifc);
   const ifc = fs.readFileSync(fifc, 'utf8');
-  ok(ifc.startsWith('ISO-10303-21;') && (ifc.match(/IFCELEMENTASSEMBLY\(/g) || []).length === 3 && ifc.includes("FILE_SCHEMA(('IFC4'))"), `IFC de todas: ${di.suggestedFilename()} · ${ifc.length} bytes`);
+  ok(ifc.startsWith('ISO-10303-21;') && (ifc.match(/IFCELEMENTASSEMBLY\(/g) || []).length === 3 && ifc.includes("FILE_SCHEMA(('IFC4'))") && (ifc.match(/'Pset_AislantechPersiana'/g) || []).length === 3, `IFC de todas: ${di.suggestedFilename()} · ${ifc.length} bytes, con Pset de persiana`);
   const [di1] = await Promise.all([p.waitForEvent('download'), p.click('#lineas button[data-acc=ifc][data-i="0"]')]);
   await di1.saveAs(out + '/' + di1.suggestedFilename()); console.log('IFC línea:', di1.suggestedFilename());
 
@@ -155,7 +177,7 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   ok((await p.textContent('#impresion')).includes('Informe térmico'), 'informe térmico generado');
   await p.click('#btnImprimir'); await p.waitForFunction(() => window.__impreso >= 2);
   await p.emulateMedia({ media: 'print' }); await p.pdf({ path: out + '/presupuesto.pdf', format: 'A4', printBackground: true }); await p.emulateMedia({ media: 'screen' });
-  ok(true, 'presupuesto impreso a PDF');
+  ok(/Viento/.test(await p.textContent('#impresion')) && await p.locator('#impresion .per-chip').count() === 3, 'presupuesto impreso a PDF, con la persiana de cada línea y la nota de viento');
 
   // Exportar / persistencia / importar
   const [de] = await Promise.all([p.waitForEvent('download'), p.click('#btnExportar')]);
@@ -166,6 +188,12 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   ok((await lineas()).length === 0, 'vaciar');
   await p.setInputFiles('#fichImportar', fe); await p.waitForTimeout(400);
   ok((await lineas()).length === 3, 'importar presupuesto .json');
+  const pj2 = JSON.parse(fs.readFileSync(fe, 'utf8'));
+  await p.evaluate(() => localStorage.removeItem('aislantech.presupuestador.cajon.persiana'));
+  await p.reload(); await p.waitForTimeout(1200);
+  ok(!(await p.isChecked('#vientoOn')), 'sin ajustes guardados el viento arranca desactivado');
+  p.once('dialog', d => d.accept()); await p.setInputFiles('#fichImportar', fe); await p.waitForTimeout(400);
+  ok(pj2.persiana && pj2.persiana.on && await p.isChecked('#vientoOn') && await p.inputValue('#vientoZona') === 'C', 'el .json guarda y recupera la persiana y el viento del presupuesto');
   await p.screenshot({ path: out + '/final.png', fullPage: true });
 
   // Móvil

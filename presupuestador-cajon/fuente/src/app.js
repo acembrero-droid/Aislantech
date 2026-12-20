@@ -6,7 +6,8 @@ import { placaDe, PLACAS_POR_DEFECTO, PLACA_ESPESORES, PLACA_CAPAS } from './pla
 import { presupuesto, totalPresupuesto, validar, material } from './precio.js';
 import { svgSeccion } from './svg.js';
 import { Visor3D } from './vista3d.js';
-import { LAMAS, VENTANA_POR_DEFECTO, LIMITES_VENTANA, enrollado } from './ventana.js';
+import { VENTANA_POR_DEFECTO, enrollado } from './ventana.js';
+import { datosViento, comprobarPersiana, VIENTO_POR_DEFECTO, ENTORNOS, LIMITES_PERSIANA, altoValido } from './viento.js';
 import { modeloTermico, parametrosSolver, calcular, resumen, pintarCampo, proyectoAislantherm, CAMARA, VERSION_NUCLEO } from './termico.js';
 
 const TAR = window.AISLANTECH_TARIFAS;
@@ -24,9 +25,9 @@ const URL_AISLANTHERM = '../Aislantherm%20v2.html?importar=presupuestador';
 const fechaHoy = () => new Date().toLocaleDateString('es-ES');
 
 // =========================== ESTADO ===========================
-const CLAVES = ['ancho', 'apoyoIzq', 'apoyoDer', 'personalizada', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'pylCapas', 'pylEspesor', 'pylTipo', 'lamina', 'referencia'];
+const CLAVES = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'personalizada', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'pylCapas', 'pylEspesor', 'pylTipo', 'lamina', 'referencia'];
 const BOOL = ['personalizada', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo'];
-const defecto = () => ({ lamina: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
+const defecto = () => ({ alto: 1200, lamina: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
 const LAMINA = TAR.laminaAcustica = { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, precio_m2: {}, ...(TAR.laminaAcustica || {}) };
 let cfg = leerHash() || defecto();
 let lineas = [];        // [{ id, cfg, termico }]
@@ -44,6 +45,24 @@ const CLAVE_VENTANA = 'aislantech.presupuestador.cajon.ventana';
 let ventana = { ...VENTANA_POR_DEFECTO, ...(TAR.ventana || {}) };
 try { Object.assign(ventana, JSON.parse(localStorage.getItem(CLAVE_VENTANA)) || {}); } catch { /* sin almacenamiento */ }
 const guardarVentana = () => { try { localStorage.setItem(CLAVE_VENTANA, JSON.stringify(ventana)); } catch { /* cuota */ } };
+// Persiana y viento: comunes a todo el presupuesto (sistema de lama, eje y datos de la obra para el viento)
+const DV = datosViento();
+const CLAVE_PERSIANA = 'aislantech.presupuestador.cajon.persiana';
+function sanearPersiana(o) {
+  const d = { ...VIENTO_POR_DEFECTO, ...(TAR.persiana || {}) }, r = { ...d, ...o };
+  r.on = !!r.on;
+  if (!DV.SISTEMAS[r.sistema]) r.sistema = d.sistema;
+  r.eje = Number(r.eje); if (!DV.EJES.includes(r.eje)) r.eje = d.eje;
+  if (!DV.VB_ZONA[r.zona]) r.zona = d.zona;
+  if (!DV.CTE_PARAMS[r.entorno]) r.entorno = d.entorno;
+  r.altura = Number(r.altura); if (!(r.altura >= LIMITES_PERSIANA.altura[0] && r.altura <= LIMITES_PERSIANA.altura[1])) r.altura = d.altura;
+  return r;
+}
+let persiana = { ...VIENTO_POR_DEFECTO };
+try { persiana = sanearPersiana(JSON.parse(localStorage.getItem(CLAVE_PERSIANA)) || {}); } catch { persiana = sanearPersiana({}); }
+const guardarPersiana = () => { try { localStorage.setItem(CLAVE_PERSIANA, JSON.stringify(persiana)); } catch { /* cuota */ } };
+const perDe = (c, sec) => comprobarPersiana({ ancho: c.ancho, alto: c.alto }, sec.rollo.D, persiana, DV);
+const ventanaDe = c => ({ ...ventana, alto: altoValido(c.alto) ? c.alto : ventana.alto, sistema: persiana.sistema, eje: persiana.eje });
 
 function leerHash() {
   if (!location.hash.slice(1)) return null;
@@ -77,6 +96,7 @@ $('limitesPer').textContent = `Profundidad ${LIM.P[0]}–${LIM.P[1]} mm · pared
 
 function volcarFormulario() {
   for (const k of ['ancho', 'apoyoIzq', 'apoyoDer', 'cantidad', 'referencia', 'material', 'camara']) $(k).value = cfg[k] ?? '';
+  $('alto').value = Number.isFinite(cfg.alto) && cfg.alto > 0 ? cfg.alto : '';
   $('pyl').checked = !!cfg.pyl;
   $('pylCapas').value = String(cfg.pylCapas || 1); $('pylEspesor').value = String(cfg.pylEspesor || 12.5); $('pylTipo').value = cfg.pylTipo || 'estandar';
   marcarPlaca();
@@ -95,7 +115,7 @@ function leerFormulario() {
   const per = document.querySelector('input[name="tipoSec"]:checked').value === 'per';
   const radio = n => Number(document.querySelector(`input[name="${n}"]:checked`)?.value);
   cfg = {
-    ancho: v('ancho'), apoyoIzq: v('apoyoIzq'), apoyoDer: v('apoyoDer'), cantidad: v('cantidad'),
+    ancho: v('ancho'), alto: v('alto'), apoyoIzq: v('apoyoIzq'), apoyoDer: v('apoyoDer'), cantidad: v('cantidad'),
     referencia: $('referencia').value.trim(), pyl: $('pyl').checked, pylCapas: Number($('pylCapas').value) || 1, pylEspesor: Number($('pylEspesor').value) || 12.5, pylTipo: $('pylTipo').value || 'estandar', lamina: Number($('lamina').value) || 0, material: $('material').value, camara: $('camara').value,
     personalizada: per, testero: radio('testero'),
     P: per ? v('Pp') : radio('P'), L: per ? v('Lp') : radio('L'), H: per ? v('Hp') : H0,
@@ -167,6 +187,7 @@ const visor = new Visor3D($('visor'), $('tip'));
 
 function actualizar({ reencuadrar = false } = {}) {
   leerFormulario();
+  leerPersiana();
   if (!cfg.personalizada && Number.isFinite(cfg.P) && Number.isFinite(cfg.L) && !combinacionValida(cfg.P, cfg.L)) {
     const alt = OPCIONES.L.find(L => combinacionValida(cfg.P, L));
     document.querySelectorAll('input[name="L"]').forEach(r => { r.checked = Number(r.value) === alt; });
@@ -186,16 +207,16 @@ function actualizar({ reencuadrar = false } = {}) {
   $('errores').innerHTML = errores.length ? '<b>Revisa:</b><ul>' + errores.map(e => `<li>${esc(e)}</li>`).join('') + '</ul>' : '';
   document.body.classList.toggle('invalido', errores.length > 0);
   $('btnDxf').disabled = $('btnIfc').disabled = $('btnAnadir').disabled = errores.length > 0;
-  if (errores.length) { ultimo = null; $('precioLinea').textContent = ''; $('acustica').innerHTML = ''; pintarTermico(); return; }
+  if (errores.length) { ultimo = null; $('precioLinea').textContent = ''; $('acustica').innerHTML = ''; $('persianaRes').innerHTML = ''; pintarTermico(); return; }
 
   const sec = seccion(cfg);
   const pre = presupuesto(sec, cfg, TAR);
   ultimo = { sec, pre, cfg: { ...cfg } };
   const clave = `${pre.medidas.longitud}|${sec.P}|${sec.H}`;
   if (clave !== actualizar.clave) { reencuadrar = true; actualizar.clave = clave; }
-  visor.construir(sec, cfg, { placa: placa(cfg), muro: $('muro').checked, obra, ventana, reencuadrar, corte: $('corte').checked, posCorte: $('posCorte').value / 100 });
+  visor.construir(sec, cfg, { placa: placa(cfg), muro: $('muro').checked, obra, ventana: ventanaDe(cfg), reencuadrar, corte: $('corte').checked, posCorte: $('posCorte').value / 100 });
   if (reencuadrar && $('corte').checked) visor.encuadrarCorte();
-  pintarRollo(sec);
+  pintarPersiana(sec);
   pintarAcustica(sec);
   $('seccion').innerHTML = svgSeccion(sec, cfg, PLACAS);
   $('precioLinea').innerHTML = `${sec.catalogo ? '' : '<span class="badge">Personalizada</span> '}Precio de esta línea: <b>${eur(pre.unidad)}</b> /ud × ${pre.cantidad} = <b>${eur(pre.base)}</b> + IVA`;
@@ -203,6 +224,93 @@ function actualizar({ reencuadrar = false } = {}) {
   pintarTermico();
   escribirHash();
 }
+
+// =========================== PERSIANA Y VIENTO ===========================
+// Comprobación orientativa (src/viento.js, con las tablas de datos/persianas-viento.js): el rollo cabe en la cámara
+// y, si se pide, la persiana resiste el viento de la obra. No cambia el precio.
+const URL_VIENTO = '../An%C3%A1lisis%20viento%20persianas.html';
+const sistemasOrden = Object.keys(DV.SISTEMAS).sort((a, b) => DV.SISTEMAS[b].tipo.localeCompare(DV.SISTEMAS[a].tipo) || a.localeCompare(b));
+$('perSistema').innerHTML = ['PUR', 'EX'].map(t => `<optgroup label="${t === 'PUR' ? 'Conformadas (CONF)' : 'Extrusionadas (EXTR)'}">${sistemasOrden.filter(k => DV.SISTEMAS[k].tipo === t).map(k => { const x = DV.SISTEMAS[k]; return `<option value="${k}">${k} · cobertura ${x.cobertura} mm${x.densidad === 'AD' ? ' · alta densidad' : ''}</option>`; }).join('')}</optgroup>`).join('');
+$('perEje').innerHTML = DV.EJES.map(e => `<option value="${e}">Ø ${e} mm</option>`).join('');
+$('vientoZona').innerHTML = Object.entries(DV.VB_ZONA).map(([z, v]) => `<option value="${z}">${z} · vb ${v} m/s</option>`).join('');
+$('vientoEntorno').innerHTML = Object.entries(ENTORNOS).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('');
+function volcarPersiana() {
+  $('perSistema').value = persiana.sistema; $('perEje').value = String(persiana.eje);
+  $('vientoOn').checked = persiana.on; $('vientoZona').value = persiana.zona; $('vientoEntorno').value = persiana.entorno; $('vientoAltura').value = persiana.altura;
+  marcarViento();
+}
+function marcarViento() {
+  $('vientoOpciones').classList.toggle('off', !$('vientoOn').checked);
+  for (const id of ['vientoZona', 'vientoEntorno', 'vientoAltura']) $(id).disabled = !$('vientoOn').checked;
+}
+function leerPersiana() {
+  const antes = JSON.stringify(persiana);
+  const alt = Number($('vientoAltura').value);
+  persiana = sanearPersiana({ ...persiana, sistema: $('perSistema').value, eje: $('perEje').value, on: $('vientoOn').checked, zona: $('vientoZona').value, entorno: $('vientoEntorno').value,
+    altura: $('vientoAltura').value.trim() !== '' && alt >= LIMITES_PERSIANA.altura[0] && alt <= LIMITES_PERSIANA.altura[1] ? alt : persiana.altura });
+  marcarViento();
+  if (JSON.stringify(persiana) !== antes) { guardarPersiana(); if (lineas.length) pintarLineas(); }
+}
+const ESTADO_PER = { ok: 'ok', panos: 'aviso', consultar: 'aviso', 'no-cabe': 'ko' };
+function textoViento(v) {
+  if (!v) return '';
+  const cl = v.clase ? `clase ${v.clase}` : `por debajo de V2 (se comprueba con V2)`;
+  return v.fuera ? `${cl} · alto fuera de la tabla ensayada: consultar`
+    : `${cl} · ancho máx. por paño ${num(v.anchoMax)} mm → ${v.panos === 1 ? '1 paño' : `${v.panos} paños (guía intermedia)`}`;
+}
+const textoAlternativa = a => a ? `${a.sistema} con eje Ø ${a.eje} (rollo Ø ${num(a.D)} mm)` : 'ningún sistema de la tabla cumple: consultar';
+function chipPersiana(r) {
+  if (!r) return '<div class="per-chip">Persiana: sin alto del hueco</div>';
+  const v = r.viento;
+  const t = `${esc(r.sistema)} Ø${r.eje} · rollo Ø ${num(r.D)}/${num(r.camara)} mm${r.cabe ? '' : ' NO CABE'}${v ? ` · viento ${v.clase || '< V2'}${v.fuera ? ': consultar' : v.panos > 1 ? `: ${v.panos} paños` : ''}` : ''}`;
+  return `<div class="per-chip ${ESTADO_PER[r.estado]}">Persiana: ${t}${r.estado !== 'ok' ? ` · alternativa: ${esc(textoAlternativa(r.alternativa))}` : ''}</div>`;
+}
+function filasPersiana(r, c) {
+  const f = [['Persiana (referencia)', `${esc(persiana.sistema)} · eje Ø ${persiana.eje} mm${altoValido(c.alto) ? ` · alto ${num(c.alto)} mm` : ' · sin alto del hueco'}`]];
+  if (!r) return f;
+  f.push(['Rollo de la persiana subida', `Ø ≈ ${num(r.D)} mm = √(eje² + k · alto) en cámara Ø ${num(r.camara, 1)} mm · ${r.cabe ? 'cabe' : '<b class="ko">NO CABE</b>'}`]);
+  const v = r.viento;
+  f.push(['Viento (UNE-EN 13659 · CTE DB-SE-AE)', v ? `zona ${v.zona} (vb ${v.vb} m/s), entorno ${v.entorno}, z ${num(v.altura, 1)} m → p ≈ ${num(Math.round(v.pa))} Pa · ${textoViento(v)}` : 'sin comprobar']);
+  if (r.estado !== 'ok') f.push(['Alternativa que cumple', esc(textoAlternativa(r.alternativa))]);
+  return f;
+}
+function pintarPersiana(sec) {
+  const vv = ventanaDe(cfg), { D, Dmax } = enrollado(vv), cabe = Dmax <= sec.rollo.D;
+  $('ventanaFila').classList.toggle('off', !ventana.on);
+  $('ventanaCierreTxt').textContent = `${Math.round(ventana.cierre * 100)} %`;
+  $('rolloInfo').className = 'obra-info' + (cabe ? '' : ' ko');
+  $('rolloInfo').textContent = `${persiana.sistema} · eje Ø ${persiana.eje} · alto ${num(vv.alto)} mm${altoValido(cfg.alto) ? '' : ' (sin alto del hueco: valor de simulación)'}: rollo subido Ø ≈ ${num(Dmax)} mm en cámara Ø ${num(sec.rollo.D, 1)} mm${cabe ? ' · cabe' : ' · NO CABE'} (ahora Ø ≈ ${num(D)} mm).`;
+  const r = perDe(cfg, sec);
+  let h;
+  if (!r) h = `<p class="note">Indica el alto del hueco (${num(LIMITES_PERSIANA.alto[0])} a ${num(LIMITES_PERSIANA.alto[1])} mm) para comprobar el rollo${persiana.on ? ' y el viento' : ''} de esta línea.</p>`;
+  else {
+    const v = r.viento, est = ESTADO_PER[r.estado];
+    const titulo = { ok: 'Cumple', panos: `Necesita ${v && v.panos} paños`, consultar: 'Consultar al fabricante', 'no-cabe': 'El rollo no cabe en la cámara' }[r.estado];
+    h = `<div class="per-res ${est}"><b>${titulo}</b> <small>· línea en edición, hueco ${num(r.ancho)} × ${num(r.alto)} mm</small>
+      <ul><li>Rollo subido: Ø ≈ ${num(r.D)} mm (${esc(r.sistema)}, eje Ø ${r.eje}) en cámara Ø ${num(r.camara, 1)} mm · ${r.cabe ? 'cabe' : '<b>no cabe</b>'}</li>
+      ${v ? `<li>Viento: p ≈ ${num(Math.round(v.pa))} Pa (vb ${v.vb} m/s · c<sub>e</sub> ${num(v.ce, 2)} · C<sub>p</sub> ${num(DV.CP_PERSIANA, 2)} · z ${num(v.altura, 1)} m) → ${textoViento(v)}</li>` : ''}
+      ${r.estado !== 'ok' ? `<li>Alternativa: ${esc(textoAlternativa(r.alternativa))}</li>` : ''}</ul></div>`;
+  }
+  $('persianaRes').innerHTML = h;
+  $('vientoNota').textContent = persiana.on
+    ? 'Zona según el mapa de la Figura D.1 del CTE (por ejemplo, Bilbao, A Coruña y Barcelona: C; Zaragoza, Murcia y Vigo: B; Madrid, Sevilla y València: A). Ancho máximo por paño según las tablas del sistema.'
+    : 'Sin el viento solo se comprueba que el rollo cabe en la cámara.';
+}
+function notaPersiana() {
+  const v = persiana;
+  return `<p class="note"><b>Persiana:</b> ${esc(v.sistema)}, eje Ø ${v.eje} mm; rollo Ø = √(eje² + k · alto). ${v.on
+    ? `<b>Viento</b> (orientativo, no cambia el precio): zona ${v.zona} (vb ${DV.VB_ZONA[v.zona]} m/s), entorno ${v.entorno}, altura del hueco más alto ${num(v.altura, 1)} m, C<sub>p</sub> ${num(DV.CP_PERSIANA, 2)}; clase según UNE-EN 13659 y ancho máximo por paño según las tablas del sistema. El fabricante de la persiana debe confirmar el sistema.`
+    : 'Resistencia al viento no comprobada.'}</p>`;
+}
+// Enlace a la página de viento con los huecos del presupuesto (o la línea en edición) ya cargados
+document.addEventListener('click', e => {
+  const a = e.target.closest('#lnkViento'); if (!a) return;
+  const fuente = lineas.length ? lineas.map((l, i) => ({ c: l.cfg, ref: l.cfg.referencia || `Línea ${i + 1}` })) : [{ c: cfg, ref: cfg.referencia || 'Hueco' }];
+  const huecos = fuente.filter(x => altoValido(x.c.alto) && x.c.ancho > 0).map(x => ({ ref: x.ref, planta: +(persiana.altura / DV.ALTURA_PLANTA).toFixed(3), ancho: x.c.ancho, alto: x.c.alto }));
+  const d = { zona: persiana.on ? persiana.zona : null, aspereza: persiana.entorno, altura: persiana.altura, sistema: persiana.sistema, eje: persiana.eje, huecos };
+  a.href = `${URL_VIENTO}#presupuestador=${encodeURIComponent(JSON.stringify(d))}`;
+});
+$('vientoOn').addEventListener('change', marcarViento);
 
 // =========================== ACÚSTICA (referencia) ===========================
 const opcAcustica = (c = cfg) => { const d = material(TAR, c.material).densidad, pl = placa(c); return { ...(TAR.acustica || {}), ...(LAMINA.densidad ? { densidadLamina: LAMINA.densidad } : {}), ...(d > 0 ? { densidadEPS: d } : {}), ...(pl ? { masaPlaca: pl.masa } : {}) }; };
@@ -237,18 +345,19 @@ function pintarDatos(sec, p) {
     ['Volumen de EPS', `${num(m.volEPS, 4)} m³`],
     ['Lámina acústica (cara del rollo, pared interior)', c.lamina ? `${esc(LAMINA.nombre)} ${c.lamina} mm · ${num(m.m2Lamina, 3)} m² · λ ${num(LAMINA.lambda, 3)}` : 'sin lámina'],
     ['Atenuación acústica (referencia, no ensayada)', (() => { const a = atenuacion(sec, c, opcAcustica(c)); return a.fiable ? `D<sub>n,e,A</sub> ≈ ${dB(a.Dne)} dB (estimación por ley de masa)` : 'no estimable sin placa de yeso ni lámina'; })()],
+    ...filasPersiana(perDe(c, sec), c),
     ['Cara interior', placa(c) ? `placa de yeso ${placa(c).texto} · ${num(placa(c).masa, 1)} kg/m² · λ ${num(placa(c).lambda, 2)} (obra; solo para el cálculo, no se suministra)` : 'sin placa'],
   ];
   $('datos').innerHTML = filas.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
 }
 
-function descripcion(c) {
+function descripcion(c, per) {
   const mat = material(TAR, c.material);
   return `${c.personalizada ? '<span class="badge">Personalizada</span> ' : ''}P ${num(c.P, 1)} · H ${num(c.H, 1)} · pared int. ${num(c.L, 1)} mm<br>
-    <small>L ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm (hueco ${c.ancho} + ${c.apoyoIzq}/${c.apoyoDer}) · ${esc(mat.nombre)} · testeros ${c.testero} mm${c.lamina ? ` · lámina acústica ${c.lamina} mm` : ''}${placa(c) ? ` · PYL ${placa(c).texto} (cálculo)` : ''}</small>`;
+    <small>L ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm (hueco ${c.ancho}${altoValido(c.alto) ? ` × ${c.alto}` : ''} + ${c.apoyoIzq}/${c.apoyoDer}) · ${esc(mat.nombre)} · testeros ${c.testero} mm${c.lamina ? ` · lámina acústica ${c.lamina} mm` : ''}${placa(c) ? ` · PYL ${placa(c).texto} (cálculo)` : ''}</small>${per === undefined ? '' : chipPersiana(per)}`;
 }
 function calcLinea(l) {
-  try { const sec = seccion(l.cfg); return { sec, pre: presupuesto(sec, l.cfg, TAR), err: validar(l.cfg, TAR.limites) }; }
+  try { const sec = seccion(l.cfg); return { sec, pre: presupuesto(sec, l.cfg, TAR), err: validar(l.cfg, TAR.limites), per: perDe(l.cfg, sec) }; }
   catch (e) { return { err: [e.message] }; }
 }
 function pintarLineas() {
@@ -258,11 +367,11 @@ function pintarLineas() {
   const bases = [];
   let h = `<div class="tabla-scroll"><table class="t lineas"><tr><th>#</th><th>Referencia</th><th>Configuración</th><th>Térmica</th><th class="r">Cant.</th><th class="r">Precio ud.</th><th class="r">Importe</th><th></th></tr>`;
   lineas.forEach((l, i) => {
-    const { pre, err } = calcLinea(l);
+    const { pre, err, per } = calcLinea(l);
     if (pre && !err.length) bases.push(pre.base);
     const s = l.termico && claveTermica(l.cfg) === l.termico.clave ? l.termico : (resumenGuardado(l.cfg) || null);
     const term = s ? `<span class="${s.cumpleFRsi ? '' : 'ko'}">U ${dec(s.U, 3)}<br>f<sub>Rsi</sub> ${dec(s.fRsi, 3)}</span>` : `<button class="btn btn-out btn-xs" data-acc="term" data-i="${i}" type="button">Calcular</button>`;
-    h += `<tr class="${editando === i ? 'editando' : ''}"><td>${i + 1}</td><td>${esc(l.cfg.referencia) || '—'}</td><td>${descripcion(l.cfg)}${err.length ? `<div class="ko">${esc(err.join(' · '))}</div>` : ''}</td>
+    h += `<tr class="${editando === i ? 'editando' : ''}"><td>${i + 1}</td><td>${esc(l.cfg.referencia) || '—'}</td><td>${descripcion(l.cfg, per)}${err.length ? `<div class="ko">${esc(err.join(' · '))}</div>` : ''}</td>
       <td class="term">${term}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${pre ? eur(pre.unidad) : '—'}</td><td class="r"><b>${pre ? eur(pre.base) : '—'}</b></td>
       <td class="acc"><button class="btn btn-out btn-xs" data-acc="editar" data-i="${i}" type="button">Editar</button><button class="btn btn-out btn-xs" data-acc="dup" data-i="${i}" type="button">Duplicar</button><button class="btn btn-out btn-xs" data-acc="dxf" data-i="${i}" type="button">DXF</button><button class="btn btn-out btn-xs" data-acc="ifc" data-i="${i}" type="button">BIM</button><button class="btn btn-out btn-xs" data-acc="informe" data-i="${i}" type="button">Informe</button><button class="btn btn-out btn-xs del" data-acc="borrar" data-i="${i}" type="button" aria-label="Eliminar línea ${i + 1}">✕</button></td></tr>`;
   });
@@ -340,7 +449,7 @@ function descargarDxf(items) {
 function descargarIfc(items) {
   const lista = items.map(({ cfg: c, titulo }) => {
     const sec = seccion(c), m = material(TAR, c.material);
-    return { sec, cfg: c, pre: presupuesto(sec, c, TAR), termico: resumenGuardado(c), titulo, matEPS: { nombre: m.nombre, lambda: m.lambda, densidad: m.densidad }, lamina: LAMINA, placa: placa(c) };
+    return { sec, cfg: c, pre: presupuesto(sec, c, TAR), termico: resumenGuardado(c), titulo, matEPS: { nombre: m.nombre, lambda: m.lambda, densidad: m.densidad }, lamina: LAMINA, placa: placa(c), persiana: perDe(c, sec), cp: DV.CP_PERSIANA };
   });
   const sinTermica = lista.filter(x => !x.termico).length;
   const c0 = lista[0].cfg, s0 = lista[0].sec;
@@ -398,9 +507,9 @@ function imprimirPresupuesto() {
   const bases = [];
   let filas = '';
   lineas.forEach((l, i) => {
-    const { sec, pre } = calcLinea(l); if (!pre) return; bases.push(pre.base);
+    const { sec, pre, per } = calcLinea(l); if (!pre) return; bases.push(pre.base);
     const s = resumenGuardado(l.cfg);
-    filas += `<tr><td>${i + 1}</td><td class="mini">${svgSeccion(sec, l.cfg, PLACAS)}</td><td><b>${esc(l.cfg.referencia) || '—'}</b><br>${descripcion(l.cfg)}</td>
+    filas += `<tr><td>${i + 1}</td><td class="mini">${svgSeccion(sec, l.cfg, PLACAS)}</td><td><b>${esc(l.cfg.referencia) || '—'}</b><br>${descripcion(l.cfg, per)}</td>
       <td>${s ? `U ${dec(s.U, 3)}<br>fRsi ${dec(s.fRsi, 3)}` : '—'}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${eur(pre.unidad)}</td><td class="r">${eur(pre.base)}</td></tr>`;
   });
   const T = totalPresupuesto(bases, TAR);
@@ -408,13 +517,13 @@ function imprimirPresupuesto() {
     <table class="t lineas"><tr><th>#</th><th>Sección</th><th>Configuración</th><th>Térmica</th><th class="r">Cant.</th><th class="r">Precio ud.</th><th class="r">Importe</th></tr>${filas}
     <tr class="subt"><td colspan="6">Base imponible</td><td class="r">${eur(T.base)}</td></tr><tr class="subt"><td colspan="6">IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(T.iva)}</td></tr>
     <tr class="total"><td colspan="6">TOTAL</td><td class="r">${eur(T.total)}</td></tr></table>
-    <p class="note">${TAR.ejemplo ? '<b>TARIFA DE EJEMPLO, sin validez comercial.</b> ' : ''}Precio orientativo sujeto a revisión técnica. U y fRsi: cajón aislado, cálculo Aislantherm v2 (Rsi 0,13 / 0,25; θi ${TERM.ti} °C, θe ${TERM.te} °C). Las líneas personalizadas requieren revisión técnica antes de fabricar.</p>`, 'presupuesto');
+    <p class="note">${TAR.ejemplo ? '<b>TARIFA DE EJEMPLO, sin validez comercial.</b> ' : ''}Precio orientativo sujeto a revisión técnica. U y fRsi: cajón aislado, cálculo Aislantherm v2 (Rsi 0,13 / 0,25; θi ${TERM.ti} °C, θe ${TERM.te} °C). Las líneas personalizadas requieren revisión técnica antes de fabricar.</p>${notaPersiana()}`, 'presupuesto');
 }
 
 // =========================== GUARDAR / ABRIR ===========================
 function exportar() {
   descargar(`presupuesto_cajon_tunel_${new Date().toISOString().slice(0, 10)}.json`,
-    JSON.stringify({ formato: 'aislantech-presupuesto-cajon', version: 2, fecha: new Date().toISOString(), lineas }, null, 1), 'application/json');
+    JSON.stringify({ formato: 'aislantech-presupuesto-cajon', version: 2, fecha: new Date().toISOString(), persiana, lineas }, null, 1), 'application/json');
 }
 function importar(fich) {
   const rd = new FileReader();
@@ -424,7 +533,9 @@ function importar(fich) {
       if (d.formato !== 'aislantech-presupuesto-cajon' || !Array.isArray(d.lineas)) throw new Error('no es un presupuesto de cajón túnel');
       const nuevas = d.lineas.filter(l => l && l.cfg).map(l => ({ id: l.id || Date.now().toString(36), cfg: { ...defecto(), ...l.cfg }, termico: l.termico || null }));
       if (lineas.length && !confirm(`¿Sustituir las ${lineas.length} líneas actuales por las ${nuevas.length} del archivo?`)) return;
-      lineas = nuevas; salirEdicion(); guardar(); pintarLineas(); aviso(`${nuevas.length} líneas cargadas`);
+      lineas = nuevas;
+      if (d.persiana) { persiana = sanearPersiana(d.persiana); guardarPersiana(); volcarPersiana(); }
+      salirEdicion(); guardar(); actualizar(); aviso(`${nuevas.length} líneas cargadas${d.persiana ? ' (con su persiana y viento)' : ''}`);
     } catch (e) { aviso('Archivo no válido: ' + e.message); }
   };
   rd.readAsText(fich);
@@ -482,24 +593,13 @@ for (const [id, [k, min, max]] of Object.entries(OBRA_CAMPOS)) {
   });
 }
 // --- Ventana y persiana (simulación) ---
-$('ventanaLama').innerHTML = Object.entries(LAMAS).map(([k, l]) => `<option value="${k}">${esc(l.nombre)}</option>`).join('');
-$('ventana').checked = ventana.on; $('ventanaAlto').value = ventana.alto; $('ventanaLama').value = ventana.lama;
+$('ventana').checked = ventana.on;
 $('ventanaCierre').value = Math.round(ventana.cierre * 100);
-function pintarRollo(sec) {
-  $('ventanaFila').classList.toggle('off', !ventana.on);
-  $('ventanaCierreTxt').textContent = `${Math.round(ventana.cierre * 100)} %`;
-  const { D, Dmax } = enrollado(ventana), cabe = Dmax <= sec.rollo.D;
-  $('rolloInfo').className = 'obra-info' + (cabe ? '' : ' ko');
-  $('rolloInfo').textContent = `Persiana subida: rollo Ø ≈ ${num(Dmax)} mm en cámara Ø ${num(sec.rollo.D, 1)} mm${cabe ? ' · cabe' : ' · NO CABE'} (ahora Ø ≈ ${num(D)} mm). Estimación orientativa: confirma con la tabla del fabricante de la persiana.`;
-}
 function cambiarVentana() {
-  const alto = Number($('ventanaAlto').value);
-  if (Number.isFinite(alto) && alto >= LIMITES_VENTANA.alto[0] && alto <= LIMITES_VENTANA.alto[1]) ventana.alto = alto;
-  ventana.on = $('ventana').checked; ventana.lama = $('ventanaLama').value; ventana.cierre = Number($('ventanaCierre').value) / 100;
+  ventana.on = $('ventana').checked; ventana.cierre = Number($('ventanaCierre').value) / 100;
   guardarVentana(); actualizar();
 }
-for (const id of ['ventanaAlto', 'ventanaCierre']) $(id).addEventListener('input', cambiarVentana);
-$('ventanaLama').addEventListener('change', cambiarVentana);
+$('ventanaCierre').addEventListener('input', cambiarVentana);
 $('ventana').addEventListener('change', () => { cambiarVentana(); if (!$('corte').checked) visor.encuadrar(); });
 function marcarPlaca() { $('pylOpciones').classList.toggle('off', !$('pyl').checked); for (const id of ['pylCapas', 'pylEspesor', 'pylTipo']) $(id).disabled = !$('pyl').checked; }
 $('pyl').addEventListener('change', marcarPlaca);
@@ -537,7 +637,8 @@ const listo = (async () => {
   $('avisoTarifa').hidden = !TAR.ejemplo;
   $('origenPrecios').textContent = TAR.origenPrecios || '';
   volcarFormulario();
+  volcarPersiana();
   actualizar({ reencuadrar: true });
   pintarLineas();
 })();
-window.PRESUPUESTADOR = { estado: () => ultimo, lineas: () => lineas, actualizar, termica, cache, listo, tarifa: TAR };
+window.PRESUPUESTADOR = { estado: () => ultimo, lineas: () => lineas, persiana: () => persiana, actualizar, termica, cache, listo, tarifa: TAR };

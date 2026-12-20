@@ -6,7 +6,7 @@
 <title>Cajón túnel a medida · Presupuesto 3D · AISLANTECH</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilo.css?v=a351a60f74">
+<link rel="stylesheet" href="css/estilo.css?v=7655e2d8ce">
 </head>
 <body>
 <div class="wrap">
@@ -26,8 +26,11 @@
       <div id="modoEdicion" class="edicion" hidden></div>
       <section class="card">
         <h2>1 · Medidas del hueco <span class="h-note">visto desde el interior</span></h2>
-        <div class="g3">
+        <div class="g2">
           <div><label class="l" for="ancho">Ancho del hueco</label><div class="ud"><input id="ancho" name="ancho" type="number" inputmode="numeric" step="1"><span>mm</span></div></div>
+          <div><label class="l" for="alto">Alto del hueco <span class="h-note">persiana</span></label><div class="ud"><input id="alto" name="alto" type="number" inputmode="numeric" step="1" placeholder="opcional"><span>mm</span></div></div>
+        </div>
+        <div class="g2 mt-s">
           <div><label class="l" for="apoyoIzq">Apoyo izquierdo</label><div class="ud"><input id="apoyoIzq" name="apoyoIzq" type="number" inputmode="numeric" step="1"><span>mm</span></div></div>
           <div><label class="l" for="apoyoDer">Apoyo derecho</label><div class="ud"><input id="apoyoDer" name="apoyoDer" type="number" inputmode="numeric" step="1"><span>mm</span></div></div>
         </div>
@@ -78,7 +81,22 @@
       </section>
 
       <section class="card">
-        <h2>4 · Línea del presupuesto</h2>
+        <h2>4 · Persiana y viento <span class="h-note">común a todas las líneas</span></h2>
+        <div class="g2">
+          <div><label class="l" for="perSistema">Sistema de lama</label><select id="perSistema"></select></div>
+          <div><label class="l" for="perEje">Eje</label><select id="perEje"></select></div>
+        </div>
+        <label class="chk mt-s"><input type="checkbox" id="vientoOn"> Comprobar resistencia al viento <small>(UNE-EN 13659 con la acción del viento del CTE DB-SE-AE; orientativo, no cambia el precio)</small></label>
+        <div class="g3 mt-s placa-op" id="vientoOpciones">
+          <div><label class="l" for="vientoZona">Zona eólica</label><select id="vientoZona"></select></div>
+          <div><label class="l" for="vientoEntorno">Entorno</label><select id="vientoEntorno"></select></div>
+          <div><label class="l" for="vientoAltura">Altura del hueco más alto</label><div class="ud"><input id="vientoAltura" type="number" inputmode="decimal" min="1" max="200" step="0.5"><span>m</span></div></div>
+        </div>
+        <p class="note"><span id="vientoNota"></span> <a href="../An%C3%A1lisis%20viento%20persianas.html" id="lnkViento" target="_blank" rel="noopener">Localizar la obra e informe de viento completo</a></p>
+        <div id="persianaRes" class="persiana-res"></div>
+      </section>
+      <section class="card">
+        <h2>5 · Línea del presupuesto</h2>
         <div class="g2">
           <div><label class="l" for="cantidad">Cantidad</label><input id="cantidad" name="cantidad" type="number" min="1" step="1"></div>
           <div><label class="l" for="referencia">Referencia / ventana</label><input id="referencia" name="referencia" type="text" maxlength="60" placeholder="Ej.: Vivienda 3B · salón"></div>
@@ -113,9 +131,7 @@
           <label>Canto del forjado <span class="ud"><input type="number" id="obraCanto" min="100" max="600" step="10"><span>mm</span></span></label>
         </div>
         <div class="obra" id="ventanaFila">
-          <span class="obra-t">Ventana y persiana <small>(simulación: no cuenta en el cálculo térmico ni en el precio)</small></span>
-          <label>Alto de la ventana <span class="ud"><input type="number" id="ventanaAlto" min="500" max="3000" step="10"><span>mm</span></span></label>
-          <label>Lama <select id="ventanaLama"></select></label>
+          <span class="obra-t">Ventana y persiana <small>(simulación con el alto del hueco y el sistema de lama: no cuenta en el cálculo térmico ni en el precio)</small></span>
           <label class="rango">Persiana bajada <input type="range" id="ventanaCierre" min="0" max="100" step="1" aria-label="Persiana bajada"> <output id="ventanaCierreTxt"></output></label>
           <span class="obra-info" id="rolloInfo"></span>
         </div>
@@ -191,7 +207,8 @@
 <div id="tip" class="tip"></div>
 <div id="toast" class="toast"></div>
 
+<script src="../datos/persianas-viento.js?v=8b167cd6b4"></script>
 <script src="config/tarifas.js?v=36198ebfb7"></script>
-<script src="js/app.js?v=94411e172e"></script>
+<script src="js/app.js?v=d1a83f9607"></script>
 </body>
 </html>

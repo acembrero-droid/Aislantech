@@ -148,3 +148,13 @@ select, input { max-width:100%; min-width:0; }
 .acustica .note { grid-column:1 / -1; margin:0; } .aviso-ac { font-size:.74rem; line-height:1.4; }
 .acustica .kpi-l { text-transform:none; }
 .placa-op.off { opacity:.45; }
+/* Persiana y viento */
+.persiana-res { margin-top:8px; }
+.per-res { border-left:4px solid #2e7d32; background:#f1f8f1; padding:8px 10px; border-radius:6px; font-size:.86rem; }
+.per-res ul { margin:6px 0 0 18px; padding:0; } .per-res li { margin:2px 0; }
+.per-res.aviso { border-left-color:#e0a800; background:#fff8e1; }
+.per-res.ko { border-left-color:#c62828; background:#fdecea; }
+.per-chip { margin-top:4px; font-size:.75rem; color:#555; }
+.per-chip.ok::before { content:'✓ '; color:#2e7d32; font-weight:700; }
+.per-chip.aviso { color:#8a6d00; } .per-chip.aviso::before { content:'⚠ '; }
+.per-chip.ko { color:#c62828; font-weight:600; } .per-chip.ko::before { content:'✗ '; }

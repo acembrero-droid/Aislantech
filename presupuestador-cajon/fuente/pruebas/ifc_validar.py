@@ -43,6 +43,11 @@ for ruta in sys.argv[1:]:
         ok(abs(veps - q['VolumenAislante']) / q['VolumenAislante'] < 0.002, f"  volumen EPS geometría {veps:.5f} m³ vs cantidad {q['VolumenAislante']:.5f} m³")
         print('   Pset térmico:', ps.get('Pset_AislantechCajonTermico'))
         print('   lámina:', p['LaminaAcustica'], '· nombre:', c.Name)
+        pp = ps.get('Pset_AislantechPersiana')
+        if pp is not None:
+            ok(pp.get('DiametroRollo', 0) > 0 and isinstance(pp.get('RolloCabeEnCamara'), bool) and pp.get('Estado'), f"  Pset persiana: {pp.get('SistemaLama')} Ø{pp.get('DiametroEje')} · rollo {pp.get('DiametroRollo')} · {pp.get('Estado')} · viento {pp.get('ClaseVientoRequerida', '—')} {pp.get('PresionViento', '')}")
+        else:
+            print('   sin Pset de persiana')
     for m in f.by_type('IfcMaterial'):
         th = [pp for mp in m.HasProperties for pp in mp.Properties if pp.Name == 'ThermalConductivity']
         ok(bool(th), f"material «{m.Name}» λ = {th[0].NominalValue.wrappedValue if th else '—'}")
