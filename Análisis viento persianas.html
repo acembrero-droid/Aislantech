@@ -147,7 +147,7 @@
         <div class="card-body">
             <div class="form-grid">
                 <div class="field"><label>Nombre del proyecto</label><input type="text" id="projName" placeholder="Ej: Edificio Marina - Fachada Sur"></div>
-                <div class="field"><label>Zona eólica (automática)</label><input type="text" id="zonaDisplay" readonly style="background:#f0f0f0; font-weight:bold;" value="-- Pendiente --"><input type="hidden" id="zonaValue" value="29"></div>
+                <div class="field"><label>Zona eólica CTE (Figura D.1)</label><div style="display:flex; gap:6px;"><input type="text" id="zonaDisplay" readonly style="background:#f0f0f0; font-weight:bold; flex:1; min-width:0;" value="Zona C · vb=29 m/s (sin localizar)"><select id="zonaModo" title="Automática por provincia o elegida a mano" style="width:auto;"><option value="auto">Automática</option><option value="A">A · 26 m/s</option><option value="B">B · 27 m/s</option><option value="C">C · 29 m/s</option></select></div><input type="hidden" id="zonaValue" value="29"><div id="zonaNota" style="font-size:0.7rem; color:#666; margin-top:4px;">Sin localizar: se toma la zona C, la más desfavorable. Localiza la obra o elige la zona.</div></div>
             </div>
         </div>
     </div>
@@ -363,7 +363,7 @@
                 <div class="glosario-item"><div class="term"><i class="fas fa-wind"></i> ce(z)</div><div class="def">Coeficiente de exposición. Función de la altura <strong>z</strong> sobre el suelo y del grado de aspereza del entorno (I a V).</div></div>
                 <div class="glosario-item"><div class="term"><i class="fas fa-wind"></i> qb</div><div class="def">Presión dinámica básica = 0,5 · ρ · vb². Se adopta ρ = 1,25 kg/m³.</div></div>
                 <div class="glosario-item"><div class="term"><i class="fas fa-wind"></i> qe</div><div class="def">Presión neta de cálculo = qb · ce(z) · Cp. Es la presión que debe soportar la persiana.</div></div>
-                <div class="glosario-item"><div class="term"><i class="fas fa-wind"></i> vb</div><div class="def">Velocidad básica del viento según zona eólica CTE: <strong>26 m/s</strong> (A - interior), <strong>27 m/s</strong> (B - Atlántico), <strong>29 m/s</strong> (C - Mediterráneo/Canarias/Baleares).</div></div>
+                <div class="glosario-item"><div class="term"><i class="fas fa-wind"></i> vb</div><div class="def">Velocidad básica del viento según zona eólica CTE: <strong>26 m/s</strong> (zona A), <strong>27 m/s</strong> (zona B), <strong>29 m/s</strong> (zona C), según el mapa de la Figura D.1. Las zonas no siguen la costa: por ejemplo Bilbao, A Coruña y Barcelona son C, Zaragoza y Murcia B, y València A.</div></div>
                 <div class="glosario-item"><div class="term"><i class="fas fa-ruler-vertical"></i> z</div><div class="def">Altura del edificio sobre el nivel del suelo (m). Determina el coeficiente de exposición ce(z).</div></div>
             </div>
 
@@ -505,7 +505,7 @@
         { cat: 'NORMATIVA Y CÁLCULO', term: 'ce(z)', def: 'Coeficiente de exposición. Función de la altura z sobre el suelo y del grado de aspereza del entorno (I a V).' },
         { cat: 'NORMATIVA Y CÁLCULO', term: 'qb', def: 'Presión dinámica básica = 0,5 x densidad del aire x vb al cuadrado. Se adopta densidad = 1,25 kg/m3.' },
         { cat: 'NORMATIVA Y CÁLCULO', term: 'qe', def: 'Presión neta de cálculo = qb x ce(z) x Cp. Es la presión que debe soportar la persiana.' },
-        { cat: 'NORMATIVA Y CÁLCULO', term: 'vb', def: 'Velocidad básica del viento según zona eólica CTE: 26 m/s (Zona A - interior), 27 m/s (Zona B - Atlántico), 29 m/s (Zona C - Mediterráneo/Canarias/Baleares).' },
+        { cat: 'NORMATIVA Y CÁLCULO', term: 'vb', def: 'Velocidad básica del viento según zona eólica CTE: 26 m/s (zona A), 27 m/s (zona B), 29 m/s (zona C), según el mapa de la Figura D.1 del Anejo D.' },
         { cat: 'NORMATIVA Y CÁLCULO', term: 'z', def: 'Altura del edificio sobre el nivel del suelo (m). Determina el coeficiente de exposición ce(z).' },
 
         { cat: 'CLASES DE VIENTO UNE-EN 13659', term: 'V2', def: '100 Pa, aproximadamente 46 km/h' },
@@ -937,19 +937,88 @@
 
     document.getElementById('btnCalcularTodos').onclick = calcularTodos;
 
-    function determinarZonaEolica(lat, lon) {
-        if (lat > 27 && lat < 30 && lon > -18 && lon < -13) return { value: 29, text: "Zona C (Canarias) · vb=29 m/s" };
-        if (lat > 38 && lat < 40 && lon > 1 && lon < 5) return { value: 29, text: "Zona C (Baleares) · vb=29 m/s" };
-        if (lon > -1 && lat < 44 && lat > 36) return { value: 29, text: "Zona C (Mediterráneo) · vb=29 m/s" };
-        if (lon < -6 && lat > 36) return { value: 27, text: "Zona B (Atlántico) · vb=27 m/s" };
-        return { value: 26, text: "Zona A (Interior) · vb=26 m/s" };
+    // ── Zona eólica CTE DB-SE-AE, Anejo D, Figura D.1: A 26 m/s · B 27 m/s · C 29 m/s ──
+    // No hay aquí un mapa oficial digitalizado. La zona se asigna por PROVINCIA con la zona de su capital
+    // o ciudad de referencia, contrastada con el buscador por municipio de normatia.com (diciembre de 2026).
+    // Una provincia sin dato contrastado toma la zona C (la más desfavorable). El límite entre zonas del mapa
+    // no sigue las provincias: cerca de un límite hay que comprobar la Figura D.1 y elegir la zona a mano.
+    const VB_ZONA = { A: 26, B: 27, C: 29 };
+    const ZONA_PROVINCIA = {   // código ISO 3166-2:ES → [zona, provincia, ciudad de referencia]
+        'ES-C':  ['C', 'A Coruña', 'A Coruña'],            'ES-O':  ['C', 'Asturias', 'Oviedo y Gijón'],
+        'ES-S':  ['C', 'Cantabria', 'Santander'],          'ES-BI': ['C', 'Bizkaia', 'Bilbao'],
+        'ES-SS': ['C', 'Gipuzkoa', 'Donostia/San Sebastián'], 'ES-VI': ['C', 'Araba/Álava', 'Vitoria-Gasteiz'],
+        'ES-NA': ['C', 'Navarra', 'Pamplona'],             'ES-B':  ['C', 'Barcelona', 'Barcelona y L\'Hospitalet'],
+        'ES-T':  ['C', 'Tarragona', 'Tarragona'],          'ES-L':  ['C', 'Lleida', 'Lleida'],
+        'ES-PM': ['C', 'Illes Balears', 'Palma'],          'ES-GC': ['C', 'Las Palmas', 'Las Palmas de Gran Canaria'],
+        'ES-TF': ['C', 'Santa Cruz de Tenerife', 'Santa Cruz de Tenerife'],
+        'ES-PO': ['B', 'Pontevedra', 'Vigo'],              'ES-Z':  ['B', 'Zaragoza', 'Zaragoza'],
+        'ES-LO': ['B', 'La Rioja', 'Logroño'],             'ES-BU': ['B', 'Burgos', 'Burgos'],
+        'ES-MU': ['B', 'Murcia', 'Murcia'],                'ES-A':  ['B', 'Alicante', 'Alicante'],
+        'ES-H':  ['B', 'Huelva', 'Huelva'],
+        'ES-M':  ['A', 'Madrid', 'Madrid'],                'ES-V':  ['A', 'Valencia', 'València'],
+        'ES-CS': ['A', 'Castellón', 'Castellón de la Plana'], 'ES-SE': ['A', 'Sevilla', 'Sevilla'],
+        'ES-CO': ['A', 'Córdoba', 'Córdoba'],              'ES-MA': ['A', 'Málaga', 'Málaga'],
+        'ES-AL': ['A', 'Almería', 'Almería'],              'ES-GR': ['A', 'Granada', 'Granada'],
+        'ES-VA': ['A', 'Valladolid', 'Valladolid'],
+    };
+    // Comunidades uniprovinciales: OSM puede dar solo el código de comunidad (nivel 4)
+    const UNIPROVINCIAL = { 'ES-MD': 'ES-M', 'ES-AS': 'ES-O', 'ES-CB': 'ES-S', 'ES-NC': 'ES-NA', 'ES-RI': 'ES-LO', 'ES-MC': 'ES-MU', 'ES-IB': 'ES-PM' };
+    const norm = t => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(provincia de|comunidad de|comunidad foral de|region de|principado de)\s+/, '').trim();
+    const PROVINCIA_POR_NOMBRE = {
+        'a coruna': 'ES-C', 'la coruna': 'ES-C', 'asturias': 'ES-O', 'cantabria': 'ES-S', 'bizkaia': 'ES-BI', 'vizcaya': 'ES-BI',
+        'gipuzkoa': 'ES-SS', 'guipuzcoa': 'ES-SS', 'araba/alava': 'ES-VI', 'alava': 'ES-VI', 'araba': 'ES-VI', 'navarra': 'ES-NA', 'nafarroa': 'ES-NA',
+        'barcelona': 'ES-B', 'tarragona': 'ES-T', 'lleida': 'ES-L', 'lerida': 'ES-L', 'illes balears': 'ES-PM', 'islas baleares': 'ES-PM',
+        'las palmas': 'ES-GC', 'santa cruz de tenerife': 'ES-TF', 'pontevedra': 'ES-PO', 'zaragoza': 'ES-Z', 'la rioja': 'ES-LO', 'burgos': 'ES-BU',
+        'murcia': 'ES-MU', 'alicante': 'ES-A', 'alacant': 'ES-A', 'alicante/alacant': 'ES-A', 'huelva': 'ES-H', 'madrid': 'ES-M',
+        'valencia': 'ES-V', 'valencia/valencia': 'ES-V', 'castellon': 'ES-CS', 'castello': 'ES-CS', 'castellon/castello': 'ES-CS', 'sevilla': 'ES-SE',
+        'cordoba': 'ES-CO', 'malaga': 'ES-MA', 'almeria': 'ES-AL', 'granada': 'ES-GR', 'valladolid': 'ES-VA',
+    };
+    let zonaAuto = null;   // { zona, nota } de la última localización
+
+    function zonaDesdeDireccion(address) {
+        const a = address || {};
+        let cod = a['ISO3166-2-lvl6'] || UNIPROVINCIAL[a['ISO3166-2-lvl4']] || null;
+        if (!cod || !ZONA_PROVINCIA[cod]) {
+            busca: for (const n of [a.province, a.state_district, a.county, a.state]) {
+                // «Alacant/Alicante», «Navarra - Nafarroa»: se prueba el nombre entero y cada parte
+                for (const t of [n, ...String(n || '').split(/\s*(?:\/|\s-\s)\s*/)]) {
+                    const c = PROVINCIA_POR_NOMBRE[norm(t)];
+                    if (c) { cod = c; break busca; }
+                }
+            }
+        }
+        const fila = cod && ZONA_PROVINCIA[cod];
+        if (fila) return { zona: fila[0], nota: `Provincia de ${fila[1]}: zona ${fila[0]} (referencia: ${fila[2]}). Cerca del límite entre zonas, comprueba la Figura D.1.` };
+        const nombre = a.province || a.state_district || a.county || a.state;
+        if (a.country_code === 'es' || cod) return { zona: 'C', nota: `${nombre ? 'Provincia de ' + nombre : 'Provincia no identificada'}: sin dato contrastado; se toma la zona C, la más desfavorable. Comprueba la Figura D.1 y elige la zona.` };
+        return { zona: 'C', nota: 'Ubicación fuera de España o no identificada: se toma la zona C. Elige la zona a mano.' };
     }
-    function actualizarZonaEolica(lat, lon) {
-        const zona = determinarZonaEolica(lat, lon);
-        document.getElementById('zonaDisplay').value = zona.text;
-        document.getElementById('zonaValue').value = zona.value;
-        return zona.value;
+    async function direccionDe(lat, lon) {
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&zoom=10&addressdetails=1&format=json&accept-language=es`, { signal: AbortSignal.timeout(8000) });
+        return (await res.json()).address || null;
     }
+    function aplicarZona() {
+        const modo = document.getElementById('zonaModo').value;
+        const z = modo === 'auto' ? (zonaAuto ? zonaAuto.zona : 'C') : modo;
+        const vb = VB_ZONA[z];
+        document.getElementById('zonaValue').value = vb;
+        document.getElementById('zonaDisplay').value = `Zona ${z} · vb=${vb} m/s` + (modo === 'auto' ? (zonaAuto ? ' (automática)' : ' (sin localizar)') : ' (elegida a mano)');
+        document.getElementById('zonaNota').textContent = modo === 'auto'
+            ? (zonaAuto ? zonaAuto.nota : 'Sin localizar: se toma la zona C, la más desfavorable. Localiza la obra o elige la zona.')
+            : `Zona elegida a mano.${zonaAuto ? ' La automática sería ' + zonaAuto.zona + '.' : ''}`;
+        return vb;
+    }
+    async function actualizarZonaEolica(lat, lon, address) {
+        try { if (!address) address = await direccionDe(lat, lon); } catch (e) { address = null; }
+        zonaAuto = zonaDesdeDireccion(address);
+        if (!address) zonaAuto.nota = 'No se pudo identificar la provincia: se toma la zona C, la más desfavorable. Elige la zona a mano.';
+        return aplicarZona();
+    }
+    document.getElementById('zonaModo').addEventListener('change', () => {
+        aplicarZona();
+        calcularPresion();
+        if (document.getElementById('resultadosHuecos').innerHTML !== '') calcularTodos();
+    });
     function drawWindRose(data) {
         const canvas = document.getElementById('windRoseCanvas');
         if (!canvas) return false;
@@ -1174,6 +1243,7 @@
             proj: document.getElementById('projName').value || 'Sin nombre',
             fecha: new Date().toLocaleDateString('es-ES'),
             vb_normativa, racha_historica: rachaVal,
+            zonaTexto: document.getElementById('zonaDisplay').value,
             fuente_racha: document.getElementById('fuente_racha').value || 'Open-Meteo',
             z, gradoAspereza: grado,
             aspereza_text: document.getElementById('aspereza').options[document.getElementById('aspereza').selectedIndex].text,
@@ -1218,7 +1288,7 @@
         pdfBtn.innerHTML = '<i class="fas fa-spinner fa-pulse"></i> Cargando...';
         statusSpan.innerHTML = '⏳ Consultando ERA5... <i class="fas fa-spinner fa-pulse"></i>';
         try {
-            actualizarZonaEolica(lat, lon);
+            await actualizarZonaEolica(lat, lon, geoCoords && geoCoords.detalle);
             const data = await fetchWindRoseWithRetry(lat, lon, 2);
             const gusts = data.daily.wind_gusts_10m_max;
             const dirs = data.daily.wind_direction_10m_dominant;
@@ -1286,12 +1356,12 @@
         }
         document.getElementById('geoStatus').innerHTML = '⏳ Geocodificando...';
         try {
-            const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(addr)}&format=json&limit=1&accept-language=es`, { signal: AbortSignal.timeout(8000) });
+            const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(addr)}&format=json&limit=1&addressdetails=1&accept-language=es`, { signal: AbortSignal.timeout(8000) });
             const data = await res.json();
             if (!data.length) throw new Error();
             const lat = parseFloat(data[0].lat), lon = parseFloat(data[0].lon);
             const display = data[0].display_name.split(',').slice(0,3).join(',');
-            geoCoords = { lat, lon, address: display };
+            geoCoords = { lat, lon, address: display, detalle: data[0].address || null };
             document.getElementById('addressInput').value = display;
             document.getElementById('geoStatus').innerHTML = `✅ ${display}.`;
             await fetchWindRoseAuto(lat, lon);
@@ -1379,7 +1449,7 @@
             doc.setTextColor(...C_DARK); doc.setFontSize(11);
             doc.text("1. PARÁMETROS DEL EMPLAZAMIENTO", 20, y);
             doc.autoTable({ startY: y+5, body: [
-                ["Zona Eólica (CTE)", `vb = ${d.vb_normativa} m/s`],
+                ["Zona Eólica (CTE)", d.zonaTexto || `vb = ${d.vb_normativa} m/s`],
                 ["Racha máxima histórica", d.racha_historica ? `${d.racha_historica.toFixed(1)} m/s` : "No disponible"],
                 ["Observatorio de referencia", d.observatory || "No disponible"],
                 ["Grado de Aspereza", d.aspereza_text],
