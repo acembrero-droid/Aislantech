@@ -1,0 +1,106 @@
+// Prueba del pedido de distanciadores en el Worker: precio recalculado, formulario Redsys,
+// notificación firmada, paso de planos a pedidos/ y emails. KV, R2 y Resend simulados en memoria.
+// Uso: node worker/test-distanciadores.mjs
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createCipheriv, createHmac, randomBytes } from 'node:crypto';
+
+const W = (await import(new URL('./worker.js', import.meta.url))).default;
+const P = await import(new URL('../configurador-distanciadores/js/precio.js', import.meta.url));
+const S = await import(new URL('../configurador-distanciadores/js/spacer.js', import.meta.url));
+
+let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
+const log = console.log, err = console.error; console.log = () => {}; console.error = () => {};
+
+// 1) El bloque de precio es idéntico en la web y en el Worker
+const bloque = (t) => t.slice(t.indexOf('// ===================== INICIO BLOQUE DISTANCIADORES'), t.indexOf('// ===================== FIN BLOQUE DISTANCIADORES'));
+const bw = bloque(await readFile(new URL('./worker.js', import.meta.url), 'utf8'));
+const bc = bloque(await readFile(new URL('../configurador-distanciadores/js/precio.js', import.meta.url), 'utf8'));
+ok(bw.length > 500 && bw === bc, 'bloque de precio idéntico en web y Worker');
+// … y los rangos coinciden con los controles del configurador
+for (const d of S.PARAMS) ok(P.RANGOS_DIST[d.id]?.[0] === d.min && P.RANGOS_DIST[d.id]?.[1] === d.max, `rango ${d.id}`);
+
+// 2) Entorno simulado
+const kv = new Map(), r2 = new Map(), mails = [];
+const env = {
+  ORDERS: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => kv.set(k, v), delete: async (k) => kv.delete(k) },
+  BUCKET: {
+    put: async (k, v, o) => r2.set(k, { buf: Buffer.from(v), httpMetadata: o?.httpMetadata }),
+    get: async (k) => { const o = r2.get(k); return o ? { arrayBuffer: async () => o.buf, httpMetadata: o.httpMetadata, body: o.buf } : null; },
+    delete: async (k) => r2.delete(k),
+  },
+  REDSYS_MERCHANT_CODE: '999008881', REDSYS_SECRET_KEY: randomBytes(24).toString('base64'), REDSYS_TERMINAL: '1',
+  WORKER_URL: 'pagos.aislantech.es', FRONTEND_URL: 'https://www.aislantech.es', EMAIL_TO: 'taller@example.com', RESEND_API_KEY: 're_test',
+};
+globalThis.fetch = async (url, o) => {
+  if (String(url).includes('api.resend.com')) { mails.push(JSON.parse(o.body)); return new Response('{}', { status: 200 }); }
+  return new Response('pdf', { status: 200 });
+};
+const call = async (path, init = {}) => W.fetch(new Request('https://pagos.aislantech.es' + path, { ...init, headers: { Origin: 'https://www.aislantech.es', ...(init.headers || {}) } }), env);
+
+// 3) Tarifa pública y panel
+const tar = await (await call('/api/precios-distanciadores')).json();
+ok(tar.origen === 'por defecto' && tar.portesEnvio === 9, 'tarifa por defecto');
+ok((await (await call('/admin/distanciadores')).text()).includes('Precios de distanciadores'), 'panel /admin/distanciadores');
+
+// 4) Pedido construido como lo hace la web
+const lineas = [
+  { id: 'La1', params: S.defaults(), bar: { L: 1200, mode: 'auto', n: 4, e: 150, lista: '', barras: 3 }, place: { x: 82.3, y: 94.6, ang: 90 } },
+  { id: 'Lb2', params: { ...S.defaults(), bodyD: 30, bodyH: 40, reg: 50 }, bar: { L: 2000, mode: 'lista', lista: '100, 900,1900,', barras: 2 }, place: { x: 10, y: 5, ang: 0 } },
+];
+function pedido({ entrega = 'envio', tocar = {}, sinPlano = false } = {}) {
+  const ls = lineas.map((x) => ({ x, l: P.lineaDist(x.params, x.bar, tar) }));
+  const t = P.totalesDist(ls.map(({ l }) => l.subtotal), entrega === 'taller' ? 0 : tar.portesEnvio);
+  const fd = new FormData();
+  fd.append('items', JSON.stringify(ls.map(({ x, l }) => ({ id: x.id, descripcion: 'Distanciador ' + x.id, perfil: 'cor60.dxf', params: x.params, bar: x.bar, place: x.place, cantidad: l.cantidad, subtotal: l.subtotal.toFixed(2), ...(tocar[x.id] || {}) }))));
+  fd.append('cliente', JSON.stringify({ nombre: 'Cliente Prueba', email: 'cliente@example.com', telefono: '600000000', direccion: entrega === 'taller' ? '' : 'Calle 1, 08001', codigoPostal: entrega === 'taller' ? '' : '08001', aceptaCondiciones: true, versionCondiciones: '2026-12b', fechaAceptacion: new Date().toISOString() }));
+  fd.append('entrega', entrega);
+  for (const k of ['subtotal', 'portes', 'baseImponible', 'iva', 'total']) fd.append(k, (tocar[k] ?? t[k]).toFixed(2));
+  for (const x of lineas.slice(0, sinPlano ? 1 : 2)) fd.append('plano', new Blob(['0\nSECTION\n0\nEOF\n']), `${x.id}_mecanizado_cor60.dxf`);
+  return { fd, t, ls };
+}
+const { fd, t, ls } = pedido();
+ok(ls[0].l.cantidad === 12 && ls[1].l.cantidad === 6, 'cantidades: 4×3 y lista de 3 (coma final ignorada)×2');
+ok(ls[1].l.params.reg === ls[1].l.params.regMax, 'regulación limitada a la carrera');
+const r = await call('/api/order-distanciadores', { method: 'POST', body: fd });
+const html = await r.text();
+ok(r.status === 200 && html.includes('Ds_MerchantParameters') && r.headers.get('access-control-allow-origin') === 'https://www.aislantech.es', 'pedido aceptado → formulario Redsys');
+const mp = JSON.parse(Buffer.from(html.match(/name="Ds_MerchantParameters" value="([^"]+)"/)[1], 'base64').toString());
+ok(mp.Ds_Merchant_Amount === String(Math.round(t.total * 100)), `importe cobrado = total de la web (${t.total} €)`);
+const orderId = mp.Ds_Merchant_Order;
+const ord = JSON.parse(kv.get(orderId));
+ok(ord.tipo === 'distanciadores' && ord.items.length === 2 && ord.status === 'pending' && ord.items[0].params.baseD === 35, 'pedido guardado en KV');
+ok(r2.has(`pendientes/${orderId}/La1_mecanizado_cor60.dxf`) && r2.has(`pendientes/${orderId}/Lb2_mecanizado_cor60.dxf`), 'planos en R2 pendientes/');
+
+// 5) Rechazos
+const st = async (o) => (await call('/api/order-distanciadores', { method: 'POST', body: pedido(o).fd })).status;
+ok(await st({ tocar: { La1: { subtotal: '1.00' } } }) === 409, 'subtotal de línea manipulado → 409');
+ok(await st({ tocar: { La1: { cantidad: 999 } } }) === 409, 'cantidad manipulada → 409');
+ok(await st({ tocar: { total: 1 } }) === 409, 'total manipulado → 409');
+ok(await st({ sinPlano: true }) === 400, 'falta un plano → 400');
+ok(await st({ entrega: 'envio2m' }) === 400, 'entrega de EPS → 400');
+ok(await st({ entrega: 'taller' }) === 200, 'recogida en taller sin portes → 200');
+
+// 6) Notificación de Redsys firmada → pagado, planos a pedidos/, emails
+const deriv = (oid) => {
+  const k = Buffer.alloc(16); Buffer.from(oid).copy(k);
+  const c = createCipheriv('des-ede3-cbc', Buffer.from(env.REDSYS_SECRET_KEY, 'base64'), Buffer.alloc(8, 0)); c.setAutoPadding(false);
+  return Buffer.concat([c.update(k), c.final()]);
+};
+const notif = (params) => {
+  const b64 = Buffer.from(JSON.stringify(params)).toString('base64');
+  const f = new FormData();
+  f.append('Ds_MerchantParameters', b64);
+  f.append('Ds_Signature', createHmac('sha256', deriv(params.Ds_Order)).update(b64).digest('base64'));
+  return call('/api/notify', { method: 'POST', body: f });
+};
+ok((await notif({ Ds_Order: orderId, Ds_Response: '0000', Ds_Amount: mp.Ds_Merchant_Amount, Ds_AuthorisationCode: 'A1B2C3' })).status === 200, 'notificación aceptada');
+const pag = JSON.parse(kv.get(orderId));
+ok(pag.status === 'paid' && pag.emails.cliente === 'enviado' && pag.emails.interno === 'enviado', 'pedido pagado y emails enviados');
+ok(r2.has(`pedidos/${orderId}/La1_mecanizado_cor60.dxf`) && !r2.has(`pendientes/${orderId}/La1_mecanizado_cor60.dxf`), 'planos movidos a pedidos/');
+const [mc, mi] = mails;
+ok(mc.to[0] === 'cliente@example.com' && mc.html.includes('Distanciadores') && !mc.html.includes('EPS grafitado') && mc.html.includes('Base Ø35'), 'email al cliente de distanciadores');
+ok(mi.subject.includes('DISTANCIADORES') && mi.attachments.length === 2 && mi.html.includes('Planos de mecanizado'), 'email interno con los 2 planos adjuntos');
+
+console.log = log; console.error = err;
+console.log(`test-distanciadores: ${n} comprobaciones OK`);
