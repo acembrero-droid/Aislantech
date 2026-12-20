@@ -22,9 +22,9 @@ const casos = [
   { P: 250, L: 45, lambda: 0.031, pyl: true, ref: { U: 0.531, fRsi: 0.829 } },
   { P: 270, L: 25, lambda: 0.031, pyl: true, ref: { U: 0.804, fRsi: 0.736 } },
   // lámina acústica de alta densidad (λ provisional 0,25) que sustituye a 5 mm de EPS en la cara del rollo
-  { P: 250, L: 45, lambda: 0.031, pyl: true, lamina: 5, ref: { U: 0.573, fRsi: 0.816 } },
+  { P: 250, L: 45, lambda: 0.031, pyl: true, lamina: 5, ref: { U: 0.574, fRsi: 0.816 } },
   // 2 placas acústicas de alta densidad de 15 mm (λ 0,27) + lámina de 5 mm: vuelve a cumplir fRsi ≥ 0,70
-  { P: 270, L: 25, lambda: 0.031, pyl: true, pylCapas: 2, pylEspesor: 15, pylTipo: 'acustica', lamina: 5, ref: { U: 0.862, fRsi: 0.758 } },
+  { P: 270, L: 25, lambda: 0.031, pyl: true, pylCapas: 2, pylEspesor: 15, pylTipo: 'acustica', lamina: 5, ref: { U: 0.865, fRsi: 0.758 } },
 ];
 for (const c of casos) {
   const m = modeloTermico(seccion(c), { mat: { nombre: 'EPS', lambda: c.lambda }, pyl: c.pyl, placa: c.pylCapas ? placaDe(c) : undefined, lamina: { lambda: 0.25 } });

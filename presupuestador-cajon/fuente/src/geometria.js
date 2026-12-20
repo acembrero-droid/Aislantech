@@ -99,6 +99,9 @@ export function validarGeometria({ P, L, H = H0, lamina = 0 }) {
 
 // Lámina acústica de alta densidad (opcional) en la cara de la pared interior que da a la cámara del rollo.
 export const LAMINA_ESPESORES = [3, 4, 5];
+// La lámina sube LAMINA_SOLAPE mm por encima de la cara inferior de la tapa, por detrás del canto de la tapa, que la sujeta.
+// Queda por debajo del arranque de la ranura de cola de milano (Hg − y1 = cara inferior de la tapa + 8,08 mm).
+export const LAMINA_SOLAPE = 4;
 // Piezas que van entre los dos testeros (el resto ocupa toda la longitud del cajón).
 export const ENTRE_TESTEROS = ['paredInt', 'tapa', 'perfilTInt', 'laminaAcustica'];
 
@@ -154,23 +157,24 @@ export function seccion({ P, L, H = H0, lamina: espLamina = 0 }) {
   const ranuraClip = (s) => [[10.7, 1], [10.7, 28.1], [8.35, 28.1], [8.35, 39.5], [15.65, 39.5], [15.65, 28.1], [13.3, 28.1], [13.3, 1]].map(([x, y]) => [s(x), y]);
 
   // --- Lámina acústica: banda de espesor e pegada a la cara de la pared interior, de la base (y = 0) a la cara
-  // inferior de la tapa (y = yTapa). El EPS se rebaja e mm (desfase de la cara hacia el interior) para que la
+  // inferior de la tapa + LAMINA_SOLAPE (sujeta por la tapa). El EPS se rebaja e mm (desfase de la cara hacia el interior) para que la
   // cámara del rollo conserve su diámetro.
   let lamina = null, caraEPS = null, desarrollo = 0;
+  const yLam = yTapa + LAMINA_SOLAPE;                          // canto superior de la lámina
   if (e > 0) {
     const ux = Math.cos(thT - Math.PI / 2), uy = Math.sin(thT - Math.PI / 2);    // dirección de la tangente (hacia arriba)
     const Tq = [cx + (r + e) * Math.cos(thT), cy + (r + e) * Math.sin(thT)];     // tangencia desplazada (círculo r + e)
     const k = (a - e - Tq[0]) / ux, Qe = [a - e, Tq[1] + k * uy];               // corte con x = a − e
     const thSe = Math.acos((a - e - cx) / (r + e));
     const ySe = cy + (r + e) * Math.sin(thSe), yS = cy + r * Math.sin(thS);
-    if (!(Qe[1] > 0 && Qe[1] < Tq[1] && ySe < yTapa && yS < yTapa)) throw new Error('Lámina acústica: geometría no válida para esta sección');
+    if (!(Qe[1] > 0 && Qe[1] < Tq[1] && ySe < yTapa && yS < yTapa && yLam < Hg - RAN.y1 - 1)) throw new Error('Lámina acústica: geometría no válida para esta sección');
     // contorno de la lámina: cara de la cámara subiendo, cara del EPS bajando
     lamina = new Trazo(a - e, 0).L(a, 0).L(a, 20).L(cx + r * Math.cos(thT), cy + r * Math.sin(thT)).A(cx, cy, r, thS, false)
-      .L(a, yTapa).L(a - e, yTapa).L(a - e, ySe).A(cx, cy, r + e, thT, true).L(...Qe).cerrar();
+      .L(a, yLam).L(a - e, yLam).L(a - e, ySe).A(cx, cy, r + e, thT, true).L(...Qe).cerrar();
     // cara del EPS (subiendo) que sustituye al tramo (a,0) -> (a, Hg − y1) de la cara interior
     desarrollo = 20 + Math.hypot(cx + r * Math.cos(thT) - a, cy + r * Math.sin(thT) - 20) + r * Math.abs(barrido({ t: 'A', a0: thT, a1: thS, ccw: false }))
-      + (yTapa - yS);
-    caraEPS = new Trazo(a - e, 0).L(...Qe).L(...Tq).A(cx, cy, r + e, thSe, false).L(a - e, yTapa).L(a, yTapa).L(a, Hg - RAN.y1).segs;
+      + (yLam - yS);
+    caraEPS = new Trazo(a - e, 0).L(...Qe).L(...Tq).A(cx, cy, r + e, thSe, false).L(a - e, yLam).L(a, yLam).L(a, Hg - RAN.y1).segs;
   }
 
   // --- Pared interior (EPS) ---
@@ -238,7 +242,7 @@ export function seccion({ P, L, H = H0, lamina: espLamina = 0 }) {
     rect(P - 1, H - 30, P, H - la),
     rect(9, H - 40.5, 9.5, H), rect(0, H - 40.5, 9, H - 40),   // alrededor del inserto OSB
   ];
-  return { P, L, H, a, b, rollo: { cx, cy, r, D: 2 * r }, piezas, testero, abertura: { x0: a, x1: b }, aire: { camara, holguras }, lamina: { espesor: e, desarrollo },
+  return { P, L, H, a, b, rollo: { cx, cy, r, D: 2 * r }, piezas, testero, abertura: { x0: a, x1: b }, aire: { camara, holguras }, lamina: { espesor: e, desarrollo, yMax: e ? yLam : 0 },
     catalogo: esCatalogo({ P, L, H }) };
 }
 

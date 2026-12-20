@@ -3,7 +3,8 @@
 // el exterior y la habitación es la pared interior del cajón (EPS + lámina acústica + placa de yeso si se marca).
 //  · R_A de cada franja con la ley de masa empírica del DB-HR para elementos de una hoja:
 //      m ≤ 150 kg/m²: R_A = 16,6·log m + 5      m > 150 kg/m²: R_A = 36,5·log m − 38,5   (dBA)
-//  · Franja inferior (de la base a la tapa): EPS + lámina + PYL. Franja superior (40 mm): EPS + inserto OSB + PYL.
+//  · Franja inferior (de la base al canto de la lámina, o a la tapa sin lámina): EPS + lámina + PYL.
+//    Franja superior (resto, ≈ 36–40 mm): EPS + inserto OSB + PYL.
 //  · R_A compuesto por áreas: −10·log Σ fᵢ·10^(−Rᵢ/10).
 //  · Elemento pequeño: D_n,e,A = R_A + 10·log(A0 / S), A0 = 10 m², S = cara interior del cajón (H × longitud).
 // No considera rendijas, juntas, testeros, transmisión por la obra, resonancias de la rigidez del EPS ni la coincidencia.
@@ -19,7 +20,7 @@ export function atenuacion(sec, cfg, opciones = {}) {
   const mEPS = o.densidadEPS * tEPS / 1000, mPyl = cfg.pyl ? (o.masaPlaca ?? o.pyl_kg_m2) : 0;      // masaPlaca: total de las placas (src/placa.js)
   const e = (sec.lamina && sec.lamina.espesor) || 0, mLam = o.densidadLamina * e / 1000;
   const mInf = mEPS + mLam + mPyl, mSup = mEPS + o.densidadOSB * 9 / 1000 + mPyl;
-  const fInf = yT / H, rInf = raLeyMasa(mInf), rSup = raLeyMasa(mSup);
+  const fInf = (e && sec.lamina.yMax ? sec.lamina.yMax : yT) / H, rInf = raLeyMasa(mInf), rSup = raLeyMasa(mSup);
   const RA = -10 * Math.log10(fInf * 10 ** (-rInf / 10) + (1 - fInf) * 10 ** (-rSup / 10));
   const S = H * (cfg.ancho + cfg.apoyoIzq + cfg.apoyoDer) / 1e6;
   return { RA, rInf, rSup, mInf, mSup, S, Dne: RA + 10 * Math.log10(o.A0 / S), fiable: mInf >= o.masaMinimaFiable, lamina: e, pyl: !!cfg.pyl, mPyl };
