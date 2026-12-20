@@ -20,13 +20,15 @@ const casos = [
   { P: 250, L: 45, lambda: 0.036, pyl: false, kT: 0.17, ref: { U: 0.600, fRsi: 0.817 } },
   { P: 250, L: 45, lambda: 0.031, pyl: true, ref: { U: 0.531, fRsi: 0.829 } },
   { P: 270, L: 25, lambda: 0.031, pyl: true, ref: { U: 0.804, fRsi: 0.736 } },
+  // lámina acústica de alta densidad (λ provisional 0,25) que sustituye a 5 mm de EPS en la cara del rollo
+  { P: 250, L: 45, lambda: 0.031, pyl: true, lamina: 5, ref: { U: 0.573, fRsi: 0.816 } },
 ];
 for (const c of casos) {
-  const m = modeloTermico(seccion(c), { mat: { nombre: 'EPS', lambda: c.lambda }, pyl: c.pyl });
+  const m = modeloTermico(seccion(c), { mat: { nombre: 'EPS', lambda: c.lambda }, pyl: c.pyl, lamina: { lambda: 0.25 } });
   if (c.kT) m.materiales.acero_t.k = c.kT;
   const t0 = Date.now(), r = core.AT_analyze(parametrosSolver(m, { res: 600, mallado: true }));
   const dU = Math.abs(r.U - c.ref.U) / c.ref.U, dF = Math.abs(r.fRsi - c.ref.fRsi);
   const ok = dU < 0.01 && dF < 0.01 && r.conv.U.ok && r.conv.F.ok && r.mesh.change < 0.01; if (!ok) fallos++;
-  console.log(`${ok ? 'OK ' : 'FALLO'} P${c.P}/L${c.L} λ ${c.lambda} T ${c.kT ? 'λ ' + c.kT : 'acero'} PYL ${c.pyl ? 'sí' : 'no'}: U ${r.U.toFixed(3)} (ref ${c.ref.U}, Δ ${(dU * 100).toFixed(2)} %) · fRsi ${r.fRsi.toFixed(3)} (ref ${c.ref.fRsi}) · malla ${(r.mesh.change * 100).toFixed(2)} % · ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  console.log(`${ok ? 'OK ' : 'FALLO'} P${c.P}/L${c.L} λ ${c.lambda} T ${c.kT ? 'λ ' + c.kT : 'acero'} PYL ${c.pyl ? 'sí' : 'no'}${c.lamina ? ' lámina ' + c.lamina : ''}: U ${r.U.toFixed(3)} (ref ${c.ref.U}, Δ ${(dU * 100).toFixed(2)} %) · fRsi ${r.fRsi.toFixed(3)} (ref ${c.ref.fRsi}) · malla ${(r.mesh.change * 100).toFixed(2)} % · ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
 console.log(fallos ? `${fallos} FALLOS` : 'TODO OK'); process.exit(fallos ? 1 : 0);

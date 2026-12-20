@@ -6,7 +6,7 @@
 <title>Cajón túnel a medida · Presupuesto 3D · AISLANTECH</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilo.css?v=c887dc4c68">
+<link rel="stylesheet" href="css/estilo.css?v=7db4f00a62">
 </head>
 <body>
 <div class="wrap">
@@ -66,7 +66,10 @@
           <div><label class="l" for="material">Material del cajón</label><select id="material"></select></div>
           <div><label class="l" for="camara">Cámara del rollo</label><select id="camara"></select></div>
         </div>
-        <label class="chk mt-s"><input type="checkbox" id="pyl"> Placa de yeso 12,5 mm en la cara interior (obra)</label>
+        <div class="g2 mt-s">
+          <div><label class="l" for="lamina">Lámina acústica de alta densidad <span class="h-note">pared interior, lado del rollo</span></label><select id="lamina"></select></div>
+        </div>
+        <label class="chk mt-s"><input type="checkbox" id="pyl"> Placa de yeso 12,5 mm en la cara interior <small>(solo para el cálculo térmico: es de obra, no se suministra ni se cobra)</small></label>
       </section>
 
       <section class="card">
@@ -93,6 +96,7 @@
             <label class="chk"><input type="checkbox" id="corte"> Corte</label>
             <input type="range" id="posCorte" min="5" max="95" step="1" value="50" aria-label="Posición del corte" disabled>
             <label class="chk"><input type="checkbox" id="muro"> Muro y forjado</label>
+            <label class="chk"><input type="checkbox" id="ventana"> Ventana</label>
             <button class="btn btn-out btn-sm" id="btnEncuadrar" type="button">Encuadrar</button>
           </div>
         </div>
@@ -103,6 +107,13 @@
           <label>Forjado a <span class="ud"><input type="number" id="obraHolgura" min="0" max="300" step="5"><span>mm</span></span> del cajón</label>
           <label>Canto del forjado <span class="ud"><input type="number" id="obraCanto" min="100" max="600" step="10"><span>mm</span></span></label>
         </div>
+        <div class="obra" id="ventanaFila">
+          <span class="obra-t">Ventana y persiana <small>(simulación: no cuenta en el cálculo térmico ni en el precio)</small></span>
+          <label>Alto de la ventana <span class="ud"><input type="number" id="ventanaAlto" min="500" max="3000" step="10"><span>mm</span></span></label>
+          <label>Lama <select id="ventanaLama"></select></label>
+          <label class="rango">Persiana bajada <input type="range" id="ventanaCierre" min="0" max="100" step="1" aria-label="Persiana bajada"> <output id="ventanaCierreTxt"></output></label>
+          <span class="obra-info" id="rolloInfo"></span>
+        </div>
         <p class="note">Arrastra para girar, rueda para acercar y botón derecho para desplazar. Pasa el ratón por encima para ver cada pieza.</p>
       </section>
 
@@ -110,10 +121,13 @@
         <section class="card">
           <div class="visor-cab">
             <h2>Sección transversal</h2>
-            <button class="btn btn-primary btn-sm" id="btnDxf" type="button">Descargar DXF</button>
+            <div class="visor-btns">
+              <button class="btn btn-primary btn-sm" id="btnDxf" type="button">Descargar DXF</button>
+              <button class="btn btn-primary btn-sm" id="btnIfc" type="button" title="Objeto BIM IFC4 con piezas, materiales, λ, propiedades y resultados térmicos">Descargar BIM (IFC)</button>
+            </div>
           </div>
           <div id="seccion" class="seccion"></div>
-          <div class="leyenda"><span><i style="background:#e4e7ea"></i>EPS</span><span><i style="background:#d8b43a"></i>OSB</span><span><i style="background:#6f7b86"></i>Acero galv.</span><span><i class="dash"></i>Cámara del rollo</span></div>
+          <div class="leyenda"><span><i style="background:#e4e7ea"></i>EPS</span><span><i style="background:#d8b43a"></i>OSB</span><span><i style="background:#6f7b86"></i>Acero galv.</span><span><i style="background:#5d4037"></i>Lámina acústica</span><span><i class="dash"></i>Cámara del rollo</span></div>
         </section>
 
         <section class="card">
@@ -133,11 +147,17 @@
       </div>
 
       <section class="card">
+        <h2>Atenuación acústica a ruido aéreo <span class="h-note">estimación de referencia</span></h2>
+        <div id="acustica" class="kpis acustica"></div>
+      </section>
+
+      <section class="card">
         <div class="visor-cab">
           <h2>Presupuesto <span class="h-note" id="nLineas"></span></h2>
           <div class="visor-btns">
             <button class="btn btn-out btn-sm" id="btnTermTodas" type="button">Calcular térmica de todas</button>
             <button class="btn btn-out btn-sm" id="btnDxfTodas" type="button">DXF de todas</button>
+            <button class="btn btn-out btn-sm" id="btnIfcTodas" type="button">BIM (IFC) de todas</button>
             <button class="btn btn-out btn-sm" id="btnAislanthermTodas" type="button">Todas a Aislantherm</button>
           </div>
         </div>
@@ -166,7 +186,7 @@
 <div id="tip" class="tip"></div>
 <div id="toast" class="toast"></div>
 
-<script src="config/tarifas.js?v=af52bcbed8"></script>
-<script src="js/app.js?v=138dcbd7f5"></script>
+<script src="config/tarifas.js?v=3b7e4835ab"></script>
+<script src="js/app.js?v=42300da2eb"></script>
 </body>
 </html>

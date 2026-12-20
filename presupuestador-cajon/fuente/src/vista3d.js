@@ -2,24 +2,31 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, HemisphereLight, DirectionalLight, Group, MeshStandardMaterial, MeshBasicMaterial,
   LineBasicMaterial, DoubleSide, Raycaster, Vector2, Vector3, Shape, Path, ExtrudeGeometry, ShapeGeometry, Mesh, LineSegments, EdgesGeometry,
-  BoxGeometry, BufferGeometry, Line, LineLoop, Box3, MathUtils, Plane, Color,
+  BoxGeometry, BufferGeometry, Line, LineLoop, Box3, MathUtils, Plane, Color, CylinderGeometry,
 } from 'three';
 const THREE = { WebGLRenderer, Scene, PerspectiveCamera, HemisphereLight, DirectionalLight, Group, MeshStandardMaterial, MeshBasicMaterial,
   LineBasicMaterial, DoubleSide, Raycaster, Vector2, Vector3, Shape, Path, ExtrudeGeometry, ShapeGeometry, Mesh, LineSegments, EdgesGeometry,
-  BoxGeometry, BufferGeometry, Line, LineLoop, Box3, MathUtils, Plane, Color };
+  BoxGeometry, BufferGeometry, Line, LineLoop, Box3, MathUtils, Plane, Color, CylinderGeometry };
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { teselar, ANG } from './geometria.js';
+import { teselar, ANG, ENTRE_TESTEROS } from './geometria.js';
+import { enrollado } from './ventana.js';
 
 const MAT = {
   EPS: { color: 0xe4e7ea, roughness: 0.92, metalness: 0 },
   OSB: { color: 0xc9a227, roughness: 0.8, metalness: 0 },
   ACERO: { color: 0xa9b3bd, roughness: 0.35, metalness: 0.6 },
+  ACUSTICA: { color: 0x5d4037, roughness: 0.7, metalness: 0 },
   PYL: { color: 0xffffff, roughness: 0.95, metalness: 0, transparent: true, opacity: 0.55 },
   MURO: { color: 0xb59f86, roughness: 1, metalness: 0, transparent: true, opacity: 0.3, depthWrite: false },
   FORJADO: { color: 0x9aa0a6, roughness: 1, metalness: 0, transparent: true, opacity: 0.28, depthWrite: false },
+  MARCO: { color: 0x5b6168, roughness: 0.5, metalness: 0.2 },
+  VIDRIO: { color: 0x9fd3ef, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.28, depthWrite: false },
+  LAMA: { color: 0xd5d9dd, roughness: 0.5, metalness: 0.25 },
+  LAMA_KO: { color: 0xe57373, roughness: 0.5, metalness: 0.1 },
+  GUIA: { color: 0x8a9097, roughness: 0.4, metalness: 0.5 },
 };
-export const NOMBRE_MATERIAL = { EPS: 'EPS', OSB: 'Tablero OSB', ACERO: 'Acero galvanizado 0,5 mm', PYL: 'Placa de yeso laminado (obra)', MURO: 'Muro (referencia, solo 3D)', FORJADO: 'Forjado (referencia, solo 3D)' };
+export const NOMBRE_MATERIAL = { EPS: 'EPS', OSB: 'Tablero OSB', ACERO: 'Acero galvanizado 0,5 mm', ACUSTICA: 'Lámina acústica de alta densidad', PYL: 'Placa de yeso laminado (obra, solo cálculo)', MURO: 'Muro (referencia, solo 3D)', FORJADO: 'Forjado (referencia, solo 3D)', MARCO: 'Carpintería', VIDRIO: 'Vidrio', LAMA: 'Persiana', LAMA_KO: 'Persiana', GUIA: 'Guía' };
 
 export class Visor3D {
   constructor(contenedor, tooltip) {
@@ -127,7 +134,7 @@ export class Visor3D {
     for (const m of [...Object.values(this.mats), this.matArista]) { m.clippingPlanes = planos; m.needsUpdate = true; }
 
     for (const p of sec.piezas) {
-      const entre = ['paredInt', 'tapa', 'perfilTInt'].includes(p.id);
+      const entre = ENTRE_TESTEROS.includes(p.id);
       this.extruir(p.contorno, entre ? z0 + t : z0, entre ? z1 - t : z1, p.material, `${p.nombre} · ${NOMBRE_MATERIAL[p.material]}`);
       if (corte) this.caraCorte(p.contorno, zc, p.material, p.nombre, p.islas);
     }
@@ -146,13 +153,15 @@ export class Visor3D {
     const eM = o.muro > 0 ? o.muro : 300, g = o.holgura >= 0 ? o.holgura : 20, cF = o.canto > 0 ? o.canto : 250;
     const yF = sec.H + g;
     if (muro) {
-      const hm = 320, ext = 220, x0 = -12.5, x1 = x0 + eM, nM = `Muro ${eM} mm`;
+      const v = opciones.ventana, hm = v && v.on ? v.alto : 320, ext = 220, x0 = -12.5, x1 = x0 + eM, nM = `Muro ${eM} mm`;
       this.caja(x0, -hm, z0 - ext, x1, 0, z0 + cfg.apoyoIzq, 'MURO', `Jamba izquierda · ${nM}`);
       this.caja(x0, -hm, z1 - cfg.apoyoDer, x1, 0, z1 + ext, 'MURO', `Jamba derecha · ${nM}`);
       this.caja(x0, 0, z0 - ext, x1, yF, z0, 'MURO', `${nM} · lateral izquierdo`);
       this.caja(x0, 0, z1, x1, yF, z1 + ext, 'MURO', `${nM} · lateral derecho`);
       this.caja(x0 - 350, yF, z0 - ext, x1, yF + cF, z1 + ext, 'FORJADO', `Forjado · canto ${cF} mm, a ${g} mm sobre el cajón`);
+      if (v && v.on) this.caja(x0, -hm - 150, z0 - ext, x1, -hm, z1 + ext, 'MURO', `Antepecho · ${nM}`);
     }
+    this.infoVentana = opciones.ventana && opciones.ventana.on ? this.ventana(sec, cfg, opciones.ventana, z0, z1, t) : null;
     // Cotas sobre la arista superior interior (por encima del forjado si se dibuja)
     const xc = -30, yC = (muro ? yF + cF : sec.H) + 45;
     this.cota([xc, yC, z0 + cfg.apoyoIzq], [xc, yC, z1 - cfg.apoyoDer], `Hueco ${cfg.ancho}`);
@@ -165,6 +174,46 @@ export class Visor3D {
     if (corte) this.etiqueta(`Sección · Ø cámara ${sec.rollo.D} mm`, sec.rollo.cx, sec.rollo.cy, zc - 1, 'diam');
     this.lt = lt; this.sec = sec;
     if (!this._encuadrado || opciones.reencuadrar) { this.encuadrar(); this._encuadrado = true; }
+  }
+
+  // Ventana de referencia con persiana: carpintería bajo la pared interior del cajón (cara exterior en x = a),
+  // guías bajo la abertura junto a la pared exterior, paño de lamas bajado según «cierre» y rollo en la cámara.
+  ventana(sec, cfg, v, z0, z1, t) {
+    const hV = v.alto, zh0 = z0 + cfg.apoyoIzq, zh1 = z1 - cfg.apoyoDer, f = 60;
+    const xm1 = sec.a, xm0 = sec.a - Math.min(70, sec.a + 12.5), xv = (xm0 + xm1) / 2;
+    const marco = [
+      [xm0, -f, zh0, xm1, 0, zh1, 'Carpintería · travesaño superior'],
+      [xm0, -hV, zh0, xm1, -hV + f, zh1, 'Carpintería · travesaño inferior'],
+      [xm0, -hV + f, zh0, xm1, -f, zh0 + f, 'Carpintería · montante'],
+      [xm0, -hV + f, zh1 - f, xm1, -f, zh1, 'Carpintería · montante'],
+    ];
+    const dos = zh1 - zh0 > 1300, zm = (zh0 + zh1) / 2;
+    if (dos) marco.push([xm0, -hV + f, zm - 40, xm1, -f, zm + 40, 'Carpintería · montante central']);
+    for (const [a0, b0, c0, a1, b1, c1, n] of marco) this.caja(a0, b0, c0, a1, b1, c1, 'MARCO', `${n} (referencia, solo 3D)`).userData.cajon = true;
+    const vidrios = dos ? [[zh0 + f, zm - 40], [zm + 40, zh1 - f]] : [[zh0 + f, zh1 - f]];
+    for (const [c0, c1] of vidrios) this.caja(xv - 12, -hV + f, c0, xv + 12, -f, c1, 'VIDRIO', 'Acristalamiento (referencia, solo 3D)');
+    // Guías de la persiana
+    const { D, lama } = enrollado(v), e = lama.espesor, xg = sec.b - 4 - 11;
+    this.caja(xg - 11, -hV, zh0, xg + 11, 0, zh0 + 30, 'GUIA', 'Guía de persiana (referencia)');
+    this.caja(xg - 11, -hV, zh1 - 30, xg + 11, 0, zh1, 'GUIA', 'Guía de persiana (referencia)');
+    // Paño bajado (lama a lama)
+    const Lb = hV * v.cierre, pz0 = zh0 + 12, pz1 = zh1 - 12;
+    for (let y = 0; y > -Lb + 0.5; y -= lama.alto) {
+      const y1 = Math.max(-Lb, y - lama.alto + 1.5);
+      this.caja(xg - e / 2, y1, pz0, xg + e / 2, y, pz1, 'LAMA', `Persiana · lama ${lama.nombre} (referencia)`);
+    }
+    // Rollo en la cámara (no cabe -> rojo) y paño libre desde el rollo hasta la guía
+    const { cx, cy, r } = sec.rollo, R = D / 2, cabe = R <= r, lr = (z1 - z0) - 2 * t - 10;
+    const geo = new THREE.CylinderGeometry(Math.min(R, r + 15), Math.min(R, r + 15), lr, 48); geo.rotateX(Math.PI / 2); geo.translate(cx, cy, (z0 + z1) / 2);
+    const m = new THREE.Mesh(geo, this.mats[cabe ? 'LAMA' : 'LAMA_KO']);
+    m.userData = { info: `Persiana enrollada · Ø estimado ${Math.round(D)} mm${cabe ? '' : ' · NO CABE en la cámara Ø ' + Math.round(2 * r)}`, mat: 'LAMA' };
+    this.grupo.add(m);
+    const Rt = Math.min(R, r), dx = xg - cx, dy = -cy, d = Math.hypot(dx, dy), phi = Math.atan2(dy, dx), al = Math.acos(Math.min(1, Rt / d));
+    const cand = [phi + al, phi - al].map(th => [cx + Rt * Math.cos(th), cy + Rt * Math.sin(th)]).sort((p, q) => q[0] - p[0])[0];
+    const len = Math.hypot(cand[0] - xg, cand[1]), ang = Math.atan2(cand[1], cand[0] - xg);
+    const gp = new THREE.BoxGeometry(len, e, pz1 - pz0); gp.rotateZ(ang); gp.translate((xg + cand[0]) / 2, cand[1] / 2, (pz0 + pz1) / 2);
+    const mp = new THREE.Mesh(gp, this.mats.LAMA); mp.userData = { info: 'Persiana · paño hasta el rollo (referencia)', mat: 'LAMA' }; this.grupo.add(mp);
+    return { D, cabe };
   }
 
   encuadrar() {

@@ -18,7 +18,10 @@ export const CAMARA = {
 };
 
 // Polígonos con su «componente». mat = material de EPS elegido { nombre, lambda }.
-export function modeloTermico(sec, { mat, pyl, camara = 'cav_vent' }) {
+// Lámina acústica de alta densidad: λ PROVISIONAL (la ficha del fabricante no estaba disponible). Se puede
+// sustituir desde config/tarifas.js (laminaAcustica.lambda).
+export const LAMBDA_LAMINA_POR_DEFECTO = 0.25;
+export function modeloTermico(sec, { mat, pyl, camara = 'cav_vent', lamina = {} }) {
   const pts = segs => teselar(segs, 0.5).map(([x, y]) => ({ x, y }));
   const polys = [];
   for (const p of sec.piezas) {
@@ -35,10 +38,12 @@ export function modeloTermico(sec, { mat, pyl, camara = 'cav_vent' }) {
     osb: { nombre: 'Tablero OSB', k: LAMBDA_FIJA.OSB, kind: 'solid', color: '#c9a227' },
     acero: { nombre: 'Acero galvanizado · ángulo 0,5 mm', k: LAMBDA_FIJA.ACERO, kind: 'solid', color: '#7f8c8d' },
     acero_t: { nombre: `Perfil T acero galvanizado 0,5 mm (λ equivalente en alojamiento de 1 mm)`, k: LAMBDA_EQ_PERFIL_T, kind: 'solid', color: '#566573' },
+    acustica: { nombre: `${lamina.nombre || 'Lámina acústica de alta densidad'}`, k: lamina.lambda ?? LAMBDA_LAMINA_POR_DEFECTO, kind: 'solid', color: '#5d4037' },
     pyl: { nombre: 'Placa de yeso laminado', k: LAMBDA_FIJA.PYL, kind: 'solid', color: '#eceff1' },
     camara: { nombre: 'Cámara del rollo · ' + CAMARA[camara], k: 0, kind: camara, color: '#b3e5fc' },
     holgura: { nombre: 'Holguras de junta · aire no ventilado (λeq)', k: 0, kind: 'cav_unvent', color: '#ecf0f1' },
   };
+  if (!sec.piezas.some(p => p.material === 'ACUSTICA')) delete materiales.acustica;
   return { polys, materiales, bordes: bordes(polys), lp: sec.H };
 }
 

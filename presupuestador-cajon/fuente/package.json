@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node pruebas/geometria.test.mjs && node pruebas/dxf_todas.mjs pruebas/salida",
+    "test": "node pruebas/geometria.test.mjs && node pruebas/acustica.test.mjs && node pruebas/dxf_todas.mjs pruebas/salida",
     "build": "esbuild src/app.js --bundle --format=iife --target=es2020 --minify --legal-comments=eof --loader:.txt=text --outfile=../js/app.js && node herramientas/version.mjs ..",
     "test:termico": "esbuild pruebas/termico.test.mjs --bundle --platform=node --format=esm --loader:.txt=text --outfile=pruebas/salida/termico.test.mjs && node pruebas/salida/termico.test.mjs",
     "version": "node herramientas/version.mjs .."
