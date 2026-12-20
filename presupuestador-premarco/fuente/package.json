@@ -1,0 +1,19 @@
+{
+  "name": "presupuestador-premarco",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Funda de EPS para premarcos metálicos · AISLANTECH",
+  "scripts": {
+    "build": "esbuild src/app.js --bundle --format=iife --target=es2020 --minify --legal-comments=eof --loader:.txt=text --outfile=../js/app.js && node herramientas/version.mjs ..",
+    "test": "esbuild pruebas/geometria.test.mjs --bundle --platform=node --format=esm --loader:.txt=text --outfile=pruebas/salida/geometria.test.mjs && node pruebas/salida/geometria.test.mjs",
+    "test:termico": "esbuild pruebas/termico.test.mjs --bundle --platform=node --format=esm --loader:.txt=text --outfile=pruebas/salida/termico.test.mjs && node pruebas/salida/termico.test.mjs",
+    "version": "node herramientas/version.mjs .."
+  },
+  "license": "ISC",
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "polygon-clipping": "^0.15.7",
+    "three": "^0.187.0"
+  },
+  "type": "module"
+}

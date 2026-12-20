@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Funda de EPS para premarco · Presupuesto 3D · AISLANTECH</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/estilo.css?v=9860821a75">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><span class="logo">AISLAN<b>TECH</b></span><span class="sub">Funda de EPS para premarco metálico · presupuesto 3D</span></div>
+    <div class="acciones-cab">
+      <button class="btn btn-out btn-sm" id="btnEnlace" type="button">Copiar enlace</button>
+      <button class="btn btn-out btn-sm" id="btnReiniciar" type="button">Valores por defecto</button>
+    </div>
+  </header>
+
+  <div id="avisoTarifa" class="warn" hidden><b>Tarifa de ejemplo.</b> Los precios de esta página son provisionales y no constituyen oferta. Edita <code>config/tarifas.js</code> con la tarifa real.</div>
+
+  <div class="layout">
+    <!-- ===================== EDITOR DE LA LÍNEA ===================== -->
+    <form id="form" class="col-form" novalidate>
+      <div id="modoEdicion" class="edicion" hidden></div>
+      <section class="card">
+        <h2>1 · Perfil del premarco</h2>
+        <div class="g2">
+          <div><label class="l" for="perfil">Perfil</label><select id="perfil"></select></div>
+          <div><label class="l" for="fichDxf">Subir tu perfil <span class="h-note">DXF, sección a escala 1:1</span></label>
+            <label class="btn btn-out btn-sm subir" for="fichDxf">Elegir archivo .dxf</label><input type="file" id="fichDxf" accept=".dxf,application/dxf,image/vnd.dxf" hidden></div>
+        </div>
+        <div class="perfil-fila mt-s">
+          <div id="perfilVista" class="perfil-vista" aria-label="Vista previa del perfil"></div>
+          <div class="perfil-op">
+            <label class="l" for="ladoInt">Cara al interior <span class="h-note">rojo</span></label>
+            <select id="ladoInt"><option value="L">Izquierda del dibujo</option><option value="R">Derecha del dibujo</option><option value="T">Arriba del dibujo</option><option value="B">Abajo del dibujo</option></select>
+            <label class="l mt-s" for="ladoCarp">Cara de la carpintería <span class="h-note">azul</span></label>
+            <select id="ladoCarp"><option value="B">Abajo del dibujo</option><option value="T">Arriba del dibujo</option><option value="L">Izquierda del dibujo</option><option value="R">Derecha del dibujo</option></select>
+            <label class="l mt-s" for="unidades">Unidades del DXF</label>
+            <select id="unidades"><option value="auto">Según el archivo ($INSUNITS)</option><option value="1">mm</option><option value="10">cm</option><option value="1000">m</option><option value="25.4">pulgadas</option></select>
+          </div>
+        </div>
+        <p class="note" id="perfilInfo"></p>
+        <div id="perfilAvisos" class="warn" hidden></div>
+      </section>
+
+      <section class="card">
+        <h2>2 · Funda de EPS <span class="h-note">abierta por la cara interior y por la de la carpintería</span></h2>
+        <div class="g3">
+          <div><label class="l" for="e">Grosor en la cara de obra</label><div class="ud"><input id="e" type="number" inputmode="decimal" step="1"><span>mm</span></div></div>
+          <div><label class="l" for="P">Profundidad total</label><div class="ud"><input id="P" type="number" inputmode="decimal" step="1"><span>mm</span></div></div>
+          <div><label class="l" for="holgura">Holgura de montaje</label><div class="ud"><input id="holgura" type="number" inputmode="decimal" step="0.1" min="0"><span>mm</span></div></div>
+        </div>
+        <p class="note" id="fundaNota"></p>
+        <div class="g2 mt-s">
+          <div><label class="l" for="material">Material</label><select id="material"></select></div>
+        </div>
+        <label class="chk mt-s"><input type="checkbox" id="relleno"> Rellenar los huecos abiertos del perfil <small>(piezas sueltas, p. ej. bajo una aleta)</small></label>
+      </section>
+
+      <section class="card">
+        <h2>3 · Hueco <span class="h-note">medidas exteriores del premarco</span></h2>
+        <div class="g2">
+          <div><label class="l" for="ancho">Ancho</label><div class="ud"><input id="ancho" type="number" inputmode="numeric" step="1"><span>mm</span></div></div>
+          <div><label class="l" for="alto">Alto</label><div class="ud"><input id="alto" type="number" inputmode="numeric" step="1"><span>mm</span></div></div>
+        </div>
+        <div class="seg mt-s" role="radiogroup" aria-label="Lados del premarco">
+          <label><input type="radio" name="lados" value="4" checked><span>4 lados · ventana</span></label>
+          <label><input type="radio" name="lados" value="3"><span>3 lados · sin alféizar</span></label>
+        </div>
+        <p class="note" id="huecoNota"></p>
+      </section>
+
+      <section class="card">
+        <h2>4 · Muro de referencia <span class="h-note">solo para el cálculo térmico · común a todas las líneas</span></h2>
+        <div class="g2">
+          <div><label class="l" for="muro">Muro</label><select id="muro"></select></div>
+          <div><label class="l" for="retranqueo">Retranqueo desde la cara interior del muro</label><div class="ud"><input id="retranqueo" type="number" inputmode="numeric" step="1" min="0"><span>mm</span></div></div>
+        </div>
+        <p class="note" id="muroNota"></p>
+      </section>
+
+      <section class="card">
+        <h2>5 · Línea del presupuesto</h2>
+        <div class="g2">
+          <div><label class="l" for="cantidad">Cantidad de huecos iguales</label><input id="cantidad" type="number" min="1" step="1"></div>
+          <div><label class="l" for="referencia">Referencia / ventana</label><input id="referencia" type="text" maxlength="60" placeholder="Ej.: Vivienda 3B · salón"></div>
+        </div>
+        <div id="errores" class="errbox mt-s" hidden></div>
+        <p class="precio-linea" id="precioLinea"></p>
+        <div class="acciones-linea">
+          <button class="btn btn-primary" id="btnAnadir" type="button">Añadir al presupuesto</button>
+          <button class="btn btn-out" id="btnCancelar" type="button" hidden>Cancelar edición</button>
+        </div>
+      </section>
+    </form>
+
+    <!-- ===================== VISOR + RESULTADOS ===================== -->
+    <div class="col-vista">
+      <section class="card visor-card">
+        <div class="visor-cab">
+          <h2>Modelo 3D</h2>
+          <div class="visor-btns">
+            <select id="vista3d" aria-label="Vista 3D">
+              <option value="esquina">Detalle de esquina</option>
+              <option value="hueco">Hueco completo</option>
+              <option value="escuadra">Escuadra · para imprimir</option>
+              <option value="fijacion">Fijación lateral · para imprimir</option>
+            </select>
+            <label class="chk"><input type="checkbox" id="verAcc" checked> Accesorios</label>
+            <label class="chk"><input type="checkbox" id="verMuro" checked> Muro</label>
+            <label class="chk"><input type="checkbox" id="transp"> EPS transparente</label>
+            <button class="btn btn-out btn-sm" id="btnEncuadrar" type="button">Encuadrar</button>
+          </div>
+        </div>
+        <div id="visor" class="visor" aria-label="Modelo 3D de la funda"></div>
+        <p class="note">Visto desde el exterior. Arrastra para girar, rueda para acercar y botón derecho para desplazar. Pasa el ratón por encima para ver cada pieza. El muro es solo de referencia.</p>
+      </section>
+
+      <div class="g-res">
+        <section class="card">
+          <div class="visor-cab">
+            <h2>Sección de la funda</h2>
+            <div class="visor-btns">
+              <button class="btn btn-primary btn-sm" id="btnDxf" type="button">DXF</button>
+              <button class="btn btn-primary btn-sm" id="btnStlEsc" type="button" title="Escuadra en orientación de impresión (STL binario, mm)">STL escuadra</button>
+              <button class="btn btn-primary btn-sm" id="btnStlFij" type="button" title="Fijación lateral en orientación de impresión (STL binario, mm)">STL fijación</button>
+            </div>
+          </div>
+          <div id="seccion" class="seccion"></div>
+          <div class="leyenda"><span><i style="background:#e4e7ea"></i>EPS</span><span><i style="background:#6f7b86"></i>Premarco</span><span><i style="background:#c98a55"></i>Escuadra / fijación</span><span><i style="background:#c8b49c"></i>Obra</span></div>
+        </section>
+
+        <section class="card">
+          <div class="visor-cab">
+            <h2>Comportamiento térmico <span class="h-note">Aislantherm v2</span></h2>
+            <button class="btn btn-go-sm" id="btnTermico" type="button">Calcular</button>
+          </div>
+          <div id="termEstado" class="note"></div>
+          <div id="termKpis" class="kpis"></div>
+          <div class="seg seg-sm" id="campoSel" role="radiogroup" aria-label="Campo de temperaturas" hidden>
+            <label><input type="radio" name="campoVer" value="con" checked><span>Con funda</span></label>
+            <label><input type="radio" name="campoVer" value="sin"><span>Sin funda</span></label>
+          </div>
+          <canvas id="campo" width="760" height="620" hidden></canvas>
+          <div class="acciones-term">
+            <button class="btn btn-out btn-sm" id="btnInforme" type="button" disabled>Informe térmico</button>
+            <button class="btn btn-out btn-sm" id="btnAislantherm" type="button" disabled>Abrir en Aislantherm v2</button>
+            <button class="btn btn-out btn-sm" id="btnProyecto" type="button" disabled>Proyecto Aislantherm (.json)</button>
+          </div>
+        </section>
+      </div>
+
+      <section class="card">
+        <h2>Barras y accesorios de la línea en edición <span class="h-note" id="planResumen"></span></h2>
+        <div id="planKpis" class="kpis"></div>
+        <div id="planBarras" class="barras"></div>
+        <table class="t mt-s" id="planPiezas"></table>
+      </section>
+
+      <section class="card">
+        <div class="visor-cab">
+          <h2>Presupuesto <span class="h-note" id="nLineas"></span></h2>
+          <div class="visor-btns">
+            <button class="btn btn-out btn-sm" id="btnTermTodas" type="button">Calcular térmica de todas</button>
+            <button class="btn btn-out btn-sm" id="btnDxfTodas" type="button">DXF de todas</button>
+            <button class="btn btn-out btn-sm" id="btnAislanthermTodas" type="button">Todas a Aislantherm</button>
+          </div>
+        </div>
+        <div id="lineas"></div>
+        <div class="pie-presupuesto">
+          <div class="visor-btns">
+            <button class="btn btn-out btn-sm" id="btnImprimir" type="button">Imprimir presupuesto</button>
+            <button class="btn btn-out btn-sm" id="btnExportar" type="button">Guardar (.json)</button>
+            <label class="btn btn-out btn-sm" for="fichImportar">Abrir (.json)</label><input type="file" id="fichImportar" accept=".json,application/json" hidden>
+            <button class="btn btn-out btn-sm" id="btnVaciar" type="button">Vaciar</button>
+          </div>
+          <button class="btn btn-go" id="btnPedido" type="button" disabled title="Pendiente de integrar el pago Redsys en el servidor">Pagar con tarjeta (Redsys) · próximamente</button>
+        </div>
+        <p class="note">Precio orientativo sujeto a revisión técnica. El importe definitivo lo calcula el servidor al confirmar el pedido. <span id="origenPrecios"></span></p>
+      </section>
+
+      <section class="card">
+        <h2>Datos técnicos de la línea en edición</h2>
+        <table class="t" id="datos"></table>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div id="impresion" class="impresion"></div>
+<div id="tip" class="tip"></div>
+<div id="toast" class="toast"></div>
+
+<script src="config/tarifas.js?v=0a809ad299"></script>
+<script src="js/app.js?v=cdb3a16422"></script>
+</body>
+</html>
