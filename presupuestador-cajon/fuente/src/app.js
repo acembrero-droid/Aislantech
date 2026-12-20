@@ -2,6 +2,7 @@ import { seccion, OPCIONES, combinacionValida, H0, LIMITES_PERSONALIZADA, LAMINA
 import { dxfSeccion, dxfVarias, aBytes } from './dxf.js';
 import { ifcCajones } from './ifc.js';
 import { atenuacion, AVISO_ACUSTICA } from './acustica.js';
+import { placaDe, PLACAS_POR_DEFECTO, PLACA_ESPESORES, PLACA_CAPAS } from './placa.js';
 import { presupuesto, totalPresupuesto, validar, material } from './precio.js';
 import { svgSeccion } from './svg.js';
 import { Visor3D } from './vista3d.js';
@@ -23,9 +24,9 @@ const URL_AISLANTHERM = '../Aislantherm%20v2.html?importar=presupuestador';
 const fechaHoy = () => new Date().toLocaleDateString('es-ES');
 
 // =========================== ESTADO ===========================
-const CLAVES = ['ancho', 'apoyoIzq', 'apoyoDer', 'personalizada', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'lamina', 'referencia'];
-const BOOL = ['personalizada', 'pyl'], TEXTO = ['referencia', 'material', 'camara'];
-const defecto = () => ({ lamina: 0, ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
+const CLAVES = ['ancho', 'apoyoIzq', 'apoyoDer', 'personalizada', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'pylCapas', 'pylEspesor', 'pylTipo', 'lamina', 'referencia'];
+const BOOL = ['personalizada', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo'];
+const defecto = () => ({ lamina: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
 const LAMINA = TAR.laminaAcustica = { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, precio_m2: {}, ...(TAR.laminaAcustica || {}) };
 let cfg = leerHash() || defecto();
 let lineas = [];        // [{ id, cfg, termico }]
@@ -65,6 +66,11 @@ tarjetas('optL', 'L', OPCIONES.L, v => `<b>${v} mm</b><small class="diam"></smal
 tarjetas('optT', 'testero', OPCIONES.testero, v => `<b>OSB ${v} mm</b><small>${v === 15 ? 'estándar' : 'reducido'}</small>`);
 $('material').innerHTML = (TAR.materiales || []).map(m => `<option value="${esc(m.id)}">${esc(m.nombre)} · λ ${num(m.lambda, 3)}</option>`).join('');
 $('lamina').innerHTML = '<option value="0">Sin lámina</option>' + LAMINA_ESPESORES.map(e => `<option value="${e}">${e} mm</option>`).join('');
+const PLACAS = TAR.placasYeso || {};
+const placa = c => placaDe(c, PLACAS);
+$('pylCapas').innerHTML = PLACA_CAPAS.map(n => `<option value="${n}">${n === 1 ? '1 placa' : '2 placas'}</option>`).join('');
+$('pylEspesor').innerHTML = PLACA_ESPESORES.map(e => `<option value="${e}">${String(e).replace('.', ',')} mm</option>`).join('');
+$('pylTipo').innerHTML = Object.keys({ ...PLACAS_POR_DEFECTO, ...PLACAS }).map(k => { const p = placaDe({ pyl: true, pylTipo: k }, PLACAS); const t = (PLACAS[k] || PLACAS_POR_DEFECTO[k] || {}).corto || p.nombre; return `<option value="${k}" title="${esc(p.nombre)}">${esc(t.charAt(0).toUpperCase() + t.slice(1))} · λ ${num(p.lambda, 2)}</option>`; }).join('');
 $('camara').innerHTML = Object.entries(CAMARA).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
 const LIM = LIMITES_PERSONALIZADA;
 $('limitesPer').textContent = `Profundidad ${LIM.P[0]}–${LIM.P[1]} mm · pared interior ${LIM.L[0]}–${LIM.L[1]} mm · altura ${LIM.H[0]}–${LIM.H[1]} mm. Cámara del rollo Ø = profundidad − pared interior − 15 mm (mínimo 100 mm).`;
@@ -72,6 +78,8 @@ $('limitesPer').textContent = `Profundidad ${LIM.P[0]}–${LIM.P[1]} mm · pared
 function volcarFormulario() {
   for (const k of ['ancho', 'apoyoIzq', 'apoyoDer', 'cantidad', 'referencia', 'material', 'camara']) $(k).value = cfg[k] ?? '';
   $('pyl').checked = !!cfg.pyl;
+  $('pylCapas').value = String(cfg.pylCapas || 1); $('pylEspesor').value = String(cfg.pylEspesor || 12.5); $('pylTipo').value = cfg.pylTipo || 'estandar';
+  marcarPlaca();
   $('lamina').value = String(cfg.lamina || 0);
   document.querySelector(`input[name="tipoSec"][value="${cfg.personalizada ? 'per' : 'cat'}"]`).checked = true;
   $('Pp').value = cfg.P; $('Lp').value = cfg.L; $('Hp').value = cfg.H;
@@ -88,7 +96,7 @@ function leerFormulario() {
   const radio = n => Number(document.querySelector(`input[name="${n}"]:checked`)?.value);
   cfg = {
     ancho: v('ancho'), apoyoIzq: v('apoyoIzq'), apoyoDer: v('apoyoDer'), cantidad: v('cantidad'),
-    referencia: $('referencia').value.trim(), pyl: $('pyl').checked, lamina: Number($('lamina').value) || 0, material: $('material').value, camara: $('camara').value,
+    referencia: $('referencia').value.trim(), pyl: $('pyl').checked, pylCapas: Number($('pylCapas').value) || 1, pylEspesor: Number($('pylEspesor').value) || 12.5, pylTipo: $('pylTipo').value || 'estandar', lamina: Number($('lamina').value) || 0, material: $('material').value, camara: $('camara').value,
     personalizada: per, testero: radio('testero'),
     P: per ? v('Pp') : radio('P'), L: per ? v('Lp') : radio('L'), H: per ? v('Hp') : H0,
   };
@@ -96,8 +104,8 @@ function leerFormulario() {
 
 // =========================== CÁLCULO TÉRMICO ===========================
 const lambdaDe = c => material(TAR, c.material).lambda;
-const claveTermica = c => [c.P, c.L, c.H, lambdaDe(c), c.pyl ? 1 : 0, c.lamina || 0, c.lamina ? LAMINA.lambda : '', c.camara, TERM.ti, TERM.te, TERM.resolucion].join('|');
-function modeloDe(c) { const m = material(TAR, c.material); return modeloTermico(seccion(c), { mat: { nombre: m.nombre, lambda: m.lambda }, pyl: c.pyl, camara: c.camara, lamina: LAMINA }); }
+const claveTermica = c => [c.P, c.L, c.H, lambdaDe(c), placa(c) ? placa(c).clave : 0, c.lamina || 0, c.lamina ? LAMINA.lambda : '', c.camara, TERM.ti, TERM.te, TERM.resolucion].join('|');
+function modeloDe(c) { const m = material(TAR, c.material); return modeloTermico(seccion(c), { mat: { nombre: m.nombre, lambda: m.lambda }, pyl: c.pyl, placa: placa(c), camara: c.camara, lamina: LAMINA }); }
 
 async function termica(c, alProgreso) {
   const k = claveTermica(c);
@@ -185,11 +193,11 @@ function actualizar({ reencuadrar = false } = {}) {
   ultimo = { sec, pre, cfg: { ...cfg } };
   const clave = `${pre.medidas.longitud}|${sec.P}|${sec.H}`;
   if (clave !== actualizar.clave) { reencuadrar = true; actualizar.clave = clave; }
-  visor.construir(sec, cfg, { pyl: cfg.pyl, muro: $('muro').checked, obra, ventana, reencuadrar, corte: $('corte').checked, posCorte: $('posCorte').value / 100 });
+  visor.construir(sec, cfg, { placa: placa(cfg), muro: $('muro').checked, obra, ventana, reencuadrar, corte: $('corte').checked, posCorte: $('posCorte').value / 100 });
   if (reencuadrar && $('corte').checked) visor.encuadrarCorte();
   pintarRollo(sec);
   pintarAcustica(sec);
-  $('seccion').innerHTML = svgSeccion(sec, cfg);
+  $('seccion').innerHTML = svgSeccion(sec, cfg, PLACAS);
   $('precioLinea').innerHTML = `${sec.catalogo ? '' : '<span class="badge">Personalizada</span> '}Precio de esta línea: <b>${eur(pre.unidad)}</b> /ud × ${pre.cantidad} = <b>${eur(pre.base)}</b> + IVA`;
   pintarDatos(sec, pre);
   pintarTermico();
@@ -197,7 +205,7 @@ function actualizar({ reencuadrar = false } = {}) {
 }
 
 // =========================== ACÚSTICA (referencia) ===========================
-const opcAcustica = (c = cfg) => { const d = material(TAR, c.material).densidad; return { ...(TAR.acustica || {}), ...(LAMINA.densidad ? { densidadLamina: LAMINA.densidad } : {}), ...(d > 0 ? { densidadEPS: d } : {}) }; };
+const opcAcustica = (c = cfg) => { const d = material(TAR, c.material).densidad, pl = placa(c); return { ...(TAR.acustica || {}), ...(LAMINA.densidad ? { densidadLamina: LAMINA.densidad } : {}), ...(d > 0 ? { densidadEPS: d } : {}), ...(pl ? { masaPlaca: pl.masa } : {}) }; };
 const dB = v => num(Math.round(v));
 function pintarAcustica(sec) {
   const a = atenuacion(sec, cfg, opcAcustica());
@@ -229,7 +237,7 @@ function pintarDatos(sec, p) {
     ['Volumen de EPS', `${num(m.volEPS, 4)} m³`],
     ['Lámina acústica (cara del rollo, pared interior)', c.lamina ? `${esc(LAMINA.nombre)} ${c.lamina} mm · ${num(m.m2Lamina, 3)} m² · λ ${num(LAMINA.lambda, 3)}` : 'sin lámina'],
     ['Atenuación acústica (referencia, no ensayada)', (() => { const a = atenuacion(sec, c, opcAcustica(c)); return a.fiable ? `D<sub>n,e,A</sub> ≈ ${dB(a.Dne)} dB (estimación por ley de masa)` : 'no estimable sin placa de yeso ni lámina'; })()],
-    ['Cara interior', c.pyl ? 'placa de yeso laminado 12,5 mm (obra; solo para el cálculo, no se suministra)' : 'sin placa'],
+    ['Cara interior', placa(c) ? `placa de yeso ${placa(c).texto} · ${num(placa(c).masa, 1)} kg/m² · λ ${num(placa(c).lambda, 2)} (obra; solo para el cálculo, no se suministra)` : 'sin placa'],
   ];
   $('datos').innerHTML = filas.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
 }
@@ -237,7 +245,7 @@ function pintarDatos(sec, p) {
 function descripcion(c) {
   const mat = material(TAR, c.material);
   return `${c.personalizada ? '<span class="badge">Personalizada</span> ' : ''}P ${num(c.P, 1)} · H ${num(c.H, 1)} · pared int. ${num(c.L, 1)} mm<br>
-    <small>L ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm (hueco ${c.ancho} + ${c.apoyoIzq}/${c.apoyoDer}) · ${esc(mat.nombre)} · testeros ${c.testero} mm${c.lamina ? ` · lámina acústica ${c.lamina} mm` : ''}${c.pyl ? ' · PYL (cálculo)' : ''}</small>`;
+    <small>L ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm (hueco ${c.ancho} + ${c.apoyoIzq}/${c.apoyoDer}) · ${esc(mat.nombre)} · testeros ${c.testero} mm${c.lamina ? ` · lámina acústica ${c.lamina} mm` : ''}${placa(c) ? ` · PYL ${placa(c).texto} (cálculo)` : ''}</small>`;
 }
 function calcLinea(l) {
   try { const sec = seccion(l.cfg); return { sec, pre: presupuesto(sec, l.cfg, TAR), err: validar(l.cfg, TAR.limites) }; }
@@ -317,7 +325,7 @@ function descargar(nombre, datos, tipo) {
 }
 const slug = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '_').slice(0, 30);
 function descargarDxf(items) {
-  const lista = items.map(({ cfg: c, titulo }) => ({ sec: seccion(c), cfg: { ...c, fecha: fechaHoy() }, titulo }));
+  const lista = items.map(({ cfg: c, titulo }) => ({ sec: seccion(c), cfg: { ...c, fecha: fechaHoy(), catalogoPlacas: PLACAS }, titulo }));
   let nombre, txt;
   if (lista.length === 1) {
     const { sec, cfg: c, titulo } = lista[0];
@@ -332,7 +340,7 @@ function descargarDxf(items) {
 function descargarIfc(items) {
   const lista = items.map(({ cfg: c, titulo }) => {
     const sec = seccion(c), m = material(TAR, c.material);
-    return { sec, cfg: c, pre: presupuesto(sec, c, TAR), termico: resumenGuardado(c), titulo, matEPS: { nombre: m.nombre, lambda: m.lambda, densidad: m.densidad }, lamina: LAMINA };
+    return { sec, cfg: c, pre: presupuesto(sec, c, TAR), termico: resumenGuardado(c), titulo, matEPS: { nombre: m.nombre, lambda: m.lambda, densidad: m.densidad }, lamina: LAMINA, placa: placa(c) };
   });
   const sinTermica = lista.filter(x => !x.termico).length;
   const c0 = lista[0].cfg, s0 = lista[0].sec;
@@ -370,7 +378,7 @@ async function informe(c, titulo = '') {
   <h3>${esc(titulo)}${c.referencia ? ' · ' + esc(c.referencia) : ''}</h3>
   <p>${sec.catalogo ? 'Sección de catálogo' : '<b>Sección personalizada (pendiente de revisión técnica)</b>'}: profundidad ${num(sec.P, 1)} mm, altura ${num(sec.H, 1)} mm, pared interior ${num(sec.L, 1)} mm, Ø cámara del rollo ${num(sec.rollo.D, 1)} mm. Longitud ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm.</p>
   <div class="kpis imp">${kpisHtml(s)}<div class="kpi"><div class="kpi-l">L<sup>2D</sup></div><div class="kpi-v">${dec(s.L2D, 4)} <small>W/(m·K)</small></div></div></div>
-  <div class="f-g"><img src="${cv.toDataURL('image/png')}" alt="Campo de temperaturas"><div>${svgSeccion(sec, c)}</div></div>
+  <div class="f-g"><img src="${cv.toDataURL('image/png')}" alt="Campo de temperaturas"><div>${svgSeccion(sec, c, PLACAS)}</div></div>
   <h3>Materiales</h3>
   <table class="t">${mats.map(m => `<tr><th>${esc(m.nombre)}</th><td>${m.kind === 'solid' ? 'λ = ' + num(m.k, 3) + ' W/(m·K)' : m.kind === 'cav_vent' ? 'ambiente exterior, Rs = 0,13 m²K/W' : m.kind === 'cav_slight' ? '2 · λeq (ISO 10077-2)' : 'λeq según ISO 10077-2 (cavidad no ventilada)'}</td></tr>`).join('')}</table>
   <h3>Condiciones y método</h3>
@@ -378,7 +386,7 @@ async function informe(c, titulo = '') {
     <tr><th>Temperaturas</th><td>θi = ${TERM.ti} °C · θe = ${TERM.te} °C</td></tr>
     <tr><th>U (ISO 10077-2)</th><td>Rsi = 0,13 · Rse = 0,04 m²K/W · U = L2D / altura (${num(sec.H, 1)} mm)</td></tr>
     <tr><th>fRsi (ISO 13788)</th><td>Rsi = 0,25 m²K/W · criterio fRsi ≥ ${num(TERM.fRsiMin, 2)}</td></tr>
-    <tr><th>Contornos</th><td>Cara interior: placa${c.pyl ? ' de yeso 12,5 mm' : ''} (Rsi) · cara exterior (Rse) · base y coronación adiabáticas (cajón aislado)</td></tr>
+    <tr><th>Contornos</th><td>Cara interior: ${placa(c) ? `placa de yeso ${esc(placa(c).texto)}, λ ${num(placa(c).lambda, 2)}` : 'EPS sin placa'} (Rsi) · cara exterior (Rse) · base y coronación adiabáticas (cajón aislado)</td></tr>
     <tr><th>Cálculo</th><td>Diferencias finitas 2D, gradiente conjugado · resolución ${TERM.resolucion} · convergencia ${s.convergido ? 'OK' : 'NO'} (balance U ${r.conv.U.balance.toExponential(1)}) · independencia de malla ΔL2D ${s.malla !== null ? dec(s.malla * 100, 2) + ' %' : '—'} (criterio &lt; 1 %)</td></tr>
     <tr><th>Software</th><td>Núcleo Aislantherm ${esc(VERSION_NUCLEO)}. Batería de verificación con soluciones exactas (muro multicapa, Laplace 2D, λeq de cavidades, regiones anidadas): 9/9 casos OK.</td></tr>
   </table>
@@ -392,7 +400,7 @@ function imprimirPresupuesto() {
   lineas.forEach((l, i) => {
     const { sec, pre } = calcLinea(l); if (!pre) return; bases.push(pre.base);
     const s = resumenGuardado(l.cfg);
-    filas += `<tr><td>${i + 1}</td><td class="mini">${svgSeccion(sec, l.cfg)}</td><td><b>${esc(l.cfg.referencia) || '—'}</b><br>${descripcion(l.cfg)}</td>
+    filas += `<tr><td>${i + 1}</td><td class="mini">${svgSeccion(sec, l.cfg, PLACAS)}</td><td><b>${esc(l.cfg.referencia) || '—'}</b><br>${descripcion(l.cfg)}</td>
       <td>${s ? `U ${dec(s.U, 3)}<br>fRsi ${dec(s.fRsi, 3)}` : '—'}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${eur(pre.unidad)}</td><td class="r">${eur(pre.base)}</td></tr>`;
   });
   const T = totalPresupuesto(bases, TAR);
@@ -493,6 +501,8 @@ function cambiarVentana() {
 for (const id of ['ventanaAlto', 'ventanaCierre']) $(id).addEventListener('input', cambiarVentana);
 $('ventanaLama').addEventListener('change', cambiarVentana);
 $('ventana').addEventListener('change', () => { cambiarVentana(); if (!$('corte').checked) visor.encuadrar(); });
+function marcarPlaca() { $('pylOpciones').classList.toggle('off', !$('pyl').checked); for (const id of ['pylCapas', 'pylEspesor', 'pylTipo']) $(id).disabled = !$('pyl').checked; }
+$('pyl').addEventListener('change', marcarPlaca);
 const marcarObra = () => $('obraFila').classList.toggle('off', !$('muro').checked);
 $('muro').addEventListener('change', marcarObra);
 

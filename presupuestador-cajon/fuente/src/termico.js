@@ -21,7 +21,9 @@ export const CAMARA = {
 // Lámina acústica de alta densidad: λ PROVISIONAL (la ficha del fabricante no estaba disponible). Se puede
 // sustituir desde config/tarifas.js (laminaAcustica.lambda).
 export const LAMBDA_LAMINA_POR_DEFECTO = 0.25;
-export function modeloTermico(sec, { mat, pyl, camara = 'cav_vent', lamina = {} }) {
+// placa: resultado de placaDe() (src/placa.js). Si no se da y pyl = true, una placa estándar de 12,5 mm (λ 0,25).
+export function modeloTermico(sec, { mat, pyl, placa, camara = 'cav_vent', lamina = {} }) {
+  const pl = placa || (pyl ? { espesorTotal: PYL_ESPESOR, lambda: LAMBDA_FIJA.PYL, texto: '12,5 mm estándar' } : null);
   const pts = segs => teselar(segs, 0.5).map(([x, y]) => ({ x, y }));
   const polys = [];
   for (const p of sec.piezas) {
@@ -32,14 +34,14 @@ export function modeloTermico(sec, { mat, pyl, camara = 'cav_vent', lamina = {} 
   }
   polys.push({ pts: pts(sec.aire.camara), comp: 'camara', nombre: 'Cámara del rollo' });
   sec.aire.holguras.forEach(g => polys.push({ pts: pts(g), comp: 'holgura', nombre: 'Holgura de junta' }));
-  if (pyl) polys.push({ pts: [{ x: -PYL_ESPESOR, y: 0 }, { x: 0, y: 0 }, { x: 0, y: sec.H }, { x: -PYL_ESPESOR, y: sec.H }], comp: 'pyl', nombre: 'Placa de yeso laminado 12,5 mm' });
+  if (pl) { const t = pl.espesorTotal; polys.push({ pts: [{ x: -t, y: 0 }, { x: 0, y: 0 }, { x: 0, y: sec.H }, { x: -t, y: sec.H }], comp: 'pyl', nombre: `Placa de yeso laminado ${pl.texto}` }); }
   const materiales = {
     eps: { nombre: mat.nombre, k: mat.lambda, kind: 'solid', color: '#e4e7ea' },
     osb: { nombre: 'Tablero OSB', k: LAMBDA_FIJA.OSB, kind: 'solid', color: '#c9a227' },
     acero: { nombre: 'Acero galvanizado · ángulo 0,5 mm', k: LAMBDA_FIJA.ACERO, kind: 'solid', color: '#7f8c8d' },
     acero_t: { nombre: `Perfil T acero galvanizado 0,5 mm (λ equivalente en alojamiento de 1 mm)`, k: LAMBDA_EQ_PERFIL_T, kind: 'solid', color: '#566573' },
     acustica: { nombre: `${lamina.nombre || 'Lámina acústica de alta densidad'}`, k: lamina.lambda ?? LAMBDA_LAMINA_POR_DEFECTO, kind: 'solid', color: '#5d4037' },
-    pyl: { nombre: 'Placa de yeso laminado', k: LAMBDA_FIJA.PYL, kind: 'solid', color: '#eceff1' },
+    pyl: { nombre: `Placa de yeso laminado${pl ? ' ' + pl.texto : ''}`, k: pl ? pl.lambda : LAMBDA_FIJA.PYL, kind: 'solid', color: '#eceff1' },
     camara: { nombre: 'Cámara del rollo · ' + CAMARA[camara], k: 0, kind: camara, color: '#b3e5fc' },
     holgura: { nombre: 'Holguras de junta · aire no ventilado (λeq)', k: 0, kind: 'cav_unvent', color: '#ecf0f1' },
   };

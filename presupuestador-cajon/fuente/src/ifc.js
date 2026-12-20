@@ -179,7 +179,8 @@ export function ifcCajones(items, opciones = {}) {
       pv('PerfilesT', LB('2 × perfil T de acero galvanizado plegado 0,5 mm')),
       pv('AnguloRefuerzo', LB(`${ANG.lado} × ${ANG.lado} mm acero galvanizado ${ANG.e} mm con pliegues de ${ANG.pliegue} mm`)),
       pv('LaminaAcustica', LB(sec.lamina && sec.lamina.espesor ? `${lam.nombre || 'Lámina acústica de alta densidad'} ${sec.lamina.espesor} mm (cara del rollo, pared interior)` : 'Sin lámina')),
-      pv('PlacaYesoEnCalculo', `IFCBOOLEAN(${cfg.pyl ? '.T.' : '.F.'})`, 'Placa de yeso 12,5 mm considerada solo en el cálculo térmico; no se suministra'),
+      pv('PlacaYesoEnCalculo', `IFCBOOLEAN(${it.placa ? '.T.' : '.F.'})`, 'Placa de yeso de obra considerada solo en el cálculo; no se suministra'),
+      ...(it.placa ? [pv('PlacaYeso', LB(`${it.placa.texto} · ${it.placa.masa} kg/m² · λ ${it.placa.lambda}`), 'Obra; no forma parte del suministro')] : []),
       pv('Cantidad', `IFCCOUNTMEASURE(${Math.max(1, Math.floor(cfg.cantidad || 1))})`),
     ];
     if (pre) props.push(pv('PrecioUnitarioSinIVA', `IFCMONETARYMEASURE(${real(pre.unidad)})`, 'Orientativo, sujeto a revisión técnica'));

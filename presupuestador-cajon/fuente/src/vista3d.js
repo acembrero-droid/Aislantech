@@ -146,14 +146,18 @@ export class Visor3D {
     this.caja(P - lado, 0, z1, P + e, sec.H, z1 + e, 'ACERO', nA);
     this.extruir(sec.testero, z0, z0 + t, 'OSB', `Testero izquierdo · OSB ${t} mm`);
     this.extruir(sec.testero, z1 - t, z1, 'OSB', `Testero derecho · OSB ${t} mm`);
-    if (opciones.pyl) this.caja(-12.5, 0, z0, 0, sec.H, z1, 'PYL', 'Placa de yeso laminado 12,5 mm (obra, cara interior)');
+    // Placa(s) de yeso de obra (solo cálculo; no se suministra). La cara interior acabada queda en x = −tPyl.
+    const pl = opciones.placa, tPyl = pl ? pl.espesorTotal : 0;
+    if (pl) for (let i = 0; i < pl.capas; i++)
+      this.caja(-(i + 1) * pl.espesor, 0, z0, -i * pl.espesor, sec.H, z1, 'PYL', `Placa de yeso ${i + 1}/${pl.capas}: ${pl.espesor} mm ${pl.tipo === 'acustica' ? 'acústica alta densidad' : 'estándar'} (obra, solo cálculo)`);
+    this.tPyl = tPyl;
     // Obra de referencia (solo 3D; no entra en el cálculo térmico ni en el presupuesto).
     // Muro alineado con la cara interior acabada (placa de yeso); forjado sobre el cajón con una holgura.
     const o = opciones.obra || {}, muro = !!opciones.muro;
     const eM = o.muro > 0 ? o.muro : 300, g = o.holgura >= 0 ? o.holgura : 20, cF = o.canto > 0 ? o.canto : 250;
     const yF = sec.H + g;
     if (muro) {
-      const v = opciones.ventana, hm = v && v.on ? v.alto : 320, ext = 220, x0 = -12.5, x1 = x0 + eM, nM = `Muro ${eM} mm`;
+      const v = opciones.ventana, hm = v && v.on ? v.alto : 320, ext = 220, x0 = -tPyl || 0, x1 = x0 + eM, nM = `Muro ${eM} mm`;
       this.caja(x0, -hm, z0 - ext, x1, 0, z0 + cfg.apoyoIzq, 'MURO', `Jamba izquierda · ${nM}`);
       this.caja(x0, -hm, z1 - cfg.apoyoDer, x1, 0, z1 + ext, 'MURO', `Jamba derecha · ${nM}`);
       this.caja(x0, 0, z0 - ext, x1, yF, z0, 'MURO', `${nM} · lateral izquierdo`);
@@ -180,7 +184,7 @@ export class Visor3D {
   // guías bajo la abertura junto a la pared exterior, paño de lamas bajado según «cierre» y rollo en la cámara.
   ventana(sec, cfg, v, z0, z1, t) {
     const hV = v.alto, zh0 = z0 + cfg.apoyoIzq, zh1 = z1 - cfg.apoyoDer, f = 60;
-    const xm1 = sec.a, xm0 = sec.a - Math.min(70, sec.a + 12.5), xv = (xm0 + xm1) / 2;
+    const xm1 = sec.a, xm0 = sec.a - Math.min(70, sec.a + (this.tPyl || 0)), xv = (xm0 + xm1) / 2;
     const marco = [
       [xm0, -f, zh0, xm1, 0, zh1, 'Carpintería · travesaño superior'],
       [xm0, -hV, zh0, xm1, -hV + f, zh1, 'Carpintería · travesaño inferior'],
