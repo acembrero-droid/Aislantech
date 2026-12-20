@@ -19,6 +19,8 @@ export const NO_VALIDAS = [{ P: 210, L: 35 }, { P: 210, L: 45 }];
 
 const D2R = Math.PI / 180;
 // Constantes de la ranura de cola de milano (medidas en el boceto): ver comprobación en pruebas/.
+// Ángulo de refuerzo exterior: ala, espesor de chapa y pliegue de los extremos (mm)
+export const ANG = { lado: 25, e: 0.5, pliegue: 5 };
 const RAN = { y1: 11.9226, y2: 10.7679, prof: 10, rLabio: 3, rFondo: 1, holgura: 0.5 };
 
 class Trazo {
@@ -130,7 +132,9 @@ export function seccion({ P, L, H = H0 }) {
   len.A(a - RAN.rLabio, Hg - RAN.y1, rl, 0, false);
   const lengIzq = len.segs;
 
-  // --- Clip PVC (perfil inferior), lado interior centrado en x = 12 ---
+  // --- Perfil T de acero galvanizado plegado 0,5 mm (perfil inferior), lado interior centrado en x = 12 ---
+  // El contorno es el ALOJAMIENTO del boceto de Onshape (base 24 × 1, alma 2,6, cabeza 7,3 × 11,4 hueca);
+  // la chapa de 0,5 mm va plegada dentro. En el cálculo térmico se usa un λ equivalente (ver termico.js).
   const clip = (s) => { // s(x) transforma la x local del clip interior
     const pts = [[0, 0], [24, 0], [24, 1], [13.3, 1], [13.3, 28.1], [15.65, 28.1], [15.65, 39.5], [8.35, 39.5], [8.35, 28.1], [10.7, 28.1], [10.7, 1], [0, 1]]
       .map(([x, y]) => [s(x), y]);
@@ -159,6 +163,13 @@ export function seccion({ P, L, H = H0 }) {
     .L(a + h, Hg + RAN.y1).S(lengIzq);
   const tapa = tp.cerrar();
 
+  // --- Ángulo de refuerzo exterior (acero galvanizado 0,5 mm), en el rebaje de 1 mm de la esquina superior exterior ---
+  // Alas de ANG.lado enrasadas con la coronación y la cara exterior; en el extremo de cada ala, pliegue de
+  // ANG.pliegue mm doblado hacia dentro (doble chapa). El rebaje del CAD mide 30 × 30 × 1 mm.
+  const { lado: la, e: ea, pliegue: pl } = ANG;
+  const angulo = new Trazo(P - la, H).L(P, H).L(P, H - la).L(P - 2 * ea, H - la).L(P - 2 * ea, H - la + pl).L(P - ea, H - la + pl)
+    .L(P - ea, H - ea).L(P - la + pl, H - ea).L(P - la + pl, H - 2 * ea).L(P - la, H - 2 * ea).cerrar();
+
   // --- Testero (OSB): todo el contorno salvo la pared exterior y el inserto OSB ---
   const te = new Trazo(0, 0).L(b, 0).L(b, 20).S(espejo(caraInt, cx, false)).L(b, H).L(9.5, H).L(9.5, H - 40.5).L(0, H - 40.5);
   const testero = te.cerrar();
@@ -168,8 +179,9 @@ export function seccion({ P, L, H = H0 }) {
     { id: 'paredExt', nombre: 'Pared exterior', material: 'EPS', capa: 'EPS_PARED_EXTERIOR', contorno: paredExt },
     { id: 'tapa', nombre: 'Tapa superior', material: 'EPS', capa: 'EPS_TAPA', contorno: tapa },
     { id: 'inserto', nombre: 'Inserto superior OSB 9 × 40', material: 'OSB', capa: 'OSB_INSERTO', contorno: rect(0, H - 40, 9, H) },
-    { id: 'clipInt', nombre: 'Perfil inferior PVC · lado interior', material: 'PVC', capa: 'PVC_PERFILES', contorno: clip(x => x), islas: [rect(9, 28.75, 15, 38.85)] },
-    { id: 'clipExt', nombre: 'Perfil inferior PVC · lado exterior', material: 'PVC', capa: 'PVC_PERFILES', contorno: clip(x => P - x), islas: [rect(P - 15, 28.75, P - 9, 38.85)] },
+    { id: 'perfilTInt', nombre: 'Perfil T acero galvanizado 0,5 mm · lado interior', material: 'ACERO', capa: 'ACERO_PERFIL_T', contorno: clip(x => x), islas: [rect(9, 28.75, 15, 38.85)], alojamiento: true },
+    { id: 'perfilTExt', nombre: 'Perfil T acero galvanizado 0,5 mm · lado exterior', material: 'ACERO', capa: 'ACERO_PERFIL_T', contorno: clip(x => P - x), islas: [rect(P - 15, 28.75, P - 9, 38.85)], alojamiento: true },
+    { id: 'angulo', nombre: `Ángulo de refuerzo ${ANG.lado} × ${ANG.lado} acero galvanizado ${ANG.e} mm`, material: 'ACERO', capa: 'ACERO_ANGULO', contorno: angulo },
   ];
   // --- Regiones de aire para el cálculo térmico (no son piezas) ---
   const thSup = Math.atan2(yTapa - cy, ex);                    // ángulo del corte círculo / cara inferior de la tapa
@@ -185,8 +197,11 @@ export function seccion({ P, L, H = H0 }) {
   const holguras = [
     gapLeng(H),
     espejo(gapLeng(H - 1), cx, true),
-    rect(b - 6, H - 1, P, H),                                  // sobre el escalón de la tapa y la pared exterior
-    rect(P - 1, H - 30, P, H - 1),                             // remate vertical exterior
+    // resto del rebaje de 30 × 30 × 1 mm que no ocupa el ángulo
+    rect(b - 6, H - 1, P - la, H),
+    new Trazo(P - la + pl, H - ea).L(P - ea, H - ea).L(P - ea, H - la + pl).L(P - 2 * ea, H - la + pl).L(P - 2 * ea, H - 2 * ea)
+      .L(P - la + pl, H - 2 * ea).cerrar(),
+    rect(P - 1, H - 30, P, H - la),
     rect(9, H - 40.5, 9.5, H), rect(0, H - 40.5, 9, H - 40),   // alrededor del inserto OSB
   ];
   return { P, L, H, a, b, rollo: { cx, cy, r, D: 2 * r }, piezas, testero, abertura: { x0: a, x1: b }, aire: { camara, holguras },

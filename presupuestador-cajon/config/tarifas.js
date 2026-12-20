@@ -22,7 +22,8 @@ window.AISLANTECH_TARIFAS = {
 
   // Costes de fabricación (sin IVA)
   osbInserto_ml: 1.2,               // €/m de inserto OSB 9 × 40
-  pvcPerfil_ml: 2.5,                // €/m de perfil inferior PVC (se cuentan los dos)
+  perfilT_ml: 2.5,                  // €/m de perfil T de acero galvanizado 0,5 mm (se cuentan los dos)
+  angulo_ml: 3.0,                   // €/m de ángulo de refuerzo 25 × 25 (arista superior + 2 verticales)
   testero_m2: { 15: 18, 9: 12 },    // €/m² de tablero OSB para testeros, según espesor
   manoObra_ml: 14,                  // €/m de corte CNC y montaje
   fijoUnidad: 25,                   // € fijos por cajón (preparación, embalaje)

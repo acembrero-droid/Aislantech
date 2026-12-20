@@ -9,16 +9,16 @@ const THREE = { WebGLRenderer, Scene, PerspectiveCamera, HemisphereLight, Direct
   BoxGeometry, BufferGeometry, Line, LineLoop, Box3, MathUtils, Plane, Color };
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { teselar } from './geometria.js';
+import { teselar, ANG } from './geometria.js';
 
 const MAT = {
   EPS: { color: 0xe4e7ea, roughness: 0.92, metalness: 0 },
   OSB: { color: 0xc9a227, roughness: 0.8, metalness: 0 },
-  PVC: { color: 0x6a4c93, roughness: 0.5, metalness: 0 },
+  ACERO: { color: 0xa9b3bd, roughness: 0.35, metalness: 0.6 },
   PYL: { color: 0xffffff, roughness: 0.95, metalness: 0, transparent: true, opacity: 0.55 },
   MURO: { color: 0xb59f86, roughness: 1, metalness: 0, transparent: true, opacity: 0.35 },
 };
-export const NOMBRE_MATERIAL = { EPS: 'EPS', OSB: 'Tablero OSB', PVC: 'PVC rígido', PYL: 'Placa de yeso laminado (obra)', MURO: 'Muro / jamba (referencia)' };
+export const NOMBRE_MATERIAL = { EPS: 'EPS', OSB: 'Tablero OSB', ACERO: 'Acero galvanizado 0,5 mm', PYL: 'Placa de yeso laminado (obra)', MURO: 'Muro / jamba (referencia)' };
 
 export class Visor3D {
   constructor(contenedor, tooltip) {
@@ -126,10 +126,16 @@ export class Visor3D {
     for (const m of [...Object.values(this.mats), this.matArista]) { m.clippingPlanes = planos; m.needsUpdate = true; }
 
     for (const p of sec.piezas) {
-      const entre = ['paredInt', 'tapa', 'clipInt'].includes(p.id);
+      const entre = ['paredInt', 'tapa', 'perfilTInt'].includes(p.id);
       this.extruir(p.contorno, entre ? z0 + t : z0, entre ? z1 - t : z1, p.material, `${p.nombre} · ${NOMBRE_MATERIAL[p.material]}`);
       if (corte) this.caraCorte(p.contorno, zc, p.material, p.nombre, p.islas);
     }
+    // Ángulo de refuerzo: también baja por las dos aristas verticales exteriores (cara exterior ∩ testero)
+    const { lado, e } = ANG, P = sec.P, nA = `Ángulo de refuerzo ${lado} × ${lado} · Acero galvanizado ${e} mm (arista vertical)`;
+    this.caja(P, 0, z0, P + e, sec.H, z0 + lado, 'ACERO', nA);          // ala sobre la cara exterior
+    this.caja(P - lado, 0, z0 - e, P + e, sec.H, z0, 'ACERO', nA);      // ala sobre el testero
+    this.caja(P, 0, z1 - lado, P + e, sec.H, z1, 'ACERO', nA);
+    this.caja(P - lado, 0, z1, P + e, sec.H, z1 + e, 'ACERO', nA);
     this.extruir(sec.testero, z0, z0 + t, 'OSB', `Testero izquierdo · OSB ${t} mm`);
     this.extruir(sec.testero, z1 - t, z1, 'OSB', `Testero derecho · OSB ${t} mm`);
     if (opciones.pyl) this.caja(-12.5, 0, z0, 0, sec.H, z1, 'PYL', 'Placa de yeso laminado 12,5 mm (obra, cara interior)');

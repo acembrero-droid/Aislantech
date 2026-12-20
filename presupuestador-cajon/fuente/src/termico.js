@@ -6,7 +6,11 @@ import { teselar } from './geometria.js';
 
 export const NUCLEO = CORE;
 export const PYL_ESPESOR = 12.5;
-const LAMBDA_FIJA = { OSB: 0.13, PVC: 0.17, PYL: 0.25 };   // EN ISO 10456 / EN ISO 10077-2 (orientativos)
+const LAMBDA_FIJA = { OSB: 0.13, ACERO: 50, PYL: 0.25 };   // EN ISO 10456 / EN ISO 10077-2 (orientativos)
+// Perfil T: la chapa de 0,5 mm va plegada dentro de un alojamiento de ~1 mm del boceto. Se modela el alojamiento
+// con un λ equivalente que conserva la conductancia de la chapa (λ·e = 50 × 0,5 = 25 × 1). Comprobado: con el
+// alojamiento macizo de acero (λ 50) U y fRsi varían < 0,001; el resultado no depende del detalle del plegado.
+export const LAMBDA_EQ_PERFIL_T = 25;
 export const CAMARA = {
   cav_vent: 'Bien ventilada (= exterior, Rs 0,13)',
   cav_slight: 'Ligeramente ventilada (2·λeq)',
@@ -18,8 +22,10 @@ export function modeloTermico(sec, { mat, pyl, camara = 'cav_vent' }) {
   const pts = segs => teselar(segs, 0.5).map(([x, y]) => ({ x, y }));
   const polys = [];
   for (const p of sec.piezas) {
-    polys.push({ pts: pts(p.contorno), comp: p.material === 'EPS' ? 'eps' : p.material.toLowerCase(), nombre: p.nombre });
-    for (const isla of p.islas || []) polys.push({ pts: pts(isla), comp: p.material.toLowerCase(), nombre: p.nombre });
+    const comp = p.material === 'EPS' ? 'eps' : p.alojamiento ? 'acero_t' : p.material.toLowerCase();
+    polys.push({ pts: pts(p.contorno), comp, nombre: p.nombre });
+    // cabeza hueca del perfil T: aire cerrado
+    for (const isla of p.islas || []) polys.push({ pts: pts(isla), comp: p.alojamiento ? 'holgura' : comp, nombre: p.nombre });
   }
   polys.push({ pts: pts(sec.aire.camara), comp: 'camara', nombre: 'Cámara del rollo' });
   sec.aire.holguras.forEach(g => polys.push({ pts: pts(g), comp: 'holgura', nombre: 'Holgura de junta' }));
@@ -27,7 +33,8 @@ export function modeloTermico(sec, { mat, pyl, camara = 'cav_vent' }) {
   const materiales = {
     eps: { nombre: mat.nombre, k: mat.lambda, kind: 'solid', color: '#e4e7ea' },
     osb: { nombre: 'Tablero OSB', k: LAMBDA_FIJA.OSB, kind: 'solid', color: '#c9a227' },
-    pvc: { nombre: 'PVC rígido', k: LAMBDA_FIJA.PVC, kind: 'solid', color: '#9b59b6' },
+    acero: { nombre: 'Acero galvanizado · ángulo 0,5 mm', k: LAMBDA_FIJA.ACERO, kind: 'solid', color: '#7f8c8d' },
+    acero_t: { nombre: `Perfil T acero galvanizado 0,5 mm (λ equivalente en alojamiento de 1 mm)`, k: LAMBDA_EQ_PERFIL_T, kind: 'solid', color: '#566573' },
     pyl: { nombre: 'Placa de yeso laminado', k: LAMBDA_FIJA.PYL, kind: 'solid', color: '#eceff1' },
     camara: { nombre: 'Cámara del rollo · ' + CAMARA[camara], k: 0, kind: camara, color: '#b3e5fc' },
     holgura: { nombre: 'Holguras de junta · aire no ventilado (λeq)', k: 0, kind: 'cav_unvent', color: '#ecf0f1' },

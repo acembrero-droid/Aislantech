@@ -34,7 +34,7 @@ También funciona abriendo `presupuestador-cajon/index.html` con doble clic, sin
 ### Límites del cálculo térmico (léelos antes de usar los valores)
 
 - Es el **cajón aislado**, no el encuentro en obra. No incluye el muro, el dintel, la carpintería ni la guía. Para Ψ y el fRsi reales de la instalación hay que modelar el encuentro completo en Aislantherm v2, y para eso sirve el botón de exportar.
-- Los λ de `config/tarifas.js` son **de ejemplo**: 0,031 para el EPS grafitado y 0,036 para el EPS blanco. Los de OSB (0,13), PVC (0,17) y PYL (0,25) son valores tabulados estándar. Para documentación oficial hay que usar el λD declarado (DoP).
+- Los λ de `config/tarifas.js` son **de ejemplo**: 0,031 para el EPS grafitado y 0,036 para el EPS blanco. Los de OSB (0,13), acero (50) y PYL (0,25) son valores tabulados estándar (EN ISO 10456). Para documentación oficial hay que usar el λD declarado (DoP).
 - Las holguras de las juntas (0,5 mm) se tratan como cavidades no ventiladas. La cámara del rollo se trata por defecto como **bien ventilada**, porque la ranura de lama mide unos 25 mm.
 - Resolución: 600 celdas en el lado mayor, la misma opción «Alta» de Aislantherm, para que los dos den la misma cifra. Entre 500 y 600 celdas, fRsi varía unas 5 milésimas (0,890 → 0,895). La comprobación de malla de la norma solo vigila L2D.
 
@@ -44,7 +44,10 @@ También funciona abriendo `presupuestador-cajon/index.html` con doble clic, sin
 
 - Altura H = 230. El círculo del rollo queda a 22 mm de la coronación, a L mm de la cara interior y a 15 mm de la exterior, así que **Ø = P − L − 15**.
 - Las caras internas de las paredes están en x = L + 9 y x = P − 24, simétricas respecto al eje del rollo.
-- La tapa encaja con colas de milano con 0,5 mm de holgura. Los clips de PVC están a 12 mm de cada cara.
+- La tapa encaja con colas de milano con 0,5 mm de holgura.
+- **Perfiles T inferiores de acero galvanizado plegado de 0,5 mm**, centrados a 12 mm de cada cara. El contorno que se dibuja es el alojamiento del boceto: base 24 × 1, alma 2,6 y cabeza 7,3 × 11,4 hueca. El plegado de la chapa no está en el CAD. En el cálculo térmico, el alojamiento lleva un λ equivalente de 25 W/(m·K), que conserva la conductancia de la chapa (50 × 0,5 = 25 × 1). Con el alojamiento macizo de acero (λ 50), U y fRsi varían menos de 0,001, así que el resultado no depende del detalle del plegado.
+- **Ángulo de refuerzo exterior 25 × 25 de acero galvanizado de 0,5 mm**, con un pliegue de 5 mm doblado hacia dentro en cada extremo. Va en el rebaje de 30 × 30 × 1 mm que el boceto deja en la esquina superior exterior y baja por las dos aristas verticales exteriores de los extremos. La medición es longitud + 2 × H. **Esta geometría es una interpretación: hay que confirmarla.** No influye en U ni en fRsi, porque está en el lado frío del aislamiento.
+- **Efecto térmico de la T de acero** frente a la versión anterior, que la modelaba en PVC. En P250/L45 con EPS 0,031 y PYL, U pasa de 0,517 a 0,531 y fRsi de 0,870 a 0,829. En P270/L25, U pasa de 0,768 a 0,803 y fRsi de 0,808 a 0,736. La base de 24 mm de la T interior va pegada a la cara interior y cortocircuita esa franja de la pared interior por abajo.
 - Con P = 210, las paredes de 35 y 45 mm están bloqueadas porque Onshape no genera esas combinaciones.
 
 Comprobación (`npm test`):
