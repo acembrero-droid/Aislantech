@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.48</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.49</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -540,7 +540,8 @@ input[type="number"]{font-variant-numeric:tabular-nums}
 .cnc-op-item .op-acts button:hover:not(:disabled){background:var(--bg-hover);color:var(--text-primary)}
 .cnc-op-item .op-acts button:disabled{opacity:.3;cursor:default}
 .cnc-op-item .op-line2 select.op-tool{max-width:none;width:52px}
-.cnc-op-item .op-tabs{display:flex;align-items:center;gap:3px;font-size:10px;color:var(--accent-pink);margin-left:auto;cursor:pointer}
+.cnc-op-item .op-tabs{display:flex;align-items:center;gap:3px;font-size:10px;color:var(--accent-pink);margin-left:auto;cursor:pointer;flex:none}
+.cnc-op-item .op-line2 > input{min-width:0;flex:0 1 auto}
 .cnc-op-item .op-tabs input{accent-color:var(--accent-pink);width:13px;height:13px}
 .cnc-op-item .op-ents-head{display:flex;align-items:center;gap:6px}
 .cnc-op-item .op-ents-toggle{background:none;border:none;color:var(--text-secondary);font-size:10.5px;cursor:pointer;padding:2px 0}
@@ -570,6 +571,22 @@ input[type="number"]{font-variant-numeric:tabular-nums}
 .cnc-op-item .op-adv .op-pass-row input{flex:1;font-family:var(--font-mono);text-align:left}
 .cnc-op-item .op-adv .op-pass-row button{flex:none;width:24px;height:22px;padding:0;border-radius:5px;border:1px solid var(--border-light);background:var(--bg-panel);color:var(--text-secondary);cursor:pointer}
 .cnc-op-item .op-adv .op-pass-row button:hover{color:#5CC8FF;border-color:rgba(92,200,255,.6)}
+.cnc-op-item .op-adv .op-pass-row button.op-pfs-btn.set{color:#5CC8FF}
+.cnc-op-item .op-adv .op-pass-row button.op-pfs-btn.on{background:rgba(92,200,255,.18);border-color:rgba(92,200,255,.6)}
+.cnc-op-item .op-adv .op-pfs{grid-column:1 / 5;min-width:0;overflow-x:auto}
+.cnc-op-item .op-adv .op-pfs table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10px}
+.cnc-op-item .op-adv .op-pfs th{font-weight:500;color:var(--text-dim);text-align:center;padding:1px 0}
+.cnc-op-item .op-adv .op-pfs td{padding:1px;text-align:center;color:var(--text-secondary)}
+.cnc-op-item .op-adv .op-pfs th:nth-child(1),.cnc-op-item .op-adv .op-pfs td:nth-child(1){width:18px}
+.cnc-op-item .op-adv .op-pfs th:nth-child(6),.cnc-op-item .op-adv .op-pfs td:nth-child(6){width:40px}
+.cnc-op-item .op-adv .op-pfs input{width:100%;box-sizing:border-box;min-width:0;padding:1px 2px;text-align:right;-moz-appearance:textfield;appearance:textfield;font-size:10px;height:20px}
+.cnc-op-item .op-adv input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.cnc-op-item .op-adv input[type=number]::-webkit-inner-spin-button,.cnc-op-item .op-adv input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.cnc-op-item .op-adv .op-pfs input[readonly]{opacity:.6}
+.cnc-op-item .op-adv .op-pfs .pf-chip{font-family:var(--font-mono);font-size:9px}
+.cnc-op-item .op-adv .op-pfs .pf-warn{color:#FFB347}
+.cnc-op-item .op-adv .op-pfs-foot{display:flex;gap:6px;align-items:center;justify-content:space-between;font-size:9.5px;color:var(--text-dim);margin-top:2px}
+.cnc-op-item .op-adv .op-pfs-foot button{flex:none;font-size:10px;padding:1px 6px;border-radius:5px;border:1px solid var(--border-light);background:var(--bg-panel);color:var(--text-secondary);cursor:pointer}
 .cnc-op-item .op-adv input:disabled{opacity:.4}
 .cnc-op-item .op-badge-chip{flex:none;font-size:12px;color:#FFB347;cursor:help}
 .cnc-op-item .op-badge-own{font-size:9px;color:#5CC8FF;margin-left:4px}
@@ -1101,6 +1118,7 @@ window.dispatchEvent(new Event('clipper-ready'));
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
    CAD Pro + CNC — v12.48
+   v12.49: pasadas Z: avance XY, avance Z y RPM propios de cada pasada (tabla en ⚙ de la operación, con avance por diente por pasada); la profundidad de cada pasada también se edita en la tabla
    v12.48: corte: entrada en rampa (zigzag sobre el contorno) o en arco tangente desde el desperdicio, con comprobación de no acercarse a otras piezas; herramienta: nº de dientes y avance por diente con aviso (rango orientativo para tablero o el del fabricante)
    v12.47: cajeado: sentido de giro de los anillos elegible por operación (↺ antihorario, por defecto y como antes / ↻ horario)
    v12.46: imprimir: cuadro de operaciones (leyenda) en la 1.ª hoja, en todas o en hoja aparte; esquina a elegir
@@ -1165,7 +1183,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.48';
+const APP_VERSION = '12.49';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -3827,6 +3845,7 @@ function cncOpOwnSummary(op){
   if (cncOpNum(op.stepDown) || cncOpNum(op.finishPass) || cncOpNum(op.zStart) || (Array.isArray(op.passList) && op.passList.length)) a.push('Z');
   if (cncOpNum(op.feed) || cncOpNum(op.feedZ)) a.push('F');
   if (cncOpNum(op.rpm)) a.push('S');
+  if (cncHasPassFS(op)) a.push('F/S×Z');
   if (op.type === 'cut' && cncOpEntry(op) !== 'vertical') a.push(cncOpEntry(op) === 'arco' ? 'arco' : 'rampa');
   return a.join('·');
 }
@@ -3859,9 +3878,40 @@ function cncOpAdvHtml(op, i){
     <span>Rampa °</span>${inp('rampAngle', 3, 0.5, 'Ángulo de la rampa (grados). Menor = más suave pero más larga; se acorta si el contorno no da para más.').replace('<input', '<input ' + (cncOpEntry(op) === 'vertical' ? 'disabled' : ''))}
     <span>Radio arco</span>${inp('leadR', t.diam, 0.5, 'Radio del arco de entrada/salida (mm). Vacío = Ø de la fresa. Se reduce si no cabe.').replace('<input', '<input ' + (cncOpEntry(op) === 'arco' ? '' : 'disabled'))}` : ''}
     <span title="Profundidad de cada pasada, separadas por espacios o ;">Pasadas Z</span>
-    <span class="op-adv-wide op-pass-row"><input type="text" class="op-pass-list" data-i="${i}" data-f="passList" value="${custom ? fmtL(op.passList) : ''}" placeholder="auto: ${fmtL(auto)}" title="Profundidad (mm, positiva) de CADA pasada, separadas por espacios o ;  Ej.: 1 3 5.5 6  · admite coma decimal (5,5). Si falta el fondo se añade; las que lo pasan se quitan. Vacío = automático."><button class="op-pass-edit" data-i="${i}" title="${custom ? 'Volver al cálculo automático' : 'Copiar las pasadas automáticas aquí para editarlas'}">${custom ? '↺' : '✎'}</button></span>
+    <span class="op-adv-wide op-pass-row"><input type="text" class="op-pass-list" data-i="${i}" data-f="passList" value="${custom ? fmtL(op.passList) : ''}" placeholder="auto: ${fmtL(auto)}" title="Profundidad (mm, positiva) de CADA pasada, separadas por espacios o ;  Ej.: 1 3 5.5 6  · admite coma decimal (5,5). Si falta el fondo se añade; las que lo pasan se quitan. Vacío = automático."><button class="op-pass-edit" data-i="${i}" title="${custom ? 'Volver al cálculo automático' : 'Copiar las pasadas automáticas aquí para editarlas'}">${custom ? '↺' : '✎'}</button><button class="op-pfs-btn${op.uiPassFS ? ' on' : ''}${cncHasPassFS(op) ? ' set' : ''}" data-i="${i}" title="Tabla pasada a pasada: profundidad, avance XY, avance Z y RPM de cada pasada">≡</button></span>
+    ${op.uiPassFS ? cncPassTableHtml(op, i, eff, dd) : ''}
     <span class="op-adv-info">${info}${op.type !== 'drill' ? `<br>Avance por diente: ${escapeHtml(cncChipTxt(cncChipInfo(eff)))}` : ''}</span>
   </div>`;
+}
+// v12.49: tabla pasada a pasada (vacío = valor de la operación, que sale en gris)
+function cncPassTableHtml(op, i, eff, dd){
+  if (!dd.length) return '';
+  const cyc = op.type === 'drill' && cncState.drillMode === 'cycle';
+  const N = Math.min(dd.length, 200);
+  const v = (k, key) => { const a = cncPassFS(op, k); return a && cncOpNum(a[key]) ? a[key] : ''; };
+  const num = (k, key, ph, stp) => `<input type="number" class="op-pf" data-i="${i}" data-k="${k}" data-p="${key}" value="${v(k, key)}" placeholder="${ph}" step="${stp}" min="0"${cyc ? ' disabled' : ''}>`;
+  let rows = '';
+  for (let k = 0; k < N; k++){
+    const last = k === dd.length - 1, pt = cncPassTool(eff, op, k);
+    const z = last ? `<input type="text" class="op-pf-z" value="${+dd[k].toFixed(3)}" readonly title="Fondo = profundidad de la operación (se cambia en la profundidad de la operación)">`
+                   : `<input type="number" class="op-pf op-pf-z" data-i="${i}" data-k="${k}" data-p="z" value="${+dd[k].toFixed(3)}" step="0.1" min="0" title="Profundidad de esta pasada (mm). Vacío = quitar la pasada. Al cambiarla, las pasadas pasan a ser «a medida».">`;
+    let chip = '—';
+    if (op.type !== 'drill'){
+      const ci = cncChipInfo(pt);
+      chip = `<span class="${ci.state === 'ok' ? '' : 'pf-warn'}" title="${escapeHtml(cncChipTxt(ci))}">${ci.state === 'ok' ? '' : '⚠'}${ci.cl.toFixed(3)}</span>`;
+    }
+    const inc = dd[k] - (k ? dd[k - 1] : (dd.top || 0));
+    rows += `<tr><td title="baja ${+inc.toFixed(2)} mm">${k + 1}</td><td>${z}</td><td>${num(k, 'f', eff.feed, 50)}</td><td>${num(k, 'fz', eff.feedZ, 50)}</td><td>${num(k, 's', eff.rpm, 500)}</td><td class="pf-chip">${chip}</td></tr>`;
+  }
+  const extra = Array.isArray(op.passFS) && op.passFS.slice(dd.length).some(a => a && (cncOpNum(a.f) || cncOpNum(a.fz) || cncOpNum(a.s)));
+  const notes = [];
+  if (cyc) notes.push('En ciclo G81/G83 no hay valores por pasada (Taladros: G0/G1).');
+  if (dd.length > N) notes.push(`Se muestran ${N} de ${dd.length} pasadas.`);
+  if (extra) notes.push('Hay valores para pasadas que ya no existen: se ignoran.');
+  return `<div class="op-pfs" data-i="${i}"><table>
+    <thead><tr><th>Nº</th><th>Z mm</th><th>F XY</th><th>F Z</th><th>RPM</th><th title="Avance por diente (mm)">mm/d</th></tr></thead>
+    <tbody>${rows}</tbody></table>
+    <div class="op-pfs-foot"><span>${notes.join(' ') || 'Vacío = valor de la operación (en gris).'}</span>${cncHasPassFS(op) ? `<button class="op-pfs-clear" data-i="${i}" title="Quitar los avances y RPM de todas las pasadas">Borrar valores</button>` : ''}</div></div>`;
 }
 function cncUpdateOpList(){
   const list = document.getElementById('cnc-op-list');
@@ -3965,6 +4015,41 @@ function cncUpdateOpList(){
     const inp = document.querySelector(`.op-pass-list[data-i="${i}"]`); if (inp){ inp.focus(); inp.select(); }
     setPrompt(`Operación ${i + 1}: edita la profundidad de cada pasada (espacios entre valores) y pulsa Intro`);
   }));
+  list.querySelectorAll('.op-pfs-btn').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const op = cncState.operations[parseInt(b.dataset.i)]; if (!op) return; op.uiPassFS = !op.uiPassFS; cncUpdateOpList(); }));
+  list.querySelectorAll('.op-pfs-clear').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const op = cncState.operations[parseInt(b.dataset.i)]; if (!op) return; delete op.passFS; cncRebuildAndRegen(); }));
+  list.querySelectorAll('.op-pf').forEach(inp => {
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
+    inp.addEventListener('change', () => {
+      const i = parseInt(inp.dataset.i), k = parseInt(inp.dataset.k), key = inp.dataset.p, op = cncState.operations[i];
+      if (!op) return;
+      const raw = String(inp.value).trim(), val = parseFloat(raw.replace(',', '.'));
+      const t = getCNCToolById(op.toolId) || cncState.tools[0]; if (!t) return;
+      if (key === 'z'){
+        // la profundidad se cambia en la lista a medida; los valores de F/S viajan con su pasada
+        const dd = Array.from(cncPassDepths(op, cncOpTool(t, op)));
+        const fs = dd.map((_, j) => (Array.isArray(op.passFS) && op.passFS[j]) || null);
+        let rows = dd.map((z, j) => ({ z, fs: fs[j] }));
+        const bottom = rows.pop();
+        if (isFinite(val) && val > 0) rows[k].z = Math.abs(val); else rows.splice(k, 1);
+        rows = rows.filter(r => r.z < bottom.z - 1e-6).sort((a, b) => a.z - b.z);
+        rows = rows.filter((r, j) => !j || Math.abs(r.z - rows[j - 1].z) > 1e-4);
+        rows.push(bottom);
+        op.passList = rows.map(r => +r.z.toFixed(3));
+        op.passFS = rows.map(r => r.fs);
+        if (!op.passFS.some(Boolean)) delete op.passFS;
+        if (isFinite(val) && val >= bottom.z - 1e-6) setPrompt(`Pasada ${k + 1}: ${val} mm llega al fondo (${+bottom.z.toFixed(3)}); se quita`);
+      } else {
+        if (!Array.isArray(op.passFS)) op.passFS = [];
+        while (op.passFS.length <= k) op.passFS.push(null);
+        const a = op.passFS[k] || {};
+        if (isFinite(val) && val > 0) a[key] = val; else delete a[key];
+        op.passFS[k] = Object.keys(a).length ? a : null;
+        while (op.passFS.length && !op.passFS[op.passFS.length - 1]) op.passFS.pop();
+        if (!op.passFS.length) delete op.passFS;
+      }
+      cncRebuildAndRegen();
+    });
+  });
   list.querySelectorAll('.op-adv [data-f]').forEach(inp => {
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
     inp.addEventListener('change', () => {
@@ -4524,6 +4609,24 @@ function cncOpTool(tool, op){
   const f = cncOpNum(op.feed), fz = cncOpNum(op.feedZ), s = cncOpNum(op.rpm), st = cncOpNum(op.stepDown);
   if (!f && !fz && !s && !st) return tool;
   return Object.assign({}, tool, { feed: f || tool.feed, feedZ: fz || tool.feedZ, rpm: s || tool.rpm, step: st || tool.step });
+}
+// v12.49: avance XY / avance Z / RPM propios de cada pasada Z (op.passFS[k] = {f, fz, s}; vacío = los de la operación).
+// Van por número de pasada (1ª, 2ª…): si cambia el nº de pasadas, los que sobran se ignoran.
+function cncPassFS(op, k){
+  const a = op && Array.isArray(op.passFS) ? op.passFS[k] : null;
+  return (a && (cncOpNum(a.f) || cncOpNum(a.fz) || cncOpNum(a.s))) ? a : null;
+}
+function cncHasPassFS(op){ return !!(op && Array.isArray(op.passFS) && op.passFS.some((a, k) => cncPassFS(op, k))); }
+function cncPassTool(tool, op, k){
+  const a = cncPassFS(op, k);
+  if (!a) return tool;
+  return Object.assign({}, tool, { feed: cncOpNum(a.f) || tool.feed, feedZ: cncOpNum(a.fz) || tool.feedZ, rpm: cncOpNum(a.s) || tool.rpm });
+}
+// "800" o "600–800" según las pasadas
+function cncPassRangeTxt(op, tool, n, key){
+  const v = []; for (let k = 0; k < Math.max(1, n); k++) v.push(cncPassToolGen(tool, op, k)[key]);
+  const lo = Math.min(...v), hi = Math.max(...v);
+  return lo === hi ? String(lo) : `${lo}–${hi}`;
 }
 // v12.43: profundidades (positivas) de cada pasada Z. Sin ajustes es la fórmula de siempre:
 // n = ceil(prof/paso) pasadas iguales. Con "Z inicio" se omite lo ya cortado (o el aire);
@@ -5846,6 +5949,11 @@ function hmAfterChange(){
   try { cncRefreshOpsOverlay(); } catch (e){}
   if (cncState.operations.length) cncRebuildAndRegen();
 }
+// v12.49: valores de la pasada k tal como se emiten (el ciclo G81/G83 no admite valores por pasada)
+function cncPassToolGen(tool, op, k){
+  if (op.type === 'drill' && cncState.drillMode === 'cycle') return tool;
+  return cncPassTool(tool, op, k);
+}
 function buildCNCProgram(){
   cncState.gcodeLines = []; cncState.gcodeBlock = [];
   cncState.blockPoints = {}; cncState.blockZ = {};
@@ -5956,7 +6064,7 @@ function buildCNCProgram(){
       addMove('rapid', [{x:lastX, y:lastY}], runTool.safe, cncState.rapidZ, -1);
     }
     // v12.43: el mandrino arranca a las rpm de la primera operación del tramo
-    let curRpm = cncOpTool(runTool, entries[0].op).rpm;
+    let curRpm = cncPassToolGen(cncOpTool(runTool, entries[0].op), entries[0].op, 0).rpm;
     emit(`T${runTool.toolNumber} M6`, -1);
     emit(`S${curRpm} ${spindleDir}`, -1);
     if (cncState.spindlePause > 0){
@@ -5991,6 +6099,24 @@ function buildCNCProgram(){
         if (tool.feedZ !== runTool.feedZ) fx.push(`FZ${tool.feedZ}`);
         if (tool.rpm !== runTool.rpm) fx.push(`S${tool.rpm}`);
         if (fx.length) emit(`(Valores propios de la operacion: ${fx.join(' ')})`, -1);
+        if (cncHasPassFS(op)){
+          if (op.type === 'drill' && cncState.drillMode === 'cycle') emit('(aviso: en ciclo G81/G83 no se aplican avance ni RPM por pasada; usa Taladros: G0/G1)', -1);
+          else {
+            const px = [];
+            for (let k = 0; k < passes; k++){
+              if (!cncPassFS(op, k)) continue;
+              const pt = cncPassTool(tool, op, k), v = [];
+              if (pt.feed !== tool.feed) v.push(`F${pt.feed}`);
+              if (pt.feedZ !== tool.feedZ) v.push(`FZ${pt.feedZ}`);
+              if (pt.rpm !== tool.rpm) v.push(`S${pt.rpm}`);
+              if (op.type !== 'drill'){ const ci = cncChipInfo(pt); if (ci.state !== 'ok') v.push(`avance/diente ${ci.cl.toFixed(3)} ${ci.state}`); }
+              if (v.length) px.push(`${k + 1} Z-${depths[k].toFixed(2)} ${v.join(' ')}`);
+            }
+            if (px.length) emit(`(Por pasada: ${px.join(' | ')})`, -1);
+            const extra = op.passFS.length > passes && op.passFS.slice(passes).some(a => a && (cncOpNum(a.f) || cncOpNum(a.fz) || cncOpNum(a.s)));
+            if (extra) emit(`(aviso: hay valores para pasadas por encima de la ${passes}; se ignoran)`, -1);
+          }
+        }
         if (op.type !== 'drill'){
           const ci = cncChipInfo(tool);
           if (ci.state !== 'ok') emit(`(aviso: avance por diente ${ci.cl.toFixed(3)} mm = F${tool.feed} / (S${tool.rpm} x ${ci.z} dientes) - ${ci.state === 'bajo' ? 'bajo: roza, calienta y astilla' : 'alto: sobrecarga'}; ${ci.own ? 'rango de la herramienta' : 'orientativo tablero'} ${ci.lo.toFixed(3)}-${ci.hi.toFixed(3)} mm)`, -1);
@@ -5998,9 +6124,27 @@ function buildCNCProgram(){
         const nEl = op.type === 'cut' ? (contours ? contours.length : 0) : op.type === 'drill' ? op.points.length : (op.pockets || []).length;
         if (nEl > 1) emit(`(Orden: ${autoOrd ? 'automatico, minimo recorrido' : 'manual, el de la lista'})`, -1);
       }
-      if (tool.rpm !== curRpm){
-        emit(`S${tool.rpm} ${spindleDir}  (cambio de velocidad)`, -1);
-        curRpm = tool.rpm;
+      // v12.49: velocidad de mandrino de cada pasada. Al subir, pausa (si está configurada) antes de cortar.
+      const passTool = k => cncPassToolGen(tool, op, k);
+      const passRpm = (pt, k, blk, inHole) => {
+        if (pt.rpm === curRpm) return;
+        const up = pt.rpm > curRpm;
+        // con pausa, la fresa no espera dentro del material (rozaría y quemaría el canto)
+        if (up && cncState.spindlePause > 0 && (inHole || lastZ < tool.retract - 1e-6)){
+          emit(`G0 Z${tool.retract.toFixed(3)}`, blk);
+          if (!inHole) addMove('rapid', [{x:lastX, y:lastY}], tool.retract, cncState.rapidZ, blk);   // taladro: la simulación va aparte
+        }
+        emit(`S${pt.rpm} ${spindleDir}  (pasada ${k + 1}: cambio de velocidad)`, blk);
+        curRpm = pt.rpm;
+        if (up && cncState.spindlePause > 0){
+          emit(`G4 P${Math.round(cncState.spindlePause * 1000)}  (pausa mandrino ${cncState.spindlePause}s)`, blk);
+          addSpindlePause(blk);
+        }
+      };
+      const rpm0 = passTool(0).rpm;
+      if (rpm0 !== curRpm){
+        emit(`S${rpm0} ${spindleDir}  (cambio de velocidad)`, -1);
+        curRpm = rpm0;
         if (cncState.spindlePause > 0){
           emit(`G4 P${Math.round(cncState.spindlePause * 1000)}  (pausa mandrino ${cncState.spindlePause}s)`, -1);
           addSpindlePause(-1);
@@ -6041,7 +6185,9 @@ function buildCNCProgram(){
                 const prev = -depths[k - 1];
                 emit(`G0 Z${f3d(Math.min(tool.retract, prev + 0.5))}`, blockId);      // vuelve rápido cerca del fondo anterior
               }
-              emit(`G1 Z${f3d(z)} F${tool.feedZ}`, blockId);
+              const pt = passTool(k);
+              passRpm(pt, k, blockId, k > 0);
+              emit(`G1 Z${f3d(z)} F${pt.feedZ}`, blockId);
               if (usePeck && k < passes - 1) emit(`G0 Z${f3d(tool.retract)}  (picoteo: sacar viruta)`, blockId);
             }
             emit(`G0 Z${f3d(tool.retract)}`, blockId);
@@ -6051,7 +6197,7 @@ function buildCNCProgram(){
           addMove('rapid', [{x:p.x, y:p.y}], tool.retract, cncState.rapidZ, blockId);
           for (let k = 0; k < passes; k++){
             const z = -depths[k];
-            addMove('cut', [{x:p.x, y:p.y}], z, tool.feedZ, blockId);
+            addMove('cut', [{x:p.x, y:p.y}], z, cycle ? tool.feedZ : passTool(k).feedZ, blockId);
             addMove('rapid', [{x:p.x, y:p.y}], tool.retract, cncState.rapidZ, blockId);
           }
           addMove('rapid', [{x:p.x, y:p.y}], tool.safe, cncState.rapidZ, blockId);
@@ -6097,13 +6243,13 @@ function buildCNCProgram(){
           addMove('rapid', [{x:lastX, y:lastY}, {x:p0.x, y:p0.y}], tool.safe, cncState.rapidXY, -1);
           // Rampa en zigzag: avanza h por el contorno bajando la mitad y vuelve al inicio bajando el resto.
           // La pasada que sigue recorre ese tramo a la cota final, así que no queda escalón.
-          const emitRamp = (pts, closed, zFrom, zTo, cap, blk) => {
+          const emitRamp = (pts, closed, zFrom, zTo, cap, blk, pt) => {
             const dz = zFrom - zTo; if (dz <= 1e-6) return true;
             const path = buildPath(pts, closed), cum = computeCumLens(path), L = cum[cum.length - 1];
             let h = Math.min(dz / Math.tan(rampAng * Math.PI / 180) / 2, cap, closed ? L * 0.45 : L * 0.95);
             if (!(h >= 0.5)) return false;
             const fwd = pathPointsBetween(path, cum, 0, h), seq = fwd.concat(fwd.slice(0, -1).reverse());
-            const fr = Math.max(1, Math.round(Math.min(tool.feed, tool.feedZ * 2 * h / dz)));    // velocidad vertical ≤ avance Z
+            const fr = Math.max(1, Math.round(Math.min(pt.feed, pt.feedZ * 2 * h / dz)));    // velocidad vertical ≤ avance Z
             let d = 0;
             for (let i = 1; i < seq.length; i++){
               d += Math.hypot(seq[i].x - seq[i - 1].x, seq[i].y - seq[i - 1].y);
@@ -6117,6 +6263,8 @@ function buildCNCProgram(){
           for (let k = 0; k < passes; k++){
             blockId++;
             const z = -depths[k];
+            const pt = passTool(k);
+            passRpm(pt, k, blockId);
             const isLastPass = (k === passes - 1);
             let passPts = (roughPts && !isLastPass) ? roughPts : ptsEff;
             // v12.43: abierto sin lado de compensación y orden automático → ida y vuelta (sin subir entre pasadas)
@@ -6135,8 +6283,8 @@ function buildCNCProgram(){
               if (isClosed){
                 // Paso del desbaste al acabado: desplazamiento corto (≈ sobreespesor) a la cota actual
                 if (roughPts && isLastPass) emit('(--- pasada final de acabado a cota de dibujo ---)', blockId);
-                emit(`G1 X${tgt.x.toFixed(3)} Y${tgt.y.toFixed(3)} F${tool.feed}`, blockId);
-                addMove('cut', [{x:lastX, y:lastY}, {x:tgt.x, y:tgt.y}], lastZ, tool.feed, blockId);
+                emit(`G1 X${tgt.x.toFixed(3)} Y${tgt.y.toFixed(3)} F${pt.feed}`, blockId);
+                addMove('cut', [{x:lastX, y:lastY}, {x:tgt.x, y:tgt.y}], lastZ, pt.feed, blockId);
               } else {
                 // Contorno abierto: el final queda lejos del inicio → subir, reposicionar y bajar
                 emit(`G0 Z${tool.retract.toFixed(3)}`, blockId);
@@ -6150,41 +6298,41 @@ function buildCNCProgram(){
             if (entry === 'rampa'){
               const zFrom = k === 0 ? -(depths.top || 0) : -depths[k - 1];
               if (lastZ > zFrom + 1e-6){                       // bajar por el aire o por la ranura ya cortada
-                emit(`G1 Z${zFrom.toFixed(3)} F${tool.feedZ}`, blockId);
-                addMove('cut', [{x:f.x, y:f.y}], zFrom, tool.feedZ, blockId);
+                emit(`G1 Z${zFrom.toFixed(3)} F${pt.feedZ}`, blockId);
+                addMove('cut', [{x:f.x, y:f.y}], zFrom, pt.feedZ, blockId);
               }
               const cap = withTabs ? Math.min(...tabsEff.map(t => t.sStart)) - 0.5 : Infinity;
-              ramped = emitRamp(passPts, isClosed, Math.min(lastZ, zFrom), z, cap, blockId);
+              ramped = emitRamp(passPts, isClosed, Math.min(lastZ, zFrom), z, cap, blockId, pt);
               if (!ramped && !rampNote){ emit('(rampa: contorno demasiado corto, bajada vertical)', blockId); rampNote = true; }
             }
             if (!ramped){
-              emit(`G1 Z${z.toFixed(3)} F${tool.feedZ}`, blockId);
-              addMove('cut', [{x:tgt.x, y:tgt.y}], z, tool.feedZ, blockId);
+              emit(`G1 Z${z.toFixed(3)} F${pt.feedZ}`, blockId);
+              addMove('cut', [{x:tgt.x, y:tgt.y}], z, pt.feedZ, blockId);
             }
             if (lead){
-              for (let i = 1; i < lead.in.length; i++) emit(`G1 X${lead.in[i].x.toFixed(3)} Y${lead.in[i].y.toFixed(3)} F${tool.feed}`, blockId);
-              addMove('cut', lead.in, z, tool.feed, blockId);
+              for (let i = 1; i < lead.in.length; i++) emit(`G1 X${lead.in[i].x.toFixed(3)} Y${lead.in[i].y.toFixed(3)} F${pt.feed}`, blockId);
+              addMove('cut', lead.in, z, pt.feed, blockId);
             }
             if (withTabs){
               emit(`(--- pasada con ${tabsEff.length} patillas ---)`, blockId);
-              emitCutWithTabs(ptsEff, isClosed, tool, z, tabsEff, cncState.tabs.height, blockId);
-              emitSimWithTabs(ptsEff, isClosed, z, tool.feed, cncState.tabs.height, tabsEff, blockId, addMove);
+              emitCutWithTabs(ptsEff, isClosed, pt, z, tabsEff, cncState.tabs.height, blockId);
+              emitSimWithTabs(ptsEff, isClosed, z, pt.feed, cncState.tabs.height, tabsEff, blockId, addMove);
             } else {
               for (let i = 1; i < passPts.length; i++){
-                emit(`G1 X${passPts[i].x.toFixed(3)} Y${passPts[i].y.toFixed(3)} F${tool.feed}`, blockId);
+                emit(`G1 X${passPts[i].x.toFixed(3)} Y${passPts[i].y.toFixed(3)} F${pt.feed}`, blockId);
               }
               if (isClosed){
                 const lastPt = passPts[passPts.length - 1];
                 if (Math.hypot(lastPt.x - f.x, lastPt.y - f.y) > 1e-3){
-                  emit(`G1 X${f.x.toFixed(3)} Y${f.y.toFixed(3)} F${tool.feed}`, blockId);
+                  emit(`G1 X${f.x.toFixed(3)} Y${f.y.toFixed(3)} F${pt.feed}`, blockId);
                 }
               }
               const contourPts = isClosed ? passPts.concat([passPts[0]]) : passPts;
-              addMove('cut', contourPts, z, tool.feed, blockId);
+              addMove('cut', contourPts, z, pt.feed, blockId);
             }
             if (lead){
-              for (let i = 1; i < lead.out.length; i++) emit(`G1 X${lead.out[i].x.toFixed(3)} Y${lead.out[i].y.toFixed(3)} F${tool.feed}`, blockId);
-              addMove('cut', lead.out, z, tool.feed, blockId);
+              for (let i = 1; i < lead.out.length; i++) emit(`G1 X${lead.out[i].x.toFixed(3)} Y${lead.out[i].y.toFixed(3)} F${pt.feed}`, blockId);
+              addMove('cut', lead.out, z, pt.feed, blockId);
             }
           }
           emit(`G0 Z${tool.retract.toFixed(3)}`, -1);
@@ -6238,10 +6386,12 @@ function buildCNCProgram(){
           addMove('rapid', [{x:lastX, y:lastY}, {x:startPt.x, y:startPt.y}], tool.safe, cncState.rapidXY, -1);
           for (let zPass = 0; zPass < passes; zPass++){
             const zLevel = -depths[zPass];
+            const pt = passTool(zPass);
             const forward = (zPass % 2 === 0);
             const entryBlock = ++blockId;
-            emit(`G1 Z${zLevel.toFixed(3)} F${tool.feedZ}`, entryBlock);
-            addMove('cut', [{x:lastX, y:lastY}], zLevel, tool.feedZ, entryBlock);
+            passRpm(pt, zPass, entryBlock);
+            emit(`G1 Z${zLevel.toFixed(3)} F${pt.feedZ}`, entryBlock);
+            addMove('cut', [{x:lastX, y:lastY}], zLevel, pt.feedZ, entryBlock);
             const ringOrder = forward ? offsets.map((_, i) => i) : offsets.map((_, i) => offsets.length - 1 - i);
             for (let k = 0; k < ringOrder.length; k++){
               const ri = ringOrder[k];
@@ -6259,14 +6409,14 @@ function buildCNCProgram(){
               const ringBlock = ++blockId;
               emit(`(Anillo ${ri+1}/${offsets.length} @ Z=${zLevel.toFixed(3)})`, ringBlock);
               if (Math.hypot(lastX - ringStart.x, lastY - ringStart.y) > 0.01){
-                emit(`G1 X${ringStart.x.toFixed(3)} Y${ringStart.y.toFixed(3)} F${tool.feed}`, ringBlock);
-                addMove('cut', [{x:lastX, y:lastY}, {x:ringStart.x, y:ringStart.y}], zLevel, tool.feed, ringBlock);
+                emit(`G1 X${ringStart.x.toFixed(3)} Y${ringStart.y.toFixed(3)} F${pt.feed}`, ringBlock);
+                addMove('cut', [{x:lastX, y:lastY}, {x:ringStart.x, y:ringStart.y}], zLevel, pt.feed, ringBlock);
               }
               for (let i = 1; i < ring.length; i++){
-                emit(`G1 X${ring[i].x.toFixed(3)} Y${ring[i].y.toFixed(3)} F${tool.feed}`, ringBlock);
+                emit(`G1 X${ring[i].x.toFixed(3)} Y${ring[i].y.toFixed(3)} F${pt.feed}`, ringBlock);
               }
-              emit(`G1 X${ringStart.x.toFixed(3)} Y${ringStart.y.toFixed(3)} F${tool.feed}`, ringBlock);
-              addMove('cut', ring.concat([ringStart]), zLevel, tool.feed, ringBlock);
+              emit(`G1 X${ringStart.x.toFixed(3)} Y${ringStart.y.toFixed(3)} F${pt.feed}`, ringBlock);
+              addMove('cut', ring.concat([ringStart]), zLevel, pt.feed, ringBlock);
             }
           }
           emit(`G0 Z${tool.safe.toFixed(3)}`, -1);
@@ -9457,7 +9607,7 @@ function printLegendHTML(){
     const adj = (op.type !== 'drill' && Math.abs(op.adjust || 0) > 1e-6) ? ` · aj. ${op.adjust > 0 ? '+' : ''}${f(op.adjust)}` : '';
     return `<tr><td class="c"><span class="sw" style="background:${PRINT_OP_COLORS[op.type] || '#888'}"></span>${i + 1}</td>
       <td>${OP_TYPE_ES[op.type] || op.type}</td><td>T${t.toolNumber} Ø${f(t.diam)}</td><td class="r">${f(depth)}</td>
-      <td>${pz}</td><td>${lado}${adj}</td><td class="r">${eff.feed} / ${eff.feedZ}</td><td class="r">${eff.rpm}</td>
+      <td>${pz}</td><td>${lado}${adj}</td><td class="r">${cncPassRangeTxt(op, eff, dd.length, 'feed')} / ${cncPassRangeTxt(op, eff, dd.length, 'feedZ')}</td><td class="r">${cncPassRangeTxt(op, eff, dd.length, 'rpm')}</td>
       <td class="r">${n}</td><td>${cncOrderAuto(op) ? 'auto' : 'manual'}</td></tr>`;
   }).join('');
   const used = [...new Set(ops.map(op => (getCNCToolById(op.toolId) || cncState.tools[0] || {}).id))].map(id => getCNCToolById(id)).filter(Boolean);
