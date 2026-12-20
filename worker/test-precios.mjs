@@ -32,6 +32,16 @@ for (const [nombre, panel, api, guardar, historial, campo] of [
   const h = await req(historial, 'POST', { password: PW });
   ok(h.json.historial.length === 1 && h.json.historial[0].despues[campo] === precios[campo] + 10, `${nombre}: historial`);
 }
+// Tarifa del cajón guardada antes de añadir los campos de la lámina (y con el antiguo pyl_m2): sigue valiendo
+{
+  const vieja = { eps_g_m3: 125, eps_m3: 95, osbInserto_ml: 1.2, perfilT_ml: 2.5, angulo_ml: 3, testero15_m2: 18, testero9_m2: 12,
+    manoObra_ml: 14, fijoUnidad: 25, pyl_m2: 6, coeficienteVenta: 1.6, recargoPersonalizada: 0, actualizado: '2026-12-19T10:00:00Z' };
+  const previa = kv.get('config:precios-cajon');
+  kv.set('config:precios-cajon', JSON.stringify(vieja));
+  const r = (await req('/api/precios-cajon')).json;
+  ok(r.origen === 'panel' && r.eps_g_m3 === 125 && r.lamina5_m2 === 13 && !('pyl_m2' in r), 'cajón: tarifa antigua + campos nuevos por defecto, sin pyl_m2');
+  kv.set('config:precios-cajon', previa);
+}
 // Los dos conjuntos no se pisan
 ok((await req('/api/precios')).json.precioFigura === 610 && (await req('/api/precios-cajon')).json.eps_g_m3 === 120, 'conjuntos independientes');
 // Secreto propio del cajón (opcional)

@@ -16,6 +16,14 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   const lineas = () => p.evaluate(() => PRESUPUESTADOR.lineas());
   ok(await p.isVisible('#lineas >> text=Todavía no hay líneas'), 'presupuesto vacío al empezar');
 
+  // La placa de yeso nunca se cobra (solo cálculo); la lámina acústica sí
+  const sinYeso = await p.evaluate(() => PRESUPUESTADOR.estado().pre.lineas.every(l => !/yeso/i.test(l.concepto)) && PRESUPUESTADOR.estado().cfg.pyl);
+  ok(sinYeso, 'placa de yeso marcada pero sin línea de precio');
+  const u0 = await p.evaluate(() => PRESUPUESTADOR.estado().pre.unidad);
+  await p.selectOption('#lamina', '4'); await p.waitForTimeout(300);
+  const lam = await p.evaluate(() => { const e = PRESUPUESTADOR.estado(); return { u: e.pre.unidad, l: e.pre.lineas.find(l => /Lámina acústica/.test(l.concepto)), pieza: e.sec.piezas.some(p => p.id === 'laminaAcustica') }; });
+  ok(lam.pieza && lam.l && lam.l.cant > 0.2 && lam.u > u0, `lámina acústica 4 mm: pieza + ${lam.l && lam.l.cant.toFixed(3)} m² · ${u0} → ${lam.u} €/ud`);
+  await p.selectOption('#lamina', '0'); await p.waitForTimeout(200);
   // Línea 1: catálogo 250/45
   await p.fill('#referencia', 'V-01 salón'); await p.fill('#cantidad', '3');
   await p.click('#btnAnadir'); await p.waitForTimeout(300);
@@ -88,6 +96,22 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   // DXF de una línea
   const [dl1] = await Promise.all([p.waitForEvent('download'), p.click('#lineas button[data-acc=dxf][data-i="2"]')]);
   await dl1.saveAs(out + '/' + dl1.suggestedFilename()); console.log('DXF línea:', dl1.suggestedFilename());
+
+  // Ventana y persiana (solo 3D)
+  ok(await p.isChecked('#ventana') && /cabe/.test(await p.textContent('#rolloInfo')), 'ventana activa: ' + (await p.textContent('#rolloInfo')).slice(0, 70));
+  const precioAntes = await p.evaluate(() => PRESUPUESTADOR.estado().pre.unidad);
+  await p.fill('#ventanaAlto', '3000'); await p.selectOption('#ventanaLama', 'pvc45'); await p.waitForTimeout(300);
+  ok(/NO CABE/.test(await p.textContent('#rolloInfo')) && precioAntes === await p.evaluate(() => PRESUPUESTADOR.estado().pre.unidad), 'persiana PVC de 3 m: aviso «no cabe» y precio sin cambios');
+  await p.locator('.visor-card').screenshot({ path: out + '/ventana.png' });
+  await p.fill('#ventanaAlto', '1200'); await p.selectOption('#ventanaLama', 'alu37'); await p.waitForTimeout(200);
+
+  // BIM (IFC4) de todas y de una línea
+  const [di] = await Promise.all([p.waitForEvent('download'), p.click('#btnIfcTodas')]);
+  const fifc = out + '/' + di.suggestedFilename(); await di.saveAs(fifc);
+  const ifc = fs.readFileSync(fifc, 'utf8');
+  ok(ifc.startsWith('ISO-10303-21;') && (ifc.match(/IFCELEMENTASSEMBLY\(/g) || []).length === 3 && ifc.includes("FILE_SCHEMA(('IFC4'))"), `IFC de todas: ${di.suggestedFilename()} · ${ifc.length} bytes`);
+  const [di1] = await Promise.all([p.waitForEvent('download'), p.click('#lineas button[data-acc=ifc][data-i="0"]')]);
+  await di1.saveAs(out + '/' + di1.suggestedFilename()); console.log('IFC línea:', di1.suggestedFilename());
 
   // Proyecto Aislantherm (.json)
   const [dj] = await Promise.all([p.waitForEvent('download'), p.click('#btnProyecto')]);

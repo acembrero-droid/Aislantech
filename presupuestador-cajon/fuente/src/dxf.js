@@ -11,6 +11,7 @@ const CAPAS = [
   ['OSB_INSERTO', 30, 'CONTINUOUS'],
   ['ACERO_PERFIL_T', 6, 'CONTINUOUS'],
   ['ACERO_ANGULO', 6, 'CONTINUOUS'],
+  ['LAMINA_ACUSTICA', 14, 'CONTINUOUS'],
   ['PYL_OBRA', 8, 'CONTINUOUS'],
   ['EJE_ROLLO', 4, 'DASHED'],
   ['COTAS', 2, 'CONTINUOUS'],
@@ -121,7 +122,7 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = '' } = {}) {
   }
   if (pyl && cfg.pyl) { // placa de yeso de obra sobre la cara interior
     const t = 12.5; w.linea('PYL_OBRA', 0, 0, -t, 0); w.linea('PYL_OBRA', -t, 0, -t, sec.H); w.linea('PYL_OBRA', -t, sec.H, 0, sec.H);
-    w.texto('TEXTO', -t / 2, sec.H / 2, 3, 'PYL 12,5 (obra)', true, 90);
+    w.texto('TEXTO', -t / 2, sec.H / 2, 3, 'PYL 12,5 (obra, solo cálculo)', true, 90);
   }
   const { cx, cy, r } = sec.rollo;
   w.circulo('EJE_ROLLO', cx, cy, r);
@@ -145,6 +146,7 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = '' } = {}) {
     `Longitud ${lt} mm (hueco ${cfg.ancho} + apoyos ${cfg.apoyoIzq} / ${cfg.apoyoDer}) · Testeros OSB ${cfg.testero} mm`,
     `${cfg.referencia ? 'Ref.: ' + cfg.referencia + ' · ' : ''}Unidades: mm · Escala 1:1 · ${cfg.fecha || ''}`,
   ];
+  if (sec.lamina && sec.lamina.espesor) lineas.splice(3, 0, `Lámina acústica de alta densidad ${sec.lamina.espesor} mm en la cara de la pared interior (lado del rollo)`);
   if (!sec.catalogo) lineas.push('CONFIGURACIÓN PERSONALIZADA - pendiente de revisión técnica');
   lineas.forEach((t, i) => w.texto('TEXTO', 0, -40 - i * 7, 4, t));
 }

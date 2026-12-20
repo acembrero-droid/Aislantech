@@ -1,7 +1,7 @@
 // Vista 2D de la sección (SVG) con cotas principales. Misma geometría que el DXF.
 import { teselar } from './geometria.js';
 
-const RELLENO = { EPS: '#e4e7ea', OSB: '#d8b43a', ACERO: '#6f7b86' };
+const RELLENO = { EPS: '#e4e7ea', OSB: '#d8b43a', ACERO: '#6f7b86', ACUSTICA: '#5d4037' };
 const n = v => (Number.isInteger(v) ? v : +v.toFixed(1)).toString().replace('.', ',');
 
 export function svgSeccion(sec, cfg) {

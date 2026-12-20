@@ -1,8 +1,10 @@
-import { seccion, OPCIONES, combinacionValida, H0, LIMITES_PERSONALIZADA } from './geometria.js';
+import { seccion, OPCIONES, combinacionValida, H0, LIMITES_PERSONALIZADA, LAMINA_ESPESORES } from './geometria.js';
 import { dxfSeccion, dxfVarias, aBytes } from './dxf.js';
+import { ifcCajones } from './ifc.js';
 import { presupuesto, totalPresupuesto, validar, material } from './precio.js';
 import { svgSeccion } from './svg.js';
 import { Visor3D } from './vista3d.js';
+import { LAMAS, VENTANA_POR_DEFECTO, LIMITES_VENTANA, enrollado } from './ventana.js';
 import { modeloTermico, parametrosSolver, calcular, resumen, pintarCampo, proyectoAislantherm, CAMARA, VERSION_NUCLEO } from './termico.js';
 
 const TAR = window.AISLANTECH_TARIFAS;
@@ -20,9 +22,10 @@ const URL_AISLANTHERM = '../Aislantherm%20v2.html?importar=presupuestador';
 const fechaHoy = () => new Date().toLocaleDateString('es-ES');
 
 // =========================== ESTADO ===========================
-const CLAVES = ['ancho', 'apoyoIzq', 'apoyoDer', 'personalizada', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'referencia'];
+const CLAVES = ['ancho', 'apoyoIzq', 'apoyoDer', 'personalizada', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'lamina', 'referencia'];
 const BOOL = ['personalizada', 'pyl'], TEXTO = ['referencia', 'material', 'camara'];
-const defecto = () => ({ ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
+const defecto = () => ({ lamina: 0, ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
+const LAMINA = TAR.laminaAcustica = { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, precio_m2: {}, ...(TAR.laminaAcustica || {}) };
 let cfg = leerHash() || defecto();
 let lineas = [];        // [{ id, cfg, termico }]
 let editando = null;    // índice de la línea en edición o null
@@ -34,6 +37,11 @@ const guardar = () => { try { localStorage.setItem(CLAVE_LS, JSON.stringify({ li
 const CLAVE_OBRA = 'aislantech.presupuestador.cajon.obra';
 let obra = { muro: 300, holgura: 20, canto: 250, ...(TAR.obra || {}) };
 try { Object.assign(obra, JSON.parse(localStorage.getItem(CLAVE_OBRA)) || {}); } catch { /* sin almacenamiento */ }
+// Ventana y persiana de referencia (simulación en el 3D)
+const CLAVE_VENTANA = 'aislantech.presupuestador.cajon.ventana';
+let ventana = { ...VENTANA_POR_DEFECTO, ...(TAR.ventana || {}) };
+try { Object.assign(ventana, JSON.parse(localStorage.getItem(CLAVE_VENTANA)) || {}); } catch { /* sin almacenamiento */ }
+const guardarVentana = () => { try { localStorage.setItem(CLAVE_VENTANA, JSON.stringify(ventana)); } catch { /* cuota */ } };
 
 function leerHash() {
   if (!location.hash.slice(1)) return null;
@@ -55,6 +63,7 @@ tarjetas('optP', 'P', OPCIONES.P, v => `<b>${v} mm</b><small>profundidad</small>
 tarjetas('optL', 'L', OPCIONES.L, v => `<b>${v} mm</b><small class="diam"></small>`);
 tarjetas('optT', 'testero', OPCIONES.testero, v => `<b>OSB ${v} mm</b><small>${v === 15 ? 'estándar' : 'reducido'}</small>`);
 $('material').innerHTML = (TAR.materiales || []).map(m => `<option value="${esc(m.id)}">${esc(m.nombre)} · λ ${num(m.lambda, 3)}</option>`).join('');
+$('lamina').innerHTML = '<option value="0">Sin lámina</option>' + LAMINA_ESPESORES.map(e => `<option value="${e}">${e} mm</option>`).join('');
 $('camara').innerHTML = Object.entries(CAMARA).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
 const LIM = LIMITES_PERSONALIZADA;
 $('limitesPer').textContent = `Profundidad ${LIM.P[0]}–${LIM.P[1]} mm · pared interior ${LIM.L[0]}–${LIM.L[1]} mm · altura ${LIM.H[0]}–${LIM.H[1]} mm. Cámara del rollo Ø = profundidad − pared interior − 15 mm (mínimo 100 mm).`;
@@ -62,6 +71,7 @@ $('limitesPer').textContent = `Profundidad ${LIM.P[0]}–${LIM.P[1]} mm · pared
 function volcarFormulario() {
   for (const k of ['ancho', 'apoyoIzq', 'apoyoDer', 'cantidad', 'referencia', 'material', 'camara']) $(k).value = cfg[k] ?? '';
   $('pyl').checked = !!cfg.pyl;
+  $('lamina').value = String(cfg.lamina || 0);
   document.querySelector(`input[name="tipoSec"][value="${cfg.personalizada ? 'per' : 'cat'}"]`).checked = true;
   $('Pp').value = cfg.P; $('Lp').value = cfg.L; $('Hp').value = cfg.H;
   for (const n of ['P', 'L', 'testero']) document.querySelectorAll(`input[name="${n}"]`).forEach(r => { r.checked = Number(r.value) === cfg[n]; });
@@ -77,7 +87,7 @@ function leerFormulario() {
   const radio = n => Number(document.querySelector(`input[name="${n}"]:checked`)?.value);
   cfg = {
     ancho: v('ancho'), apoyoIzq: v('apoyoIzq'), apoyoDer: v('apoyoDer'), cantidad: v('cantidad'),
-    referencia: $('referencia').value.trim(), pyl: $('pyl').checked, material: $('material').value, camara: $('camara').value,
+    referencia: $('referencia').value.trim(), pyl: $('pyl').checked, lamina: Number($('lamina').value) || 0, material: $('material').value, camara: $('camara').value,
     personalizada: per, testero: radio('testero'),
     P: per ? v('Pp') : radio('P'), L: per ? v('Lp') : radio('L'), H: per ? v('Hp') : H0,
   };
@@ -85,8 +95,8 @@ function leerFormulario() {
 
 // =========================== CÁLCULO TÉRMICO ===========================
 const lambdaDe = c => material(TAR, c.material).lambda;
-const claveTermica = c => [c.P, c.L, c.H, lambdaDe(c), c.pyl ? 1 : 0, c.camara, TERM.ti, TERM.te, TERM.resolucion].join('|');
-function modeloDe(c) { const m = material(TAR, c.material); return modeloTermico(seccion(c), { mat: { nombre: m.nombre, lambda: m.lambda }, pyl: c.pyl, camara: c.camara }); }
+const claveTermica = c => [c.P, c.L, c.H, lambdaDe(c), c.pyl ? 1 : 0, c.lamina || 0, c.lamina ? LAMINA.lambda : '', c.camara, TERM.ti, TERM.te, TERM.resolucion].join('|');
+function modeloDe(c) { const m = material(TAR, c.material); return modeloTermico(seccion(c), { mat: { nombre: m.nombre, lambda: m.lambda }, pyl: c.pyl, camara: c.camara, lamina: LAMINA }); }
 
 async function termica(c, alProgreso) {
   const k = claveTermica(c);
@@ -166,7 +176,7 @@ function actualizar({ reencuadrar = false } = {}) {
   $('errores').hidden = !errores.length;
   $('errores').innerHTML = errores.length ? '<b>Revisa:</b><ul>' + errores.map(e => `<li>${esc(e)}</li>`).join('') + '</ul>' : '';
   document.body.classList.toggle('invalido', errores.length > 0);
-  $('btnDxf').disabled = $('btnAnadir').disabled = errores.length > 0;
+  $('btnDxf').disabled = $('btnIfc').disabled = $('btnAnadir').disabled = errores.length > 0;
   if (errores.length) { ultimo = null; $('precioLinea').textContent = ''; pintarTermico(); return; }
 
   const sec = seccion(cfg);
@@ -174,8 +184,9 @@ function actualizar({ reencuadrar = false } = {}) {
   ultimo = { sec, pre, cfg: { ...cfg } };
   const clave = `${pre.medidas.longitud}|${sec.P}|${sec.H}`;
   if (clave !== actualizar.clave) { reencuadrar = true; actualizar.clave = clave; }
-  visor.construir(sec, cfg, { pyl: cfg.pyl, muro: $('muro').checked, obra, reencuadrar, corte: $('corte').checked, posCorte: $('posCorte').value / 100 });
+  visor.construir(sec, cfg, { pyl: cfg.pyl, muro: $('muro').checked, obra, ventana, reencuadrar, corte: $('corte').checked, posCorte: $('posCorte').value / 100 });
   if (reencuadrar && $('corte').checked) visor.encuadrarCorte();
+  pintarRollo(sec);
   $('seccion').innerHTML = svgSeccion(sec, cfg);
   $('precioLinea').innerHTML = `${sec.catalogo ? '' : '<span class="badge">Personalizada</span> '}Precio de esta línea: <b>${eur(pre.unidad)}</b> /ud × ${pre.cantidad} = <b>${eur(pre.base)}</b> + IVA`;
   pintarDatos(sec, pre);
@@ -196,7 +207,8 @@ function pintarDatos(sec, p) {
     ['Material', `${mat.nombre} · λ ${num(mat.lambda, 3)} W/(m·K)`],
     ['Testeros', `2 × OSB ${c.testero} mm`],
     ['Volumen de EPS', `${num(m.volEPS, 4)} m³`],
-    ['Cara interior', c.pyl ? 'placa de yeso laminado 12,5 mm (obra)' : 'sin placa'],
+    ['Lámina acústica (cara del rollo, pared interior)', c.lamina ? `${esc(LAMINA.nombre)} ${c.lamina} mm · ${num(m.m2Lamina, 3)} m² · λ ${num(LAMINA.lambda, 3)}` : 'sin lámina'],
+    ['Cara interior', c.pyl ? 'placa de yeso laminado 12,5 mm (obra; solo para el cálculo, no se suministra)' : 'sin placa'],
   ];
   $('datos').innerHTML = filas.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
 }
@@ -204,7 +216,7 @@ function pintarDatos(sec, p) {
 function descripcion(c) {
   const mat = material(TAR, c.material);
   return `${c.personalizada ? '<span class="badge">Personalizada</span> ' : ''}P ${num(c.P, 1)} · H ${num(c.H, 1)} · pared int. ${num(c.L, 1)} mm<br>
-    <small>L ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm (hueco ${c.ancho} + ${c.apoyoIzq}/${c.apoyoDer}) · ${esc(mat.nombre)} · testeros ${c.testero} mm${c.pyl ? ' · PYL' : ''}</small>`;
+    <small>L ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm (hueco ${c.ancho} + ${c.apoyoIzq}/${c.apoyoDer}) · ${esc(mat.nombre)} · testeros ${c.testero} mm${c.lamina ? ` · lámina acústica ${c.lamina} mm` : ''}${c.pyl ? ' · PYL (cálculo)' : ''}</small>`;
 }
 function calcLinea(l) {
   try { const sec = seccion(l.cfg); return { sec, pre: presupuesto(sec, l.cfg, TAR), err: validar(l.cfg, TAR.limites) }; }
@@ -212,7 +224,7 @@ function calcLinea(l) {
 }
 function pintarLineas() {
   $('nLineas').textContent = lineas.length ? `${lineas.length} línea${lineas.length > 1 ? 's' : ''}` : '';
-  ['btnTermTodas', 'btnDxfTodas', 'btnAislanthermTodas', 'btnImprimir', 'btnExportar', 'btnVaciar'].forEach(b => { $(b).disabled = !lineas.length; });
+  ['btnTermTodas', 'btnDxfTodas', 'btnIfcTodas', 'btnAislanthermTodas', 'btnImprimir', 'btnExportar', 'btnVaciar'].forEach(b => { $(b).disabled = !lineas.length; });
   if (!lineas.length) { $('lineas').innerHTML = '<p class="note">Todavía no hay líneas. Configura un cajón y pulsa «Añadir al presupuesto». Puedes añadir tantas como ventanas tenga la obra.</p>'; return; }
   const bases = [];
   let h = `<div class="tabla-scroll"><table class="t lineas"><tr><th>#</th><th>Referencia</th><th>Configuración</th><th>Térmica</th><th class="r">Cant.</th><th class="r">Precio ud.</th><th class="r">Importe</th><th></th></tr>`;
@@ -223,7 +235,7 @@ function pintarLineas() {
     const term = s ? `<span class="${s.cumpleFRsi ? '' : 'ko'}">U ${dec(s.U, 3)}<br>f<sub>Rsi</sub> ${dec(s.fRsi, 3)}</span>` : `<button class="btn btn-out btn-xs" data-acc="term" data-i="${i}" type="button">Calcular</button>`;
     h += `<tr class="${editando === i ? 'editando' : ''}"><td>${i + 1}</td><td>${esc(l.cfg.referencia) || '—'}</td><td>${descripcion(l.cfg)}${err.length ? `<div class="ko">${esc(err.join(' · '))}</div>` : ''}</td>
       <td class="term">${term}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${pre ? eur(pre.unidad) : '—'}</td><td class="r"><b>${pre ? eur(pre.base) : '—'}</b></td>
-      <td class="acc"><button class="btn btn-out btn-xs" data-acc="editar" data-i="${i}" type="button">Editar</button><button class="btn btn-out btn-xs" data-acc="dup" data-i="${i}" type="button">Duplicar</button><button class="btn btn-out btn-xs" data-acc="dxf" data-i="${i}" type="button">DXF</button><button class="btn btn-out btn-xs" data-acc="informe" data-i="${i}" type="button">Informe</button><button class="btn btn-out btn-xs del" data-acc="borrar" data-i="${i}" type="button" aria-label="Eliminar línea ${i + 1}">✕</button></td></tr>`;
+      <td class="acc"><button class="btn btn-out btn-xs" data-acc="editar" data-i="${i}" type="button">Editar</button><button class="btn btn-out btn-xs" data-acc="dup" data-i="${i}" type="button">Duplicar</button><button class="btn btn-out btn-xs" data-acc="dxf" data-i="${i}" type="button">DXF</button><button class="btn btn-out btn-xs" data-acc="ifc" data-i="${i}" type="button">BIM</button><button class="btn btn-out btn-xs" data-acc="informe" data-i="${i}" type="button">Informe</button><button class="btn btn-out btn-xs del" data-acc="borrar" data-i="${i}" type="button" aria-label="Eliminar línea ${i + 1}">✕</button></td></tr>`;
   });
   const T = totalPresupuesto(bases, TAR);
   h += `<tr class="subt"><td colspan="6">Base imponible</td><td class="r">${eur(T.base)}</td><td></td></tr>
@@ -259,6 +271,7 @@ $('lineas').addEventListener('click', async e => {
     lineas.splice(i, 1); if (editando === i) salirEdicion(); else if (editando !== null && editando > i) editando--; guardar(); pintarLineas();
   }
   else if (b.dataset.acc === 'dxf') descargarDxf([{ cfg: l.cfg, titulo: `Línea ${i + 1}` }]);
+  else if (b.dataset.acc === 'ifc') descargarIfc([{ cfg: l.cfg, titulo: `Línea ${i + 1}` }]);
   else if (b.dataset.acc === 'term') { b.disabled = true; b.textContent = '…'; try { await termica(l.cfg); } catch (er) { aviso('Error: ' + er.message); } pintarLineas(); pintarTermico(); }
   else if (b.dataset.acc === 'informe') informe(l.cfg, `Línea ${i + 1}`);
 });
@@ -292,6 +305,21 @@ function descargarDxf(items) {
   } else { txt = dxfVarias(lista); nombre = `presupuesto_cajon_tunel_${lista.length}_lineas.dxf`; }
   descargar(nombre, aBytes(txt), 'application/dxf');
   aviso(`DXF descargado: ${nombre}`);
+}
+
+// =========================== BIM (IFC4) ===========================
+function descargarIfc(items) {
+  const lista = items.map(({ cfg: c, titulo }) => {
+    const sec = seccion(c), m = material(TAR, c.material);
+    return { sec, cfg: c, pre: presupuesto(sec, c, TAR), termico: resumenGuardado(c), titulo, matEPS: { nombre: m.nombre, lambda: m.lambda }, lamina: LAMINA };
+  });
+  const sinTermica = lista.filter(x => !x.termico).length;
+  const c0 = lista[0].cfg, s0 = lista[0].sec;
+  const nombre = lista.length === 1
+    ? `cajon_tunel_P${s0.P}_L${s0.L}_H${s0.H}_${c0.ancho + c0.apoyoIzq + c0.apoyoDer}mm${c0.referencia ? '_' + slug(c0.referencia) : ''}${lista[0].titulo ? '_' + slug(lista[0].titulo) : ''}.ifc`
+    : `presupuesto_cajon_tunel_${lista.length}_lineas.ifc`;
+  descargar(nombre, ifcCajones(lista, { nombreArchivo: nombre, condiciones: TERM, nucleo: VERSION_NUCLEO }), 'application/x-step');
+  aviso(`BIM descargado: ${nombre}${sinTermica ? ` · ${sinTermica === 1 && lista.length === 1 ? 'sin' : sinTermica + ' sin'} resultados térmicos (calcula antes para incluirlos)` : ''}`);
 }
 
 // =========================== AISLANTHERM ===========================
@@ -388,6 +416,8 @@ $('form').addEventListener('submit', e => e.preventDefault());
 $('btnAnadir').addEventListener('click', anadirOGuardar);
 $('btnCancelar').addEventListener('click', () => { salirEdicion(); cfg = defecto(); volcarFormulario(); actualizar({ reencuadrar: true }); });
 $('btnDxf').addEventListener('click', () => ultimo && descargarDxf([{ cfg: ultimo.cfg }]));
+$('btnIfc').addEventListener('click', () => ultimo && descargarIfc([{ cfg: ultimo.cfg }]));
+$('btnIfcTodas').addEventListener('click', () => descargarIfc(lineas.map((l, i) => ({ cfg: l.cfg, titulo: `Línea ${i + 1}` }))));
 $('btnTermico').addEventListener('click', calcularEditor);
 $('btnInforme').addEventListener('click', () => ultimo && informe(ultimo.cfg, editando !== null ? `Línea ${editando + 1}` : 'Configuración en edición'));
 $('btnAislantherm').addEventListener('click', () => ultimo && abrirAislantherm([{ cfg: ultimo.cfg }]));
@@ -422,6 +452,26 @@ for (const [id, [k, min, max]] of Object.entries(OBRA_CAMPOS)) {
     actualizar();
   });
 }
+// --- Ventana y persiana (simulación) ---
+$('ventanaLama').innerHTML = Object.entries(LAMAS).map(([k, l]) => `<option value="${k}">${esc(l.nombre)}</option>`).join('');
+$('ventana').checked = ventana.on; $('ventanaAlto').value = ventana.alto; $('ventanaLama').value = ventana.lama;
+$('ventanaCierre').value = Math.round(ventana.cierre * 100);
+function pintarRollo(sec) {
+  $('ventanaFila').classList.toggle('off', !ventana.on);
+  $('ventanaCierreTxt').textContent = `${Math.round(ventana.cierre * 100)} %`;
+  const { D, Dmax } = enrollado(ventana), cabe = Dmax <= sec.rollo.D;
+  $('rolloInfo').className = 'obra-info' + (cabe ? '' : ' ko');
+  $('rolloInfo').textContent = `Persiana subida: rollo Ø ≈ ${num(Dmax)} mm en cámara Ø ${num(sec.rollo.D, 1)} mm${cabe ? ' · cabe' : ' · NO CABE'} (ahora Ø ≈ ${num(D)} mm). Estimación orientativa: confirma con la tabla del fabricante de la persiana.`;
+}
+function cambiarVentana() {
+  const alto = Number($('ventanaAlto').value);
+  if (Number.isFinite(alto) && alto >= LIMITES_VENTANA.alto[0] && alto <= LIMITES_VENTANA.alto[1]) ventana.alto = alto;
+  ventana.on = $('ventana').checked; ventana.lama = $('ventanaLama').value; ventana.cierre = Number($('ventanaCierre').value) / 100;
+  guardarVentana(); actualizar();
+}
+for (const id of ['ventanaAlto', 'ventanaCierre']) $(id).addEventListener('input', cambiarVentana);
+$('ventanaLama').addEventListener('change', cambiarVentana);
+$('ventana').addEventListener('change', () => { cambiarVentana(); if (!$('corte').checked) visor.encuadrar(); });
 const marcarObra = () => $('obraFila').classList.toggle('off', !$('muro').checked);
 $('muro').addEventListener('change', marcarObra);
 
@@ -437,9 +487,11 @@ async function cargarPreciosServidor() {
     const n = v => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
     const mats = { eps_g: n(p.eps_g_m3), eps: n(p.eps_m3) };
     for (const m of TAR.materiales || []) if (mats[m.id] !== undefined) m.precio_m3 = mats[m.id];
-    for (const k of ['osbInserto_ml', 'perfilT_ml', 'angulo_ml', 'manoObra_ml', 'fijoUnidad', 'pyl_m2', 'coeficienteVenta', 'recargoPersonalizada'])
+    for (const k of ['osbInserto_ml', 'perfilT_ml', 'angulo_ml', 'manoObra_ml', 'fijoUnidad', 'coeficienteVenta', 'recargoPersonalizada'])
       if (n(p[k]) !== undefined) TAR[k] = p[k];
     TAR.testero_m2 = { ...TAR.testero_m2, ...(n(p.testero15_m2) !== undefined ? { 15: p.testero15_m2 } : {}), ...(n(p.testero9_m2) !== undefined ? { 9: p.testero9_m2 } : {}) };
+    const pl = {}; for (const e of LAMINA_ESPESORES) if (n(p[`lamina${e}_m2`]) !== undefined) pl[e] = p[`lamina${e}_m2`];
+    LAMINA.precio_m2 = { ...LAMINA.precio_m2, ...pl };
     TAR.ejemplo = false;
     TAR.origenPrecios = 'Tarifa vigente' + (p.actualizado ? ` (actualizada el ${new Date(p.actualizado).toLocaleDateString('es-ES')}).` : '.');
   } catch (e) { console.warn('Precios del servidor no disponibles; se usa config/tarifas.js:', e.message); }

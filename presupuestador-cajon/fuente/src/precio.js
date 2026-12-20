@@ -20,7 +20,7 @@ export function medir(sec, cfg) {
     mlPerfiles: (lt + lInt) / 1000,
     mlAngulo: (lt + 2 * sec.H) / 1000,                               // arista superior exterior + 2 aristas verticales
     m2Testeros: 2 * Atest / 1e6,
-    m2Pyl: cfg.pyl ? lt * sec.H / 1e6 : 0,
+    m2Lamina: sec.lamina && sec.lamina.espesor ? sec.lamina.desarrollo * lInt / 1e6 : 0,   // cara de la pared interior entre testeros
     areaSeccion: { ...A, testero: Atest },
   };
 }
@@ -37,7 +37,11 @@ export function presupuesto(sec, cfg, tar) {
   add(`Testeros OSB ${cfg.testero} mm (2 uds.)`, m.m2Testeros, 'm²', tar.testero_m2[cfg.testero]);
   add('Corte CNC y montaje', m.longitud / 1000, 'm', tar.manoObra_ml);
   add('Preparación de pedido', 1, 'ud', tar.fijoUnidad);
-  if (cfg.pyl && tar.incluirPyl) add('Placa de yeso laminado 12,5 mm', m.m2Pyl, 'm²', tar.pyl_m2);
+  if (m.m2Lamina > 0) {
+    const la = tar.laminaAcustica || {}, e = sec.lamina.espesor;
+    add(`${la.nombre || 'Lámina acústica de alta densidad'} ${e} mm`, m.m2Lamina, 'm²', (la.precio_m2 || {})[e] ?? 0);
+  }
+  // La placa de yeso NO se suministra ni se cobra: solo entra en el cálculo térmico.
   const coste = lineas.reduce((s, l) => s + l.importe, 0);
   const recargo = !sec.catalogo && tar.recargoPersonalizada > 0 ? tar.recargoPersonalizada : 0;
   const unidad = redondear(coste * tar.coeficienteVenta * (1 + recargo));

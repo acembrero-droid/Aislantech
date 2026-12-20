@@ -15,7 +15,7 @@ window.AISLANTECH_TARIFAS = {
 
   // PRECIOS DESDE EL PANEL https://pagos.aislantech.es/admin/cajon (Worker aislantech-payment, secreto ADMIN_PASSWORD).
   // Si el panel tiene una tarifa guardada, sustituye a los PRECIOS de este archivo (materiales €/m³, €/m, €/m²,
-  // coeficiente y recargo) y se oculta el aviso de «tarifa de ejemplo». λ, límites, IVA e incluirPyl se quedan aquí.
+  // coeficiente y recargo) y se oculta el aviso de «tarifa de ejemplo». λ, límites e IVA se quedan aquí.
   // Si el Worker no responde, se usan los precios de este archivo.
   servidorPrecios: 'https://aislantech-payment.a-cembrero.workers.dev/api/precios-cajon',
 
@@ -33,8 +33,12 @@ window.AISLANTECH_TARIFAS = {
   testero_m2: { 15: 18, 9: 12 },    // €/m² de tablero OSB para testeros, según espesor
   manoObra_ml: 14,                  // €/m de corte CNC y montaje
   fijoUnidad: 25,                   // € fijos por cajón (preparación, embalaje)
-  incluirPyl: false,                // false: la placa de yeso es de obra y no se cobra
-  pyl_m2: 6,                        // €/m² si incluirPyl = true
+  // La placa de yeso laminado NO se cobra nunca: es de obra y solo entra en el cálculo térmico.
+
+  // Lámina acústica de alta densidad, pegada en la cara de la pared interior que da al rollo (opcional).
+  // Se cobra por m² de cara desarrollada (de la base a la tapa) × longitud entre testeros.
+  // λ PROVISIONAL: sustituir por el λ de la ficha técnica de la lámina que uséis.
+  laminaAcustica: { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, precio_m2: { 3: 9, 4: 11, 5: 13 } },
 
   coeficienteVenta: 1.6,            // PVP unitario = coste × coeficiente
   recargoPersonalizada: 0,          // fracción sobre el PVP de las líneas con medidas personalizadas (ej. 0.10 = 10 %)
@@ -48,7 +52,7 @@ window.AISLANTECH_TARIFAS = {
 
   // Valores con los que se abre la página
   porDefecto: { ancho: 1000, apoyoIzq: 80, apoyoDer: 80, personalizada: false, P: 250, L: 45, H: 230, testero: 15,
-    material: 'eps_g', camara: 'cav_vent', cantidad: 1, pyl: true, muro: true },
+    material: 'eps_g', camara: 'cav_vent', cantidad: 1, pyl: true, lamina: 0, muro: true },
 
   // Obra de referencia que se dibuja en el 3D (no entra en el cálculo térmico ni en el precio)
   obra: { muro: 300, holgura: 20, canto: 250 },

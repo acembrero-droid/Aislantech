@@ -74,7 +74,9 @@ export function esCatalogo({ P, L, H = H0 }) { return OPCIONES.P.includes(P) && 
 // Límites de las medidas personalizadas y comprobación de que las reglas del boceto siguen
 // produciendo una sección coherente (no sustituye a la revisión técnica en CAD).
 export const LIMITES_PERSONALIZADA = { P: [180, 400], L: [20, 100], H: [200, 350] };
-export function validarGeometria({ P, L, H = H0 }) {
+// Junto al pie del perfil T (x = 24) debe quedar EPS entre el perfil y la lámina.
+export const EPS_MIN_PIE_LAMINA = 2;
+export function validarGeometria({ P, L, H = H0, lamina = 0 }) {
   const e = [], LIM = LIMITES_PERSONALIZADA;
   for (const [k, v, n] of [['P', P, 'Profundidad'], ['L', L, 'Pared interior'], ['H', H, 'Altura']])
     if (!Number.isFinite(v) || v < LIM[k][0] || v > LIM[k][1]) e.push(`${n}: entre ${LIM[k][0]} y ${LIM[k][1]} mm`);
@@ -89,11 +91,20 @@ export function validarGeometria({ P, L, H = H0 }) {
       if (cy + r * Math.sin(th) <= 21) e.push('Geometría no válida: la cara de la pared no sube hacia la cámara. Aumenta la altura.');
     }
   }
+  const eL = Number(lamina) || 0;
+  if (eL > 0 && a - eL - 24 < EPS_MIN_PIE_LAMINA)
+    e.push(`Lámina acústica de ${eL} mm: con pared interior de ${L} mm no queda EPS junto al perfil T. Usa una pared interior ≥ ${15 + eL + EPS_MIN_PIE_LAMINA} mm o una lámina más fina.`);
   return e;
 }
 
-export function seccion({ P, L, H = H0 }) {
-  const err = validarGeometria({ P, L, H });
+// Lámina acústica de alta densidad (opcional) en la cara de la pared interior que da a la cámara del rollo.
+export const LAMINA_ESPESORES = [3, 4, 5];
+// Piezas que van entre los dos testeros (el resto ocupa toda la longitud del cajón).
+export const ENTRE_TESTEROS = ['paredInt', 'tapa', 'perfilTInt', 'laminaAcustica'];
+
+export function seccion({ P, L, H = H0, lamina: espLamina = 0 }) {
+  const err = validarGeometria({ P, L, H, lamina: espLamina });
+  const e = LAMINA_ESPESORES.includes(Number(espLamina)) ? Number(espLamina) : 0;
   if (err.length) throw new Error(err.join(' · '));
   const a = L + 9, b = P - 24;                 // caras interiores de las paredes
   const r = (P - L - 15) / 2, cx = L + r, cy = H - 22 - r;
@@ -142,10 +153,32 @@ export function seccion({ P, L, H = H0 }) {
   };
   const ranuraClip = (s) => [[10.7, 1], [10.7, 28.1], [8.35, 28.1], [8.35, 39.5], [15.65, 39.5], [15.65, 28.1], [13.3, 28.1], [13.3, 1]].map(([x, y]) => [s(x), y]);
 
+  // --- Lámina acústica: banda de espesor e pegada a la cara de la pared interior, de la base (y = 0) a la cara
+  // inferior de la tapa (y = yTapa). El EPS se rebaja e mm (desfase de la cara hacia el interior) para que la
+  // cámara del rollo conserve su diámetro.
+  let lamina = null, caraEPS = null, desarrollo = 0;
+  if (e > 0) {
+    const ux = Math.cos(thT - Math.PI / 2), uy = Math.sin(thT - Math.PI / 2);    // dirección de la tangente (hacia arriba)
+    const Tq = [cx + (r + e) * Math.cos(thT), cy + (r + e) * Math.sin(thT)];     // tangencia desplazada (círculo r + e)
+    const k = (a - e - Tq[0]) / ux, Qe = [a - e, Tq[1] + k * uy];               // corte con x = a − e
+    const thSe = Math.acos((a - e - cx) / (r + e));
+    const ySe = cy + (r + e) * Math.sin(thSe), yS = cy + r * Math.sin(thS);
+    if (!(Qe[1] > 0 && Qe[1] < Tq[1] && ySe < yTapa && yS < yTapa)) throw new Error('Lámina acústica: geometría no válida para esta sección');
+    // contorno de la lámina: cara de la cámara subiendo, cara del EPS bajando
+    lamina = new Trazo(a - e, 0).L(a, 0).L(a, 20).L(cx + r * Math.cos(thT), cy + r * Math.sin(thT)).A(cx, cy, r, thS, false)
+      .L(a, yTapa).L(a - e, yTapa).L(a - e, ySe).A(cx, cy, r + e, thT, true).L(...Qe).cerrar();
+    // cara del EPS (subiendo) que sustituye al tramo (a,0) -> (a, Hg − y1) de la cara interior
+    desarrollo = 20 + Math.hypot(cx + r * Math.cos(thT) - a, cy + r * Math.sin(thT) - 20) + r * Math.abs(barrido({ t: 'A', a0: thT, a1: thS, ccw: false }))
+      + (yTapa - yS);
+    caraEPS = new Trazo(a - e, 0).L(...Qe).L(...Tq).A(cx, cy, r + e, thSe, false).L(a - e, yTapa).L(a, yTapa).L(a, Hg - RAN.y1).segs;
+  }
+
   // --- Pared interior (EPS) ---
   const pi = new Trazo(0, H - 40.5).L(0, 1);
   ranuraClip(x => x).forEach(p => pi.L(...p));
-  pi.L(24, 1).L(24, 0).L(a, 0).L(a, 20).S(caraInt).L(a, H).L(9.5, H).L(9.5, H - 40.5);
+  pi.L(24, 1).L(24, 0);
+  if (e > 0) pi.S(caraEPS).S(ranura); else pi.L(a, 0).L(a, 20).S(caraInt);
+  pi.L(a, H).L(9.5, H).L(9.5, H - 40.5);
   const paredInt = pi.cerrar();
 
   // --- Pared exterior (EPS): simétrica de la cara interior respecto al eje del rollo ---
@@ -181,6 +214,7 @@ export function seccion({ P, L, H = H0 }) {
     { id: 'inserto', nombre: 'Inserto superior OSB 9 × 40', material: 'OSB', capa: 'OSB_INSERTO', contorno: rect(0, H - 40, 9, H) },
     { id: 'perfilTInt', nombre: 'Perfil T acero galvanizado 0,5 mm · lado interior', material: 'ACERO', capa: 'ACERO_PERFIL_T', contorno: clip(x => x), islas: [rect(9, 28.75, 15, 38.85)], alojamiento: true },
     { id: 'perfilTExt', nombre: 'Perfil T acero galvanizado 0,5 mm · lado exterior', material: 'ACERO', capa: 'ACERO_PERFIL_T', contorno: clip(x => P - x), islas: [rect(P - 15, 28.75, P - 9, 38.85)], alojamiento: true },
+    ...(lamina ? [{ id: 'laminaAcustica', nombre: `Lámina acústica de alta densidad ${e} mm`, material: 'ACUSTICA', capa: 'LAMINA_ACUSTICA', contorno: lamina, espesor: e }] : []),
     { id: 'angulo', nombre: `Ángulo de refuerzo ${ANG.lado} × ${ANG.lado} acero galvanizado ${ANG.e} mm`, material: 'ACERO', capa: 'ACERO_ANGULO', contorno: angulo },
   ];
   // --- Regiones de aire para el cálculo térmico (no son piezas) ---
@@ -204,7 +238,7 @@ export function seccion({ P, L, H = H0 }) {
     rect(P - 1, H - 30, P, H - la),
     rect(9, H - 40.5, 9.5, H), rect(0, H - 40.5, 9, H - 40),   // alrededor del inserto OSB
   ];
-  return { P, L, H, a, b, rollo: { cx, cy, r, D: 2 * r }, piezas, testero, abertura: { x0: a, x1: b }, aire: { camara, holguras },
+  return { P, L, H, a, b, rollo: { cx, cy, r, D: 2 * r }, piezas, testero, abertura: { x0: a, x1: b }, aire: { camara, holguras }, lamina: { espesor: e, desarrollo },
     catalogo: esCatalogo({ P, L, H }) };
 }
 
