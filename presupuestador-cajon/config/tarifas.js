@@ -38,7 +38,11 @@ window.AISLANTECH_TARIFAS = {
   // Lámina acústica de alta densidad, pegada en la cara de la pared interior que da al rollo (opcional).
   // Se cobra por m² de cara desarrollada (de la base a la tapa) × longitud entre testeros.
   // λ PROVISIONAL: sustituir por el λ de la ficha técnica de la lámina que uséis.
-  laminaAcustica: { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, precio_m2: { 3: 9, 4: 11, 5: 13 } },
+  // densidad: kg/m³ ORIENTATIVA (lámina viscoelástica tipo ViscoLAM ≈ 1600), para la estimación acústica.
+  laminaAcustica: { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, densidad: 1600, precio_m2: { 3: 9, 4: 11, 5: 13 } },
+
+  // Estimación acústica de referencia (ley de masa del DB-HR; NO es un ensayo). Masas orientativas.
+  acustica: { densidadEPS: 20, densidadOSB: 600, pyl_kg_m2: 9 },
 
   coeficienteVenta: 1.6,            // PVP unitario = coste × coeficiente
   recargoPersonalizada: 0,          // fracción sobre el PVP de las líneas con medidas personalizadas (ej. 0.10 = 10 %)

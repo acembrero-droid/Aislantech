@@ -145,3 +145,5 @@ select, input { max-width:100%; min-width:0; }
 .obra select { width:auto; padding:5px 8px; font-size:.78rem; }
 .obra .rango input[type=range] { width:140px; } .obra output { min-width:3em; font-weight:600; }
 .obra-info { flex-basis:100%; color:#555; } .obra-info.ko { color:#c62828; font-weight:600; }
+.acustica .note { grid-column:1 / -1; margin:0; } .aviso-ac { font-size:.74rem; line-height:1.4; }
+.acustica .kpi-l { text-transform:none; }

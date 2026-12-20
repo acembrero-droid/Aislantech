@@ -1,6 +1,7 @@
 import { seccion, OPCIONES, combinacionValida, H0, LIMITES_PERSONALIZADA, LAMINA_ESPESORES } from './geometria.js';
 import { dxfSeccion, dxfVarias, aBytes } from './dxf.js';
 import { ifcCajones } from './ifc.js';
+import { atenuacion, AVISO_ACUSTICA } from './acustica.js';
 import { presupuesto, totalPresupuesto, validar, material } from './precio.js';
 import { svgSeccion } from './svg.js';
 import { Visor3D } from './vista3d.js';
@@ -177,7 +178,7 @@ function actualizar({ reencuadrar = false } = {}) {
   $('errores').innerHTML = errores.length ? '<b>Revisa:</b><ul>' + errores.map(e => `<li>${esc(e)}</li>`).join('') + '</ul>' : '';
   document.body.classList.toggle('invalido', errores.length > 0);
   $('btnDxf').disabled = $('btnIfc').disabled = $('btnAnadir').disabled = errores.length > 0;
-  if (errores.length) { ultimo = null; $('precioLinea').textContent = ''; pintarTermico(); return; }
+  if (errores.length) { ultimo = null; $('precioLinea').textContent = ''; $('acustica').innerHTML = ''; pintarTermico(); return; }
 
   const sec = seccion(cfg);
   const pre = presupuesto(sec, cfg, TAR);
@@ -187,11 +188,30 @@ function actualizar({ reencuadrar = false } = {}) {
   visor.construir(sec, cfg, { pyl: cfg.pyl, muro: $('muro').checked, obra, ventana, reencuadrar, corte: $('corte').checked, posCorte: $('posCorte').value / 100 });
   if (reencuadrar && $('corte').checked) visor.encuadrarCorte();
   pintarRollo(sec);
+  pintarAcustica(sec);
   $('seccion').innerHTML = svgSeccion(sec, cfg);
   $('precioLinea').innerHTML = `${sec.catalogo ? '' : '<span class="badge">Personalizada</span> '}Precio de esta línea: <b>${eur(pre.unidad)}</b> /ud × ${pre.cantidad} = <b>${eur(pre.base)}</b> + IVA`;
   pintarDatos(sec, pre);
   pintarTermico();
   escribirHash();
+}
+
+// =========================== ACÚSTICA (referencia) ===========================
+const opcAcustica = () => ({ ...(TAR.acustica || {}), ...(LAMINA.densidad ? { densidadLamina: LAMINA.densidad } : {}) });
+const dB = v => num(Math.round(v));
+function pintarAcustica(sec) {
+  const a = atenuacion(sec, cfg, opcAcustica());
+  let h;
+  if (!a.fiable) h = `<div class="kpi"><div class="kpi-l">D<sub>n,e,A</sub> estimado</div><div class="kpi-v">no estimable</div></div>
+    <p class="note">La pared interior sola pesa ≈ ${num(a.mInf, 1)} kg/m²: por debajo de ${num(5)} kg/m² la ley de masa no es aplicable. Marca la placa de yeso o añade la lámina acústica para obtener una referencia.</p>`;
+  else {
+    let mejora = '';
+    if (!a.lamina) { const s5 = seccion({ ...cfg, lamina: 5 }); const a5 = atenuacion(s5, cfg, opcAcustica()); mejora = ` · con lámina acústica de 5 mm ≈ ${dB(a5.Dne)} dB`; }
+    h = `<div class="kpi"><div class="kpi-l">D<sub>n,e,A</sub> estimado</div><div class="kpi-v">≈ ${dB(a.Dne)} <small>dB</small></div><div class="kpi-s">solo referencia</div></div>
+    <p class="note">Pared interior: R<sub>A</sub> ≈ ${dB(a.RA)} dBA (franja inferior ${num(a.mInf, 1)} kg/m² → ${dB(a.rInf)} dBA; franja superior sin lámina ${num(a.mSup, 1)} kg/m² → ${dB(a.rSup)} dBA) · cara interior ${num(a.S, 2)} m²${mejora}.</p>`;
+  }
+  $('acustica').innerHTML = h + `<div class="warn aviso-ac"><b>Solo como referencia.</b> ${esc(AVISO_ACUSTICA)}${a.pyl ? '' : ' Sin la placa de yeso el valor es todavía menos fiable.'}</div>`;
+  return a;
 }
 
 function pintarDatos(sec, p) {
@@ -208,6 +228,7 @@ function pintarDatos(sec, p) {
     ['Testeros', `2 × OSB ${c.testero} mm`],
     ['Volumen de EPS', `${num(m.volEPS, 4)} m³`],
     ['Lámina acústica (cara del rollo, pared interior)', c.lamina ? `${esc(LAMINA.nombre)} ${c.lamina} mm · ${num(m.m2Lamina, 3)} m² · λ ${num(LAMINA.lambda, 3)}` : 'sin lámina'],
+    ['Atenuación acústica (referencia, no ensayada)', (() => { const a = atenuacion(sec, c, opcAcustica()); return a.fiable ? `D<sub>n,e,A</sub> ≈ ${dB(a.Dne)} dB (estimación por ley de masa)` : 'no estimable sin placa de yeso ni lámina'; })()],
     ['Cara interior', c.pyl ? 'placa de yeso laminado 12,5 mm (obra; solo para el cálculo, no se suministra)' : 'sin placa'],
   ];
   $('datos').innerHTML = filas.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');

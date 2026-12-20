@@ -24,6 +24,12 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   const lam = await p.evaluate(() => { const e = PRESUPUESTADOR.estado(); return { u: e.pre.unidad, l: e.pre.lineas.find(l => /Lámina acústica/.test(l.concepto)), pieza: e.sec.piezas.some(p => p.id === 'laminaAcustica') }; });
   ok(lam.pieza && lam.l && lam.l.cant > 0.2 && lam.u > u0, `lámina acústica 4 mm: pieza + ${lam.l && lam.l.cant.toFixed(3)} m² · ${u0} → ${lam.u} €/ud`);
   await p.selectOption('#lamina', '0'); await p.waitForTimeout(200);
+  // Atenuación acústica de referencia (con aviso)
+  const ac = (await p.textContent('#acustica')).replace(/\s+/g, ' ');
+  ok(/≈ 38 dB/.test(ac) && /Solo como referencia/.test(ac) && /no sustituye/.test(ac), 'acústica: ' + ac.slice(0, 60));
+  await p.uncheck('#pyl'); await p.waitForTimeout(200);
+  ok(/no estimable/.test(await p.textContent('#acustica')), 'acústica sin placa ni lámina: no estimable');
+  await p.check('#pyl'); await p.waitForTimeout(200);
   // Línea 1: catálogo 250/45
   await p.fill('#referencia', 'V-01 salón'); await p.fill('#cantidad', '3');
   await p.click('#btnAnadir'); await p.waitForTimeout(300);
