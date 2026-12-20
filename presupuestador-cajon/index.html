@@ -6,7 +6,7 @@
 <title>Cajón túnel a medida · Presupuesto 3D · AISLANTECH</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilo.css?v=4ab6682834">
+<link rel="stylesheet" href="css/estilo.css?v=c887dc4c68">
 </head>
 <body>
 <div class="wrap">
@@ -92,11 +92,17 @@
           <div class="visor-btns">
             <label class="chk"><input type="checkbox" id="corte"> Corte</label>
             <input type="range" id="posCorte" min="5" max="95" step="1" value="50" aria-label="Posición del corte" disabled>
-            <label class="chk"><input type="checkbox" id="muro"> Jambas</label>
+            <label class="chk"><input type="checkbox" id="muro"> Muro y forjado</label>
             <button class="btn btn-out btn-sm" id="btnEncuadrar" type="button">Encuadrar</button>
           </div>
         </div>
         <div id="visor" class="visor" aria-label="Modelo 3D del cajón"></div>
+        <div class="obra" id="obraFila">
+          <span class="obra-t">Obra de referencia <small>(solo en el 3D: no cuenta en el cálculo térmico ni en el precio)</small></span>
+          <label>Grosor del muro <span class="ud"><input type="number" id="obraMuro" min="100" max="1000" step="10"><span>mm</span></span></label>
+          <label>Forjado a <span class="ud"><input type="number" id="obraHolgura" min="0" max="300" step="5"><span>mm</span></span> del cajón</label>
+          <label>Canto del forjado <span class="ud"><input type="number" id="obraCanto" min="100" max="600" step="10"><span>mm</span></span></label>
+        </div>
         <p class="note">Arrastra para girar, rueda para acercar y botón derecho para desplazar. Pasa el ratón por encima para ver cada pieza.</p>
       </section>
 
@@ -145,7 +151,7 @@
           </div>
           <button class="btn btn-go" id="btnPedido" type="button" disabled title="Pendiente de integrar el pago Redsys en el servidor">Pagar con tarjeta (Redsys) · próximamente</button>
         </div>
-        <p class="note">Precio orientativo sujeto a revisión técnica. El importe definitivo lo calcula el servidor al confirmar el pedido.</p>
+        <p class="note">Precio orientativo sujeto a revisión técnica. El importe definitivo lo calcula el servidor al confirmar el pedido. <span id="origenPrecios"></span></p>
       </section>
 
       <section class="card">
@@ -160,7 +166,7 @@
 <div id="tip" class="tip"></div>
 <div id="toast" class="toast"></div>
 
-<script src="config/tarifas.js?v=ffb249f1d0"></script>
-<script src="js/app.js?v=880f0540b7"></script>
+<script src="config/tarifas.js?v=af52bcbed8"></script>
+<script src="js/app.js?v=138dcbd7f5"></script>
 </body>
 </html>

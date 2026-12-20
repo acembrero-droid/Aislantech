@@ -31,6 +31,9 @@ También funciona abriendo `presupuestador-cajon/index.html` con doble clic, sin
 - **Aislantherm v2**: «Abrir en Aislantherm v2» pasa la sección por `localStorage` (`aislantech.aislantherm.importar`) y abre `Aislantherm v2.html?importar=presupuestador`. «Todas a Aislantherm» abre una pestaña por línea. Ya llegan los contornos asignados, los materiales y la anchura b = H. Se ha comprobado que Aislantherm, al calcular la sección importada, da **la misma U, L2D y fRsi** que el presupuestador (P300/L60/H280: U 0,412, L2D 0,1155, fRsi 0,895).
 - **Enlace compartible**: la línea que se está editando queda en la URL (`#ancho=...`). Con `?modo=interno` se ve el desglose de costes.
 
+- **Precios desde el panel** https://pagos.aislantech.es/admin/cajon (Worker `aislantech-payment`, con el mismo secreto que el panel de EPS). Al cargar, la página lee `/api/precios-cajon`. Si el panel tiene una tarifa guardada, sustituye a los precios de `config/tarifas.js` y se oculta el aviso de tarifa de ejemplo. Si el Worker no responde, se usan los de `tarifas.js`. Los detalles están en `worker/README.md`.
+- **Obra de referencia en el 3D** (casilla «Muro y forjado»). El muro tiene un grosor configurable, 300 mm por defecto, y va alineado con la cara interior acabada. El forjado se dibuja a 20 mm sobre el cajón, con un canto de 250 mm por defecto. Todo es semitransparente y **solo se dibuja**: no entra en el cálculo térmico, en Aislantherm, en el DXF ni en el precio. Los valores se guardan en el navegador y los iniciales están en `tarifas.js` → `obra`.
+
 ### Límites del cálculo térmico (léelos antes de usar los valores)
 
 - Es el **cajón aislado**, no el encuentro en obra. No incluye el muro, el dintel, la carpintería ni la guía. Para Ψ y el fRsi reales de la instalación hay que modelar el encuentro completo en Aislantherm v2, y para eso sirve el botón de exportar.

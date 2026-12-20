@@ -16,9 +16,10 @@ const MAT = {
   OSB: { color: 0xc9a227, roughness: 0.8, metalness: 0 },
   ACERO: { color: 0xa9b3bd, roughness: 0.35, metalness: 0.6 },
   PYL: { color: 0xffffff, roughness: 0.95, metalness: 0, transparent: true, opacity: 0.55 },
-  MURO: { color: 0xb59f86, roughness: 1, metalness: 0, transparent: true, opacity: 0.35 },
+  MURO: { color: 0xb59f86, roughness: 1, metalness: 0, transparent: true, opacity: 0.3, depthWrite: false },
+  FORJADO: { color: 0x9aa0a6, roughness: 1, metalness: 0, transparent: true, opacity: 0.28, depthWrite: false },
 };
-export const NOMBRE_MATERIAL = { EPS: 'EPS', OSB: 'Tablero OSB', ACERO: 'Acero galvanizado 0,5 mm', PYL: 'Placa de yeso laminado (obra)', MURO: 'Muro / jamba (referencia)' };
+export const NOMBRE_MATERIAL = { EPS: 'EPS', OSB: 'Tablero OSB', ACERO: 'Acero galvanizado 0,5 mm', PYL: 'Placa de yeso laminado (obra)', MURO: 'Muro (referencia, solo 3D)', FORJADO: 'Forjado (referencia, solo 3D)' };
 
 export class Visor3D {
   constructor(contenedor, tooltip) {
@@ -74,7 +75,7 @@ export class Visor3D {
     geo.translate(0, 0, z0);
     const m = new THREE.Mesh(geo, this.mats[mat]); m.userData = { info, mat, cajon: true };
     this.grupo.add(m);
-    if (mat !== 'MURO' && mat !== 'PYL') this.grupo.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), this.matArista));
+    if (!['MURO', 'FORJADO', 'PYL'].includes(mat)) this.grupo.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), this.matArista));
     return m;
   }
 
@@ -139,13 +140,21 @@ export class Visor3D {
     this.extruir(sec.testero, z0, z0 + t, 'OSB', `Testero izquierdo · OSB ${t} mm`);
     this.extruir(sec.testero, z1 - t, z1, 'OSB', `Testero derecho · OSB ${t} mm`);
     if (opciones.pyl) this.caja(-12.5, 0, z0, 0, sec.H, z1, 'PYL', 'Placa de yeso laminado 12,5 mm (obra, cara interior)');
-    if (opciones.muro) {
-      const hm = 320, ext = 140;
-      this.caja(-12.5, -hm, z0 - ext, sec.P, 0, z0 + cfg.apoyoIzq, 'MURO', 'Jamba izquierda (referencia)');
-      this.caja(-12.5, -hm, z1 - cfg.apoyoDer, sec.P, 0, z1 + ext, 'MURO', 'Jamba derecha (referencia)');
+    // Obra de referencia (solo 3D; no entra en el cálculo térmico ni en el presupuesto).
+    // Muro alineado con la cara interior acabada (placa de yeso); forjado sobre el cajón con una holgura.
+    const o = opciones.obra || {}, muro = !!opciones.muro;
+    const eM = o.muro > 0 ? o.muro : 300, g = o.holgura >= 0 ? o.holgura : 20, cF = o.canto > 0 ? o.canto : 250;
+    const yF = sec.H + g;
+    if (muro) {
+      const hm = 320, ext = 220, x0 = -12.5, x1 = x0 + eM, nM = `Muro ${eM} mm`;
+      this.caja(x0, -hm, z0 - ext, x1, 0, z0 + cfg.apoyoIzq, 'MURO', `Jamba izquierda · ${nM}`);
+      this.caja(x0, -hm, z1 - cfg.apoyoDer, x1, 0, z1 + ext, 'MURO', `Jamba derecha · ${nM}`);
+      this.caja(x0, 0, z0 - ext, x1, yF, z0, 'MURO', `${nM} · lateral izquierdo`);
+      this.caja(x0, 0, z1, x1, yF, z1 + ext, 'MURO', `${nM} · lateral derecho`);
+      this.caja(x0 - 350, yF, z0 - ext, x1, yF + cF, z1 + ext, 'FORJADO', `Forjado · canto ${cF} mm, a ${g} mm sobre el cajón`);
     }
-    // Cotas sobre la arista superior interior
-    const xc = -30, yC = sec.H + 45;
+    // Cotas sobre la arista superior interior (por encima del forjado si se dibuja)
+    const xc = -30, yC = (muro ? yF + cF : sec.H) + 45;
     this.cota([xc, yC, z0 + cfg.apoyoIzq], [xc, yC, z1 - cfg.apoyoDer], `Hueco ${cfg.ancho}`);
     this.cota([xc, yC + 70, z0], [xc, yC + 70, z1], `Longitud ${lt}`);
     if (cfg.apoyoIzq > 0) this.cota([xc, yC, z0], [xc, yC, z0 + cfg.apoyoIzq], `Apoyo izq. ${cfg.apoyoIzq}`, [0, 28, 0]);

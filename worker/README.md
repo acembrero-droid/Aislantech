@@ -18,7 +18,7 @@
 
 1. Abre en el navegador `https://aislantech-payment.a-cembrero.workers.dev/api/estado`.
    - Si responde `Not Found`, **sigue desplegado el Worker antiguo**.
-   - Si responde con `"version": "2026-12-12"`, está el nuevo. Comprueba que todo lo que debe estar configurado ponga `sí`.
+   - Si responde con `"version": "2026-12-20"`, está el nuevo. Comprueba que todo lo que debe estar configurado ponga `sí`.
 2. Para un pedido concreto: `.../api/estado?pedido=NUMERO` (el número aparece en la página de pedido confirmado y en Redsys).
    - `encontrado: false` o `estado: pending`: la notificación de Redsys no llegó al Worker. Revisa en el panel de Redsys (TPV Virtual) que la notificación online esté activada (tipo HTTP).
    - `emails.cliente` o `emails.interno` con `ERROR: Resend 4xx…`: el mensaje dice el motivo. El más habitual es `domain is not verified` (verifica `aislantech.es` en Resend) o que la cuenta de Resend esté en modo de pruebas, que solo deja enviar a tu propio email.
@@ -31,6 +31,18 @@
 - El historial guarda los últimos 50 cambios (botón «Ver historial de cambios»).
 - Si no se ha guardado nada en el panel, se usan los precios iniciales (600 €/m³ pieza, 250 €/m³ retal, 4 €/m corte, 11 € manipulación por línea, divisor 0,7, 11 € preparación, portes 75 € / 19 €).
 - Tras guardar, los cambios tardan hasta un minuto en verse en todas partes. Un cliente que tenga el presupuesto abierto en ese momento verá «El precio ha cambiado» y tendrá que recargar.
+
+## Panel de precios del cajón túnel
+
+- Dirección: **https://pagos.aislantech.es/admin/cajon**. Desde un panel se pasa al otro con el enlace de arriba.
+- Contraseña: la misma que el panel de EPS (`ADMIN_PASSWORD`). Si se prefiere una distinta, crea el secreto **`ADMIN_PASSWORD_CAJON`** (mínimo 12 caracteres). Mientras exista, el panel del cajón solo acepta esa y el de EPS sigue con `ADMIN_PASSWORD`. El bloqueo tras 10 fallos es común a los dos paneles.
+- Se guarda en KV (`ORDERS`, clave `config:precios-cajon`, historial en `config:precios-cajon:historial`). La web lo lee de **`/api/precios-cajon`** al cargar la página.
+- Campos: €/m³ del EPS grafitado y del blanco; €/m del inserto OSB, el perfil T, el ángulo de refuerzo y el corte y montaje; €/m² de los testeros de 15 y 9 mm y de la placa de yeso; fijo por cajón; coeficiente de venta y recargo por medidas personalizadas. Los λ, los límites de fabricación, el IVA y si la placa de yeso se cobra siguen en `presupuestador-cajon/config/tarifas.js`.
+- Mientras no se guarde nada en el panel, la web usa los precios de `config/tarifas.js` y muestra el aviso «Tarifa de ejemplo». En cuanto se guarda, el aviso desaparece y el pie del presupuesto dice «Tarifa vigente (actualizada el …)».
+- Si el Worker no responde (caído o sin desplegar), la web usa `config/tarifas.js`. No hace falta desplegar en un orden concreto.
+- El ejemplo del panel (cajón 250 × 230 de 1,16 m) usa las mediciones de `presupuestador-cajon/fuente/src/precio.js` y da el mismo PVP que la web. Si cambia la fórmula o la geometría, hay que actualizar las mediciones del ejemplo en `CONJUNTOS.cajon.ejemplo`.
+- Pendiente: el Worker todavía no recalcula ni cobra pedidos de cajón (el botón de pago sigue desactivado).
+- Prueba: `node worker/test-precios.mjs` (los dos paneles, contraseñas, rangos, historial, bloqueo y conjuntos independientes).
 
 ## Modos de entrega
 

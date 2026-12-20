@@ -30,6 +30,10 @@ let ultimo = null;      // { sec, pre, cfg } de la configuración en edición
 const cache = new Map(); // clave térmica -> { r, modelo, resumen }
 try { const s = JSON.parse(localStorage.getItem(CLAVE_LS)); if (s && Array.isArray(s.lineas)) lineas = s.lineas; } catch { /* sin almacenamiento */ }
 const guardar = () => { try { localStorage.setItem(CLAVE_LS, JSON.stringify({ lineas })); } catch { /* cuota o modo privado */ } };
+// Obra de referencia del 3D (muro y forjado): solo visual, no forma parte de las líneas ni del cálculo térmico
+const CLAVE_OBRA = 'aislantech.presupuestador.cajon.obra';
+let obra = { muro: 300, holgura: 20, canto: 250, ...(TAR.obra || {}) };
+try { Object.assign(obra, JSON.parse(localStorage.getItem(CLAVE_OBRA)) || {}); } catch { /* sin almacenamiento */ }
 
 function leerHash() {
   if (!location.hash.slice(1)) return null;
@@ -170,7 +174,7 @@ function actualizar({ reencuadrar = false } = {}) {
   ultimo = { sec, pre, cfg: { ...cfg } };
   const clave = `${pre.medidas.longitud}|${sec.P}|${sec.H}`;
   if (clave !== actualizar.clave) { reencuadrar = true; actualizar.clave = clave; }
-  visor.construir(sec, cfg, { pyl: cfg.pyl, muro: $('muro').checked, reencuadrar, corte: $('corte').checked, posCorte: $('posCorte').value / 100 });
+  visor.construir(sec, cfg, { pyl: cfg.pyl, muro: $('muro').checked, obra, reencuadrar, corte: $('corte').checked, posCorte: $('posCorte').value / 100 });
   if (reencuadrar && $('corte').checked) visor.encuadrarCorte();
   $('seccion').innerHTML = svgSeccion(sec, cfg);
   $('precioLinea').innerHTML = `${sec.catalogo ? '' : '<span class="badge">Personalizada</span> '}Precio de esta línea: <b>${eur(pre.unidad)}</b> /ud × ${pre.cantidad} = <b>${eur(pre.base)}</b> + IVA`;
@@ -407,11 +411,50 @@ $('btnEnlace').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(location.href); aviso('Enlace copiado: abre esta misma configuración'); }
   catch { aviso('No se pudo copiar; copia la dirección de la barra del navegador'); }
 });
-$('avisoTarifa').hidden = !TAR.ejemplo;
+// --- Obra de referencia (3D) ---
+const OBRA_CAMPOS = { obraMuro: ['muro', 100, 1000], obraHolgura: ['holgura', 0, 300], obraCanto: ['canto', 100, 600] };
+for (const [id, [k, min, max]] of Object.entries(OBRA_CAMPOS)) {
+  $(id).value = obra[k];
+  $(id).addEventListener('input', () => {
+    const v = Number($(id).value);
+    if (!Number.isFinite(v) || v < min || v > max) return;     // se ignora hasta que el valor sea válido
+    obra[k] = v; try { localStorage.setItem(CLAVE_OBRA, JSON.stringify(obra)); } catch { /* sin almacenamiento */ }
+    actualizar();
+  });
+}
+const marcarObra = () => $('obraFila').classList.toggle('off', !$('muro').checked);
+$('muro').addEventListener('change', marcarObra);
+
+// --- Precios del panel /admin/cajon (Worker). Si no responde, se usan los de config/tarifas.js ---
+async function cargarPreciosServidor() {
+  if (!TAR.servidorPrecios) return;
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 4000);
+  try {
+    const r = await fetch(TAR.servidorPrecios, { cache: 'no-store', signal: ctl.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const p = await r.json();
+    if (p.origen !== 'panel') return;                            // el panel aún no tiene tarifa guardada
+    const n = v => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+    const mats = { eps_g: n(p.eps_g_m3), eps: n(p.eps_m3) };
+    for (const m of TAR.materiales || []) if (mats[m.id] !== undefined) m.precio_m3 = mats[m.id];
+    for (const k of ['osbInserto_ml', 'perfilT_ml', 'angulo_ml', 'manoObra_ml', 'fijoUnidad', 'pyl_m2', 'coeficienteVenta', 'recargoPersonalizada'])
+      if (n(p[k]) !== undefined) TAR[k] = p[k];
+    TAR.testero_m2 = { ...TAR.testero_m2, ...(n(p.testero15_m2) !== undefined ? { 15: p.testero15_m2 } : {}), ...(n(p.testero9_m2) !== undefined ? { 9: p.testero9_m2 } : {}) };
+    TAR.ejemplo = false;
+    TAR.origenPrecios = 'Tarifa vigente' + (p.actualizado ? ` (actualizada el ${new Date(p.actualizado).toLocaleDateString('es-ES')}).` : '.');
+  } catch (e) { console.warn('Precios del servidor no disponibles; se usa config/tarifas.js:', e.message); }
+  finally { clearTimeout(t); }
+}
+
 if (MODO_INTERNO) document.body.classList.add('interno');
 $('muro').checked = TAR.porDefecto.muro !== false;
-
-volcarFormulario();
-actualizar({ reencuadrar: true });
-pintarLineas();
-window.PRESUPUESTADOR = { estado: () => ultimo, lineas: () => lineas, actualizar, termica, cache };
+marcarObra();
+const listo = (async () => {
+  await cargarPreciosServidor();
+  $('avisoTarifa').hidden = !TAR.ejemplo;
+  $('origenPrecios').textContent = TAR.origenPrecios || '';
+  volcarFormulario();
+  actualizar({ reencuadrar: true });
+  pintarLineas();
+})();
+window.PRESUPUESTADOR = { estado: () => ultimo, lineas: () => lineas, actualizar, termica, cache, listo, tarifa: TAR };

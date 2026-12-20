@@ -32,7 +32,7 @@ import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:cr
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-12';
+const VERSION_WORKER = '2026-12-20';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -621,6 +621,52 @@ const PRECIOS_POR_DEFECTO = {
   preparacionPedido: 11, portes2m: 75, portes1m: 19,
 };
 
+// --- Presupuestador de cajón túnel (/admin/cajon) ---
+// Fórmula (presupuestador-cajon/fuente/src/precio.js): coste = Σ mediciones × precios + fijo por cajón;
+// PVP unitario = coste × coeficiente × (1 + recargo si la sección es personalizada).
+const CAMPOS_PRECIOS_CAJON = [
+  ['eps_g_m3', 'EPS grafitado', '€/m³', 1, 100000, 'Volumen de EPS de las paredes y la tapa.'],
+  ['eps_m3', 'EPS blanco', '€/m³', 1, 100000, 'Volumen de EPS de las paredes y la tapa.'],
+  ['osbInserto_ml', 'Inserto OSB 9 × 40', '€/m', 0, 1000, 'Por metro de cajón.'],
+  ['perfilT_ml', 'Perfil T acero galvanizado 0,5 mm', '€/m', 0, 1000, 'Se cuentan los dos perfiles (interior y exterior).'],
+  ['angulo_ml', 'Ángulo de refuerzo 25 × 25', '€/m', 0, 1000, 'Arista superior exterior + las 2 aristas verticales (longitud + 2 × altura).'],
+  ['testero15_m2', 'Testeros OSB 15 mm', '€/m²', 0, 10000, 'Superficie de los dos testeros.'],
+  ['testero9_m2', 'Testeros OSB 9 mm', '€/m²', 0, 10000, 'Superficie de los dos testeros.'],
+  ['manoObra_ml', 'Corte CNC y montaje', '€/m', 0, 10000, 'Por metro de cajón.'],
+  ['fijoUnidad', 'Preparación y embalaje', '€ por cajón', 0, 10000, 'Fijo por cada cajón.'],
+  ['pyl_m2', 'Placa de yeso 12,5 mm', '€/m²', 0, 1000, 'Solo se cobra si en config/tarifas.js está incluirPyl: true.'],
+  ['coeficienteVenta', 'Coeficiente de venta', '(1 – 5)', 1, 5, 'PVP = coste × coeficiente. 1,6 = +60 %; 1 = sin margen.'],
+  ['recargoPersonalizada', 'Recargo por medidas personalizadas', '(0 – 1)', 0, 1, 'Fracción sobre el PVP de las líneas a medida. 0,10 = +10 %; 0 = sin recargo.'],
+];
+const PRECIOS_CAJON_POR_DEFECTO = {
+  eps_g_m3: 110, eps_m3: 95, osbInserto_ml: 1.2, perfilT_ml: 2.5, angulo_ml: 3, testero15_m2: 18, testero9_m2: 12,
+  manoObra_ml: 14, fijoUnidad: 25, pyl_m2: 6, coeficienteVenta: 1.6, recargoPersonalizada: 0,
+};
+
+// Conjuntos de precios con panel propio. Los dos usan el secreto ADMIN_PASSWORD; el del cajón usa
+// ADMIN_PASSWORD_CAJON si existe.
+const CONJUNTOS = {
+  eps: {
+    clave: CLAVE_PRECIOS, historial: CLAVE_HISTORIAL, campos: CAMPOS_PRECIOS, defecto: PRECIOS_POR_DEFECTO,
+    secreto: 'ADMIN_PASSWORD', panel: '/admin', api: '/api/precios', apiGuardar: '/api/admin/precios', apiHistorial: '/api/admin/historial',
+    titulo: 'Precios del presupuestador', sub: 'EPS grafitado a medida. Los cambios se aplican en la web en un minuto aproximadamente. Precios sin IVA.',
+    // Ejemplo: perfil de 100 × 50 mm, 10 piezas de 2 m
+    ejemplo: `const vol = 0.1 * 0.05 * 2, volRect = 0.11 * 0.06 * 2, per = 0.3;
+  const linea = ((vol * f.precioFigura + (volRect - vol) * f.precioRetal + per * f.corteMetro) * 10 + f.manipulacionLinea) / f.divisor;
+  return isFinite(linea) ? 'Ejemplo: 10 piezas de un rectángulo de 100 × 50 mm → ' + fmt(linea.toFixed(2)) + ' € la línea (' + fmt((linea / 10).toFixed(2)) + ' €/pieza), sin preparación, portes ni IVA.' : '';`,
+  },
+  cajon: {
+    clave: 'config:precios-cajon', historial: 'config:precios-cajon:historial', campos: CAMPOS_PRECIOS_CAJON, defecto: PRECIOS_CAJON_POR_DEFECTO,
+    secreto: 'ADMIN_PASSWORD_CAJON', panel: '/admin/cajon', api: '/api/precios-cajon', apiGuardar: '/api/admin/precios-cajon', apiHistorial: '/api/admin/historial-cajon',
+    titulo: 'Precios del cajón túnel', sub: 'Presupuestador de cajón túnel a medida (aislantech.es/presupuestador-cajon). Los cambios se ven en la web al recargarla. Precios sin IVA.',
+    // Ejemplo: cajón P250 / L45, hueco 1000 + apoyos 80/80 (1,16 m), EPS grafitado, testeros OSB 15 mm.
+    // Mediciones de src/precio.js → medir(): EPS 0,0241173 m³, inserto 1,16 m, perfiles T 2,29 m, ángulo 1,62 m, testeros 0,1049658 m².
+    ejemplo: `const coste = 0.0241173 * f.eps_g_m3 + 1.16 * f.osbInserto_ml + 2.29 * f.perfilT_ml + 1.62 * f.angulo_ml + 0.1049658 * f.testero15_m2 + 1.16 * f.manoObra_ml + f.fijoUnidad;
+  const pvp = coste * f.coeficienteVenta;
+  return isFinite(pvp) ? 'Ejemplo: cajón 250 × 230 de 1,16 m (hueco 1000 + apoyos 80/80), EPS grafitado, testeros 15 mm → coste ' + fmt(coste.toFixed(2)) + ' €, PVP ' + fmt(pvp.toFixed(2)) + ' € por cajón (sin IVA; ' + fmt((pvp * (1 + f.recargoPersonalizada)).toFixed(2)) + ' € si es de medidas personalizadas).' : '';`,
+  },
+};
+
 // Modos de entrega
 const TALLER = { direccion: "Riera, 3, 08393 Caldes d'Estrac (Barcelona)", horario: 'lunes a sábado, de 9:30 a 14:00 h' };
 const ENTREGAS = {
@@ -631,9 +677,9 @@ const ENTREGAS = {
 const textoEntrega = (order) => (ENTREGAS[order.entrega] || ENTREGAS.envio2m).texto;
 const etiquetaPortes = (order) => order.entrega === 'taller' ? 'Portes (recogida en taller)' : 'Portes (España peninsular)';
 
-function validarPrecios(entrada) {
+function validarPrecios(entrada, campos = CAMPOS_PRECIOS) {
   const res = {};
-  for (const [clave, etiqueta, , min, max] of CAMPOS_PRECIOS) {
+  for (const [clave, etiqueta, , min, max] of campos) {
     const v = Number(entrada && entrada[clave]);
     if (!Number.isFinite(v) || v < min || v > max) return { error: `${etiqueta}: valor no válido (entre ${min} y ${max}).` };
     res[clave] = Math.round(v * 10000) / 10000;
@@ -641,17 +687,17 @@ function validarPrecios(entrada) {
   return { precios: res };
 }
 
-async function leerPrecios(env) {
+async function leerPrecios(env, c = CONJUNTOS.eps) {
   try {
-    const raw = await env.ORDERS.get(CLAVE_PRECIOS);
+    const raw = await env.ORDERS.get(c.clave);
     if (raw) {
       const guardado = JSON.parse(raw);
-      const v = validarPrecios(guardado);
+      const v = validarPrecios(guardado, c.campos);
       if (v.precios) return { ...v.precios, actualizado: guardado.actualizado || null, origen: 'panel' };
-      console.error('Precios guardados no válidos; se usan los de por defecto:', v.error);
+      console.error('Precios guardados no válidos; se usan los de por defecto:', c.clave, v.error);
     }
-  } catch (e) { console.error('No se pudieron leer los precios:', e); }
-  return { ...PRECIOS_POR_DEFECTO, actualizado: null, origen: 'por defecto' };
+  } catch (e) { console.error('No se pudieron leer los precios:', c.clave, e); }
+  return { ...c.defecto, actualizado: null, origen: 'por defecto' };
 }
 
 function calcularPrecioLinea(puntos, cantidad, precios) {
@@ -711,6 +757,11 @@ export default {
     if (path === '/admin' && request.method === 'GET') return paginaAdmin();
     if (path === '/api/admin/precios' && request.method === 'POST') return handleGuardarPrecios(request, env);
     if (path === '/api/admin/historial' && request.method === 'POST') return handleHistorial(request, env);
+    // Cajón túnel
+    if (path === '/api/precios-cajon' && request.method === 'GET') return handlePreciosPublicos(env, corsHeaders, CONJUNTOS.cajon);
+    if ((path === '/admin/cajon' || path === '/admin/cajon/') && request.method === 'GET') return paginaAdmin(CONJUNTOS.cajon);
+    if (path === '/api/admin/precios-cajon' && request.method === 'POST') return handleGuardarPrecios(request, env, CONJUNTOS.cajon);
+    if (path === '/api/admin/historial-cajon' && request.method === 'POST') return handleHistorial(request, env, CONJUNTOS.cajon);
 
     return new Response('Not Found', { status: 404, headers: corsHeaders });
   }
@@ -747,6 +798,8 @@ async function handleEstado(env, corsHeaders, pedido) {
     DOWNLOAD_SECRET: hay(env.DOWNLOAD_SECRET),
     ADMIN_PASSWORD: env.ADMIN_PASSWORD ? (String(env.ADMIN_PASSWORD).length >= 12 ? 'sí' : 'DEMASIADO CORTA (mín. 12)') : 'NO',
     precios: (await leerPrecios(env)).origen,
+    preciosCajon: (await leerPrecios(env, CONJUNTOS.cajon)).origen,
+    ADMIN_PASSWORD_CAJON: env.ADMIN_PASSWORD_CAJON ? (String(env.ADMIN_PASSWORD_CAJON).length >= 12 ? 'sí' : 'DEMASIADO CORTA (mín. 12)') : 'no (usa ADMIN_PASSWORD)',
   };
   return json(estado);
 }
@@ -754,8 +807,8 @@ async function handleEstado(env, corsHeaders, pedido) {
 // ============================================================================
 //  PANEL DE PRECIOS (/admin)
 // ============================================================================
-async function handlePreciosPublicos(env, corsHeaders) {
-  const p = await leerPrecios(env);
+async function handlePreciosPublicos(env, corsHeaders, c = CONJUNTOS.eps) {
+  const p = await leerPrecios(env, c);
   return new Response(JSON.stringify(p), {
     headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
   });
@@ -766,8 +819,8 @@ const jsonAdmin = (o, status = 200) => new Response(JSON.stringify(o), {
 });
 
 // Comprueba la contraseña del panel, con bloqueo tras 10 fallos (15 min por IP).
-async function comprobarAdmin(request, env, password) {
-  const clave = String(env.ADMIN_PASSWORD || '');
+async function comprobarAdmin(request, env, password, c = CONJUNTOS.eps) {
+  const clave = String((c.secreto && env[c.secreto]) || env.ADMIN_PASSWORD || '');
   if (clave.length < 12) return 'El panel está desactivado: falta el secreto ADMIN_PASSWORD (mínimo 12 caracteres) en Cloudflare.';
   const ip = request.headers.get('CF-Connecting-IP') || 'desconocida';
   const claveFallos = `admin-fallos:${ip}`;
@@ -781,42 +834,43 @@ async function comprobarAdmin(request, env, password) {
   return null;
 }
 
-async function handleGuardarPrecios(request, env) {
+async function handleGuardarPrecios(request, env, c = CONJUNTOS.eps) {
   let body;
   try { body = await request.json(); } catch { return jsonAdmin({ error: 'Petición no válida.' }, 400); }
-  const errorAuth = await comprobarAdmin(request, env, body.password);
+  const errorAuth = await comprobarAdmin(request, env, body.password, c);
   if (errorAuth) return jsonAdmin({ error: errorAuth }, 403);
   if (body.soloComprobar) return jsonAdmin({ ok: true });
-  const v = validarPrecios(body.precios);
+  const v = validarPrecios(body.precios, c.campos);
   if (v.error) return jsonAdmin({ error: v.error }, 400);
-  const anteriores = await leerPrecios(env);
+  const anteriores = await leerPrecios(env, c);
   const actualizado = new Date().toISOString();
-  await env.ORDERS.put(CLAVE_PRECIOS, JSON.stringify({ ...v.precios, actualizado }));
+  await env.ORDERS.put(c.clave, JSON.stringify({ ...v.precios, actualizado }));
   // Historial: últimos 50 cambios (valores anteriores y nuevos)
   let historial = [];
-  try { historial = JSON.parse((await env.ORDERS.get(CLAVE_HISTORIAL)) || '[]'); } catch { historial = []; }
+  try { historial = JSON.parse((await env.ORDERS.get(c.historial)) || '[]'); } catch { historial = []; }
   const { actualizado: _a, origen: _o, ...antes } = anteriores;
   historial.unshift({ fecha: actualizado, antes, despues: v.precios });
-  await env.ORDERS.put(CLAVE_HISTORIAL, JSON.stringify(historial.slice(0, 50)));
-  console.log('Precios actualizados desde el panel:', JSON.stringify(v.precios));
+  await env.ORDERS.put(c.historial, JSON.stringify(historial.slice(0, 50)));
+  console.log('Precios actualizados desde el panel:', c.clave, JSON.stringify(v.precios));
   return jsonAdmin({ ok: true, precios: v.precios, actualizado });
 }
 
-async function handleHistorial(request, env) {
+async function handleHistorial(request, env, c = CONJUNTOS.eps) {
   let body;
   try { body = await request.json(); } catch { return jsonAdmin({ error: 'Petición no válida.' }, 400); }
-  const errorAuth = await comprobarAdmin(request, env, body.password);
+  const errorAuth = await comprobarAdmin(request, env, body.password, c);
   if (errorAuth) return jsonAdmin({ error: errorAuth }, 403);
   let historial = [];
-  try { historial = JSON.parse((await env.ORDERS.get(CLAVE_HISTORIAL)) || '[]'); } catch { historial = []; }
+  try { historial = JSON.parse((await env.ORDERS.get(c.historial)) || '[]'); } catch { historial = []; }
   return jsonAdmin({ historial });
 }
 
-function paginaAdmin() {
-  const campos = JSON.stringify(CAMPOS_PRECIOS);
+function paginaAdmin(c = CONJUNTOS.eps) {
+  const campos = JSON.stringify(c.campos);
+  const nav = Object.values(CONJUNTOS).map(o => o === c ? '<b>' + o.titulo + '</b>' : '<a href="' + o.panel + '">' + o.titulo + '</a>').join(' · ');
   const html = `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>Precios – Aislantech</title>
+<meta name="robots" content="noindex,nofollow"><title>${c.titulo} – Aislantech</title>
 <style>
   :root { --p:#B8860B; --t:#1f2937; --s:#6b7280; --b:#e5e7eb; --ok:#15803d; --err:#b91c1c; --bg:#f9fafb; }
   * { box-sizing:border-box; } body { margin:0; font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; color:var(--t); background:var(--bg); }
@@ -835,9 +889,11 @@ function paginaAdmin() {
   table { width:100%; border-collapse:collapse; font-size:.85rem; } td,th { text-align:left; padding:6px 4px; border-top:1px solid var(--b); }
   .oculto { display:none; } .ejemplo { background:#fffbeb; border-radius:8px; padding:10px 12px; font-size:.9rem; margin-top:12px; }
   @media (max-width:520px) { .fila { grid-template-columns:1fr; gap:6px; } }
+  .nav { font-size:.85rem; margin:0 0 14px; color:var(--s); } .nav a { color:var(--p); }
 </style></head><body><main>
-<h1>Precios del presupuestador</h1>
-<p class="sub">EPS grafitado a medida. Los cambios se aplican en la web en un minuto aproximadamente. Precios sin IVA.</p>
+<p class="nav">${nav}</p>
+<h1>${c.titulo}</h1>
+<p class="sub">${c.sub}</p>
 
 <div class="card" id="login">
   <label for="pw">Contraseña del panel</label>
@@ -861,7 +917,8 @@ function paginaAdmin() {
 </div>
 <script>
 const CAMPOS = ${campos};
-const DEFECTO = ${JSON.stringify(PRECIOS_POR_DEFECTO)};
+const DEFECTO = ${JSON.stringify(c.defecto)};
+const API = ${JSON.stringify({ precios: c.api, guardar: c.apiGuardar, historial: c.apiHistorial })};
 let actuales = null, password = '';
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Number(n).toLocaleString('es-ES', { maximumFractionDigits: 4 });
@@ -886,16 +943,16 @@ function revisar() {
   for (const [k] of CAMPOS) { const c = f[k] !== actuales[k]; $('f_' + k).classList.toggle('cambiado', c); if (c) cambios++; }
   $('guardar').disabled = $('deshacer').disabled = cambios === 0;
   $('guardar').textContent = cambios ? 'Guardar ' + cambios + ' cambio' + (cambios > 1 ? 's' : '') : 'Guardar cambios';
-  // Ejemplo: perfil de 100 × 50 mm, 10 piezas de 2 m
-  const vol = 0.1 * 0.05 * 2, volRect = 0.11 * 0.06 * 2, per = 0.3;
-  const linea = ((vol * f.precioFigura + (volRect - vol) * f.precioRetal + per * f.corteMetro) * 10 + f.manipulacionLinea) / f.divisor;
-  $('ejemplo').textContent = isFinite(linea) ? 'Ejemplo: 10 piezas de un rectángulo de 100 × 50 mm → ' + fmt(linea.toFixed(2)) + ' € la línea (' + fmt((linea / 10).toFixed(2)) + ' €/pieza), sin preparación, portes ni IVA.' : '';
+  $('ejemplo').textContent = ejemplo(f);
+}
+function ejemplo(f) {
+  ${c.ejemplo}
 }
 $('entrar').onclick = async () => {
   password = $('pw').value; $('msgLogin').className = 'msg'; $('msgLogin').textContent = 'Comprobando…';
   try {
-    await post('/api/admin/precios', { soloComprobar: true });
-    actuales = await (await fetch('/api/precios', { cache: 'no-store' })).json();
+    await post(API.guardar, { soloComprobar: true });
+    actuales = await (await fetch(API.precios, { cache: 'no-store' })).json();
     $('login').classList.add('oculto'); $('panel').classList.remove('oculto');
     $('actualizado').textContent = actuales.actualizado ? 'Última modificación: ' + new Date(actuales.actualizado).toLocaleString('es-ES') : 'Se están usando los precios iniciales.';
     pintar(actuales);
@@ -909,7 +966,7 @@ $('guardar').onclick = async () => {
   if (!confirm('¿Aplicar los nuevos precios en la web?')) return;
   $('guardar').disabled = true; $('msg').className = 'msg'; $('msg').textContent = 'Guardando…';
   try {
-    const r = await post('/api/admin/precios', { precios: f });
+    const r = await post(API.guardar, { precios: f });
     actuales = { ...r.precios, actualizado: r.actualizado };
     pintar(actuales);
     $('actualizado').textContent = 'Última modificación: ' + new Date(r.actualizado).toLocaleString('es-ES');
@@ -918,7 +975,7 @@ $('guardar').onclick = async () => {
 };
 $('verHistorial').onclick = async () => {
   try {
-    const { historial } = await post('/api/admin/historial', {});
+    const { historial } = await post(API.historial, {});
     if (!historial.length) { $('historial').innerHTML = '<p class="ayuda">Todavía no hay cambios.</p>'; return; }
     const et = Object.fromEntries(CAMPOS.map(([k, e]) => [k, e]));
     $('historial').innerHTML = '<table><tr><th>Fecha</th><th>Cambio</th></tr>' + historial.map(h => {

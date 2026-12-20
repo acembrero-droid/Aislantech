@@ -13,6 +13,12 @@ window.AISLANTECH_TARIFAS = {
   ejemplo: true,
   moneda: 'EUR',
 
+  // PRECIOS DESDE EL PANEL https://pagos.aislantech.es/admin/cajon (Worker aislantech-payment, secreto ADMIN_PASSWORD).
+  // Si el panel tiene una tarifa guardada, sustituye a los PRECIOS de este archivo (materiales €/m³, €/m, €/m²,
+  // coeficiente y recargo) y se oculta el aviso de «tarifa de ejemplo». λ, límites, IVA e incluirPyl se quedan aquí.
+  // Si el Worker no responde, se usan los precios de este archivo.
+  servidorPrecios: 'https://aislantech-payment.a-cembrero.workers.dev/api/precios-cajon',
+
   // Material del cajón: precio y conductividad para el cálculo térmico.
   // λ ORIENTATIVOS: para el informe térmico usa el λD declarado (DoP / marcado CE) del EPS que fabricáis.
   materiales: [
@@ -43,4 +49,7 @@ window.AISLANTECH_TARIFAS = {
   // Valores con los que se abre la página
   porDefecto: { ancho: 1000, apoyoIzq: 80, apoyoDer: 80, personalizada: false, P: 250, L: 45, H: 230, testero: 15,
     material: 'eps_g', camara: 'cav_vent', cantidad: 1, pyl: true, muro: true },
+
+  // Obra de referencia que se dibuja en el 3D (no entra en el cálculo térmico ni en el precio)
+  obra: { muro: 300, holgura: 20, canto: 250 },
 };
