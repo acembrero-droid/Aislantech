@@ -196,6 +196,29 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   ok(pj2.persiana && pj2.persiana.on && await p.isChecked('#vientoOn') && await p.inputValue('#vientoZona') === 'C', 'el .json guarda y recupera la persiana y el viento del presupuesto');
   await p.screenshot({ path: out + '/final.png', fullPage: true });
 
+  // Recrecidos (superior; después interior y exterior) y límite de 300 mm
+  ok(/altura 200–300 mm/.test(await p.textContent('#limitesPer')) && /Profundidad 180–300/.test(await p.textContent('#limitesPer')), 'límites personalizados: profundidad y altura hasta 300 mm');
+  await p.fill('#recSup', '60'); await p.fill('#recInt', '40'); await p.fill('#recExt', '30'); await p.waitForTimeout(400);
+  const er = await p.evaluate(() => { const e = PRESUPUESTADOR.estado(); return { env: e.sec.envolvente, P: e.sec.P, H: e.sec.H, rec: e.pre.lineas.filter(l => /ecrecido/.test(l.concepto)).map(l => [l.concepto, +l.cant.toFixed(5)]), n: e.sec.piezas.filter(x => x.recrecido).length }; });
+  ok(er.n === 3 && er.env.ancho === er.P + 70 && er.env.alto === er.H + 60 && er.rec.length === 2, 'recrecidos 60/40/30: 3 piezas, sección total ' + er.env.ancho + ' × ' + er.env.alto + ' · ' + JSON.stringify(er.rec));
+  ok(/Sección total/.test(await p.textContent('#recNota')) && /total/.test(await p.innerHTML('#seccion')) && /Recrecidos/.test(await p.textContent('#datos')), 'nota, cotas totales en la sección y datos técnicos');
+  await p.fill('#recInt', '5'); await p.waitForTimeout(250);
+  ok(await p.isDisabled('#btnAnadir') && /Recrecido interior/.test(await p.textContent('#errores')), 'recrecido de 5 mm rechazado (mín. 10)');
+  await p.fill('#recInt', '40'); await p.waitForTimeout(250);
+  const [dr] = await Promise.all([p.waitForEvent('download'), p.click('#btnDxf')]);
+  const fdr = out + '/' + dr.suggestedFilename(); await dr.saveAs(fdr);
+  ok(/_R60-40-30_/.test(dr.suggestedFilename()) && /EPS_RECRECIDO/.test(fs.readFileSync(fdr, 'latin1')), 'DXF con la capa EPS_RECRECIDO: ' + dr.suggestedFilename());
+  await p.click('#btnTermico');
+  await p.waitForFunction(() => !document.getElementById('btnTermico').disabled && document.querySelector('#termKpis .kpi'), null, { timeout: 180000 });
+  const kr = await p.evaluate(() => [...PRESUPUESTADOR.cache.keys()].find(k => /r60\/40\/30/.test(k)));
+  ok(!!kr && !/Malla/.test(await p.textContent('#termKpis')), 'térmica con recrecidos (malla < 1 %): ' + (await p.textContent('#termKpis')).replace(/\s+/g, ' ').slice(0, 60));
+  await p.locator('#seccion').screenshot({ path: out + '/recrecidos_seccion.png' });
+  await p.locator('#campo').screenshot({ path: out + '/recrecidos_campo.png' });
+  await p.locator('#visor').screenshot({ path: out + '/recrecidos_3d.png' });
+  for (const id of ['#recSup', '#recInt', '#recExt']) await p.fill(id, '');
+  await p.waitForTimeout(250);
+  ok(await p.evaluate(() => !PRESUPUESTADOR.estado().sec.piezas.some(x => x.recrecido)), 'campos vacíos = sin recrecidos');
+
   // Móvil
   const m = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   await m.route(/fonts\.(googleapis|gstatic)|cloudflareinsights/, r => r.abort());

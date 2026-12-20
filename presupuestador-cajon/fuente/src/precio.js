@@ -1,15 +1,18 @@
 // Cálculo del presupuesto a partir de la geometría real (áreas de sección × longitudes).
 // Funciones puras: son las MISMAS que debe ejecutar el servidor antes de enviar el importe a Redsys.
 // Nunca hay que fiarse del importe que llega del navegador.
-import { areaPieza, teselar, area, validarGeometria, esCatalogo, combinacionValida, H0, ANG } from './geometria.js';
+import { areaPieza, teselar, area, validarGeometria, esCatalogo, combinacionValida, H0, ANG, RECRECIDO } from './geometria.js';
 
 export function material(tar, id) { return (tar.materiales || []).find(m => m.id === id) || (tar.materiales || [])[0]; }
+// Material de los recrecidos: EPS grafitado (tipo Neopor) salvo que config/tarifas.js diga otro (recrecido.material).
+export function materialRecrecido(tar) { return material(tar, (tar.recrecido || {}).material || 'eps_g'); }
 
 export function medir(sec, cfg) {
   const lt = cfg.ancho + cfg.apoyoIzq + cfg.apoyoDer;                 // longitud total (mm)
   const t = cfg.testero;
   const A = {};
   for (const p of sec.piezas) A[p.id] = areaPieza(p);                // mm²
+  const recs = sec.piezas.filter(p => p.recrecido);                  // recrecidos: toda la longitud, por fuera de los testeros
   const Atest = Math.abs(area(teselar(sec.testero, 0.2)));
   const lInt = lt - 2 * t;                                           // piezas entre testeros
   const m3 = mm3 => mm3 / 1e9;
@@ -20,6 +23,8 @@ export function medir(sec, cfg) {
     mlPerfiles: (lt + lInt) / 1000,
     mlAngulo: (lt + 2 * sec.H) / 1000,                               // arista superior exterior + 2 aristas verticales
     m2Testeros: 2 * Atest / 1e6,
+    volRecrecido: m3(recs.reduce((v, p) => v + A[p.id], 0) * lt),
+    mlRecrecido: recs.length * lt / 1000,                             // corte y pegado: cada taco en toda la longitud
     m2Lamina: sec.lamina && sec.lamina.espesor ? sec.lamina.desarrollo * lInt / 1e6 : 0,   // cara de la pared interior entre testeros
     areaSeccion: { ...A, testero: Atest },
   };
@@ -40,6 +45,11 @@ export function presupuesto(sec, cfg, tar) {
   if (m.m2Lamina > 0) {
     const la = tar.laminaAcustica || {}, e = sec.lamina.espesor;
     add(`${la.nombre || 'Lámina acústica de alta densidad'} ${e} mm`, m.m2Lamina, 'm²', (la.precio_m2 || {})[e] ?? 0);
+  }
+  if (m.volRecrecido > 0) {
+    const mr = materialRecrecido(tar), r = sec.rec, partes = [r.sup && `sup. ${r.sup}`, r.int && `int. ${r.int}`, r.ext && `ext. ${r.ext}`].filter(Boolean).join(' · ');
+    add(`Recrecidos ${mr.nombre} (${partes} mm)`, m.volRecrecido, 'm³', mr.precio_m3 ?? tar.eps_m3);
+    add('Corte y pegado de recrecidos', m.mlRecrecido, 'm', tar.recrecido_ml ?? 0);
   }
   // La placa de yeso NO se suministra ni se cobra: solo entra en el cálculo térmico.
   const coste = lineas.reduce((s, l) => s + l.importe, 0);
@@ -66,6 +76,11 @@ export function validar(cfg, lim) {
   ent(cfg.apoyoDer, 'Apoyo derecho', lim.apoyoMin, lim.apoyoMax);
   const lt = cfg.ancho + cfg.apoyoIzq + cfg.apoyoDer;
   if (Number.isFinite(lt) && lt > lim.longitudMax) e.push(`Longitud total ${lt} mm: supera el máximo de fabricación (${lim.longitudMax} mm)`);
+  const rMin = lim.recrecidoMin ?? RECRECIDO.min, rMax = lim.recrecidoMax ?? RECRECIDO.max;
+  for (const [k, n] of [['recSup', 'Recrecido superior'], ['recInt', 'Recrecido interior'], ['recExt', 'Recrecido exterior']]) {
+    const v = cfg[k] ?? 0;
+    if (!(v === 0 || (Number.isFinite(v) && v >= rMin && v <= rMax))) e.push(`${n}: 0 (sin recrecido) o entre ${rMin} y ${rMax} mm`);
+  }
   if (cfg.personalizada) e.push(...validarGeometria(cfg));
   else if (!combinacionValida(cfg.P, cfg.L)) e.push(`Profundidad ${cfg.P} mm con pared interior ${cfg.L} mm: combinación no disponible en catálogo`);
   if (!(cfg.cantidad >= 1 && cfg.cantidad <= lim.cantidadMax)) e.push(`Cantidad: entre 1 y ${lim.cantidadMax}`);

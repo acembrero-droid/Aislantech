@@ -36,6 +36,12 @@ window.AISLANTECH_TARIFAS = {
   fijoUnidad: 25,                   // € fijos por cajón (preparación, embalaje)
   // La placa de yeso laminado NO se cobra nunca: es de obra y solo entra en el cálculo térmico.
 
+  // Recrecidos opcionales (tacos pegados al cajón: superior y, después, interior y exterior, en toda la longitud).
+  // Material: uno de «materiales» (por defecto EPS grafitado tipo Neopor), cobrado a su €/m³.
+  // recrecido_ml: corte y pegado, € por metro de cada taco (un cajón con 3 recrecidos paga 3 × longitud).
+  recrecido: { material: 'eps_g' },
+  recrecido_ml: 3,
+
   // Lámina acústica de alta densidad, pegada en la cara de la pared interior que da al rollo (opcional).
   // Se cobra por m² de cara desarrollada (de la base a la tapa) × longitud entre testeros.
   // λ PROVISIONAL: sustituir por el λ de la ficha técnica de la lámina que uséis.
@@ -59,14 +65,15 @@ window.AISLANTECH_TARIFAS = {
   iva: 0.21,
 
   // Límites de fabricación (PROVISIONALES: confirmar con producción)
-  limites: { anchoMin: 400, anchoMax: 4000, apoyoMin: 30, apoyoMax: 300, longitudMax: 4500, cantidadMax: 200 },
+  // recrecidoMin / recrecidoMax: espesor de cada recrecido (0 = sin recrecido). Profundidad y altura del cajón: máx. 300 mm (src/geometria.js).
+  limites: { anchoMin: 400, anchoMax: 4000, apoyoMin: 30, apoyoMax: 300, longitudMax: 4500, cantidadMax: 200, recrecidoMin: 10, recrecidoMax: 200 },
 
   // Cálculo térmico (Aislantherm v2): condiciones del informe
   termico: { ti: 20, te: 0, fRsiMin: 0.70, resolucion: 600 },
 
   // Valores con los que se abre la página
   porDefecto: { ancho: 1000, apoyoIzq: 80, apoyoDer: 80, personalizada: false, P: 250, L: 45, H: 230, testero: 15,
-    material: 'eps_g', camara: 'cav_vent', cantidad: 1, pyl: true, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', lamina: 0, muro: true },
+    material: 'eps_g', camara: 'cav_vent', cantidad: 1, pyl: true, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', lamina: 0, recSup: 0, recInt: 0, recExt: 0, muro: true },
 
   // Obra de referencia que se dibuja en el 3D (no entra en el cálculo térmico ni en el precio)
   obra: { muro: 300, holgura: 20, canto: 250 },

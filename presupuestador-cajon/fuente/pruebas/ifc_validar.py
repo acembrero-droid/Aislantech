@@ -37,10 +37,16 @@ for ruta in sys.argv[1:]:
         ok(all(mats.values()), f"  material asignado a todas las piezas ({len(set(mats.values()))} materiales)")
         X = np.vstack(xs); mn, mx = X.min(0), X.max(0)
         print(f"   caja envolvente (mm): {np.round(mx - mn, 1)} · P {p['Profundidad']} H {p['Altura']} L {p['Longitud']}")
-        ok(abs((mx[1] - mn[1]) - p['Longitud'] - 1) < 0.6 and abs((mx[2] - mn[2]) - p['Altura']) < 0.6, '  dimensiones Y (longitud + 2 × 0,5 del ángulo) y Z coherentes con el Pset')
+        alto = p.get('AltoTotalSeccion', p['Altura'])                 # con recrecido superior
+        ok(abs((mx[1] - mn[1]) - p['Longitud'] - 1) < 0.6 and abs((mx[2] - mn[2]) - alto) < 0.6, f'  dimensiones Y (longitud + 2 × 0,5 del ángulo) y Z ({alto}) coherentes con el Pset')
+        if 'AnchoTotalSeccion' in p:
+            ok(abs((mx[0] - mn[0]) - p['AnchoTotalSeccion']) < 0.6, f"  ancho total con recrecidos {p['AnchoTotalSeccion']} = {mx[0] - mn[0]:.1f} mm  · {p['Recrecidos']}")
         q = ps.get('Qto_AislantechCajonTunel', {})
-        veps = sum(v for n, v in vol.items() if mats[n].startswith('EPS'))
+        veps = sum(v for n, v in vol.items() if mats[n].startswith('EPS') and not n.startswith('Recrecido'))
         ok(abs(veps - q['VolumenAislante']) / q['VolumenAislante'] < 0.002, f"  volumen EPS geometría {veps:.5f} m³ vs cantidad {q['VolumenAislante']:.5f} m³")
+        vrec = sum(v for n, v in vol.items() if n.startswith('Recrecido'))
+        if vrec or 'VolumenRecrecidos' in q:
+            ok(abs(vrec - q.get('VolumenRecrecidos', 0)) / max(vrec, 1e-9) < 0.002, f"  volumen recrecidos geometría {vrec:.5f} m³ vs cantidad {q.get('VolumenRecrecidos', 0):.5f} m³")
         print('   Pset térmico:', ps.get('Pset_AislantechCajonTermico'))
         print('   lámina:', p['LaminaAcustica'], '· nombre:', c.Name)
         pp = ps.get('Pset_AislantechPersiana')

@@ -32,7 +32,7 @@ import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:cr
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-20b';
+const VERSION_WORKER = '2026-12-20c';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -634,6 +634,7 @@ const CAMPOS_PRECIOS_CAJON = [
   ['testero9_m2', 'Testeros OSB 9 mm', '€/m²', 0, 10000, 'Superficie de los dos testeros.'],
   ['manoObra_ml', 'Corte CNC y montaje', '€/m', 0, 10000, 'Por metro de cajón.'],
   ['fijoUnidad', 'Preparación y embalaje', '€ por cajón', 0, 10000, 'Fijo por cada cajón.'],
+  ['recrecido_ml', 'Recrecidos: corte y pegado', '€/m', 0, 1000, 'Por metro de cada taco de recrecido (superior, interior, exterior). El EPS del taco se cobra aparte a su €/m³.'],
   ['lamina3_m2', 'Lámina acústica alta densidad 3 mm', '€/m²', 0, 1000, 'Cara de la pared interior que da al rollo (base a tapa) × longitud entre testeros.'],
   ['lamina4_m2', 'Lámina acústica alta densidad 4 mm', '€/m²', 0, 1000, 'Ídem, lámina de 4 mm.'],
   ['lamina5_m2', 'Lámina acústica alta densidad 5 mm', '€/m²', 0, 1000, 'Ídem, lámina de 5 mm.'],
@@ -642,7 +643,7 @@ const CAMPOS_PRECIOS_CAJON = [
 ];
 const PRECIOS_CAJON_POR_DEFECTO = {
   eps_g_m3: 110, eps_m3: 95, osbInserto_ml: 1.2, perfilT_ml: 2.5, angulo_ml: 3, testero15_m2: 18, testero9_m2: 12,
-  manoObra_ml: 14, fijoUnidad: 25, lamina3_m2: 9, lamina4_m2: 11, lamina5_m2: 13, coeficienteVenta: 1.6, recargoPersonalizada: 0,
+  manoObra_ml: 14, fijoUnidad: 25, recrecido_ml: 3, lamina3_m2: 9, lamina4_m2: 11, lamina5_m2: 13, coeficienteVenta: 1.6, recargoPersonalizada: 0,
 };
 
 // Conjuntos de precios con panel propio. Los dos usan el secreto ADMIN_PASSWORD; el del cajón usa

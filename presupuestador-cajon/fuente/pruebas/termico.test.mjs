@@ -25,6 +25,11 @@ const casos = [
   { P: 250, L: 45, lambda: 0.031, pyl: true, lamina: 5, ref: { U: 0.574, fRsi: 0.816 } },
   // 2 placas acústicas de alta densidad de 15 mm (λ 0,27) + lámina de 5 mm: vuelve a cumplir fRsi ≥ 0,70
   { P: 270, L: 25, lambda: 0.031, pyl: true, pylCapas: 2, pylEspesor: 15, pylTipo: 'acustica', lamina: 5, ref: { U: 0.865, fRsi: 0.758 } },
+  // recrecidos de EPS grafitado (λ 0,031), resolución escalada con la sección. Interior 40 mm: estimación 1D 1/(1/0,531 + 0,04/0,031) = 0,315.
+  // El exterior queda al otro lado de la cámara ventilada (= exterior) y casi no cambia U.
+  { P: 250, L: 45, lambda: 0.031, pyl: true, recInt: 40, ref: { U: 0.312, fRsi: 0.922 } },
+  { P: 250, L: 45, lambda: 0.031, pyl: true, recExt: 40, ref: { U: 0.529, fRsi: 0.833 } },
+  { P: 250, L: 45, lambda: 0.031, pyl: true, recSup: 60, recInt: 40, recExt: 30, ref: { U: 0.287, fRsi: 0.919 } },
 ];
 for (const c of casos) {
   const m = modeloTermico(seccion(c), { mat: { nombre: 'EPS', lambda: c.lambda }, pyl: c.pyl, placa: c.pylCapas ? placaDe(c) : undefined, lamina: { lambda: 0.25 } });
@@ -32,6 +37,6 @@ for (const c of casos) {
   const t0 = Date.now(), r = core.AT_analyze(parametrosSolver(m, { res: 600, mallado: true }));
   const dU = Math.abs(r.U - c.ref.U) / c.ref.U, dF = Math.abs(r.fRsi - c.ref.fRsi);
   const ok = dU < 0.01 && dF < 0.01 && r.conv.U.ok && r.conv.F.ok && r.mesh.change < 0.01; if (!ok) fallos++;
-  console.log(`${ok ? 'OK ' : 'FALLO'} P${c.P}/L${c.L} λ ${c.lambda} T ${c.kT ? 'λ ' + c.kT : 'acero'} PYL ${c.pyl ? (c.pylCapas ? placaDe(c).texto : 'sí') : 'no'}${c.lamina ? ' lámina ' + c.lamina : ''}: U ${r.U.toFixed(3)} (ref ${c.ref.U}, Δ ${(dU * 100).toFixed(2)} %) · fRsi ${r.fRsi.toFixed(3)} (ref ${c.ref.fRsi}) · malla ${(r.mesh.change * 100).toFixed(2)} % · ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  console.log(`${ok ? 'OK ' : 'FALLO'} P${c.P}/L${c.L}${c.recSup || c.recInt || c.recExt ? ` rec ${c.recSup || 0}/${c.recInt || 0}/${c.recExt || 0}` : ''} λ ${c.lambda} T ${c.kT ? 'λ ' + c.kT : 'acero'} PYL ${c.pyl ? (c.pylCapas ? placaDe(c).texto : 'sí') : 'no'}${c.lamina ? ' lámina ' + c.lamina : ''}: U ${r.U.toFixed(3)} (ref ${c.ref.U}, Δ ${(dU * 100).toFixed(2)} %) · fRsi ${r.fRsi.toFixed(3)} (ref ${c.ref.fRsi}) · malla ${(r.mesh.change * 100).toFixed(2)} % · ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
 console.log(fallos ? `${fallos} FALLOS` : 'TODO OK'); process.exit(fallos ? 1 : 0);

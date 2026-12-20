@@ -43,12 +43,12 @@ class Ifc {
 }
 
 // Colores y descripción de los materiales del cajón
-const COLOR = { EPS: [0.894, 0.906, 0.918], OSB: [0.788, 0.635, 0.153], ACERO: [0.663, 0.702, 0.741], ACUSTICA: [0.365, 0.251, 0.216] };
-const TIPO_PARTE = { EPS: '.INSULATION.', OSB: '.USERDEFINED.', ACERO: '.USERDEFINED.', ACUSTICA: '.USERDEFINED.' };
-const OBJ_PARTE = { EPS: '$', OSB: "'Tablero OSB'", ACERO: "'Pieza de acero galvanizado'", ACUSTICA: "'Lámina acústica'" };
+const COLOR = { EPS: [0.894, 0.906, 0.918], OSB: [0.788, 0.635, 0.153], ACERO: [0.663, 0.702, 0.741], ACUSTICA: [0.365, 0.251, 0.216], NEOPOR: [0.655, 0.678, 0.706] };
+const TIPO_PARTE = { EPS: '.INSULATION.', OSB: '.USERDEFINED.', ACERO: '.USERDEFINED.', ACUSTICA: '.USERDEFINED.', NEOPOR: '.INSULATION.' };
+const OBJ_PARTE = { EPS: '$', OSB: "'Tablero OSB'", ACERO: "'Pieza de acero galvanizado'", ACUSTICA: "'Lámina acústica'", NEOPOR: "'Recrecido'" };
 
 /**
- * items: [{ sec, cfg, pre, termico, titulo, matEPS: { nombre, lambda, densidad }, lamina: { nombre, lambda } }]
+ * items: [{ sec, cfg, pre, termico, titulo, matEPS: { nombre, lambda, densidad }, matRec: { nombre, lambda, densidad } (recrecidos), lamina: { nombre, lambda } }]
  * opciones: { fecha (Date), lambdaFijos: { OSB, ACERO, ACERO_T }, nucleo (versión), condiciones: { ti, te, fRsiMin } }
  */
 export function ifcCajones(items, opciones = {}) {
@@ -136,8 +136,9 @@ export function ifcCajones(items, opciones = {}) {
     const lt = cfg.ancho + cfg.apoyoIzq + cfg.apoyoDer, t = cfg.testero, z0 = 0, z1 = lt;
     const nombre = ['Cajón túnel', it.titulo, cfg.referencia].filter(Boolean).join(' · ');
     const plC = w.add(`IFCLOCALPLACEMENT(${plPl},${A3(P3(xOff, 0, 0))})`);
-    xOff += sec.P + 600;
-    const desc = `P ${sec.P} × H ${sec.H} × L ${lt} mm · pared interior ${sec.L} mm · Ø cámara ${+sec.rollo.D.toFixed(1)} mm`;
+    const E = sec.envolvente || { x0: 0, x1: sec.P, y1: sec.H }, rec = sec.rec || {}, hayRec = !!(rec.sup || rec.int || rec.ext);
+    xOff += E.x1 - E.x0 + 600;
+    const desc = `P ${sec.P} × H ${sec.H} × L ${lt} mm · pared interior ${sec.L} mm · Ø cámara ${+sec.rollo.D.toFixed(1)} mm${hayRec ? ` · recrecidos sup. ${rec.sup || 0} / int. ${rec.int || 0} / ext. ${rec.ext || 0} mm (total ${E.x1 - E.x0} × ${E.y1})` : ''}`;
     const cajon = w.add(`IFCELEMENTASSEMBLY('${guid()}',${oh},${txt(nombre)},${txt(desc)},${txt('Cajón túnel de persiana')},${plC},$,${txt(cfg.referencia || null)},.FACTORY.,.USERDEFINED.)`);
     ensamblajes.push(cajon);
     const partes = [];
@@ -152,6 +153,7 @@ export function ifcCajones(items, opciones = {}) {
       const solidos = [extrusionSeccion(perfilDe(p.contorno, p.islas, p.nombre), entre ? z0 + t : z0, entre ? z1 - t : z1)];
       let me;
       if (p.material === 'EPS') me = material('EPS', it.matEPS.nombre, it.matEPS.lambda, 'Aislamiento', it.matEPS.densidad);
+      else if (p.material === 'NEOPOR') { const mr = it.matRec || it.matEPS; me = material('NEOPOR', mr.nombre, mr.lambda, 'Aislamiento', mr.densidad); }
       else if (p.material === 'OSB') me = material('OSB', 'Tablero OSB', F.OSB, 'Madera');
       else if (p.material === 'ACUSTICA') me = material('ACUSTICA', `${lam.nombre || 'Lámina acústica de alta densidad'} (λ provisional)`, lam.lambda ?? 0.25, 'Acústico');
       else me = material('ACERO', 'Acero galvanizado', F.ACERO, 'Acero', 7850);
@@ -181,6 +183,8 @@ export function ifcCajones(items, opciones = {}) {
       pv('PerfilesT', LB('2 × perfil T de acero galvanizado plegado 0,5 mm')),
       pv('AnguloRefuerzo', LB(`${ANG.lado} × ${ANG.lado} mm acero galvanizado ${ANG.e} mm con pliegues de ${ANG.pliegue} mm`)),
       pv('LaminaAcustica', LB(sec.lamina && sec.lamina.espesor ? `${lam.nombre || 'Lámina acústica de alta densidad'} ${sec.lamina.espesor} mm (cara del rollo, pared interior)` : 'Sin lámina')),
+      pv('Recrecidos', LB(hayRec ? `${(it.matRec || it.matEPS).nombre}: superior ${rec.sup || 0} · interior ${rec.int || 0} · exterior ${rec.ext || 0} mm` : 'Sin recrecidos'), 'Tacos pegados al cajón en toda su longitud'),
+      ...(hayRec ? [pv('AnchoTotalSeccion', L_(E.x1 - E.x0), 'Profundidad con recrecidos'), pv('AltoTotalSeccion', L_(E.y1), 'Altura con recrecido superior')] : []),
       pv('PlacaYesoEnCalculo', `IFCBOOLEAN(${it.placa ? '.T.' : '.F.'})`, 'Placa de yeso de obra considerada solo en el cálculo; no se suministra'),
       ...(it.placa ? [pv('PlacaYeso', LB(`${it.placa.texto} · ${it.placa.masa} kg/m² · λ ${it.placa.lambda}`), 'Obra; no forma parte del suministro')] : []),
       pv('Cantidad', `IFCCOUNTMEASURE(${Math.max(1, Math.floor(cfg.cantidad || 1))})`),
@@ -225,6 +229,7 @@ export function ifcCajones(items, opciones = {}) {
         w.add(`IFCQUANTITYLENGTH('LongitudAngulo',$,$,${real(m.mlAngulo * 1000)},$)`),
       ];
       if (m.m2Lamina > 0) q.push(w.add(`IFCQUANTITYAREA('SuperficieLaminaAcustica',$,$,${real(m.m2Lamina)},$)`));
+      if (m.volRecrecido > 0) q.push(w.add(`IFCQUANTITYVOLUME('VolumenRecrecidos',$,$,${real(m.volRecrecido)},$)`));
       const eq = w.add(`IFCELEMENTQUANTITY('${guid()}',${oh},'Qto_AislantechCajonTunel',$,$,(${q.join(',')}))`);
       w.add(`IFCRELDEFINESBYPROPERTIES('${guid()}',${oh},$,$,(${cajon}),${eq})`);
     }

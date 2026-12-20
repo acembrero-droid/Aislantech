@@ -13,6 +13,7 @@ const CAPAS = [
   ['ACERO_PERFIL_T', 6, 'CONTINUOUS'],
   ['ACERO_ANGULO', 6, 'CONTINUOUS'],
   ['LAMINA_ACUSTICA', 14, 'CONTINUOUS'],
+  ['EPS_RECRECIDO', 8, 'CONTINUOUS'],
   ['PYL_OBRA', 8, 'CONTINUOUS'],
   ['EJE_ROLLO', 4, 'DASHED'],
   ['COTAS', 2, 'CONTINUOUS'],
@@ -113,7 +114,10 @@ export function dxfSeccion(sec, cfg, opciones = {}) {
 // Varias líneas en un mismo DXF, una al lado de otra (separación 250 mm).
 export function dxfVarias(items, opciones = {}) {
   const w = new Escritor(); let x = 0;
-  for (const { sec, cfg, titulo } of items) { w.ox = x + 20; dibujar(w, sec, cfg, { ...opciones, titulo }); x += sec.P + 20 + 330; }
+  for (const { sec, cfg, titulo } of items) {
+    const E = sec.envolvente || { x0: 0, x1: sec.P };
+    w.ox = x + 20 - E.x0; dibujar(w, sec, cfg, { ...opciones, titulo }); x += E.x1 - E.x0 + 20 + 330;
+  }
   return w.documento();
 }
 function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = '' } = {}) {
@@ -122,12 +126,13 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = '' } = {}) {
     for (const isla of p.islas || []) w.contorno(p.capa, isla);
   }
   const pl = pyl ? placaDe(cfg, cfg.catalogoPlacas) : null;
-  if (pl) { // placa(s) de yeso de obra sobre la cara interior (solo cálculo)
+  const E = sec.envolvente || { x0: 0, x1: sec.P, y1: sec.H }, rec = sec.rec || {}, Ht = E.y1;
+  if (pl) { // placa(s) de yeso de obra sobre la cara interior acabada (solo cálculo)
     for (let i = 0; i < pl.capas; i++) {
-      const x0 = -i * pl.espesor, x1 = -(i + 1) * pl.espesor;
-      w.linea('PYL_OBRA', x0, 0, x1, 0); w.linea('PYL_OBRA', x1, 0, x1, sec.H); w.linea('PYL_OBRA', x1, sec.H, x0, sec.H);
+      const x0 = E.x0 - i * pl.espesor, x1 = E.x0 - (i + 1) * pl.espesor;
+      w.linea('PYL_OBRA', x0, 0, x1, 0); w.linea('PYL_OBRA', x1, 0, x1, Ht); w.linea('PYL_OBRA', x1, Ht, x0, Ht);
     }
-    w.texto('TEXTO', -pl.espesorTotal / 2, sec.H / 2, 3, `PYL ${pl.texto} (obra, solo cálculo)`, true, 90);
+    w.texto('TEXTO', E.x0 - pl.espesorTotal / 2, Ht / 2, 3, `PYL ${pl.texto} (obra, solo cálculo)`, true, 90);
   }
   const { cx, cy, r } = sec.rollo;
   w.circulo('EJE_ROLLO', cx, cy, r);
@@ -137,13 +142,18 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = '' } = {}) {
   if (cotas) {
     const { P, H, L } = sec;
     w.cota([0, 0], [P, 0], -22, `${fmt(P)}`, 'h');
-    w.cota([P, 0], [P, H], P + 22, `${fmt(H)}`, 'v');
+    w.cota([E.x1, 0], [E.x1, H], E.x1 + 22, `${fmt(H)}`, 'v');
+    if (rec.sup || rec.int || rec.ext) {
+      w.cota([E.x0, 0], [E.x1, 0], -34, `total ${fmt(E.x1 - E.x0)}`, 'h');
+      w.cota([E.x1, 0], [E.x1, Ht], E.x1 + 36, `total ${fmt(Ht)}`, 'v');
+      if (rec.sup) w.cota([E.x1, H], [E.x1, Ht], E.x1 + 22, `${fmt(rec.sup)}`, 'v', 3);
+    }
     w.cota([0, cy], [L, cy], cy + 16, `${fmt(L)}`, 'h', 3);
     w.cota([P - 15, cy], [P, cy], cy + 16, '15', 'h', 3);
     w.cota([sec.a, 0], [sec.b, 0], -10, `abertura ${fmt(sec.b - sec.a)}`, 'h', 3);
   }
-  w.texto('TEXTO', 2, sec.H + 10, 5, 'INTERIOR');
-  w.texto('TEXTO', sec.P - 28, sec.H + 10, 5, 'EXTERIOR');
+  w.texto('TEXTO', E.x0 + 2, Ht + 10, 5, 'INTERIOR');
+  w.texto('TEXTO', E.x1 - 28, Ht + 10, 5, 'EXTERIOR');
   const lt = cfg.ancho + cfg.apoyoIzq + cfg.apoyoDer;
   const lineas = [
     `AISLANTECH - Cajón túnel a medida - SECCIÓN TRANSVERSAL${titulo ? ' - ' + titulo : ''}`,
@@ -151,9 +161,11 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = '' } = {}) {
     `Longitud ${lt} mm (hueco ${cfg.ancho} + apoyos ${cfg.apoyoIzq} / ${cfg.apoyoDer}) · Testeros OSB ${cfg.testero} mm`,
     `${cfg.referencia ? 'Ref.: ' + cfg.referencia + ' · ' : ''}Unidades: mm · Escala 1:1 · ${cfg.fecha || ''}`,
   ];
+  if (rec.sup || rec.int || rec.ext) lineas.splice(3, 0, `Recrecidos EPS grafitado: superior ${rec.sup || 0} · interior ${rec.int || 0} · exterior ${rec.ext || 0} mm · sección total ${fmt(E.x1 - E.x0)} × ${fmt(Ht)} mm`);
   if (sec.lamina && sec.lamina.espesor) lineas.splice(3, 0, `Lámina acústica de alta densidad ${sec.lamina.espesor} mm en la cara de la pared interior (lado del rollo)`);
   if (!sec.catalogo) lineas.push('CONFIGURACIÓN PERSONALIZADA - pendiente de revisión técnica');
-  lineas.forEach((t, i) => w.texto('TEXTO', 0, -40 - i * 7, 4, t));
+  const yT = rec.sup || rec.int || rec.ext ? -46 : -40;
+  lineas.forEach((t, i) => w.texto('TEXTO', E.x0, yT - i * 7, 4, t));
 }
 
 function fmt(v) { return Number.isInteger(v) ? String(v) : v.toFixed(1).replace('.', ','); }

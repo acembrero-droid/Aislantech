@@ -59,6 +59,13 @@
           <div class="info">Las medidas personalizadas se dibujan con las mismas reglas que el catálogo, pero <b>requieren revisión técnica</b> antes de fabricar.</div>
         </div>
         <p class="note" id="diamCamara"></p>
+        <label class="l mt">Recrecidos <span class="h-note">EPS grafitado tipo Neopor · opcional, 0 = sin recrecido</span></label>
+        <div class="g3">
+          <div><label class="l" for="recSup">1 · Superior</label><div class="ud"><input id="recSup" type="number" inputmode="numeric" step="1" min="0" placeholder="0"><span>mm</span></div></div>
+          <div><label class="l" for="recInt">2 · Interior</label><div class="ud"><input id="recInt" type="number" inputmode="numeric" step="1" min="0" placeholder="0"><span>mm</span></div></div>
+          <div><label class="l" for="recExt">2 · Exterior</label><div class="ud"><input id="recExt" type="number" inputmode="numeric" step="1" min="0" placeholder="0"><span>mm</span></div></div>
+        </div>
+        <p class="note" id="recNota"></p>
         <label class="l mt">Testeros laterales</label>
         <div class="opciones" id="optT" role="radiogroup" aria-label="Testeros"></div>
       </section>
@@ -208,7 +215,7 @@
 <div id="toast" class="toast"></div>
 
 <script src="../datos/persianas-viento.js?v=8b167cd6b4"></script>
-<script src="config/tarifas.js?v=36198ebfb7"></script>
-<script src="js/app.js?v=d1a83f9607"></script>
+<script src="config/tarifas.js?v=6d3a2bd1bc"></script>
+<script src="js/app.js?v=e9aef3e6cb"></script>
 </body>
 </html>

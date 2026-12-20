@@ -73,7 +73,8 @@ export function esCatalogo({ P, L, H = H0 }) { return OPCIONES.P.includes(P) && 
 
 // Límites de las medidas personalizadas y comprobación de que las reglas del boceto siguen
 // produciendo una sección coherente (no sustituye a la revisión técnica en CAD).
-export const LIMITES_PERSONALIZADA = { P: [180, 400], L: [20, 100], H: [200, 350] };
+// Máximo 300 mm de profundidad y de altura: para más, recrecidos de EPS grafitado (ver RECRECIDO).
+export const LIMITES_PERSONALIZADA = { P: [180, 300], L: [20, 100], H: [200, 300] };
 // Junto al pie del perfil T (x = 24) debe quedar EPS entre el perfil y la lámina.
 export const EPS_MIN_PIE_LAMINA = 2;
 export function validarGeometria({ P, L, H = H0, lamina = 0 }) {
@@ -105,7 +106,15 @@ export const LAMINA_SOLAPE = 4;
 // Piezas que van entre los dos testeros (el resto ocupa toda la longitud del cajón).
 export const ENTRE_TESTEROS = ['paredInt', 'tapa', 'perfilTInt', 'laminaAcustica'];
 
-export function seccion({ P, L, H = H0, lamina: espLamina = 0 }) {
+// Recrecidos (tacos de EPS grafitado tipo Neopor pegados al cajón), opcionales y por este orden:
+//  1) superior: sobre la coronación, ancho P (de x = 0 a x = P), alto recSup;
+//  2) interior (x = −recInt … 0) y exterior (x = P … P + recExt): toda la altura, incluido el recrecido superior.
+// Van de testero a testero por fuera, en toda la longitud del cajón. Espesor 0 = sin recrecido.
+// Límites por defecto (mm); config/tarifas.js → limites.recrecidoMin / recrecidoMax los sustituye.
+export const RECRECIDO = { claves: ['recSup', 'recInt', 'recExt'], min: 10, max: 200 };
+export const espesorRec = v => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
+
+export function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, recExt = 0 }) {
   const err = validarGeometria({ P, L, H, lamina: espLamina });
   const e = LAMINA_ESPESORES.includes(Number(espLamina)) ? Number(espLamina) : 0;
   if (err.length) throw new Error(err.join(' · '));
@@ -242,8 +251,36 @@ export function seccion({ P, L, H = H0, lamina: espLamina = 0 }) {
     rect(P - 1, H - 30, P, H - la),
     rect(9, H - 40.5, 9.5, H), rect(0, H - 40.5, 9, H - 40),   // alrededor del inserto OSB
   ];
+  // --- Recrecidos. Sus caras de contacto pasan por TODOS los vértices del cajón en esa cara, para que el modelo
+  // térmico vea aristas compartidas (una arista sin pareja se tomaría como contorno adiabático interior).
+  const rec = { sup: espesorRec(recSup), int: espesorRec(recInt), ext: espesorRec(recExt) };
+  const Ht = H + rec.sup;
+  if (rec.sup || rec.int || rec.ext) {
+    const vert = [];
+    for (const c of [...piezas.flatMap(p => [p.contorno, ...(p.islas || [])]), camara, ...holguras]) for (const sg of c) vert.push(inicio(sg), fin(sg));
+    const en = (eje, v, desde, hasta) => [...new Set(vert.filter(q => Math.abs(q[eje] - v) < 1e-9).map(q => q[1 - eje]).filter(u => u > desde + 1e-9 && u < hasta - 1e-9))].sort((m, n) => m - n);
+    const extra = [];
+    if (rec.sup) {
+      const t = new Trazo(0, H); en(1, H, 0, P).forEach(x => t.L(x, H));
+      extra.push({ id: 'recSup', nombre: `Recrecido superior · taco EPS grafitado ${rec.sup} mm`, material: 'NEOPOR', capa: 'EPS_RECRECIDO', recrecido: 'sup', espesor: rec.sup,
+        contorno: t.L(P, H).L(P, Ht).L(0, Ht).cerrar() });
+    }
+    const lado = (x) => { const ys = en(0, x, 0, Ht); if (rec.sup && !ys.includes(H)) ys.push(H); return ys.sort((m, n) => m - n); };
+    if (rec.int) {
+      const t = new Trazo(-rec.int, 0).L(0, 0); lado(0).forEach(y => t.L(0, y));
+      extra.push({ id: 'recInt', nombre: `Recrecido interior · taco EPS grafitado ${rec.int} mm`, material: 'NEOPOR', capa: 'EPS_RECRECIDO', recrecido: 'int', espesor: rec.int,
+        contorno: t.L(0, Ht).L(-rec.int, Ht).cerrar() });
+    }
+    if (rec.ext) {
+      const t = new Trazo(P, 0).L(P + rec.ext, 0).L(P + rec.ext, Ht).L(P, Ht); lado(P).reverse().forEach(y => t.L(P, y));
+      extra.push({ id: 'recExt', nombre: `Recrecido exterior · taco EPS grafitado ${rec.ext} mm`, material: 'NEOPOR', capa: 'EPS_RECRECIDO', recrecido: 'ext', espesor: rec.ext,
+        contorno: t.cerrar() });
+    }
+    piezas.push(...extra);
+  }
+  const envolvente = { x0: rec.int ? -rec.int : 0, x1: P + rec.ext, y0: 0, y1: Ht, ancho: P + rec.int + rec.ext, alto: Ht };
   return { P, L, H, a, b, rollo: { cx, cy, r, D: 2 * r }, piezas, testero, abertura: { x0: a, x1: b }, aire: { camara, holguras }, lamina: { espesor: e, desarrollo, yMax: e ? yLam : 0 },
-    catalogo: esCatalogo({ P, L, H }) };
+    rec, envolvente, catalogo: esCatalogo({ P, L, H }) };
 }
 
 // Polilínea de un contorno (para áreas, 3D y SVG). tol = longitud máx. de cuerda en mm.

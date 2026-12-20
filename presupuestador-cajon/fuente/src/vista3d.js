@@ -17,6 +17,7 @@ const MAT = {
   OSB: { color: 0xc9a227, roughness: 0.8, metalness: 0 },
   ACERO: { color: 0xa9b3bd, roughness: 0.35, metalness: 0.6 },
   ACUSTICA: { color: 0x5d4037, roughness: 0.7, metalness: 0 },
+  NEOPOR: { color: 0xa7adb4, roughness: 0.95, metalness: 0 },
   PYL: { color: 0xffffff, roughness: 0.95, metalness: 0, transparent: true, opacity: 0.55 },
   MURO: { color: 0xb59f86, roughness: 1, metalness: 0, transparent: true, opacity: 0.3, depthWrite: false },
   FORJADO: { color: 0x9aa0a6, roughness: 1, metalness: 0, transparent: true, opacity: 0.28, depthWrite: false },
@@ -26,7 +27,7 @@ const MAT = {
   LAMA_KO: { color: 0xe57373, roughness: 0.5, metalness: 0.1 },
   GUIA: { color: 0x8a9097, roughness: 0.4, metalness: 0.5 },
 };
-export const NOMBRE_MATERIAL = { EPS: 'EPS', OSB: 'Tablero OSB', ACERO: 'Acero galvanizado 0,5 mm', ACUSTICA: 'Lámina acústica de alta densidad', PYL: 'Placa de yeso laminado (obra, solo cálculo)', MURO: 'Muro (referencia, solo 3D)', FORJADO: 'Forjado (referencia, solo 3D)', MARCO: 'Carpintería', VIDRIO: 'Vidrio', LAMA: 'Persiana', LAMA_KO: 'Persiana', GUIA: 'Guía' };
+export const NOMBRE_MATERIAL = { EPS: 'EPS', OSB: 'Tablero OSB', ACERO: 'Acero galvanizado 0,5 mm', ACUSTICA: 'Lámina acústica de alta densidad', NEOPOR: 'EPS grafitado (recrecido)', PYL: 'Placa de yeso laminado (obra, solo cálculo)', MURO: 'Muro (referencia, solo 3D)', FORJADO: 'Forjado (referencia, solo 3D)', MARCO: 'Carpintería', VIDRIO: 'Vidrio', LAMA: 'Persiana', LAMA_KO: 'Persiana', GUIA: 'Guía' };
 
 export class Visor3D {
   constructor(contenedor, tooltip) {
@@ -52,7 +53,7 @@ export class Visor3D {
     this.mats = Object.fromEntries(Object.entries(MAT).map(([k, v]) => [k, new THREE.MeshStandardMaterial({ ...v, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })]));
     this.matArista = new THREE.LineBasicMaterial({ color: 0x3e3e3e, transparent: true, opacity: 0.55 });
     this.matCorteBorde = new THREE.LineBasicMaterial({ color: 0x111111 });
-    this.matsCorte = Object.fromEntries(Object.entries(MAT).map(([k, v]) => [k, new THREE.MeshBasicMaterial({ color: new THREE.Color(v.color).multiplyScalar(k === 'EPS' ? 0.86 : 0.9), side: THREE.DoubleSide, transparent: !!v.transparent, opacity: v.opacity ?? 1 })]));
+    this.matsCorte = Object.fromEntries(Object.entries(MAT).map(([k, v]) => [k, new THREE.MeshBasicMaterial({ color: new THREE.Color(v.color).multiplyScalar(k === 'EPS' || k === 'NEOPOR' ? 0.86 : 0.9), side: THREE.DoubleSide, transparent: !!v.transparent, opacity: v.opacity ?? 1 })]));
     this.matCota = new THREE.LineBasicMaterial({ color: 0x1976d2 });
 
     this.ray = new THREE.Raycaster(); this.ptr = new THREE.Vector2();
@@ -147,17 +148,19 @@ export class Visor3D {
     this.extruir(sec.testero, z0, z0 + t, 'OSB', `Testero izquierdo · OSB ${t} mm`);
     this.extruir(sec.testero, z1 - t, z1, 'OSB', `Testero derecho · OSB ${t} mm`);
     // Placa(s) de yeso de obra (solo cálculo; no se suministra). La cara interior acabada queda en x = −tPyl.
+    // Con recrecido interior, la placa va sobre él; con recrecido superior, sube hasta su coronación.
+    const E = sec.envolvente || { x0: 0, x1: sec.P, y1: sec.H }, Ht = E.y1;
     const pl = opciones.placa, tPyl = pl ? pl.espesorTotal : 0;
     if (pl) for (let i = 0; i < pl.capas; i++)
-      this.caja(-(i + 1) * pl.espesor, 0, z0, -i * pl.espesor, sec.H, z1, 'PYL', `Placa de yeso ${i + 1}/${pl.capas}: ${pl.espesor} mm ${pl.tipo === 'acustica' ? 'acústica alta densidad' : 'estándar'} (obra, solo cálculo)`);
-    this.tPyl = tPyl;
+      this.caja(E.x0 - (i + 1) * pl.espesor, 0, z0, E.x0 - i * pl.espesor, Ht, z1, 'PYL', `Placa de yeso ${i + 1}/${pl.capas}: ${pl.espesor} mm ${pl.tipo === 'acustica' ? 'acústica alta densidad' : 'estándar'} (obra, solo cálculo)`);
+    this.tPyl = tPyl - E.x0;               // de la cara interior del cajón (x = 0) a la cara acabada
     // Obra de referencia (solo 3D; no entra en el cálculo térmico ni en el presupuesto).
     // Muro alineado con la cara interior acabada (placa de yeso); forjado sobre el cajón con una holgura.
     const o = opciones.obra || {}, muro = !!opciones.muro;
     const eM = o.muro > 0 ? o.muro : 300, g = o.holgura >= 0 ? o.holgura : 20, cF = o.canto > 0 ? o.canto : 250;
-    const yF = sec.H + g;
+    const yF = Ht + g;
     if (muro) {
-      const v = opciones.ventana, hm = v && v.on ? v.alto : 320, ext = 220, x0 = -tPyl || 0, x1 = x0 + eM, nM = `Muro ${eM} mm`;
+      const v = opciones.ventana, hm = v && v.on ? v.alto : 320, ext = 220, x0 = -this.tPyl || 0, x1 = x0 + eM, nM = `Muro ${eM} mm`;
       this.caja(x0, -hm, z0 - ext, x1, 0, z0 + cfg.apoyoIzq, 'MURO', `Jamba izquierda · ${nM}`);
       this.caja(x0, -hm, z1 - cfg.apoyoDer, x1, 0, z1 + ext, 'MURO', `Jamba derecha · ${nM}`);
       this.caja(x0, 0, z0 - ext, x1, yF, z0, 'MURO', `${nM} · lateral izquierdo`);
@@ -167,14 +170,14 @@ export class Visor3D {
     }
     this.infoVentana = opciones.ventana && opciones.ventana.on ? this.ventana(sec, cfg, opciones.ventana, z0, z1, t) : null;
     // Cotas sobre la arista superior interior (por encima del forjado si se dibuja)
-    const xc = -30, yC = (muro ? yF + cF : sec.H) + 45;
+    const xc = E.x0 - 30, yC = (muro ? yF + cF : Ht) + 45;
     this.cota([xc, yC, z0 + cfg.apoyoIzq], [xc, yC, z1 - cfg.apoyoDer], `Hueco ${cfg.ancho}`);
     this.cota([xc, yC + 70, z0], [xc, yC + 70, z1], `Longitud ${lt}`);
     if (cfg.apoyoIzq > 0) this.cota([xc, yC, z0], [xc, yC, z0 + cfg.apoyoIzq], `Apoyo izq. ${cfg.apoyoIzq}`, [0, 28, 0]);
     if (cfg.apoyoDer > 0) this.cota([xc, yC, z1 - cfg.apoyoDer], [xc, yC, z1], `Apoyo der. ${cfg.apoyoDer}`, [0, 28, 0]);
     const zl = corte ? (zc + z1) / 2 : 0;
-    this.etiqueta('INTERIOR', -40, sec.H / 2, zl, 'lado int');
-    this.etiqueta('EXTERIOR', sec.P + 40, sec.H / 2, zl, 'lado ext');
+    this.etiqueta('INTERIOR', E.x0 - 40, Ht / 2, zl, 'lado int');
+    this.etiqueta('EXTERIOR', E.x1 + 40, Ht / 2, zl, 'lado ext');
     if (corte) this.etiqueta(`Sección · Ø cámara ${sec.rollo.D} mm`, sec.rollo.cx, sec.rollo.cy, zc - 1, 'diam');
     this.lt = lt; this.sec = sec;
     if (!this._encuadrado || opciones.reencuadrar) { this.encuadrar(); this._encuadrado = true; }
@@ -234,8 +237,9 @@ export class Visor3D {
   // Vista frontal-oblicua sobre la cara de corte
   encuadrarCorte() {
     if (!this.sec || !Number.isFinite(this.zc)) return this.encuadrar();
-    const c = new THREE.Vector3(this.sec.P / 2, this.sec.H / 2, this.zc);
-    const dist = Math.max(this.sec.P, this.sec.H) * 5.2;
+    const E = this.sec.envolvente || { x0: 0, x1: this.sec.P, y1: this.sec.H };
+    const c = new THREE.Vector3((E.x0 + E.x1) / 2, E.y1 / 2, this.zc);
+    const dist = Math.max(E.x1 - E.x0, E.y1) * 5.2;
     this.camera.position.copy(c).addScaledVector(new THREE.Vector3(-0.42, 0.32, -1).normalize(), dist);
     this.camera.near = dist / 100; this.camera.far = dist * 40; this.camera.updateProjectionMatrix();
     this.controls.target.copy(c); this.controls.update();

@@ -22,7 +22,8 @@ export const CAMARA = {
 // sustituir desde config/tarifas.js (laminaAcustica.lambda).
 export const LAMBDA_LAMINA_POR_DEFECTO = 0.25;
 // placa: resultado de placaDe() (src/placa.js). Si no se da y pyl = true, una placa estándar de 12,5 mm (λ 0,25).
-export function modeloTermico(sec, { mat, pyl, placa, camara = 'cav_vent', lamina = {} }) {
+// recrecido: material de los recrecidos { nombre, lambda } (por defecto, el del cajón).
+export function modeloTermico(sec, { mat, pyl, placa, camara = 'cav_vent', lamina = {}, recrecido = null }) {
   const pl = placa || (pyl ? { espesorTotal: PYL_ESPESOR, lambda: LAMBDA_FIJA.PYL, texto: '12,5 mm estándar' } : null);
   const pts = segs => teselar(segs, 0.5).map(([x, y]) => ({ x, y }));
   const polys = [];
@@ -34,19 +35,32 @@ export function modeloTermico(sec, { mat, pyl, placa, camara = 'cav_vent', lamin
   }
   polys.push({ pts: pts(sec.aire.camara), comp: 'camara', nombre: 'Cámara del rollo' });
   sec.aire.holguras.forEach(g => polys.push({ pts: pts(g), comp: 'holgura', nombre: 'Holgura de junta' }));
-  if (pl) { const t = pl.espesorTotal; polys.push({ pts: [{ x: -t, y: 0 }, { x: 0, y: 0 }, { x: 0, y: sec.H }, { x: -t, y: sec.H }], comp: 'pyl', nombre: `Placa de yeso laminado ${pl.texto}` }); }
+  // Cara interior acabada: la placa va sobre el recrecido interior (si lo hay) y sube hasta la coronación del recrecido superior.
+  const env = sec.envolvente || { x0: 0, y1: sec.H }, x0 = env.x0, y1 = env.y1;
+  // Su cara de contacto pasa por los vértices de las piezas en x = x0 (aristas compartidas: ver bordes()).
+  if (pl) {
+    const t = pl.espesorTotal, ys = [...new Set(polys.flatMap(p => p.pts).filter(q => Math.abs(q.x - x0) < 1e-9 && q.y > 1e-9 && q.y < y1 - 1e-9).map(q => q.y))].sort((m, n) => m - n);
+    polys.push({ pts: [{ x: x0 - t, y: 0 }, { x: x0, y: 0 }, ...ys.map(y => ({ x: x0, y })), { x: x0, y: y1 }, { x: x0 - t, y: y1 }], comp: 'pyl', nombre: `Placa de yeso laminado ${pl.texto}` });
+  }
+  const rm = recrecido || mat;
   const materiales = {
     eps: { nombre: mat.nombre, k: mat.lambda, kind: 'solid', color: '#e4e7ea' },
     osb: { nombre: 'Tablero OSB', k: LAMBDA_FIJA.OSB, kind: 'solid', color: '#c9a227' },
     acero: { nombre: 'Acero galvanizado · ángulo 0,5 mm', k: LAMBDA_FIJA.ACERO, kind: 'solid', color: '#7f8c8d' },
     acero_t: { nombre: `Perfil T acero galvanizado 0,5 mm (λ equivalente en alojamiento de 1 mm)`, k: LAMBDA_EQ_PERFIL_T, kind: 'solid', color: '#566573' },
     acustica: { nombre: `${lamina.nombre || 'Lámina acústica de alta densidad'}`, k: lamina.lambda ?? LAMBDA_LAMINA_POR_DEFECTO, kind: 'solid', color: '#5d4037' },
+    neopor: { nombre: `${rm.nombre} · recrecidos`, k: rm.lambda, kind: 'solid', color: '#b0b6bd' },
     pyl: { nombre: `Placa de yeso laminado${pl ? ' ' + pl.texto : ''}`, k: pl ? pl.lambda : LAMBDA_FIJA.PYL, kind: 'solid', color: '#eceff1' },
     camara: { nombre: 'Cámara del rollo · ' + CAMARA[camara], k: 0, kind: camara, color: '#b3e5fc' },
     holgura: { nombre: 'Holguras de junta · aire no ventilado (λeq)', k: 0, kind: 'cav_unvent', color: '#ecf0f1' },
   };
   if (!sec.piezas.some(p => p.material === 'ACUSTICA')) delete materiales.acustica;
-  return { polys, materiales, bordes: bordes(polys), lp: sec.H };
+  if (!sec.piezas.some(p => p.material === 'NEOPOR')) delete materiales.neopor;
+  // Con recrecidos la sección crece: se sube la resolución para conservar el tamaño de celda del cajón sin recrecidos
+  // (con 600 fijo, P270/L25 + 60/40/30 daba 1,1 % en la comprobación de malla; escalado, 0,3 %).
+  const t = pl ? pl.espesorTotal : 0, E = sec.envolvente || { ancho: sec.P, alto: sec.H };
+  const escalaMalla = Math.max(E.ancho + t, E.alto) / Math.max(sec.P + t, sec.H);
+  return { polys, materiales, bordes: bordes(polys), lp: y1, escalaMalla };
 }
 
 // Contornos exteriores del modelo: x mínima = cara interior (Rsi), x máxima = cara exterior (Rse), resto adiabático.
@@ -75,7 +89,7 @@ export function parametrosSolver(modelo, { res = 600, ti = 20, te = 0, mallado =
     polygons: modelo.polys.map(p => ({ pts: p.pts, matIdx: ids.indexOf(p.comp) })),
     materials: ids.map(id => ({ k: modelo.materiales[id].k, kind: modelo.materiales[id].kind })),
     boundaryEdges: modelo.bordes, bounds: { minX: a - mx, maxX: b + mx, minY: c - my, maxY: d + my },
-    res, te, ti, emiss: 0.9, flowDir: 'h', dTcav: 10, lp: modelo.lp / 1000, meshCheck: mallado, RsU: { vent: 0.13 }, RsF: { vent: 0.13 },
+    res: Math.round(res * (modelo.escalaMalla || 1)), te, ti, emiss: 0.9, flowDir: 'h', dTcav: 10, lp: modelo.lp / 1000, meshCheck: mallado, RsU: { vent: 0.13 }, RsF: { vent: 0.13 },
   };
 }
 
@@ -212,7 +226,7 @@ export function proyectoAislantherm(lineas) {
       name: nombre, polygons, boundaryEdges: bE, boundaryAdj: adj, minX, maxX, minY, maxY, cropRect: null, calcBounds: null,
       zoomLevel: 1, offsetX: 0, offsetY: 0, baseScale: 1, T: null, kGrid: null, TF: null, showThermalMap: false, showIsotherms: false,
       lastU: 0, lastFlux: 0, lastL2D: 0, lastFRsi: 0, lastTsiMin: 0, lastTsiMinX: null, lastTsiMinY: null, lastAlgo: 'FDM · gradiente conjugado (v2)', results: null,
-      settings: { tol: 0.1, Lp: modelo.lp, tExt: te, tInt: ti, res: 600, emiss: 0.9, flowDir: 'h', dTcav: 10, rsVent: 0.13, fRsiMin: 0.70, meshCheck: true, psi: [] },
+      settings: { tol: 0.1, Lp: modelo.lp, tExt: te, tInt: ti, res: Math.round(600 * (modelo.escalaMalla || 1)), emiss: 0.9, flowDir: 'h', dTcav: 10, rsVent: 0.13, fRsiMin: 0.70, meshCheck: true, psi: [] },
     };
   });
   return { format: 'aislantherm', version: VERSION_NUCLEO, origen: 'Presupuestador cajón túnel · AISLANTECH', materials, workspaces };

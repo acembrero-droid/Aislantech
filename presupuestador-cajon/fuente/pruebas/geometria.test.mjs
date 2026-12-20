@@ -1,7 +1,8 @@
 // Compara la sección paramétrica con la sección real exportada de Onshape (P = 250, L = 45).
 // Criterio: distancia máxima entre contornos < 0,05 mm y diferencia de área < 0,05 %.
 import { readFileSync } from 'node:fs';
-import { seccion, teselar, area, OPCIONES, combinacionValida } from '../src/geometria.js';
+import { seccion, teselar, area, OPCIONES, combinacionValida, validarGeometria, areaPieza } from '../src/geometria.js';
+import { presupuesto, validar } from '../src/precio.js';
 const ref = JSON.parse(readFileSync(new URL('./referencia_onshape_P250_L45.json', import.meta.url)));
 const dSeg = ([px, py], [ax, ay], [bx, by]) => { const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;
   const t = L2 ? Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / L2)) : 0; return Math.hypot(px - ax - t * vx, py - ay - t * vy); };
@@ -28,5 +29,34 @@ for (const P of OPCIONES.P) for (const L of OPCIONES.L) {
   const ok = q.piezas.every(p => Math.abs(area(teselar(p.contorno))) > 20) && q.rollo.D === P - L - 15;
   if (!ok) fallos++;
   console.log(`${ok ? 'OK ' : 'FALLO'} P${P} L${L} Ø ${q.rollo.D}`);
+}
+// Límite de 300 mm en profundidad y altura (medidas personalizadas)
+const chk = (ok, txt) => { if (!ok) fallos++; console.log(`${ok ? 'OK ' : 'FALLO'} ${txt}`); };
+chk(!validarGeometria({ P: 300, L: 45, H: 300 }).length, 'P 300 × H 300 admitido');
+chk(validarGeometria({ P: 301, L: 45, H: 230 }).some(e => e.startsWith('Profundidad')), 'P 301 rechazado');
+chk(validarGeometria({ P: 250, L: 45, H: 301 }).some(e => e.startsWith('Altura')), 'H 301 rechazado');
+// Recrecidos: superior de ancho P; interior y exterior de toda la altura (incluido el superior)
+{
+  const r = seccion({ P: 250, L: 45, recSup: 60, recInt: 40, recExt: 30 }), A = id => areaPieza(r.piezas.find(p => p.id === id));
+  chk(Math.abs(A('recSup') - 250 * 60) < 1e-6 && Math.abs(A('recInt') - 40 * 290) < 1e-6 && Math.abs(A('recExt') - 30 * 290) < 1e-6, 'áreas de los recrecidos (250×60, 40×290, 30×290)');
+  chk(r.envolvente.x0 === -40 && r.envolvente.x1 === 280 && r.envolvente.y1 === 290, 'envolvente −40…280 × 290');
+  // aristas de contacto compartidas: cada arista de un recrecido sobre una cara del cajón tiene su gemela en otra pieza
+  const k = (a, b) => [a, b].map(q => q.map(v => Math.round(v * 1000)).join(',')).sort().join('|');
+  const cuenta = new Map();
+  for (const c of [...r.piezas.map(p => p.contorno), r.aire.camara, ...r.aire.holguras]) { const t = teselar(c, 0.5); t.forEach((a, i) => { const kk = k(a, t[(i + 1) % t.length]); cuenta.set(kk, (cuenta.get(kk) || 0) + 1); }); }
+  let sueltas = 0;
+  for (const p of r.piezas.filter(q => q.recrecido)) { const t = teselar(p.contorno, 0.5); t.forEach((a, i) => { const b = t[(i + 1) % t.length];
+    const enCara = (a[0] === 0 && b[0] === 0 && a[1] <= 230 + 1e-9 && b[1] <= 230 + 1e-9) || (a[0] === 250 && b[0] === 250 && a[1] <= 230 + 1e-9 && b[1] <= 230 + 1e-9) || (a[1] === 230 && b[1] === 230 && a[0] >= 0 && b[0] <= 250);
+    if (enCara && cuenta.get(k(a, b)) !== 2) sueltas++; }); }
+  chk(sueltas === 0, `caras de contacto con vértices compartidos (${sueltas} aristas sueltas)`);
+  const cfg = { ancho: 1000, apoyoIzq: 80, apoyoDer: 80, testero: 15, material: 'eps_g', cantidad: 1, P: 250, L: 45, H: 230, recSup: 60, recInt: 40, recExt: 30 };
+  const tar = { materiales: [{ id: 'eps_g', nombre: 'EPS grafitado', lambda: 0.031, precio_m3: 110 }], osbInserto_ml: 1, perfilT_ml: 1, angulo_ml: 1, testero_m2: { 15: 1 }, manoObra_ml: 1, fijoUnidad: 1, recrecido_ml: 3, coeficienteVenta: 1, recargoPersonalizada: 0, moneda: 'EUR' };
+  const pr = presupuesto(r, cfg, tar), lr = pr.lineas.filter(l => /ecrecido/.test(l.concepto));
+  const vol = (250 * 60 + 40 * 290 + 30 * 290) * 1160 / 1e9;
+  chk(lr.length === 2 && Math.abs(lr[0].cant - vol) < 1e-9 && Math.abs(lr[1].cant - 3 * 1.16) < 1e-9, `precio: ${vol.toFixed(5)} m³ de recrecidos y 3 × 1,16 m de corte y pegado`);
+  const lim = { anchoMin: 400, anchoMax: 4000, apoyoMin: 30, apoyoMax: 300, longitudMax: 4500, cantidadMax: 200, recrecidoMin: 10, recrecidoMax: 200 };
+  chk(!validar(cfg, lim).length && validar({ ...cfg, recInt: 5 }, lim).length === 1 && validar({ ...cfg, recSup: 201 }, lim).length === 1, 'validación de espesores (0 o 10–200 mm)');
+  const sin = seccion({ P: 250, L: 45 });
+  chk(!sin.piezas.some(p => p.recrecido) && presupuesto(sin, { ...cfg, recSup: 0, recInt: 0, recExt: 0 }, tar).lineas.every(l => !/ecrecido/.test(l.concepto)), 'sin recrecidos: ni piezas ni líneas de precio');
 }
 console.log(fallos ? `${fallos} FALLOS` : 'TODO OK'); process.exit(fallos ? 1 : 0);
