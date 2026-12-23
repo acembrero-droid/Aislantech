@@ -1,7 +1,7 @@
 // Cálculo del presupuesto a partir de la geometría real (áreas de sección × longitudes).
 // Funciones puras: son las MISMAS que debe ejecutar el servidor antes de enviar el importe a Redsys.
 // Nunca hay que fiarse del importe que llega del navegador.
-import { areaPieza, teselar, area, validarGeometria, esCatalogo, combinacionValida, H0, ANG, RECRECIDO } from './geometria.js';
+import { areaPieza, teselar, area, validarGeometria, validarPremarco, esCatalogo, combinacionValida, H0, ANG, RECRECIDO } from './geometria.js';
 
 export function material(tar, id) { return (tar.materiales || []).find(m => m.id === id) || (tar.materiales || [])[0]; }
 // Material de los recrecidos: EPS grafitado (tipo Neopor) salvo que config/tarifas.js diga otro (recrecido.material).
@@ -20,7 +20,8 @@ export function medir(sec, cfg) {
     longitud: lt,
     volEPS: m3(A.paredExt * lt + (A.paredInt + A.tapa) * lInt),
     mlInserto: lt / 1000,
-    mlPerfiles: (lt + lInt) / 1000,
+    nPerfiles: sec.piezas.some(p => p.id === 'perfilTInt') ? 2 : 1,                // con premarco no lleva el T interior
+    mlPerfiles: (lt + (sec.piezas.some(p => p.id === 'perfilTInt') ? lInt : 0)) / 1000,
     mlAngulo: (lt + 2 * sec.H) / 1000,                               // arista superior exterior + 2 aristas verticales
     m2Testeros: 2 * Atest / 1e6,
     volRecrecido: m3(recs.reduce((v, p) => v + A[p.id], 0) * lt),
@@ -37,7 +38,7 @@ export function presupuesto(sec, cfg, tar) {
   const add = (concepto, cant, ud, precio) => lineas.push({ concepto, cant, ud, precio, importe: cant * precio });
   add(`${mat.nombre} (paredes y tapa)`, m.volEPS, 'm³', mat.precio_m3 ?? tar.eps_m3);
   add('Inserto OSB 9 × 40 mm', m.mlInserto, 'm', tar.osbInserto_ml);
-  add('Perfiles T acero galvanizado 0,5 mm (2 uds.)', m.mlPerfiles, 'm', tar.perfilT_ml ?? tar.pvcPerfil_ml);
+  add(`Perfiles T acero galvanizado 0,5 mm (${m.nPerfiles} ud${m.nPerfiles > 1 ? 's' : ''}.)`, m.mlPerfiles, 'm', tar.perfilT_ml ?? tar.pvcPerfil_ml);
   add(`Ángulo de refuerzo ${ANG.lado} × ${ANG.lado} acero galvanizado`, m.mlAngulo, 'm', tar.angulo_ml ?? 0);
   add(`Testeros OSB ${cfg.testero} mm (2 uds.)`, m.m2Testeros, 'm²', tar.testero_m2[cfg.testero]);
   add('Corte CNC y montaje', m.longitud / 1000, 'm', tar.manoObra_ml);
@@ -83,6 +84,7 @@ export function validar(cfg, lim) {
   }
   if (cfg.personalizada) e.push(...validarGeometria(cfg));
   else if (!combinacionValida(cfg.P, cfg.L)) e.push(`Profundidad ${cfg.P} mm con pared interior ${cfg.L} mm: combinación no disponible en catálogo`);
+  e.push(...validarPremarco(cfg));
   if (!(cfg.cantidad >= 1 && cfg.cantidad <= lim.cantidadMax)) e.push(`Cantidad: entre 1 y ${lim.cantidadMax}`);
   return e;
 }

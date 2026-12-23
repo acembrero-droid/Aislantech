@@ -29,9 +29,9 @@ export function modeloTermico(sec, { mat, pyl, placa, camara = 'cav_vent', lamin
   const polys = [];
   for (const p of sec.piezas) {
     const comp = p.material === 'EPS' ? 'eps' : p.alojamiento ? 'acero_t' : p.material.toLowerCase();
-    polys.push({ pts: pts(p.contorno), comp, nombre: p.nombre });
-    // cabeza hueca del perfil T: aire cerrado
-    for (const isla of p.islas || []) polys.push({ pts: pts(isla), comp: p.alojamiento ? 'holgura' : comp, nombre: p.nombre });
+    polys.push({ pts: pts(p.contorno), comp, nombre: p.nombre, sinBorde: p.sinBorde });
+    // cabeza hueca del perfil T y cámaras del premarco: aire cerrado
+    for (const isla of p.islas || []) polys.push({ pts: pts(isla), comp: p.alojamiento || p.islasAire ? 'holgura' : comp, nombre: p.nombre, sinBorde: p.sinBorde });
   }
   polys.push({ pts: pts(sec.aire.camara), comp: 'camara', nombre: 'Cámara del rollo' });
   sec.aire.holguras.forEach(g => polys.push({ pts: pts(g), comp: 'holgura', nombre: 'Holgura de junta' }));
@@ -66,7 +66,7 @@ export function modeloTermico(sec, { mat, pyl, placa, camara = 'cav_vent', lamin
 // Contornos exteriores del modelo: x mínima = cara interior (Rsi), x máxima = cara exterior (Rse), resto adiabático.
 function bordes(polys) {
   const m = new Map(), r = v => Math.round(v * 1000);
-  for (const p of polys) p.pts.forEach((a, i) => {
+  for (const p of polys) if (!p.sinBorde) p.pts.forEach((a, i) => {
     const b = p.pts[(i + 1) % p.pts.length];
     const k1 = `${r(a.x)},${r(a.y)}|${r(b.x)},${r(b.y)}`, k2 = `${r(b.x)},${r(b.y)}|${r(a.x)},${r(a.y)}`;
     if (m.has(k2)) m.get(k2).n++; else if (m.has(k1)) m.get(k1).n++; else m.set(k1, { p1: a, p2: b, n: 1 });
