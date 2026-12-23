@@ -21,9 +21,9 @@ export function medir(sec, cfg, tar) {
     volPiezas: area * plan.lineal / 1e9,                                                         // m³ que se coloca
     cortes: plan.tramos * 2,                                                                     // dos cortes por tramo
     empalmes: plan.empalmes,
-    escuadras: escuadrasHueco(cfg.lados) * q,
+    escuadras: escuadrasHueco(cfg.lados, cfg.remate) * q,
     fijaciones,
-    tornillos: (escuadrasHueco(cfg.lados) * 2 * q) + fijaciones,                                // 1 por fijación, 2 por escuadra
+    tornillos: (escuadrasHueco(cfg.lados, cfg.remate) * 2 * q) + fijaciones,                                // 1 por fijación, 2 por escuadra
     largoTornillo: sec.ranura ? sec.ranura.tornillo : 0,
     metros: plan.lineal / 1000,
   };
@@ -58,5 +58,6 @@ export function validar(cfg, lim) {
   if (!ent(cfg.alto) || cfg.alto < lim.ladoMin || cfg.alto > lim.ladoMax) e.push(`Alto del premarco entre ${lim.ladoMin} y ${lim.ladoMax} mm.`);
   if (!ent(cfg.cantidad) || cfg.cantidad < 1 || cfg.cantidad > lim.cantidadMax || !Number.isInteger(cfg.cantidad)) e.push(`Cantidad entera entre 1 y ${lim.cantidadMax}.`);
   if (![3, 4].includes(Number(cfg.lados))) e.push('Número de lados: 3 o 4.');
+  if (cfg.remate && !['funda', 'cajon'].includes(cfg.remate)) e.push('Remate superior: funda o cajón túnel.');
   return e;
 }

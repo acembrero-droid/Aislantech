@@ -1,7 +1,7 @@
 // Pruebas de geometría, plan de corte, precio y accesorios (sin navegador). npm test
 import { readFileSync } from 'node:fs';
 import { perfilCatalogo, perfilDeDXF } from '../src/perfil.js';
-import { perfilOrientado, seccion, validarSeccion, piezasHueco, planCorte, fijacionesPieza, ACCESORIOS_POR_DEFECTO } from '../src/geometria.js';
+import { perfilOrientado, seccion, validarSeccion, piezasHueco, planCorte, fijacionesPieza, escuadrasHueco, ACCESORIOS_POR_DEFECTO } from '../src/geometria.js';
 import { escuadraImpresion, fijacionImpresion, volumen, aristasAbiertas, caja3, stlBinario } from '../src/accesorios.js';
 const ok = (c, m) => { if (!c) { console.error('✘ ' + m); process.exitCode = 1; } else console.log('✔ ' + m); };
 const casi = (a, b, t) => Math.abs(a - b) <= t;
@@ -34,6 +34,10 @@ const pz = piezasHueco({ ancho: 1200, alto: 1300, lados: 4 }, 20);
 ok(pz.length === 3 && pz[0].L === 1240 && pz[2].L === 1340 && pz[2].n === 2, 'piezas de un hueco de 4 lados (lado + 2e)');
 const pz3 = piezasHueco({ ancho: 900, alto: 2100, lados: 3 }, 20);
 ok(pz3.length === 2 && pz3[1].L === 2120, 'hueco de 3 lados: jamba alto + e');
+const pc4 = piezasHueco({ ancho: 1200, alto: 1300, lados: 4, remate: 'cajon' }, 20);
+ok(!pc4.some(p => p.id === 'dintel') && pc4.find(p => p.id === 'jamba').L === 1320 && escuadrasHueco(4, 'cajon') === 2, 'remate con cajón: sin dintel, jambas alto + e (inglete abajo, recto arriba), 2 escuadras');
+const pc3 = piezasHueco({ ancho: 900, alto: 2100, lados: 3, remate: 'cajon' }, 20);
+ok(pc3.length === 1 && pc3[0].L === 2100 && pc3[0].corte === 'recto / recto' && escuadrasHueco(3, 'cajon') === 0, 'remate con cajón y 3 lados: dos jambas rectas, sin escuadras');
 const pl = planCorte(pz3, { barra: 2000, kerf: 3 });
 ok(pl.empalmes === 2 && pl.barras.length === 3, `jambas de 2120 → 2 empalmes, ${pl.barras.length} barras`);
 ok(fijacionesPieza(1300) === 3 && fijacionesPieza(2000) === 5 && fijacionesPieza(300) === 2, 'fijaciones por pieza: a 150 mm de los extremos y cada ≤ 500 mm');

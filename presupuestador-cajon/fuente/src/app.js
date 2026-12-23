@@ -1,4 +1,5 @@
-import { seccion, OPCIONES, combinacionValida, H0, LIMITES_PERSONALIZADA, LAMINA_ESPESORES, RECRECIDO } from './geometria.js';
+import { seccion, OPCIONES, combinacionValida, H0, LIMITES_PERSONALIZADA, LAMINA_ESPESORES, RECRECIDO, registrarPremarcos, PREMARCO } from './geometria.js';
+import { CATALOGO as CATALOGO_PREMARCO } from '../../../presupuestador-premarco/fuente/src/perfil.js';
 import { dxfSeccion, dxfVarias, aBytes } from './dxf.js';
 import { ifcCajones } from './ifc.js';
 import { atenuacion, AVISO_ACUSTICA } from './acustica.js';
@@ -25,9 +26,9 @@ const URL_AISLANTHERM = '../Aislantherm%20v2.html?importar=presupuestador';
 const fechaHoy = () => new Date().toLocaleDateString('es-ES');
 
 // =========================== ESTADO ===========================
-const CLAVES = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'personalizada', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'pylCapas', 'pylEspesor', 'pylTipo', 'lamina', 'recSup', 'recInt', 'recExt', 'referencia'];
-const BOOL = ['personalizada', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo'];
-const defecto = () => ({ alto: 1200, lamina: 0, recSup: 0, recInt: 0, recExt: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
+const CLAVES = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'personalizada', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'pylCapas', 'pylEspesor', 'pylTipo', 'lamina', 'premarco', 'recSup', 'recInt', 'recExt', 'referencia'];
+const BOOL = ['personalizada', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo', 'premarco'];
+const defecto = () => ({ alto: 1200, lamina: 0, premarco: '', recSup: 0, recInt: 0, recExt: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
 const LAMINA = TAR.laminaAcustica = { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, precio_m2: {}, ...(TAR.laminaAcustica || {}) };
 let cfg = leerHash() || defecto();
 let lineas = [];        // [{ id, cfg, termico }]
@@ -84,6 +85,18 @@ tarjetas('optP', 'P', OPCIONES.P, v => `<b>${v} mm</b><small>profundidad</small>
 tarjetas('optL', 'L', OPCIONES.L, v => `<b>${v} mm</b><small class="diam"></small>`);
 tarjetas('optT', 'testero', OPCIONES.testero, v => `<b>OSB ${v} mm</b><small>${v === 15 ? 'estándar' : 'reducido'}</small>`);
 $('material').innerHTML = (TAR.materiales || []).map(m => `<option value="${esc(m.id)}">${esc(m.nombre)} · λ ${num(m.lambda, 3)}</option>`).join('');
+// Premarcos: catálogo del presupuestador de fundas + los DXF que el cliente subió allí (mismo navegador)
+const nombrePremarco = id => (CATALOGO_PREMARCO.find(p => p.id === id) || premarcosSubidos()[id] || { nombre: id }).nombre;
+const LS_PREMARCOS = 'aislantech.presupuestador.premarco.perfiles';
+const premarcosSubidos = () => { try { return JSON.parse(localStorage.getItem(LS_PREMARCOS) || '{}') || {}; } catch { return {}; } };
+registrarPremarcos(id => premarcosSubidos()[id] || null);
+function opcionesPremarco() {
+  const sub = Object.values(premarcosSubidos());
+  $('premarco').innerHTML = '<option value="">Sin premarco (perfil T interior)</option>'
+    + `<optgroup label="Catálogo">${CATALOGO_PREMARCO.map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</optgroup>`
+    + (sub.length ? `<optgroup label="Subidos en el presupuestador de fundas">${sub.map(p => `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join('')}</optgroup>` : '');
+}
+opcionesPremarco();
 $('lamina').innerHTML = '<option value="0">Sin lámina</option>' + LAMINA_ESPESORES.map(e => `<option value="${e}">${e} mm</option>`).join('');
 const PLACAS = TAR.placasYeso || {};
 const placa = c => placaDe(c, PLACAS);
@@ -105,6 +118,7 @@ function volcarFormulario() {
   $('pylCapas').value = String(cfg.pylCapas || 1); $('pylEspesor').value = String(cfg.pylEspesor || 12.5); $('pylTipo').value = cfg.pylTipo || 'estandar';
   marcarPlaca();
   $('lamina').value = String(cfg.lamina || 0);
+  opcionesPremarco(); $('premarco').value = cfg.premarco || '';
   for (const k of RECRECIDO.claves) $(k).value = cfg[k] > 0 ? cfg[k] : '';
   document.querySelector(`input[name="tipoSec"][value="${cfg.personalizada ? 'per' : 'cat'}"]`).checked = true;
   $('Pp').value = cfg.P; $('Lp').value = cfg.L; $('Hp').value = cfg.H;
@@ -121,7 +135,7 @@ function leerFormulario() {
   const radio = n => Number(document.querySelector(`input[name="${n}"]:checked`)?.value);
   cfg = {
     ancho: v('ancho'), alto: v('alto'), apoyoIzq: v('apoyoIzq'), apoyoDer: v('apoyoDer'), cantidad: v('cantidad'),
-    referencia: $('referencia').value.trim(), pyl: $('pyl').checked, pylCapas: Number($('pylCapas').value) || 1, pylEspesor: Number($('pylEspesor').value) || 12.5, pylTipo: $('pylTipo').value || 'estandar', lamina: Number($('lamina').value) || 0, material: $('material').value, camara: $('camara').value,
+    referencia: $('referencia').value.trim(), pyl: $('pyl').checked, pylCapas: Number($('pylCapas').value) || 1, pylEspesor: Number($('pylEspesor').value) || 12.5, pylTipo: $('pylTipo').value || 'estandar', lamina: Number($('lamina').value) || 0, premarco: $('premarco').value || '', material: $('material').value, camara: $('camara').value,
     personalizada: per, testero: radio('testero'),
     P: per ? v('Pp') : radio('P'), L: per ? v('Lp') : radio('L'), H: per ? v('Hp') : H0,
   };
@@ -130,7 +144,7 @@ function leerFormulario() {
 
 // =========================== CÁLCULO TÉRMICO ===========================
 const lambdaDe = c => material(TAR, c.material).lambda;
-const claveTermica = c => [c.P, c.L, c.H, ...(hayRec(c) ? [`r${c.recSup || 0}/${c.recInt || 0}/${c.recExt || 0}/${MAT_REC.lambda}`] : []), lambdaDe(c), placa(c) ? placa(c).clave : 0, c.lamina || 0, c.lamina ? LAMINA.lambda : '', c.camara, TERM.ti, TERM.te, TERM.resolucion].join('|');
+const claveTermica = c => [c.P, c.L, c.H, ...(hayRec(c) ? [`r${c.recSup || 0}/${c.recInt || 0}/${c.recExt || 0}/${MAT_REC.lambda}`] : []), lambdaDe(c), placa(c) ? placa(c).clave : 0, c.lamina || 0, c.lamina ? LAMINA.lambda : '', c.premarco || '', c.camara, TERM.ti, TERM.te, TERM.resolucion].join('|');
 function modeloDe(c) { const m = material(TAR, c.material); return modeloTermico(seccion(c), { mat: { nombre: m.nombre, lambda: m.lambda }, pyl: c.pyl, placa: placa(c), camara: c.camara, lamina: LAMINA, recrecido: { nombre: MAT_REC.nombre, lambda: MAT_REC.lambda } }); }
 
 async function termica(c, alProgreso) {
@@ -212,6 +226,7 @@ function actualizar({ reencuadrar = false } = {}) {
   const Pt = cfg.P + (cfg.recInt || 0) + (cfg.recExt || 0), Ht = cfg.H + (cfg.recSup || 0);
   $('recNota').textContent = `Primero el superior (ancho = profundidad del cajón); después interior y exterior, de la base a la coronación del superior. Espesor de ${REC_LIM[0]} a ${REC_LIM[1]} mm, en ${MAT_REC.nombre} (λ ${num(MAT_REC.lambda, 3)}).`
     + (hayRec(cfg) && Number.isFinite(Pt + Ht) ? ` Sección total: ${num(Pt)} × ${num(Ht)} mm.` : '');
+  $('premarcoNota').textContent = cfg.premarco ? `El cajón apoya en el dintel del premarco, que queda alojado en la base de la pared interior (holgura ${num(PREMARCO.holgura, 1)} mm). Sustituye al perfil T interior. Las jambas del premarco llevan la funda de EPS (presupuestador de fundas, remate superior «cajón túnel»).` : '';
   $('errores').hidden = !errores.length;
   $('errores').innerHTML = errores.length ? '<b>Revisa:</b><ul>' + errores.map(e => `<li>${esc(e)}</li>`).join('') + '</ul>' : '';
   document.body.classList.toggle('invalido', errores.length > 0);
@@ -331,7 +346,7 @@ function pintarAcustica(sec) {
     <p class="note">La pared interior sola pesa ≈ ${num(a.mInf, 1)} kg/m²: por debajo de ${num(5)} kg/m² la ley de masa no es aplicable. Marca la placa de yeso o añade la lámina acústica para obtener una referencia.</p>`;
   else {
     let mejora = '';
-    if (!a.lamina) { const s5 = seccion({ ...cfg, lamina: 5 }); const a5 = atenuacion(s5, cfg, opcAcustica()); mejora = ` · con lámina acústica de 5 mm ≈ ${dB(a5.Dne)} dB`; }
+    if (!a.lamina) { try { const s5 = seccion({ ...cfg, lamina: 5 }); const a5 = atenuacion(s5, cfg, opcAcustica()); mejora = ` · con lámina acústica de 5 mm ≈ ${dB(a5.Dne)} dB`; } catch { /* la lámina de 5 mm no cabe (p. ej. con premarco) */ } }
     h = `<div class="kpi"><div class="kpi-l">D<sub>n,e,A</sub> estimado</div><div class="kpi-v">≈ ${dB(a.Dne)} <small>dB</small></div><div class="kpi-s">solo referencia</div></div>
     <p class="note">Pared interior: R<sub>A</sub> ≈ ${dB(a.RA)} dBA (franja inferior ${num(a.mInf, 1)} kg/m² → ${dB(a.rInf)} dBA; franja superior sin lámina ${num(a.mSup, 1)} kg/m² → ${dB(a.rSup)} dBA) · cara interior ${num(a.S, 2)} m²${mejora}.</p>`;
   }
@@ -353,6 +368,7 @@ function pintarDatos(sec, p) {
     ['Material', `${mat.nombre} · λ ${num(mat.lambda, 3)} W/(m·K)`],
     ['Testeros', `2 × OSB ${c.testero} mm`],
     ['Volumen de EPS', `${num(m.volEPS, 4)} m³`],
+    ['Premarco', sec.premarco ? `${esc(sec.premarco.nombre)} · ${num(sec.premarco.D, 1)} × ${num(sec.premarco.H, 1)} mm · alojamiento ${num(sec.premarco.xP, 1)} × ${num(sec.premarco.yP, 1)} mm en la base de la pared interior · sustituye al perfil T interior · de obra, no se suministra` : 'sin premarco'],
     ['Lámina acústica (cara del rollo, pared interior)', c.lamina ? `${esc(LAMINA.nombre)} ${c.lamina} mm · ${num(m.m2Lamina, 3)} m² · λ ${num(LAMINA.lambda, 3)}` : 'sin lámina'],
     ['Atenuación acústica (referencia, no ensayada)', (() => { const a = atenuacion(sec, c, opcAcustica(c)); return a.fiable ? `D<sub>n,e,A</sub> ≈ ${dB(a.Dne)} dB (estimación por ley de masa)` : 'no estimable sin placa de yeso ni lámina'; })()],
     ...filasPersiana(perDe(c, sec), c),
@@ -364,7 +380,7 @@ function pintarDatos(sec, p) {
 function descripcion(c, per) {
   const mat = material(TAR, c.material);
   return `${c.personalizada ? '<span class="badge">Personalizada</span> ' : ''}P ${num(c.P, 1)} · H ${num(c.H, 1)} · pared int. ${num(c.L, 1)} mm<br>
-    <small>L ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm (hueco ${c.ancho}${altoValido(c.alto) ? ` × ${c.alto}` : ''} + ${c.apoyoIzq}/${c.apoyoDer}) · ${esc(mat.nombre)} · testeros ${c.testero} mm${hayRec(c) ? ` · recrecidos ${textoRec(c)} mm` : ''}${c.lamina ? ` · lámina acústica ${c.lamina} mm` : ''}${placa(c) ? ` · PYL ${placa(c).texto} (cálculo)` : ''}</small>${per === undefined ? '' : chipPersiana(per)}`;
+    <small>L ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm (hueco ${c.ancho}${altoValido(c.alto) ? ` × ${c.alto}` : ''} + ${c.apoyoIzq}/${c.apoyoDer}) · ${esc(mat.nombre)} · testeros ${c.testero} mm${hayRec(c) ? ` · recrecidos ${textoRec(c)} mm` : ''}${c.lamina ? ` · lámina acústica ${c.lamina} mm` : ''}${c.premarco ? ` · sobre premarco ${esc(nombrePremarco(c.premarco))}` : ''}${placa(c) ? ` · PYL ${placa(c).texto} (cálculo)` : ''}</small>${per === undefined ? '' : chipPersiana(per)}`;
 }
 function calcLinea(l) {
   try { const sec = seccion(l.cfg); return { sec, pre: presupuesto(sec, l.cfg, TAR), err: validar(l.cfg, TAR.limites), per: perDe(l.cfg, sec) }; }

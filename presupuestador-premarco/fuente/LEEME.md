@@ -13,6 +13,10 @@ node pruebas/e2e.cjs [perfil.dxf]   # Playwright; antes: python3 -m http.server 
 ## Qué hace
 - **Perfil.** Se elige del catálogo (COR-1710, del documento Onshape «easyframe») o se sube un DXF. El lector entiende LWPOLYLINE con bulges, POLYLINE, LINE, ARC, CIRCLE, ELLIPSE y SPLINE, y encadena los tramos abiertos. El cliente indica qué cara del dibujo da al interior y cuál a la carpintería. Los perfiles subidos se guardan en el navegador y viajan dentro del presupuesto `.json`. El enlace con `#hash` no los lleva.
 - **Funda.** Es el rectángulo [0, P] × [0, H + e] menos el perfil engordado con la holgura. Queda abierta por la cara interior y por la de la carpintería. Los huecos abiertos del perfil (bajo la aleta) salen como rellenos sueltos y son opcionales.
+- **Remate superior.** Por defecto, el dintel lleva funda. Con «Cajón túnel sobre el premarco» no hay dintel de funda:
+  - Las jambas suben con corte recto hasta la cara superior del premarco.
+  - Solo hay escuadras abajo.
+  - El cajón se presupuesta en `presupuestador-cajon/` con «Apoyo sobre premarco metálico». Allí la base de la pared interior aloja el dintel del premarco.
 - **Barras.** Las barras son de 2 m. Las piezas van a inglete y su longitud se mide en la arista de obra (lado + 2e). El plan de corte usa First Fit Decreasing con 3 mm de corte. Las piezas más largas que la barra se dividen en empalmes.
 - **Ranura de fijación.** Es una ranura recta a lo largo de toda la barra. La corta el hilo en la misma pasada que la sección, así que no cuesta más.
   - Va en la cara **exterior** (u = P) o en la de **obra** (v = S). En «Automática» va a la exterior si el recubrimiento deja ≥ 6 mm de EPS bajo la llave; si no, a la de obra.

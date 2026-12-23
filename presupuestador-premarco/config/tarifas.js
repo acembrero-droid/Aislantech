@@ -59,6 +59,6 @@ window.AISLANTECH_TARIFAS = {
 
   // Valores con los que se abre la página
   porDefecto: { perfil: 'cor1710', ladoInt: 'L', ladoCarp: 'B', unidades: 'auto', P: 56, e: 20, holgura: 0.3, relleno: true, caraRanura: 'auto',
-    material: 'eps_g', ancho: 1200, alto: 1300, lados: 4, cantidad: 1 },
+    material: 'eps_g', ancho: 1200, alto: 1300, lados: 4, remate: 'funda', cantidad: 1 },
   muroPorDefecto: { muro: 'eq015', retranqueo: 0 },
 };

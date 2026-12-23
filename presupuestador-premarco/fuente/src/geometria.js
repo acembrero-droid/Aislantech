@@ -176,14 +176,18 @@ export function validarSeccion(po, f) {
 // Piezas de un hueco. Medidas del premarco (exteriores del marco, lado obra): ancho × alto.
 // lados: 4 = cerco completo (dintel, 2 jambas, alféizar); 3 = sin alféizar (puertas, o la pieza inferior la resuelve la obra).
 // Las longitudes son en la arista exterior del inglete (lado obra): lado + 2·e (inglete en los dos extremos).
-export function piezasHueco({ ancho, alto, lados = 4 }, e) {
-  const cuatro = Number(lados) !== 3;
-  const p = [{ id: 'dintel', nombre: 'Dintel', lado: ancho, L: ancho + 2 * e, n: 1, corte: 'inglete / inglete' }];
+export function piezasHueco({ ancho, alto, lados = 4, remate = 'funda' }, e) {
+  const cuatro = Number(lados) !== 3, cajon = remate === 'cajon';
+  const p = [];
+  // remate «cajon»: el cajón túnel apoya en el dintel del premarco y hace de funda superior (presupuestador de cajón,
+  // «Apoyo sobre premarco»). No hay dintel de funda y las jambas suben con corte recto hasta la cara superior del premarco.
+  if (!cajon) p.push({ id: 'dintel', nombre: 'Dintel', lado: ancho, L: ancho + 2 * e, n: 1, corte: 'inglete / inglete' });
   if (cuatro) p.push({ id: 'alfeizar', nombre: 'Alféizar', lado: ancho, L: ancho + 2 * e, n: 1, corte: 'inglete / inglete' });
-  p.push({ id: 'jamba', nombre: 'Jamba', lado: alto, L: alto + (cuatro ? 2 : 1) * e, n: 2, corte: cuatro ? 'inglete / inglete' : 'inglete / recto' });
+  const ing = (cajon ? 0 : 1) + (cuatro ? 1 : 0);
+  p.push({ id: 'jamba', nombre: 'Jamba', lado: alto, L: alto + ing * e, n: 2, corte: ing === 2 ? 'inglete / inglete' : ing === 1 ? 'inglete / recto' : 'recto / recto' });
   return p;
 }
-export const escuadrasHueco = lados => (Number(lados) !== 3 ? 4 : 2);
+export const escuadrasHueco = (lados, remate = 'funda') => (Number(lados) !== 3 ? 4 : 2) - (remate === 'cajon' ? 2 : 0);
 export const fijacionesPieza = (lado, { separacion = 500, aExtremo = 150 } = {}) => Math.max(2, Math.ceil(Math.max(0, lado - 2 * aExtremo) / separacion) + 1);
 
 // Plan de corte: piezas → barras (First Fit Decreasing). Las piezas más largas que la barra se dividen (empalmes).

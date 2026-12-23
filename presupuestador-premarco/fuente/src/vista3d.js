@@ -18,19 +18,30 @@ const MAT = {
 
 // Lados del cerco. Esquina inferior izquierda exterior (lado obra) del premarco en (0, 0); W × Hh medidas exteriores.
 // Cada lado: origen A (en v = 0, cara de la carpintería), dirección t, normal hacia la obra o, longitud interior L.
-export function ladosCerco(W, Hh, H, lados = 4) {
+export function ladosCerco(W, Hh, H, lados = 4, remate = 'funda') {
   const mk = (id, nombre, A, t, o, L, ini = true, fin = true) => ({ id, nombre, L, ini, fin, map: (u, v, w) => [A[0] + w * t[0] + v * o[0], A[1] + w * t[1] + v * o[1], u] });
-  if (Number(lados) === 3) return [
+  const tres = Number(lados) === 3;
+  const ls = tres ? [
     mk('jambaIzq', 'Jamba izquierda', [H, 0], [0, 1], [-1, 0], Hh - H, false, true),
     mk('dintel', 'Dintel', [H, Hh - H], [1, 0], [0, 1], W - 2 * H),
     mk('jambaDer', 'Jamba derecha', [W - H, Hh - H], [0, -1], [1, 0], Hh - H, true, false),
-  ];
-  return [
+  ] : [
     mk('jambaIzq', 'Jamba izquierda', [H, H], [0, 1], [-1, 0], Hh - 2 * H),
     mk('dintel', 'Dintel', [H, Hh - H], [1, 0], [0, 1], W - 2 * H),
     mk('jambaDer', 'Jamba derecha', [W - H, Hh - H], [0, -1], [1, 0], Hh - 2 * H),
     mk('alfeizar', 'Alféizar', [W - H, H], [-1, 0], [0, -1], W - 2 * H),
   ];
+  // Funda de cada lado (por defecto, igual que el acero). Con remate «cajon» el dintel no lleva funda y las jambas
+  // suben con corte recto hasta la cara superior del premarco (y = Hh).
+  for (const l of ls) l.funda = { L: l.L, ini: l.ini, fin: l.fin, map: l.map };
+  if (remate === 'cajon') {
+    const jI = ls[0], jD = ls[2], d = ls[1];
+    d.funda = null;
+    jI.funda = { L: jI.L + H, ini: jI.ini, fin: false, map: jI.map };
+    const yIni = tres ? 0 : H;
+    jD.funda = { L: Hh - yIni, ini: false, fin: jD.fin, map: (u, v, w) => [W - H + v, Hh - w, u] };
+  }
+  return ls;
 }
 
 export class Visor3D {
@@ -89,36 +100,40 @@ export class Visor3D {
       this.vistaPrev = vista; return;
     }
     this.camera.up.set(0, 1, 0);
-    const W = cfg.ancho, Hh = cfg.alto, lados = ladosCerco(W, Hh, H, cfg.lados);
+    const W = cfg.ancho, Hh = cfg.alto, lados = ladosCerco(W, Hh, H, cfg.lados, cfg.remate);
     // En la vista de esquina se recorta el cerco a la esquina superior izquierda (brazos de ~4 veces la sección)
     const brazo = Math.max(220, sec.S * 4);
+    // En la vista de esquina, cada tramo (acero o funda) se recorta a la esquina superior izquierda
+    const recorte = (l, t) => {
+      if (vista !== 'esquina') return t;
+      if (l.id === 'jambaIzq') { const w0 = Math.max(0, l.L - brazo); return { L: t.L - w0, ini: false, fin: t.fin, map: (u, v, w) => t.map(u, v, w + w0), w0 }; }
+      if (l.id === 'dintel') return { ...t, L: Math.min(t.L, brazo), fin: false };
+      return null;
+    };
     for (const l of lados) {
-      let L = l.L, ini = l.ini, fin = l.fin, map = l.map;
-      if (vista === 'esquina') {
-        if (l.id === 'jambaIzq') { const w0 = Math.max(0, L - brazo); map = (u, v, w) => l.map(u, v, w + w0); L = L - w0; ini = false; }
-        else if (l.id === 'dintel') { L = Math.min(L, brazo); fin = false; }
-        else continue;
-      }
-      this.malla(barrer(perfil, L, { ingleteIni: ini, ingleteFin: fin }, map), 'ACERO', `Premarco · ${l.nombre}`);
-      this.malla(barrer(funda, L, { ingleteIni: ini, ingleteFin: fin }, map), matEPS, `Funda de EPS · ${l.nombre} · ${Math.round(l.L + (l.ini ? sec.S : 0) + (l.fin ? sec.S : 0))} mm (arista de obra)`, !transparente);
+      const ac1 = recorte(l, l), f = l.funda && recorte(l, l.funda);
+      if (ac1) this.malla(barrer(perfil, ac1.L, { ingleteIni: ac1.ini, ingleteFin: ac1.fin }, ac1.map), 'ACERO', `Premarco · ${l.nombre}`);
+      if (f) this.malla(barrer(funda, f.L, { ingleteIni: f.ini, ingleteFin: f.fin }, f.map), matEPS,
+        `Funda de EPS · ${l.nombre} · ${Math.round(l.funda.L + (l.funda.ini ? sec.S : 0) + (l.funda.fin ? sec.S : 0))} mm (arista de obra)`, !transparente);
     }
     if (accesorios && sec.ranura) {
-      // escuadras en las esquinas entre lados consecutivos con inglete
+      // escuadras en las esquinas entre fundas consecutivas con inglete
       for (let i = 0; i < lados.length; i++) {
-        const a = lados[i], b = lados[(i + 1) % lados.length];
-        if (!a.fin || !b.ini) continue;
-        if (vista === 'esquina' && !(a.id === 'jambaIzq' && b.id === 'dintel')) continue;
+        const a = lados[i].funda, b = lados[(i + 1) % lados.length].funda;
+        if (!a || !b || !a.fin || !b.ini) continue;
+        if (vista === 'esquina' && !(lados[i].id === 'jambaIzq' && lados[(i + 1) % lados.length].id === 'dintel')) continue;
         for (const g of escuadra(sec, ac, { a: b.map, b: (u, v, w) => a.map(u, v, a.L - w) })) this.malla(g, 'ACC', 'Escuadra impresa en 3D', true);
       }
-      // fijaciones laterales repartidas por cada lado (posición medida en la arista de obra del premarco)
+      // fijaciones laterales repartidas por cada funda (posición medida en la arista de obra del premarco)
       for (const l of lados) {
+        const t = l.funda; if (!t) continue;
         if (vista === 'esquina' && l.id !== 'jambaIzq' && l.id !== 'dintel') continue;
-        const lado = l.L + (l.ini ? H : 0) + (l.fin ? H : 0), n = fijacionesPieza(lado, ac), w00 = l.ini ? -H : 0;
+        const lado = t.L + (t.ini ? H : 0) + (t.fin ? H : 0), n = fijacionesPieza(lado, ac), w00 = t.ini ? -H : 0;
         const pos = n === 1 ? [lado / 2] : Array.from({ length: n }, (_, k) => ac.aExtremo + k * (lado - 2 * ac.aExtremo) / (n - 1));
         for (const p of pos) {
           const w0 = w00 + p - ac.ancho / 2;
-          if (vista === 'esquina') { const vis = l.id === 'dintel' ? w0 < Math.min(l.L, brazo) - ac.ancho : w0 > l.L - brazo; if (!vis) continue; }
-          for (const g of fijacion(sec, ac, (u, v, w) => l.map(u, v, w + w0))) this.malla(g, 'ACC', 'Fijación lateral impresa en 3D', true);
+          if (vista === 'esquina') { const vis = l.id === 'dintel' ? w0 < Math.min(t.L, brazo) - ac.ancho : w0 > t.L - brazo; if (!vis) continue; }
+          for (const g of fijacion(sec, ac, (u, v, w) => t.map(u, v, w + w0))) this.malla(g, 'ACC', 'Fijación lateral impresa en 3D', true);
         }
       }
     }

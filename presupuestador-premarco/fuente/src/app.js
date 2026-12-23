@@ -28,8 +28,8 @@ const fechaHoy = () => new Date().toLocaleDateString('es-ES');
 const ls = { leer: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, escribir: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
 
 // =========================== ESTADO ===========================
-const CLAVES = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'relleno', 'caraRanura', 'posRanura', 'material', 'ancho', 'alto', 'lados', 'cantidad', 'referencia'];
-const BOOL = ['relleno'], TEXTO = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'material', 'referencia', 'caraRanura'];
+const CLAVES = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'relleno', 'caraRanura', 'posRanura', 'material', 'ancho', 'alto', 'lados', 'remate', 'cantidad', 'referencia'];
+const BOOL = ['relleno'], TEXTO = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'material', 'referencia', 'caraRanura', 'remate'];
 const defecto = () => ({ ...TAR.porDefecto, referencia: '' });
 let perfiles = ls.leer(CLAVE_PERFILES, {});          // perfiles DXF subidos: { id: perfil }
 let muroCfg = { ...(TAR.muroPorDefecto || { muro: MUROS[0].id, retranqueo: 0 }), ...ls.leer(CLAVE_MURO, {}) };
@@ -89,7 +89,7 @@ function opcionesPerfil() {
 function volcarFormulario() {
   opcionesPerfil();
   if (!perfilDe(cfg.perfil)) { aviso('El perfil del enlace no está en este navegador: se usa el de catálogo.'); cfg.perfil = CATALOGO[0].id; }
-  for (const k of ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'caraRanura', 'posRanura', 'material', 'ancho', 'alto', 'cantidad', 'referencia']) $(k).value = cfg[k] ?? '';
+  for (const k of ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'caraRanura', 'posRanura', 'remate', 'material', 'ancho', 'alto', 'cantidad', 'referencia']) $(k).value = cfg[k] ?? '';
   $('relleno').checked = cfg.relleno !== false;
   document.querySelectorAll('input[name="lados"]').forEach(r => { r.checked = Number(r.value) === Number(cfg.lados); });
   $('muro').value = muroCfg.muro; $('retranqueo').value = muroCfg.retranqueo;
@@ -99,7 +99,7 @@ function leerFormulario() {
   cfg = {
     perfil: $('perfil').value, ladoInt: $('ladoInt').value, ladoCarp: $('ladoCarp').value, unidades: $('unidades').value,
     P: v('P'), e: v('e'), holgura: v('holgura'), relleno: $('relleno').checked, caraRanura: $('caraRanura').value, posRanura: v('posRanura'), material: $('material').value,
-    ancho: v('ancho'), alto: v('alto'), lados: Number(document.querySelector('input[name="lados"]:checked').value), cantidad: v('cantidad'),
+    ancho: v('ancho'), alto: v('alto'), lados: Number(document.querySelector('input[name="lados"]:checked').value), remate: $('remate').value || 'funda', cantidad: v('cantidad'),
     referencia: $('referencia').value.trim(),
   };
   const r = v('retranqueo');
@@ -219,7 +219,8 @@ function actualizar({ reencuadrar = false } = {}) {
     + (rz.avisos.length ? `<br><span style="color:#b3261e">${rz.avisos.map(esc).join('<br>')}</span>` : '')
     : (cfg.caraRanura === 'no' ? 'Sin ranura: escuadras y fijaciones no se pueden colocar (solo para pegar la funda).' : '');
   ['btnStlEsc', 'btnStlFij'].forEach(b => { if ($(b)) $(b).disabled = !rz; });
-  $('huecoNota').textContent = Number(cfg.lados) === 3 ? 'Dintel y dos jambas; las jambas llegan al suelo con corte recto. 2 escuadras por hueco.' : 'Dintel, dos jambas y alféizar, todo a inglete. 4 escuadras por hueco.';
+  $('huecoNota').textContent = (cfg.remate === 'cajon' ? 'Remate superior con cajón túnel: sin dintel de funda; las jambas suben con corte recto hasta la cara superior del premarco. Presupuesta el cajón en el presupuestador de cajón con «Apoyo sobre premarco» y el mismo perfil. ' : '') + (cfg.remate === 'cajon' ? (Number(cfg.lados) === 3 ? 'Dos jambas con corte recto arriba y abajo: sin escuadras.' : 'Dos jambas y alféizar; 2 escuadras (esquinas inferiores).')
+    : Number(cfg.lados) === 3 ? 'Dintel y dos jambas; las jambas llegan al suelo con corte recto. 2 escuadras por hueco.' : 'Dintel, dos jambas y alféizar, todo a inglete. 4 escuadras por hueco.');
   const m = muroActual();
   $('muroNota').innerHTML = `λ equivalente ${num(m.lambda, 2)} W/(m·K), U<sub>muro</sub> ${dec(uMuro(m), 3)} W/(m²K). Muro homogéneo de referencia para comparar con y sin funda; no es el muro real de la obra.`;
   $('errores').hidden = !L.err.length;
@@ -263,7 +264,7 @@ function pintarDatos(L) {
     ['Funda', `profundidad ${num(sec.P, 1)} mm · grosor en obra ${num(sec.e, 1)} mm · recubrimiento exterior ${num(sec.ext, 1)} mm · holgura ${num(sec.holgura, 1)} mm`],
     ['Sección de EPS', `${num(m.areaSeccion, 0)} mm² · ${num(m.areaSeccion / 1000, 3)} m³ por km de barra${sec.funda.length > 1 ? ` · ${c.relleno !== false ? `${sec.funda.length} piezas (con rellenos)` : 'solo la pieza principal'}` : ''}`],
     ['Material', `${esc(mat.nombre)} · λ ${num(mat.lambda, 3)} W/(m·K)`],
-    ['Hueco', `${num(c.ancho)} × ${num(c.alto)} mm (exterior del premarco) · ${c.lados} lados · ${m.cantidad} ud.`],
+    ['Hueco', `${num(c.ancho)} × ${num(c.alto)} mm (exterior del premarco) · ${c.lados} lados${c.remate === 'cajon' ? ' · remate con cajón túnel' : ''} · ${m.cantidad} ud.`],
     ['Barras', `${m.barras} × ${m.barra} mm · ${num(m.volBarras, 4)} m³ fabricados · ${num(m.volPiezas, 4)} m³ colocados`],
     ['Accesorios impresos', `${m.escuadras} escuadras (brazo ${AC.brazo} mm, ≈ ${num(pesoAcc(sec, 'esc'), 0)} g) · ${m.fijaciones} fijaciones laterales (${AC.ancho} mm, ≈ ${num(pesoAcc(sec, 'fij'), 1)} g) · llave de ${AC.llaveAncho} × ${AC.llave} mm en ranura · ${m.tornillos} tornillos${m.largoTornillo ? ` Ø${AC.tornilloDiam} × ${m.largoTornillo} mm` : ''}`],
   ];
@@ -274,7 +275,7 @@ function pintarDatos(L) {
 function descripcion(c) {
   const p = perfilDe(c.perfil), mat = material(TAR, c.material);
   return `${p && p.origen === 'dxf' ? '<span class="badge">Perfil DXF</span> ' : ''}${esc(p ? p.nombre : c.perfil)} · P ${num(c.P, 1)} · e ${num(c.e, 1)} mm<br>
-    <small>Hueco ${num(c.ancho)} × ${num(c.alto)} mm · ${c.lados} lados · ${esc(mat.nombre)}</small>`;
+    <small>Hueco ${num(c.ancho)} × ${num(c.alto)} mm · ${c.lados} lados${c.remate === 'cajon' ? ' · bajo cajón túnel' : ''} · ${esc(mat.nombre)}</small>`;
 }
 function pintarLineas() {
   $('nLineas').textContent = lineas.length ? `${lineas.length} línea${lineas.length > 1 ? 's' : ''}` : '';
@@ -355,7 +356,7 @@ function descargarDxf(items) {
     return { sec: g.sec, llave: seccionLlave(g.sec), relleno: c.relleno !== false, lineas: [
       `AISLANTECH - Funda de EPS para premarco - SECCIÓN${titulo ? ' - ' + titulo : ''}`,
       `Perfil ${g.perfil.nombre} (${num(g.po.D, 1)} x ${num(g.po.H, 1)}) · P ${num(c.P, 1)} · e ${num(c.e, 1)} · holgura ${num(c.holgura, 1)} mm · ${m.nombre}`,
-      `Hueco ${c.ancho} x ${c.alto} mm · ${c.lados} lados · ${c.cantidad} ud.${c.referencia ? ' · Ref.: ' + c.referencia : ''} · Unidades: mm · ${fechaHoy()}`,
+      `Hueco ${c.ancho} x ${c.alto} mm · ${c.lados} lados${c.remate === 'cajon' ? ' · remate cajón' : ''} · ${c.cantidad} ud.${c.referencia ? ' · Ref.: ' + c.referencia : ''} · Unidades: mm · ${fechaHoy()}`,
     ], g };
   }).filter(Boolean);
   if (!lista.length) return;
