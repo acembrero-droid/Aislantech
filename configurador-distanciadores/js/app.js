@@ -302,7 +302,7 @@ import { lineaDist, totalesDist } from './precio.js';
   let t3 = 0;
   function refresh3D(profileToo) {
     if (!three || !section) return;
-    three.updateSpacer(S.place, S.params);
+    three.updateSpacer(S.place, S.params, section.bounds);
     clearTimeout(t3);
     t3 = setTimeout(() => three.updateProfile(section.faces, S.place, S.params, section.bounds), profileToo ? 0 : 250);
   }

@@ -69,7 +69,11 @@ export function create3D(host, onInfo) {
     ctl.update();
   }
 
-  function updateSpacer(place, p) {
+  // El centro (origen de la vista) sale de los límites del perfil: hay que fijarlo antes de colocar nada.
+  const setCenter = (bounds) => { if (bounds) center = [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2]; };
+
+  function updateSpacer(place, p, bounds) {
+    setCenter(bounds);
     clear(spacerGroup);
     if (!place) return;
     const rp = revolveProfile(p);
@@ -86,7 +90,7 @@ export function create3D(host, onInfo) {
   function updateProfile(faces, place, p, bounds) {
     const my = ++job;
     const on = faces.filter((f) => f.on);
-    center = [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2];
+    setCenter(bounds);
     clear(profileGroup);
     if (!on.length) { onInfo('Sin caras de marco activas.'); return; }
     const t0 = performance.now();
