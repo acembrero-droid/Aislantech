@@ -42,6 +42,28 @@ También funciona abriendo `presupuestador-cajon/index.html` con doble clic, sin
 - **Precios desde el panel** https://pagos.aislantech.es/admin/cajon (Worker `aislantech-payment`, con el mismo secreto que el panel de EPS). Al cargar, la página lee `/api/precios-cajon`. Si el panel tiene una tarifa guardada, sustituye a los precios de `config/tarifas.js` y se oculta el aviso de tarifa de ejemplo. Si el Worker no responde, se usan los de `tarifas.js`. Los detalles están en `worker/README.md`.
 - **Obra de referencia en el 3D** (casilla «Muro y forjado»). El muro tiene un grosor configurable, 300 mm por defecto, y va alineado con la cara interior acabada. El forjado se dibuja a 20 mm sobre el cajón, con un canto de 250 mm por defecto. Todo es semitransparente y **solo se dibuja**: no entra en el cálculo térmico, en Aislantherm, en el DXF ni en el precio. Los valores se guardan en el navegador y los iniciales están en `tarifas.js` → `obra`.
 
+### Cajón sobre premarco metálico (opcional, por línea)
+
+«Apoyo sobre premarco metálico» (tarjeta de variables). El cajón apoya en el dintel de un premarco metálico. La funda de EPS del resto del premarco se presupuesta en `presupuestador-premarco/`, con el remate superior «Cajón túnel sobre el premarco».
+
+- **Geometría.** La base de la pared interior lleva un alojamiento enrasado con la cara interior. Mide (fondo del perfil + 0,5) × (altura del perfil + 0,5) mm. El testero lleva el mismo rebaje.
+- **Perfil T interior.** El premarco sustituye al perfil T interior, que no se suministra (el presupuesto pasa a 1 perfil T). El premarco es de obra: se dibuja (3D, sección, DXF capa `PREMARCO`, IFC) pero no se cobra.
+- **Validación.** Entre el alojamiento y la cámara del rollo tienen que quedar ≥ 6 mm de EPS: L + 9 − lámina − (fondo + 0,5) ≥ 6.
+  - Con el COR-1710 (35,7 mm): pared interior ≥ 34 mm sin lámina.
+  - Por eso el catálogo L 25 no vale, y L 35 no admite lámina de 5 mm.
+- **Perfiles.** El catálogo sale de `presupuestador-premarco/fuente/src/perfil.js`. Los DXF que el cliente subió en el presupuestador de fundas se leen del mismo navegador (`localStorage` `aislantech.presupuestador.premarco.perfiles`). La orientación es la del catálogo, o interior a la izquierda y carpintería abajo.
+- **Compilación.** `src/geometria.js` importa módulos de `presupuestador-premarco/fuente/src/` (y `polygon-clipping`). Antes de compilar el cajón hay que hacer `npm install` también en `presupuestador-premarco/fuente/`.
+- **Térmica.** El premarco entra en el modelo con λ 50 y sus cámaras como aire. El alojamiento es una holgura de aire. Las aristas del premarco no son contorno (`sinBorde`).
+  - Resultado (res 600, EPS 0,031, PYL 12,5):
+
+    | Caso | U sin premarco | U con COR-1710 | fRsi sin premarco | fRsi con COR-1710 |
+    |---|---|---|---|---|
+    | P250/L45 | 0,531 | 0,589 | 0,830 | 0,787 |
+    | P250/L35 | 0,638 | 0,739 | 0,795 | 0,719 |
+
+  - El acero del premarco hace puente desde la cara interior hasta muy cerca de la cámara ventilada. **Con premarco conviene L 45 o más.**
+  - Sigue siendo el cajón aislado: la carpintería y las jambas no se modelan.
+
 ### Límites del cálculo térmico (léelos antes de usar los valores)
 
 - Es el **cajón aislado**, no el encuentro en obra. No incluye el muro, el dintel, la carpintería ni la guía. Para Ψ y el fRsi reales de la instalación hay que modelar el encuentro completo en Aislantherm v2, y para eso sirve el botón de exportar.

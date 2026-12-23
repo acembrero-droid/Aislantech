@@ -17,6 +17,36 @@ export const OPCIONES = {
 // Combinaciones que en Onshape no generan geometría (comprobado renderizando las 18 combinaciones).
 export const NO_VALIDAS = [{ P: 210, L: 35 }, { P: 210, L: 45 }];
 
+// ------------------------------------------------------------------------------------------------
+// Cajón sobre premarco metálico. El cajón apoya en el dintel del premarco: la base de la pared interior lleva un
+// alojamiento (rebaje) de (D + holgura) × (H + holgura) enrasado con la cara interior, y el premarco sustituye al
+// perfil T interior (es mucho más rígido). Los perfiles salen del presupuestador de fundas de premarco: el catálogo
+// (COR-1710…) y los DXF que el cliente subió allí (mismo navegador, registrarPremarcos()).
+export const PREMARCO = { holgura: 0.5, ligamento: 6 };
+let premarcosExtra = () => null;
+export function registrarPremarcos(fn) { premarcosExtra = fn; }
+export function premarcoDe(id) {
+  if (!id) return null;
+  const p = perfilCatalogo(id) || premarcosExtra(id);
+  if (!p) return null;
+  const po = perfilOrientado(p, p.orientacion || {});
+  return { id, nombre: p.nombre, po, xP: po.D + PREMARCO.holgura, yP: po.H + PREMARCO.holgura };
+}
+const f1 = v => (Math.round(v * 10) / 10).toString().replace('.', ',');
+export function validarPremarco({ premarco, L, lamina = 0 }) {
+  if (!premarco) return [];
+  let pm;
+  try { pm = premarcoDe(premarco); } catch (err) { return ['Premarco no válido: ' + err.message]; }
+  if (!pm) return ['El premarco de esta línea no está en este navegador: súbelo en el presupuestador de fundas de premarco o elige otro.'];
+  const eL = Number(lamina) || 0, libre = L + 9 - eL - pm.xP;
+  if (!(libre >= PREMARCO.ligamento))
+    return [`Premarco ${pm.nombre} (${f1(pm.po.D)} mm de fondo): no cabe bajo la pared interior. Hacen falta ≥ ${PREMARCO.ligamento} mm de EPS entre el alojamiento y la cámara del rollo; usa una pared interior ≥ ${Math.ceil(pm.xP + PREMARCO.ligamento + eL - 9)} mm${eL ? ' o una lámina más fina' : ''}.`];
+  return [];
+}
+
+import { perfilCatalogo } from '../../../presupuestador-premarco/fuente/src/perfil.js';
+import { perfilOrientado } from '../../../presupuestador-premarco/fuente/src/geometria.js';
+
 const D2R = Math.PI / 180;
 // Constantes de la ranura de cola de milano (medidas en el boceto): ver comprobación en pruebas/.
 // Ángulo de refuerzo exterior: ala, espesor de chapa y pliegue de los extremos (mm)
@@ -114,14 +144,15 @@ export const ENTRE_TESTEROS = ['paredInt', 'tapa', 'perfilTInt', 'laminaAcustica
 export const RECRECIDO = { claves: ['recSup', 'recInt', 'recExt'], min: 10, max: 200 };
 export const espesorRec = v => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
 
-export function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, recExt = 0 }) {
-  const err = validarGeometria({ P, L, H, lamina: espLamina });
+export function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, recExt = 0, premarco = '' }) {
+  const err = [...validarGeometria({ P, L, H, lamina: espLamina }), ...validarPremarco({ premarco, L, lamina: espLamina })];
   const e = LAMINA_ESPESORES.includes(Number(espLamina)) ? Number(espLamina) : 0;
   if (err.length) throw new Error(err.join(' · '));
   const a = L + 9, b = P - 24;                 // caras interiores de las paredes
   const r = (P - L - 15) / 2, cx = L + r, cy = H - 22 - r;
   const Hg = H - 20;                            // eje de las ranuras de la tapa
   const yTapa = H - 40;                         // cara inferior de la tapa
+  const pm = premarco ? premarcoDe(premarco) : null, xP = pm ? pm.xP : 0, yP = pm ? pm.yP : 0;
 
   // --- Cara interior de la pared interior, de (a,20) a (a, Hg + y1), subiendo ---
   const qx = a, qy = 20, dx = qx - cx, dy = qy - cy, d = Math.hypot(dx, dy);
@@ -187,9 +218,9 @@ export function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recIn
   }
 
   // --- Pared interior (EPS) ---
-  const pi = new Trazo(0, H - 40.5).L(0, 1);
-  ranuraClip(x => x).forEach(p => pi.L(...p));
-  pi.L(24, 1).L(24, 0);
+  const pi = new Trazo(0, H - 40.5);
+  if (pm) pi.L(0, yP).L(xP, yP).L(xP, 0);          // alojamiento del premarco (sustituye al perfil T interior)
+  else { pi.L(0, 1); ranuraClip(x => x).forEach(p => pi.L(...p)); pi.L(24, 1).L(24, 0); }
   if (e > 0) pi.S(caraEPS).S(ranura); else pi.L(a, 0).L(a, 20).S(caraInt);
   pi.L(a, H).L(9.5, H).L(9.5, H - 40.5);
   const paredInt = pi.cerrar();
@@ -217,7 +248,8 @@ export function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recIn
     .L(P - ea, H - ea).L(P - la + pl, H - ea).L(P - la + pl, H - 2 * ea).L(P - la, H - 2 * ea).cerrar();
 
   // --- Testero (OSB): todo el contorno salvo la pared exterior y el inserto OSB ---
-  const te = new Trazo(0, 0).L(b, 0).L(b, 20).S(espejo(caraInt, cx, false)).L(b, H).L(9.5, H).L(9.5, H - 40.5).L(0, H - 40.5);
+  const te = new Trazo(xP, 0).L(b, 0).L(b, 20).S(espejo(caraInt, cx, false)).L(b, H).L(9.5, H).L(9.5, H - 40.5).L(0, H - 40.5);
+  if (pm) te.L(0, yP).L(xP, yP);                   // el testero también lleva el rebaje del premarco
   const testero = te.cerrar();
 
   const piezas = [
@@ -225,11 +257,16 @@ export function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recIn
     { id: 'paredExt', nombre: 'Pared exterior', material: 'EPS', capa: 'EPS_PARED_EXTERIOR', contorno: paredExt },
     { id: 'tapa', nombre: 'Tapa superior', material: 'EPS', capa: 'EPS_TAPA', contorno: tapa },
     { id: 'inserto', nombre: 'Inserto superior OSB 9 × 40', material: 'OSB', capa: 'OSB_INSERTO', contorno: rect(0, H - 40, 9, H) },
-    { id: 'perfilTInt', nombre: 'Perfil T acero galvanizado 0,5 mm · lado interior', material: 'ACERO', capa: 'ACERO_PERFIL_T', contorno: clip(x => x), islas: [rect(9, 28.75, 15, 38.85)], alojamiento: true },
+    ...(pm ? [] : [{ id: 'perfilTInt', nombre: 'Perfil T acero galvanizado 0,5 mm · lado interior', material: 'ACERO', capa: 'ACERO_PERFIL_T', contorno: clip(x => x), islas: [rect(9, 28.75, 15, 38.85)], alojamiento: true }]),
     { id: 'perfilTExt', nombre: 'Perfil T acero galvanizado 0,5 mm · lado exterior', material: 'ACERO', capa: 'ACERO_PERFIL_T', contorno: clip(x => P - x), islas: [rect(P - 15, 28.75, P - 9, 38.85)], alojamiento: true },
     ...(lamina ? [{ id: 'laminaAcustica', nombre: `Lámina acústica de alta densidad ${e} mm`, material: 'ACUSTICA', capa: 'LAMINA_ACUSTICA', contorno: lamina, espesor: e }] : []),
     { id: 'angulo', nombre: `Ángulo de refuerzo ${ANG.lado} × ${ANG.lado} acero galvanizado ${ANG.e} mm`, material: 'ACERO', capa: 'ACERO_ANGULO', contorno: angulo },
   ];
+  // Premarco (de obra, no se suministra): sus cámaras son aire. sinBorde: sus aristas no son contorno del modelo térmico
+  // (quedan dentro del alojamiento, que se modela como holgura de aire).
+  const anilloTrazo = r => { const t = new Trazo(...r[0]); r.slice(1).forEach(q => t.L(...q)); return t.cerrar(); };
+  if (pm) piezas.push({ id: 'premarco', nombre: `Premarco ${pm.nombre} (de obra, no se suministra)`, material: 'ACERO', capa: 'PREMARCO', deObra: true, sinBorde: true, islasAire: true,
+    contorno: anilloTrazo(pm.po.exterior), islas: pm.po.huecos.map(anilloTrazo) });
   // --- Regiones de aire para el cálculo térmico (no son piezas) ---
   const thSup = Math.atan2(yTapa - cy, ex);                    // ángulo del corte círculo / cara inferior de la tapa
   const cam = new Trazo(a, 0).L(b, 0).L(b, 20)
@@ -250,6 +287,7 @@ export function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recIn
       .L(P - la + pl, H - 2 * ea).cerrar(),
     rect(P - 1, H - 30, P, H - la),
     rect(9, H - 40.5, 9.5, H), rect(0, H - 40.5, 9, H - 40),   // alrededor del inserto OSB
+    ...(pm ? [rect(0, 0, xP, yP)] : []),                          // alojamiento del premarco (el acero va encima: gana el polígono menor)
   ];
   // --- Recrecidos. Sus caras de contacto pasan por TODOS los vértices del cajón en esa cara, para que el modelo
   // térmico vea aristas compartidas (una arista sin pareja se tomaría como contorno adiabático interior).
@@ -257,7 +295,7 @@ export function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recIn
   const Ht = H + rec.sup;
   if (rec.sup || rec.int || rec.ext) {
     const vert = [];
-    for (const c of [...piezas.flatMap(p => [p.contorno, ...(p.islas || [])]), camara, ...holguras]) for (const sg of c) vert.push(inicio(sg), fin(sg));
+    for (const c of [...piezas.filter(p => !p.sinBorde).flatMap(p => [p.contorno, ...(p.islas || [])]), camara, ...holguras]) for (const sg of c) vert.push(inicio(sg), fin(sg));
     const en = (eje, v, desde, hasta) => [...new Set(vert.filter(q => Math.abs(q[eje] - v) < 1e-9).map(q => q[1 - eje]).filter(u => u > desde + 1e-9 && u < hasta - 1e-9))].sort((m, n) => m - n);
     const extra = [];
     if (rec.sup) {
@@ -280,7 +318,7 @@ export function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recIn
   }
   const envolvente = { x0: rec.int ? -rec.int : 0, x1: P + rec.ext, y0: 0, y1: Ht, ancho: P + rec.int + rec.ext, alto: Ht };
   return { P, L, H, a, b, rollo: { cx, cy, r, D: 2 * r }, piezas, testero, abertura: { x0: a, x1: b }, aire: { camara, holguras }, lamina: { espesor: e, desarrollo, yMax: e ? yLam : 0 },
-    rec, envolvente, catalogo: esCatalogo({ P, L, H }) };
+    rec, envolvente, catalogo: esCatalogo({ P, L, H }), premarco: pm ? { id: pm.id, nombre: pm.nombre, D: pm.po.D, H: pm.po.H, xP, yP } : null };
 }
 
 // Polilínea de un contorno (para áreas, 3D y SVG). tol = longitud máx. de cuerda en mm.
