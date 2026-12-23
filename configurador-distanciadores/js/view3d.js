@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Brush, Evaluator, SUBTRACTION } from 'three-bvh-csg';
-import { revolveProfile, cutSegments } from './spacer.js';
+import { spacerParts, cutSegments } from './spacer.js';
 
 export function create3D(host, onInfo) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -18,8 +18,8 @@ export function create3D(host, onInfo) {
   scene.add(sun);
   const alu = new THREE.MeshStandardMaterial({ color: 0xb9bec4, metalness: 0.35, roughness: 0.45, side: THREE.DoubleSide });
   const cutMat = new THREE.MeshStandardMaterial({ color: 0xEDD00E, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
-  const spMat = new THREE.MeshStandardMaterial({ color: 0x4a4a4a, metalness: 0.2, roughness: 0.4 });
-  const spMat2 = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, metalness: 0.2, roughness: 0.4 });
+  const spMat = new THREE.MeshStandardMaterial({ color: 0x4a4a4a, metalness: 0.2, roughness: 0.4, side: THREE.DoubleSide });
+  const spMat2 = new THREE.MeshStandardMaterial({ color: 0x8a8a8a, metalness: 0.3, roughness: 0.4, side: THREE.DoubleSide });
   const profileGroup = new THREE.Group();
   const spacerGroup = new THREE.Group();
   scene.add(profileGroup, spacerGroup);
@@ -76,14 +76,26 @@ export function create3D(host, onInfo) {
     setCenter(bounds);
     clear(spacerGroup);
     if (!place) return;
-    const rp = revolveProfile(p);
+    const k = spacerParts(p);
     const M = axisMatrix(place, LEN / 2);
-    [[rp.bush, spMat], [rp.screw, spMat2], [rp.head, spMat]].forEach(([pts, m]) => {
-      const g = new THREE.LatheGeometry(pts.map(([r, s]) => new THREE.Vector2(Math.max(0.01, r), s)).concat([new THREE.Vector2(Math.max(0.01, pts[0][0]), pts[0][1])]), 64);
+    const lathe = (pts, m) => {
+      // anillo (r interior → exterior) entre s0 y s1; el eje local Y es el del distanciador
+      const g = new THREE.LatheGeometry(pts.map(([r, s]) => new THREE.Vector2(Math.max(0.01, r), s)), 64);
       const mesh = new THREE.Mesh(g, m);
       mesh.applyMatrix4(M);
       spacerGroup.add(mesh);
-    });
+    };
+    const ring = (ri, ro, s0, s1) => [[ri, s0], [ro, s0], [ro, s1], [ri, s1], [ri, s0]];
+    // casquillo (agujero = Ø husillo)
+    lathe(ring(k.screw.r, k.tube.r, k.tube.s0, k.tube.s1), spMat);
+    // placa: ancho en la sección, largo a lo largo de la barra (eje Z de la vista)
+    const pg = new THREE.BoxGeometry(2 * k.plate.w, k.plate.s1 - k.plate.s0, k.plate.l);
+    pg.translate(0, (k.plate.s0 + k.plate.s1) / 2, 0);
+    const pm = new THREE.Mesh(pg, spMat);
+    pm.applyMatrix4(M);
+    spacerGroup.add(pm);
+    // husillo con el paso del tornillo
+    lathe(ring(k.bore, k.screw.r, k.screw.s0, k.screw.s1), spMat2);
   }
 
   let job = 0;

@@ -32,7 +32,7 @@ import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:cr
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-20d';
+const VERSION_WORKER = '2026-12-23a';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -651,7 +651,7 @@ const PRECIOS_CAJON_POR_DEFECTO = {
 // precio unitario = máx(mínimo, fijo + cm³ × €/cm³) redondeado a céntimos; línea = unitario × piezas + preparación.
 const CAMPOS_PRECIOS_DIST = [
   ['fijoPorPieza', 'Fijo por distanciador', '€ por pieza', 0, 1000, 'Montaje, roscado y embalaje de cada pieza.'],
-  ['porCm3', 'Material', '€/cm³', 0, 100, 'Volumen aproximado de la pieza (base + cuerpo + husillo + cabeza).'],
+  ['porCm3', 'Material', '€/cm³', 0, 100, 'Volumen aproximado de la pieza (casquillo con placa + husillo).'],
   ['minimoPorPieza', 'Precio mínimo por pieza', '€ por pieza', 0, 1000, 'Ninguna pieza baja de este precio.'],
   ['preparacionPorConfig', 'Preparación por configuración', '€ por línea', 0, 10000, 'Fijo por cada configuración distinta del pedido (preparación de máquina).'],
   ['portesEnvio', 'Portes', '€ por pedido', 0, 10000, 'España peninsular. (La recogida en taller no paga portes.)'],
@@ -684,10 +684,10 @@ const CONJUNTOS = {
     clave: 'config:precios-distanciadores', historial: 'config:precios-distanciadores:historial', campos: CAMPOS_PRECIOS_DIST, defecto: PRECIOS_DIST_POR_DEFECTO,
     secreto: 'ADMIN_PASSWORD_DISTANCIADORES', panel: '/admin/distanciadores', api: '/api/precios-distanciadores', apiGuardar: '/api/admin/precios-distanciadores', apiHistorial: '/api/admin/historial-distanciadores',
     titulo: 'Precios de distanciadores', sub: 'Configurador de distanciadores a medida (aislantech.es/configurador-distanciadores). Los cambios se ven en la web al recargarla. Precios sin IVA.',
-    // Ejemplo: distanciador con los valores por defecto del configurador (22,74 cm³), 8 piezas de una configuración.
-    ejemplo: `const unit = Math.round(Math.max(f.minimoPorPieza, f.fijoPorPieza + 22.74 * f.porCm3) * 100) / 100;
+    // Ejemplo: distanciador con los valores por defecto del configurador (8,62 cm³), 8 piezas de una configuración.
+    ejemplo: `const unit = Math.round(Math.max(f.minimoPorPieza, f.fijoPorPieza + 8.62 * f.porCm3) * 100) / 100;
   const linea = unit * 8 + f.preparacionPorConfig;
-  return isFinite(linea) ? 'Ejemplo: distanciador por defecto (22,74 cm³) → ' + fmt(unit.toFixed(2)) + ' €/pieza; 8 piezas de esa configuración → ' + fmt(linea.toFixed(2)) + ' € (sin portes ni IVA).' : '';`,
+  return isFinite(linea) ? 'Ejemplo: distanciador por defecto (8,62 cm³) → ' + fmt(unit.toFixed(2)) + ' €/pieza; 8 piezas de esa configuración → ' + fmt(linea.toFixed(2)) + ' € (sin portes ni IVA).' : '';`,
   },
 };
 
@@ -711,18 +711,26 @@ const etiquetaPortes = (order) => order.entrega === 'taller' ? 'Portes (recogida
 // ===================== INICIO BLOQUE DISTANCIADORES =====================
 // Este bloque es IDÉNTICO en configurador-distanciadores/js/precio.js y en worker/worker.js.
 const RANGOS_DIST = {
-  baseD: [12, 80], baseT: [1, 15], bodyD: [8, 50], bodyH: [4, 120], headD: [8, 80], headT: [1, 15],
-  reg: [0, 40], regMax: [0, 60], screwD: [3, 12], csinkD: [4, 24], clear: [0, 3], accessD: [0, 80],
+  tubeD: [12, 60], tubeL: [10, 80], plateL: [15, 120], plateW: [6, 60], plateT: [2, 30],
+  husD: [8, 50], husL: [8, 100], reg: [0, 40], regMax: [0, 60], screwD: [3, 12], csinkD: [4, 24],
+  clear: [0, 3], accessD: [0, 80],
 };
 const MAX_PIEZAS_LINEA_DIST = 20000;
 const red2Dist = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 const entreDist = (v, a, b) => Math.min(b, Math.max(a, Number.isFinite(+v) ? +v : 0));
 
+// Rangos y coherencia entre medidas (husillo dentro del casquillo, placa que cubre el casquillo…)
 function limitarParamsDist(p) {
   const q = {};
   for (const [k, [a, b]] of Object.entries(RANGOS_DIST)) q[k] = entreDist(p && p[k], a, b);
-  if (q.reg > q.regMax) q.reg = q.regMax;
+  if (q.plateT > q.tubeL - 2) q.plateT = q.tubeL - 2;
+  if (q.husD > q.tubeD - 2) q.husD = q.tubeD - 2;
+  if (q.plateL < q.tubeD) q.plateL = q.tubeD;
+  if (q.screwD > q.husD - 3) q.screwD = q.husD - 3;
+  if (q.csinkD > q.husD - 1) q.csinkD = q.husD - 1;
   if (q.csinkD < q.screwD) q.csinkD = q.screwD;
+  if (q.regMax > Math.max(0, q.tubeL - 6)) q.regMax = Math.max(0, q.tubeL - 6);
+  if (q.reg > q.regMax) q.reg = q.regMax;
   return q;
 }
 
@@ -754,12 +762,17 @@ function posicionesDist(bar) {
   return Array.from({ length: n }, (_, i) => a + ((b - a) * i) / (n - 1));
 }
 
-// Volumen aproximado de una pieza (cm³): base + cuerpo + cabeza + husillo − paso del tornillo
+// Volumen aproximado de un distanciador (cm³): casquillo con placa + husillo.
+// Contra el STEP de Onshape (Part Studio 2) da un 4 % más: no descuenta roscas, chaflanes ni taladros de la placa.
 function volumenDistCm3(p) {
-  const A = (r) => Math.PI * r * r;
-  const v = A(p.baseD / 2) * p.baseT + A(p.bodyD / 2) * p.bodyH + A(p.headD / 2) * p.headT +
-    A(Math.max(p.screwD / 2 + 0.8, p.bodyD / 2 - 3)) * (p.regMax + p.reg) - A(p.screwD / 2) * (p.baseT + p.bodyH);
-  return v / 1000;
+  const PI = Math.PI, rT = p.tubeD / 2, rH = p.husD / 2, rS = p.screwD / 2;
+  // parte de la placa que queda dentro del círculo del casquillo (franja de ancho plateW)
+  const a = Math.min(p.plateW / 2, rT);
+  const solape = 2 * (a * Math.sqrt(rT * rT - a * a) + rT * rT * Math.asin(a / rT));
+  const casquillo = PI * rT * rT * p.tubeL + Math.max(0, p.plateL * p.plateW - solape) * p.plateT - PI * rH * rH * p.tubeL;
+  const rE = Math.max(rH - 0.6, rS + 0.5); // radio medio del husillo roscado
+  const husillo = Math.max(0, PI * rE * rE * p.husL - PI * rS * rS * p.husL - 0.866 * 100 * 5);
+  return (casquillo + husillo) / 1000;
 }
 
 function precioUnitarioDist(volCm3, t) {
@@ -1544,7 +1557,7 @@ async function enviarResend(env, payload) {
 const n1 = (v) => String(Math.round(Number(v) * 10) / 10).replace('.', ',');
 const resumenDist = (i) => {
   const p = i.params || {}, b = i.bar || {};
-  return `Base Ø${n1(p.baseD)}×${n1(p.baseT)} · cuerpo Ø${n1(p.bodyD)}×${n1(p.bodyH)} · cabeza Ø${n1(p.headD)}×${n1(p.headT)} · ` +
+  return `Casquillo Ø${n1(p.tubeD)} × ${n1(p.tubeL)} · placa ${n1(p.plateL)} × ${n1(p.plateW)} × ${n1(p.plateT)} · husillo Ø${n1(p.husD)} × ${n1(p.husL)} · ` +
     `regulación ${n1(p.reg)}/${n1(p.regMax)} · tornillo Ø${n1(p.screwD)} (avellanado Ø${n1(p.csinkD)}) · holgura ${n1(p.clear)} · acceso Ø${n1(p.accessD)} mm` +
     ` | Barra ${n1(b.L)} mm × ${b.barras} · ${b.mode === 'lista' ? `posiciones ${b.lista}` : `${b.n} por barra, a ${n1(b.e)} mm de los extremos`}`;
 };

@@ -1,6 +1,6 @@
 import { parseDXF } from './dxf.js';
 import { buildSection, LAYER_DROP, inPoly } from './geom.js';
-import { PARAMS, defaults, clampParams, machining, snapToFace, revolveProfile, autoPlace } from './spacer.js';
+import { PARAMS, defaults, clampParams, machining, snapToFace, sectionOutlines, autoPlace } from './spacer.js';
 import { buildPlan, toDXF, toSVG } from './export.js';
 import { saveFiles } from './files.js';
 import { CONFIG, cargarTarifa } from './config.js';
@@ -114,7 +114,7 @@ import { lineaDist, totalesDist } from './precio.js';
     const dropped = parsed.items.filter((i) => S.layerOff.includes(i.layer) && /vidrio|glass|cristal|glaz/i.test(i.layer)).flatMap((i) => i.pts.map((p) => [p[0] * S.units, p[1] * S.units]));
     const ref = dropped.length ? dropped : rest;
     const out = ref.length ? [fc[0] - cen(ref)[0], fc[1] - cen(ref)[1]] : [0, 1];
-    return autoPlace(section.faces, out, S.params.bodyD) || { x: fc[0], y: fc[1], ang: 90 };
+    return autoPlace(section.faces, out, S.params) || { x: fc[0], y: fc[1], ang: 90 };
   }
   function saveFaces() { S.faceOn = section.faces.filter((f) => f.on).map((f) => [Math.round(f.ip[0] * 1000) / 1000, Math.round(f.ip[1] * 1000) / 1000]); }
 
@@ -197,7 +197,7 @@ import { lineaDist, totalesDist } from './precio.js';
     if (!section) return ($('secHint').textContent = 'Carga un perfil para empezar.');
     $('secHint').textContent = mode === 'frame'
       ? 'Clic en una zona para añadirla o quitarla del marco (p. ej. poliamidas que el DXF no cierra). Gris = descartado.'
-      : 'Clic: apoyar la base en la cara más cercana · arrastra el distanciador para moverlo · rueda: zoom · arrastra el fondo: desplazar · doble clic: encuadrar.';
+      : 'Clic: apoyar la placa en la cara exterior más cercana (el casquillo entra en el perfil) · arrastra el distanciador para moverlo · rueda: zoom · arrastra el fondo: desplazar · doble clic: encuadrar.';
   }
 
   // ---------------- sección 2D ----------------
@@ -238,13 +238,12 @@ import { lineaDist, totalesDist } from './precio.js';
         const r = w.d / 2;
         h += `<path d="M${P(w.s0, -r)}L${P(w.s1, -r)}L${P(w.s1, r)}L${P(w.s0, r)}Z" fill="#EDD00E" fill-opacity="${w.centro ? 0.75 : 0.35}" stroke="#B8860B" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
       }
-      const rp = revolveProfile(S.params);
       h += '<g id="spacer" style="cursor:move">';
-      for (const part of [rp.bush, rp.screw, rp.head]) {
-        const pts = [...part.map(([r, s]) => P(s, r)), ...part.map(([r, s]) => P(s, -r)).reverse()];
-        h += `<path d="M${pts.join('L')}Z" fill="#3e3e3e" fill-opacity=".22" stroke="#3e3e3e" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+      for (const part of sectionOutlines(S.params)) {
+        const op = part.part === 'husillo' ? '.4' : '.22';
+        h += `<path d="M${part.pts.map(([s, t]) => P(s, t)).join('L')}Z" fill="#3e3e3e" fill-opacity="${op}" stroke="#3e3e3e" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
       }
-      const sA = mech.ref.entrada - 6, sB = Math.max(mech.ref.salida, S.params.bodyH + S.params.regMax + S.params.headT) + 6;
+      const sA = mech.ref.entrada - 6, sB = Math.max(mech.ref.salida, S.params.plateT + S.params.regMax) + 6;
       h += `<path d="M${P(sA, 0)}L${P(sB, 0)}" stroke="#1976d2" stroke-width="1" stroke-dasharray="8 3 2 3" vector-effect="non-scaling-stroke"/>`;
       h += `<circle cx="${o[0]}" cy="${-o[1]}" r="${Math.max(0.5, view.w / 160)}" fill="#EDD00E" stroke="#3e3e3e" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
       h += '</g>';
@@ -333,7 +332,7 @@ import { lineaDist, totalesDist } from './precio.js';
     $('warn').hidden = !mech.warnings.length;
     $('warn').innerHTML = mech.warnings.map((w) => `<p>${esc(w)}</p>`).join('');
     const r = mech.ref;
-    $('refs').textContent = `Eje a ${fmt(r.desdeLadoA)} mm del lado A y ${fmt(r.desdeLadoB)} mm del lado B (cara de ${fmt(r.anchoCara)} mm). s = distancia sobre el eje desde la cara de apoyo de la base (+ hacia la obra). La cabeza queda a ${fmt(r.sobresale)} mm fuera de la última cara del perfil con la regulación actual.`;
+    $('refs').textContent = `Eje a ${fmt(r.desdeLadoA)} mm del lado A y ${fmt(r.desdeLadoB)} mm del lado B (cara de ${fmt(r.anchoCara)} mm). s = distancia sobre el eje desde la cara de apoyo de la placa (+ hacia la obra, − dentro del perfil). Entre el marco y la obra quedan ${fmt(r.sobresale)} mm (placa + regulación actual).`;
   }
 
   // ---------------- precio y carrito ----------------
@@ -383,7 +382,7 @@ import { lineaDist, totalesDist } from './precio.js';
     const id = 'L' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
     S.cart.push({
       id,
-      label: `Ø${fmt(p.bodyD)}×${fmt(p.bodyH)} base Ø${fmt(p.baseD)}×${fmt(p.baseT)} · ${S.fileName || 'perfil'} · barra ${fmt(S.bar.L, 0)}`,
+      label: `Casquillo Ø${fmt(p.tubeD)}×${fmt(p.tubeL)} · placa ${fmt(p.plateL, 0)}×${fmt(p.plateW)}×${fmt(p.plateT)} · ${S.fileName || 'perfil'} · barra ${fmt(S.bar.L, 0)}`,
       config: { params: { ...p }, place: { ...S.place }, bar: { ...S.bar }, perfil: S.fileName, units: S.units },
       plano: plan.rows,
       dxf: toDXF(plan), // el plano que se fabrica: se envía con el pedido
@@ -490,7 +489,8 @@ import { lineaDist, totalesDist } from './precio.js';
       Object.assign(S, saved);
       S.params = clampParams({ ...defaults(), ...saved.params });
       S.bar = { ...S.bar, ...saved.bar };
-      S.cart = Array.isArray(saved.cart) ? saved.cart : [];
+      // las líneas guardadas con el modelo anterior (base redonda + cabeza) ya no valen
+      S.cart = Array.isArray(saved.cart) ? saved.cart.filter((c) => c?.config?.params && 'tubeD' in c.config.params) : [];
       S.cliente = { ...{ nombre: '', email: '', telefono: '', direccion: '', cp: '', facturacion: '' }, ...(saved.cliente || {}) };
       if (saved.email && !S.cliente.email) S.cliente.email = saved.email; // versión anterior
       delete S.email;

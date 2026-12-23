@@ -1,66 +1,80 @@
 // Modelo paramétrico del distanciador y cálculo de mecanizados sobre la sección.
 //
-// El distanciador es un sólido de revolución sobre un eje que vive en el plano de la
-// sección del perfil. Origen (s = 0) = cara de apoyo de la base. El eje apunta desde la
-// base hacia el cuerpo (hacia la obra). Tramos a lo largo del eje:
-//   acceso   s ∈ [-∞, 0]        taladro por el lado interior para meter la pieza/llave
-//   base     s ∈ [0, -baseT]     valona que apoya contra la cara interior de la pared
-//   cuerpo   s ∈ [0, bodyH]      casquillo roscado que atraviesa la pared
-//   husillo  s ∈ [bodyH, bodyH + reg]   parte regulable que sale hacia la obra
-//   cabeza   s ∈ [bodyH + reg, bodyH + reg + headT]
+// Geometría tomada del modelo de Onshape (Part Studio 2): dos piezas roscadas.
+//  - CASQUILLO: tubo Ø tubeD con rosca interior y, en el extremo de la obra, una PLACA
+//    rectangular plateL × plateW × plateT que va a lo largo de la barra y apoya en la cara
+//    exterior del marco (se atornilla con 2 autorroscantes Ø4,8 que no se mecanizan).
+//  - HUSILLO: Ø husD × husL, roscado dentro del casquillo; llave Allen 10 por el lado
+//    interior y tornillo de fijación a obra Ø screwD avellanado Ø csinkD que lo atraviesa.
+//    Al regular sale hacia la obra.
+//
+// Eje en el plano de la sección. s = 0 en la cara de apoyo de la placa (cara exterior del
+// marco); +s hacia la obra, así que el perfil queda en s < 0.
+//   placa      s ∈ [0, plateT]                   fuera del perfil (no se mecaniza: se comprueba)
+//   casquillo  s ∈ [plateT − tubeL, plateT]      entra tubeL − plateT en el perfil
+//   husillo    s ∈ [plateT + reg − husL, plateT + reg]
+//   acceso     desde el lado interior hasta el husillo (llave y tornillo)
 
-import { volumenDistCm3, posicionesDist, limitarBarraDist } from './precio.js';
+import { volumenDistCm3, posicionesDist, limitarBarraDist, limitarParamsDist } from './precio.js';
+
+export const ALLEN = 10; // llave del husillo (hexágono interior 10,2 entre caras)
 
 export const PARAMS = [
-  { id: 'baseD', label: 'Ø base', min: 12, max: 80, step: 0.5, def: 35, unit: 'mm', group: 'Base' },
-  { id: 'baseT', label: 'Grosor de base', min: 1, max: 15, step: 0.5, def: 3, unit: 'mm', group: 'Base' },
-  { id: 'bodyD', label: 'Ø cuerpo (rosca)', min: 8, max: 50, step: 0.5, def: 25, unit: 'mm', group: 'Cuerpo' },
-  { id: 'bodyH', label: 'Altura de cuerpo', min: 4, max: 120, step: 0.5, def: 25, unit: 'mm', group: 'Cuerpo' },
-  { id: 'headD', label: 'Ø cabeza regulable', min: 8, max: 80, step: 0.5, def: 28, unit: 'mm', group: 'Regulación' },
-  { id: 'headT', label: 'Grosor de cabeza', min: 1, max: 15, step: 0.5, def: 4, unit: 'mm', group: 'Regulación' },
-  { id: 'reg', label: 'Regulación (salida)', min: 0, max: 40, step: 0.5, def: 5, unit: 'mm', group: 'Regulación' },
-  { id: 'regMax', label: 'Carrera máxima', min: 0, max: 60, step: 0.5, def: 15, unit: 'mm', group: 'Regulación' },
-  { id: 'screwD', label: 'Ø tornillo de fijación', min: 3, max: 12, step: 0.1, def: 5, unit: 'mm', group: 'Fijación' },
+  { id: 'tubeD', label: 'Ø casquillo', min: 12, max: 60, step: 0.1, def: 21.8, unit: 'mm', group: 'Casquillo' },
+  { id: 'tubeL', label: 'Altura del casquillo (con placa)', min: 10, max: 80, step: 0.5, def: 19.5, unit: 'mm', group: 'Casquillo' },
+  { id: 'plateL', label: 'Largo de placa (a lo largo de la barra)', min: 15, max: 120, step: 0.5, def: 40, unit: 'mm', group: 'Placa' },
+  { id: 'plateW', label: 'Ancho de placa', min: 6, max: 60, step: 0.1, def: 15.4, unit: 'mm', group: 'Placa' },
+  { id: 'plateT', label: 'Grosor de placa', min: 2, max: 30, step: 0.5, def: 7.5, unit: 'mm', group: 'Placa' },
+  { id: 'husD', label: 'Ø husillo (rosca)', min: 8, max: 50, step: 0.1, def: 16.3, unit: 'mm', group: 'Husillo' },
+  { id: 'husL', label: 'Largo del husillo', min: 8, max: 100, step: 0.5, def: 22, unit: 'mm', group: 'Husillo' },
+  { id: 'reg', label: 'Regulación (salida hacia obra)', min: 0, max: 40, step: 0.5, def: 0, unit: 'mm', group: 'Husillo' },
+  { id: 'regMax', label: 'Carrera máxima', min: 0, max: 60, step: 0.5, def: 10, unit: 'mm', group: 'Husillo' },
+  { id: 'screwD', label: 'Ø tornillo a obra', min: 3, max: 12, step: 0.1, def: 5, unit: 'mm', group: 'Fijación' },
   { id: 'csinkD', label: 'Ø avellanado', min: 4, max: 24, step: 0.1, def: 9.5, unit: 'mm', group: 'Fijación' },
   { id: 'clear', label: 'Holgura de taladro', min: 0, max: 3, step: 0.1, def: 0.5, unit: 'mm', group: 'Mecanizado' },
-  { id: 'accessD', label: 'Ø taladro de acceso (0 = sin)', min: 0, max: 80, step: 0.5, def: 12, unit: 'mm', group: 'Mecanizado' },
+  { id: 'accessD', label: 'Ø taladro de acceso (0 = sin)', min: 0, max: 80, step: 0.5, def: 14, unit: 'mm', group: 'Mecanizado' },
 ];
 
 export const defaults = () => Object.fromEntries(PARAMS.map((p) => [p.id, p.def]));
 
-export function clampParams(p) {
-  const q = { ...p };
-  for (const d of PARAMS) q[d.id] = Math.min(d.max, Math.max(d.min, +q[d.id] || 0));
-  if (q.reg > q.regMax) q.reg = q.regMax;
-  if (q.csinkD < q.screwD) q.csinkD = q.screwD;
-  return q;
+// Mismas reglas que el servidor (precio.js): rangos y coherencia entre medidas
+export const clampParams = (p) => limitarParamsDist(p);
+
+// Tramos a lo largo del eje (sin holgura)
+export function spacerParts(p) {
+  const s0c = p.plateT - p.tubeL; // fondo del casquillo (dentro del perfil)
+  const hb = p.plateT + p.reg; // extremo del husillo hacia la obra
+  return {
+    tube: { r: p.tubeD / 2, s0: s0c, s1: p.plateT },
+    plate: { w: p.plateW / 2, l: p.plateL, s0: 0, s1: p.plateT },
+    screw: { r: p.husD / 2, s0: hb - p.husL, s1: hb },
+    bore: p.screwD / 2,
+  };
 }
 
-// Perfil de revolución (r, s) para dibujar: [[r, s], ...] cerrado sobre el eje
-export function revolveProfile(p) {
-  const rb = p.baseD / 2, rc = p.bodyD / 2, rh = p.headD / 2, rs = p.screwD / 2, rk = p.csinkD / 2;
-  const sH = p.bodyH + p.reg; // inicio de cabeza
-  const ck = Math.min(rk - rs, p.baseT + p.bodyH * 0.5); // profundidad del avellanado a 90°
-  // partes: casquillo (base + cuerpo) y husillo con cabeza (representado unido)
-  const bush = [
-    [rs, -p.baseT + ck], [rk, -p.baseT], [rb, -p.baseT], [rb, 0], [rc, 0], [rc, p.bodyH], [rs, p.bodyH],
+// Contornos (s, t) para dibujar la sección: t perpendicular al eje en el plano de la sección.
+// La placa va a lo largo de la barra, así que en la sección se ve con su ancho.
+export function sectionOutlines(p) {
+  const { tube, plate, screw } = spacerParts(p);
+  const rect = (s0, s1, h) => [[s0, -h], [s1, -h], [s1, h], [s0, h]];
+  return [
+    { part: 'casquillo', pts: rect(tube.s0, tube.s1, tube.r) },
+    { part: 'placa', pts: rect(plate.s0, plate.s1, plate.w) },
+    { part: 'husillo', pts: rect(screw.s0, screw.s1, screw.r) },
   ];
-  const head = [[rs, sH], [rh, sH], [rh, sH + p.headT], [rs, sH + p.headT]];
-  // husillo (tramo roscado interior que une cabeza y casquillo)
-  const ri = Math.max(rs + 0.8, rc - 3);
-  const screw = [[rs, Math.max(0, p.bodyH - p.regMax)], [ri, Math.max(0, p.bodyH - p.regMax)], [ri, sH], [rs, sH]];
-  return { bush, head, screw };
 }
 
-// Tramos que cortan el perfil (radio con holgura, rango axial)
+// Tramos que cortan el perfil (radio con holgura, rango axial). Todo queda en s ≤ 0.
 export function cutSegments(p, reach) {
   const c = p.clear / 2;
+  const { tube, screw } = spacerParts(p);
   const segs = [];
-  if (p.accessD > 0) segs.push({ name: 'Acceso', r: p.accessD / 2 + c, s0: -reach, s1: -p.baseT, kind: 'acceso' });
-  segs.push({ name: 'Base', r: p.baseD / 2 + c, s0: -p.baseT, s1: 0, kind: 'base' });
-  segs.push({ name: 'Cuerpo', r: p.bodyD / 2 + c, s0: 0, s1: p.bodyH, kind: 'cuerpo' });
-  // la cabeza recorre toda la carrera: se reserva su barrido
-  segs.push({ name: 'Cabeza (carrera)', r: p.headD / 2 + c, s0: p.bodyH, s1: p.bodyH + p.regMax + p.headT, kind: 'cabeza' });
+  // el husillo sólo entra más que el casquillo con regulación 0 (al regular sale hacia la obra)
+  const hus0 = p.plateT - p.husL;
+  const fondo = Math.min(tube.s0, hus0);
+  if (p.accessD > 0) segs.push({ name: 'Acceso (llave y tornillo)', r: p.accessD / 2 + c, s0: -reach, s1: fondo, kind: 'acceso' });
+  if (hus0 < tube.s0) segs.push({ name: 'Husillo', r: screw.r + c, s0: hus0, s1: tube.s0, kind: 'husillo' });
+  segs.push({ name: 'Casquillo', r: tube.r + c, s0: tube.s0, s1: 0, kind: 'cuerpo' });
   return segs;
 }
 
@@ -140,14 +154,24 @@ export function machining(place, p, faces, bounds) {
       drills.push(item);
     }
   }
-  // La base debe apoyar: comprobamos que justo detrás de s=0 (hacia +s) hay pared
+  // Apoyo de la placa: el perfil debe acabar justo en s = 0 y no haber nada en la zona de la placa
   const cen = materialIntervals(o, d, faces);
-  const wallAhead = cen.find(([a, b]) => b > 0 && a < Math.max(1, p.bodyH));
-  if (!wallAhead) warnings.push('El cuerpo no atraviesa ninguna pared: el distanciador no queda sujeto al perfil.');
-  else if (wallAhead[0] > 0.3) warnings.push(`La base no apoya en la pared: queda un hueco de ${wallAhead[0].toFixed(2)} mm. Usa "Apoyar en cara".`);
-  if (wallAhead && wallAhead[0] < -0.3 && wallAhead[1] > 0) warnings.push('La base está dentro del material: muévela hasta la cara de la pared.');
-  const out = cen.filter(([a, b]) => b > p.bodyH + 0.01);
-  if (out.length && out[0][0] < p.bodyH + p.reg + p.headT) warnings.push('La cabeza regulable choca con una pared del perfil dentro de su carrera.');
+  const pen = p.tubeL - p.plateT;
+  const inside = cen.filter(([a, b]) => b > -pen - 0.01 && a < 0.01);
+  if (!inside.length) warnings.push('El casquillo no entra en el perfil: la placa no está apoyada en el marco.');
+  else {
+    const last = Math.max(...inside.map(([, b]) => Math.min(b, 0)));
+    if (last < -0.3) warnings.push(`La placa no apoya en la cara del marco: queda un hueco de ${(-last).toFixed(2)} mm. Usa "Apoyar en cara".`);
+  }
+  // la placa (ancho plateW en la sección) no puede tener material del perfil delante
+  const pw = p.plateW / 2;
+  let choca = 0;
+  for (let k = 0; k < N; k++) {
+    const off = -pw + (2 * pw * k) / (N - 1);
+    const oo = [o[0] + n[0] * off, o[1] + n[1] * off];
+    choca = Math.max(choca, ...clip(materialIntervals(oo, d, faces), 0.05, p.plateT).map(([a, b]) => b - a), 0);
+  }
+  if (choca > 0.05) warnings.push(`La placa (ancho ${p.plateW.toFixed(1)} mm) choca con el perfil: hay material delante de la cara de apoyo. Busca una cara plana al menos tan ancha como la placa.`);
 
   // Cotas: posición del eje respecto a la caja del perfil activo
   const pts = faces.filter((f) => f.on).flatMap((f) => f.P);
@@ -158,8 +182,8 @@ export function machining(place, p, faces, bounds) {
     nmin = Math.min(nmin, v); nmax = Math.max(nmax, v); dmin = Math.min(dmin, w); dmax = Math.max(dmax, w);
   }
   const ref = { desdeLadoA: -nmin, desdeLadoB: nmax, anchoCara: nmax - nmin, entrada: dmin, salida: dmax };
-  // salida del cuerpo respecto a la cara exterior del perfil (lo que sobresale hacia la obra)
-  ref.sobresale = p.bodyH + p.reg + p.headT - dmax;
+  // lo que el distanciador ocupa entre la cara del marco y la obra (placa + regulación)
+  ref.sobresale = p.plateT + p.reg;
   return { drills: drills.sort((a, b) => a.s0 - b.s0), warnings, ref, d, n, o, segs };
 }
 
@@ -182,11 +206,11 @@ export function snapToFace(pt, faces) {
       }
   }
   if (!best) return null;
-  // normal que apunta al material
+  // eje hacia FUERA del material: la placa apoya en esta cara y el casquillo entra en el perfil
   const nrm = [-best.e[1], best.e[0]];
   const probe = (s) => [best.q[0] + nrm[0] * s, best.q[1] + nrm[1] * s];
   const inMat = (q) => faces.some((f) => f.on && pip(q, f.P) && !f.holes.some((h) => pip(q, h)));
-  const dir = inMat(probe(0.2)) ? nrm : [-nrm[0], -nrm[1]];
+  const dir = inMat(probe(0.2)) ? [-nrm[0], -nrm[1]] : nrm;
   return { x: best.q[0], y: best.q[1], ang: Math.round(((Math.atan2(dir[1], dir[0]) * 180) / Math.PI) * 100) / 100, dist: best.dist };
 }
 
@@ -203,40 +227,46 @@ function pip(pt, P) {
 export const volumeCm3 = (p) => volumenDistCm3(p);
 export const positions = (bar) => posicionesDist(limitarBarraDist(bar));
 
-// Posición inicial razonable: eje perpendicular a la cara exterior del marco (la opuesta a
-// la hoja/vidrio), en la cámara más amplia junto a esa cara, con la base apoyada en ella.
-export function autoPlace(faces, outward, bodyD = 25) {
+// Posición inicial: placa apoyada en la cara exterior del marco (la opuesta a la hoja/vidrio),
+// eje perpendicular a esa cara, donde la cara es plana en todo el ancho de la placa y el
+// casquillo atraviesa menos material.
+export function autoPlace(faces, outward, p) {
   const on = faces.filter((f) => f.on);
   if (!on.length) return null;
   const pts = on.flatMap((f) => f.P);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-  // dirección dominante (0/90/180/270)
   const [ox, oy] = outward || [0, 1];
   const ang = Math.abs(ox) > Math.abs(oy) ? (ox > 0 ? 0 : 180) : oy > 0 ? 90 : -90;
   const th = (ang * Math.PI) / 180;
   const d = [Math.round(Math.cos(th)), Math.round(Math.sin(th))];
-  const n = [-d[1], d[0]];
-  const span = Math.abs(n[0]) ? [x0, x1] : [y0, y1];
+  const span = d[0] ? [y0, y1] : [x0, x1];
   const back = d[0] ? (d[0] > 0 ? x0 - 5 : x1 + 5) : d[1] > 0 ? y0 - 5 : y1 + 5;
+  const half = p.plateW / 2; // la placa es lo que tiene que apoyar plano
+  const pen = p.tubeL - p.plateT;
+  const face = (t) => {
+    const o = d[0] ? [back, t] : [t, back];
+    const iv = materialIntervals(o, d, faces);
+    return iv.length ? { at: iv[iv.length - 1][1], iv, o } : null;
+  };
   let best = null;
-  const r = bodyD / 2;
-  for (let k = 1; k < 80; k++) {
-    const t = span[0] + ((span[1] - span[0]) * k) / 80;
-    const score = (off) => {
-      const o = d[0] ? [back, t + off] : [t + off, back];
-      const iv = materialIntervals(o, d, faces);
-      if (iv.length < 2) return null;
-      const last = iv[iv.length - 1], prev = iv[iv.length - 2];
-      return { gap: last[0] - prev[1], at: last[0], o };
-    };
-    const c = score(0);
+  const mid = (span[0] + span[1]) / 2;
+  for (let k = 1; k < 120; k++) {
+    const t = span[0] + ((span[1] - span[0]) * k) / 120;
+    const c = face(t);
     if (!c) continue;
-    // la cámara debe tener sitio para el cuerpo a ambos lados del eje
-    const l = score(-r * 0.9), rr = score(r * 0.9);
-    const ok = l && rr && Math.abs(l.at - c.at) < 0.5 && Math.abs(rr.at - c.at) < 0.5;
-    const s = c.gap * (ok ? 1 : 0.2);
-    if (!best || s > best.s) best = { s, x: c.o[0] + d[0] * c.at, y: c.o[1] + d[1] * c.at };
+    let flat = true, mat = 0;
+    for (const off of [-half, -half / 2, half / 2, half]) {
+      const f = face(t + off);
+      if (!f || Math.abs(f.at - c.at) > 0.3) { flat = false; break; }
+    }
+    if (!flat) continue;
+    for (const [a, b] of c.iv) mat += Math.max(0, Math.min(b, c.at) - Math.max(a, c.at - pen));
+    const score = -mat - Math.abs(t - mid) * 0.01;
+    if (!best || score > best.score) best = { score, t, at: c.at };
   }
-  return best ? { x: best.x, y: best.y, ang } : null;
+  if (!best) return null;
+  // best.at es distancia sobre el rayo (que sale de 'back'); se pasa a coordenadas
+  const o = d[0] ? [back, best.t] : [best.t, back];
+  return { x: o[0] + d[0] * best.at, y: o[1] + d[1] * best.at, ang };
 }

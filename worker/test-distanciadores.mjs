@@ -46,7 +46,7 @@ ok((await (await call('/admin/distanciadores')).text()).includes('Precios de dis
 // 4) Pedido construido como lo hace la web
 const lineas = [
   { id: 'La1', params: S.defaults(), bar: { L: 1200, mode: 'auto', n: 4, e: 150, lista: '', barras: 3 }, place: { x: 82.3, y: 94.6, ang: 90 } },
-  { id: 'Lb2', params: { ...S.defaults(), bodyD: 30, bodyH: 40, reg: 50 }, bar: { L: 2000, mode: 'lista', lista: '100, 900,1900,', barras: 2 }, place: { x: 10, y: 5, ang: 0 } },
+  { id: 'Lb2', params: { ...S.defaults(), tubeD: 26, tubeL: 30, regMax: 60, reg: 50 }, bar: { L: 2000, mode: 'lista', lista: '100, 900,1900,', barras: 2 }, place: { x: 10, y: 5, ang: 0 } },
 ];
 function pedido({ entrega = 'envio', tocar = {}, sinPlano = false } = {}) {
   const ls = lineas.map((x) => ({ x, l: P.lineaDist(x.params, x.bar, tar) }));
@@ -61,7 +61,7 @@ function pedido({ entrega = 'envio', tocar = {}, sinPlano = false } = {}) {
 }
 const { fd, t, ls } = pedido();
 ok(ls[0].l.cantidad === 12 && ls[1].l.cantidad === 6, 'cantidades: 4×3 y lista de 3 (coma final ignorada)×2');
-ok(ls[1].l.params.reg === ls[1].l.params.regMax, 'regulación limitada a la carrera');
+ok(ls[1].l.params.reg === ls[1].l.params.regMax && ls[1].l.params.regMax === 24, 'regulación limitada a la carrera (y la carrera a la altura del casquillo − 6)');
 const r = await call('/api/order-distanciadores', { method: 'POST', body: fd });
 const html = await r.text();
 ok(r.status === 200 && html.includes('Ds_MerchantParameters') && r.headers.get('access-control-allow-origin') === 'https://www.aislantech.es', 'pedido aceptado → formulario Redsys');
@@ -69,7 +69,7 @@ const mp = JSON.parse(Buffer.from(html.match(/name="Ds_MerchantParameters" value
 ok(mp.Ds_Merchant_Amount === String(Math.round(t.total * 100)), `importe cobrado = total de la web (${t.total} €)`);
 const orderId = mp.Ds_Merchant_Order;
 const ord = JSON.parse(kv.get(orderId));
-ok(ord.tipo === 'distanciadores' && ord.items.length === 2 && ord.status === 'pending' && ord.items[0].params.baseD === 35, 'pedido guardado en KV');
+ok(ord.tipo === 'distanciadores' && ord.items.length === 2 && ord.status === 'pending' && ord.items[0].params.plateL === 40, 'pedido guardado en KV');
 ok(r2.has(`pendientes/${orderId}/La1_mecanizado_cor60.dxf`) && r2.has(`pendientes/${orderId}/Lb2_mecanizado_cor60.dxf`), 'planos en R2 pendientes/');
 
 // 5) Rechazos
@@ -99,7 +99,7 @@ const pag = JSON.parse(kv.get(orderId));
 ok(pag.status === 'paid' && pag.emails.cliente === 'enviado' && pag.emails.interno === 'enviado', 'pedido pagado y emails enviados');
 ok(r2.has(`pedidos/${orderId}/La1_mecanizado_cor60.dxf`) && !r2.has(`pendientes/${orderId}/La1_mecanizado_cor60.dxf`), 'planos movidos a pedidos/');
 const [mc, mi] = mails;
-ok(mc.to[0] === 'cliente@example.com' && mc.html.includes('Distanciadores') && !mc.html.includes('EPS grafitado') && mc.html.includes('Base Ø35'), 'email al cliente de distanciadores');
+ok(mc.to[0] === 'cliente@example.com' && mc.html.includes('Distanciadores') && !mc.html.includes('EPS grafitado') && mc.html.includes('placa 40 × 15,4 × 7,5'), 'email al cliente de distanciadores');
 ok(mi.subject.includes('DISTANCIADORES') && mi.attachments.length === 2 && mi.html.includes('Planos de mecanizado'), 'email interno con los 2 planos adjuntos');
 
 console.log = log; console.error = err;

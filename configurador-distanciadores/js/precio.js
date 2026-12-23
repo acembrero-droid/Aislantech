@@ -6,18 +6,26 @@
 // ===================== INICIO BLOQUE DISTANCIADORES =====================
 // Este bloque es IDÉNTICO en configurador-distanciadores/js/precio.js y en worker/worker.js.
 const RANGOS_DIST = {
-  baseD: [12, 80], baseT: [1, 15], bodyD: [8, 50], bodyH: [4, 120], headD: [8, 80], headT: [1, 15],
-  reg: [0, 40], regMax: [0, 60], screwD: [3, 12], csinkD: [4, 24], clear: [0, 3], accessD: [0, 80],
+  tubeD: [12, 60], tubeL: [10, 80], plateL: [15, 120], plateW: [6, 60], plateT: [2, 30],
+  husD: [8, 50], husL: [8, 100], reg: [0, 40], regMax: [0, 60], screwD: [3, 12], csinkD: [4, 24],
+  clear: [0, 3], accessD: [0, 80],
 };
 const MAX_PIEZAS_LINEA_DIST = 20000;
 const red2Dist = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 const entreDist = (v, a, b) => Math.min(b, Math.max(a, Number.isFinite(+v) ? +v : 0));
 
+// Rangos y coherencia entre medidas (husillo dentro del casquillo, placa que cubre el casquillo…)
 function limitarParamsDist(p) {
   const q = {};
   for (const [k, [a, b]] of Object.entries(RANGOS_DIST)) q[k] = entreDist(p && p[k], a, b);
-  if (q.reg > q.regMax) q.reg = q.regMax;
+  if (q.plateT > q.tubeL - 2) q.plateT = q.tubeL - 2;
+  if (q.husD > q.tubeD - 2) q.husD = q.tubeD - 2;
+  if (q.plateL < q.tubeD) q.plateL = q.tubeD;
+  if (q.screwD > q.husD - 3) q.screwD = q.husD - 3;
+  if (q.csinkD > q.husD - 1) q.csinkD = q.husD - 1;
   if (q.csinkD < q.screwD) q.csinkD = q.screwD;
+  if (q.regMax > Math.max(0, q.tubeL - 6)) q.regMax = Math.max(0, q.tubeL - 6);
+  if (q.reg > q.regMax) q.reg = q.regMax;
   return q;
 }
 
@@ -49,12 +57,17 @@ function posicionesDist(bar) {
   return Array.from({ length: n }, (_, i) => a + ((b - a) * i) / (n - 1));
 }
 
-// Volumen aproximado de una pieza (cm³): base + cuerpo + cabeza + husillo − paso del tornillo
+// Volumen aproximado de un distanciador (cm³): casquillo con placa + husillo.
+// Contra el STEP de Onshape (Part Studio 2) da un 4 % más: no descuenta roscas, chaflanes ni taladros de la placa.
 function volumenDistCm3(p) {
-  const A = (r) => Math.PI * r * r;
-  const v = A(p.baseD / 2) * p.baseT + A(p.bodyD / 2) * p.bodyH + A(p.headD / 2) * p.headT +
-    A(Math.max(p.screwD / 2 + 0.8, p.bodyD / 2 - 3)) * (p.regMax + p.reg) - A(p.screwD / 2) * (p.baseT + p.bodyH);
-  return v / 1000;
+  const PI = Math.PI, rT = p.tubeD / 2, rH = p.husD / 2, rS = p.screwD / 2;
+  // parte de la placa que queda dentro del círculo del casquillo (franja de ancho plateW)
+  const a = Math.min(p.plateW / 2, rT);
+  const solape = 2 * (a * Math.sqrt(rT * rT - a * a) + rT * rT * Math.asin(a / rT));
+  const casquillo = PI * rT * rT * p.tubeL + Math.max(0, p.plateL * p.plateW - solape) * p.plateT - PI * rH * rH * p.tubeL;
+  const rE = Math.max(rH - 0.6, rS + 0.5); // radio medio del husillo roscado
+  const husillo = Math.max(0, PI * rE * rE * p.husL - PI * rS * rS * p.husL - 0.866 * 100 * 5);
+  return (casquillo + husillo) / 1000;
 }
 
 function precioUnitarioDist(volCm3, t) {

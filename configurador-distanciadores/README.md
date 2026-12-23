@@ -3,7 +3,7 @@
 Web app para que el cliente:
 
 1. Suba el **DXF de la sección** de su perfil. La app descarta lo superfluo (vidrio, juntas, cotas, auxiliares…) y propone el **marco**.
-2. Configure el **distanciador paramétrico** (Ø y grosor de base, Ø y altura de cuerpo, cabeza regulable y carrera, tornillo, holguras, taladro de acceso).
+2. Configure el **distanciador paramétrico**: casquillo (Ø y altura), placa (largo, ancho y grosor), husillo (Ø, largo, regulación y carrera), tornillo a obra, holgura y taladro de acceso.
 3. Lo **coloque y gire** en la sección. Lo ve en 2D y en 3D con el **corte booleano** real sobre un tramo de perfil.
 4. Descargue el **plano de mecanizado** (DXF R12 + SVG): sección con taladros, alzado de las dos caras de la barra con las posiciones, y tabla de taladros.
 5. Añada piezas al **carrito** y pague con tarjeta por **Redsys**, con el mismo Worker que el presupuestador de EPS (`aislantech-payment`).
@@ -41,8 +41,20 @@ La fórmula está en `js/precio.js` entre las marcas `BLOQUE DISTANCIADORES` y c
 
 ## Criterios del mecanizado
 
-- El eje del distanciador está en el plano de la sección. `s = 0` es la cara de apoyo de la base. `s > 0` va hacia la obra.
-- Tramos que cortan el perfil: taladro de acceso (`s < 0`), base, cuerpo y cabeza en toda su carrera. Cada uno lleva la holgura indicada.
+## El distanciador
+
+Sale del modelo de Onshape (STEP «Part Studio 2»). Son dos piezas roscadas:
+
+- **Casquillo:** Ø21,8 × 19,5 mm con rosca interior. Lleva en un extremo una **placa** de 40 × 15,4 × 7,5 mm que va a lo largo de la barra y apoya en la cara exterior del marco (lado de la obra). Se fija con 2 autorroscantes Ø4,8 a 29 mm entre ejes, que **no se mecanizan**.
+- **Husillo:** Ø16,3 × 22 mm (rosca de paso 2), con hexágono interior para llave Allen 10 por el lado interior. Lo atraviesa el tornillo a obra Ø5, avellanado Ø9,5. Al regular sale hacia la obra.
+
+Los valores de arriba son los de por defecto, y todos se pueden cambiar. **Supuesto mío:** la carrera máxima de 10 mm, limitada a la altura del casquillo menos 6 mm de rosca enganchada. Hay que confirmarla.
+
+## Criterios del mecanizado
+
+- El eje del distanciador está en el plano de la sección. `s = 0` es la cara de apoyo de la placa (cara exterior del marco); `s > 0` va hacia la obra y el perfil queda en `s < 0`.
+- Tramos que cortan el perfil: el **casquillo** (Ø casquillo + holgura, en los `altura − grosor de placa` mm que entra en el perfil), el **husillo** si sobresale del casquillo hacia dentro con regulación 0, y el **acceso** para la llave Allen y el tornillo, desde el lado interior. Cada uno lleva la holgura indicada.
+- La placa no se mecaniza: se comprueba que apoye en la cara (hueco < 0,3 mm) y que no tenga perfil delante en todo su ancho; si no, sale un aviso.
 - Para cada tramo se recorren 13 líneas paralelas al eje dentro de su diámetro. Así se detectan también los nervios que el eje no toca, que salen como «roce» y generan aviso.
 - Las cotas del plano se dan respecto a la caja del perfil activo (lado A y lado B de la cara de entrada) y en distancia sobre el eje.
 
@@ -51,7 +63,7 @@ La fórmula está en `js/precio.js` entre las marcas `BLOQUE DISTANCIADORES` y c
 - **DXF con piezas abiertas.** Si una pieza no está dibujada como contorno cerrado, la app no puede saber sola que es material. Pasa con las poliamidas del ejemplo COR-60: solo están sus dos líneas largas, en la capa 0. El cliente las marca con un clic en el modo «Marcar marco».
 - **Elegir el marco.** Si el DXF no tiene capa de vidrio, se propone la pieza más grande. El cliente puede corregirlo con clics.
 - **Precisión.** Los arcos se discretizan con un error de cuerda de 0,004 mm, y los extremos de líneas a menos de 0,02 mm se consideran unidos.
-- **Pieza simplificada.** El distanciador se modela como sólido de revolución, sin rosca ni hexágono. Para el corte no influye; para la imagen, sí.
+- **Pieza simplificada.** El casquillo, la placa y el husillo se dibujan sin rosca, hexágono, chaflanes ni texto grabado. Para el corte no influye; para la imagen, sí.
 - El plano es 1:1 en mm. Revísalo antes de mecanizar.
 - **El plano lo genera el navegador.** El Worker comprueba el precio (parámetros + reparto), pero no puede comprobar que el DXF enviado corresponda a esos parámetros. El email del taller incluye todos los parámetros y la colocación para cotejarlo.
-- **Volumen aproximado.** El precio usa un volumen de cilindros (base, cuerpo, husillo, cabeza) sin rosca ni avellanado.
+- **Volumen aproximado.** El precio usa el volumen de casquillo + placa + husillo sin roscas, chaflanes ni taladros de la placa. Con las medidas del STEP da 8,62 cm³, frente a 8,30 cm³ reales (+4 %).

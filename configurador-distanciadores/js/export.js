@@ -1,5 +1,5 @@
 // Plano de mecanizado: DXF (R12, compatible con cualquier CAD/CAM) y SVG imprimible.
-import { revolveProfile, positions } from './spacer.js';
+import { sectionOutlines, positions, ALLEN } from './spacer.js';
 
 const f3 = (v) => (Math.round(v * 1000) / 1000).toString();
 const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',');
@@ -18,14 +18,9 @@ export function buildPlan(state, mech) {
 
   // --- vista 1: sección (en su posición original)
   for (const f of on) for (const R of [f.P, ...f.holes]) prims.push({ layer: 'PERFIL', type: 'poly', pts: R, closed: true });
-  const sA = mech.ref.entrada - 8, sB = Math.max(mech.ref.salida, p.bodyH + p.regMax + p.headT) + 8;
+  const sA = mech.ref.entrada - 8, sB = Math.max(mech.ref.salida, p.plateT + p.regMax) + 8;
   prims.push({ layer: 'EJE', type: 'poly', pts: [P(sA, 0), P(sB, 0)] });
-  const rp = revolveProfile(p);
-  for (const part of [rp.bush, rp.screw, rp.head]) {
-    const half = part.map(([r, s]) => P(s, r));
-    const other = part.map(([r, s]) => P(s, -r)).reverse();
-    prims.push({ layer: 'DISTANCIADOR', type: 'poly', pts: [...half, ...other], closed: true });
-  }
+  for (const part of sectionOutlines(p)) prims.push({ layer: 'DISTANCIADOR', type: 'poly', pts: part.pts.map(([s, t]) => P(s, t)), closed: true });
   mech.drills.forEach((w, i) => {
     const r = w.d / 2;
     prims.push({ layer: 'MECANIZADO', type: 'poly', pts: [P(w.s0, -r), P(w.s1, -r), P(w.s1, r), P(w.s0, r)], closed: true });
@@ -36,23 +31,25 @@ export function buildPlan(state, mech) {
   prims.push({ layer: 'TEXTOS', type: 'text', at: [x0, y1 + 6], h: 3, text: 'SECCION - MECANIZADO' });
 
   // --- vista 2: alzados de las dos caras (barra desplegada), debajo de la sección.
-  // Cara interior = taladros con s < 0 (acceso/base); cara exterior = s > 0 (cuerpo/cabeza).
+  // Lado interior = taladro de acceso (llave Allen y tornillo); lado exterior = casquillo, con la placa de referencia.
   const W = mech.ref.anchoCara;
   const L = bar.L;
   const pos = positions(bar);
   const gx = x0;
   let gy = y0 - 30 - W;
   const views = [
-    ['CARA INTERIOR (lado de la base)', mech.drills.filter((w) => w.centro && w.s1 <= 0.001)],
-    ['CARA EXTERIOR (lado de la obra)', mech.drills.filter((w) => w.centro && w.s0 >= -0.001)],
+    ['LADO INTERIOR (acceso llave y tornillo)', mech.drills.filter((w) => w.centro && w.kind === 'acceso'), false],
+    ['LADO EXTERIOR (casquillo, cara de apoyo de la placa)', mech.drills.filter((w) => w.centro && w.kind !== 'acceso'), true],
   ];
-  for (const [title, ds] of views) {
+  for (const [title, ds, placa] of views) {
     prims.push({ layer: 'PERFIL', type: 'poly', pts: [[gx, gy], [gx + L, gy], [gx + L, gy + W], [gx, gy + W]], closed: true });
     const yAxis = gy + mech.ref.desdeLadoA;
     prims.push({ layer: 'EJE', type: 'poly', pts: [[gx - 5, yAxis], [gx + L + 5, yAxis]] });
     const dias = [...new Set(ds.map((w) => Math.round(w.d * 100) / 100))].sort((a, b) => b - a);
     for (const z of pos) {
       for (const dd of dias) prims.push({ layer: 'MECANIZADO', type: 'circle', c: [gx + z, yAxis], r: dd / 2 });
+      // huella de la placa (no se mecaniza: va atornillada con 2 autorroscantes Ø4,8)
+      if (placa) prims.push({ layer: 'DISTANCIADOR', type: 'poly', closed: true, pts: [[gx + z - p.plateL / 2, yAxis - p.plateW / 2], [gx + z + p.plateL / 2, yAxis - p.plateW / 2], [gx + z + p.plateL / 2, yAxis + p.plateW / 2], [gx + z - p.plateL / 2, yAxis + p.plateW / 2]] });
       prims.push({ layer: 'COTAS', type: 'poly', pts: [[gx + z, gy - 2], [gx + z, gy - 6]] });
       prims.push({ layer: 'COTAS', type: 'text', at: [gx + z - 4, gy - 10], h: 2.5, text: f1(z) });
     }
@@ -68,8 +65,8 @@ export function buildPlan(state, mech) {
   const rows = [
     `PERFIL: ${state.fileName || '-'}   DISTANCIADORES POR BARRA: ${pos.length}   BARRAS: ${bar.barras}`,
     `EJE: ${f1(mech.ref.desdeLadoA)} mm desde lado A / ${f1(mech.ref.desdeLadoB)} mm desde lado B (cara de ${f1(W)} mm)   ANGULO SECCION: ${f1(place.ang)} grados`,
-    `BASE Ø${f1(p.baseD)}x${f1(p.baseT)}  CUERPO Ø${f1(p.bodyD)}x${f1(p.bodyH)}  CABEZA Ø${f1(p.headD)}x${f1(p.headT)}  REGULACION ${f1(p.reg)}/${f1(p.regMax)}  TORNILLO Ø${f1(p.screwD)}`,
-    'TALADROS (s = distancia sobre el eje desde la cara de apoyo de la base; + hacia la obra):',
+    `CASQUILLO Ø${f1(p.tubeD)}x${f1(p.tubeL)}  PLACA ${f1(p.plateL)}x${f1(p.plateW)}x${f1(p.plateT)} (a lo largo de la barra, 2 autorroscantes Ø4,8)  HUSILLO Ø${f1(p.husD)}x${f1(p.husL)} ALLEN ${ALLEN}  REGULACION ${f1(p.reg)}/${f1(p.regMax)}  TORNILLO A OBRA Ø${f1(p.screwD)} AVELL. Ø${f1(p.csinkD)}`,
+    'TALADROS (s = distancia sobre el eje desde la cara de apoyo de la placa; - dentro del perfil):',
     ...mech.drills.map((w, i) => `T${i + 1}  ${w.tramo.padEnd(18)}  Ø ${f1(w.d)}  s ${f1(w.s0)} a ${f1(w.s1)}  pared ${f1(w.grosor)}${w.centro ? '' : '  (ROCE LATERAL)'}`),
     'POSICIONES EN BARRA (mm desde el extremo): ' + pos.map(f1).join('  '),
   ];
