@@ -48,7 +48,12 @@ Sale del modelo de Onshape (STEP «Part Studio 2»). Son dos piezas roscadas:
 - **Casquillo:** Ø21,8 × 19,5 mm con rosca interior. Lleva en un extremo una **placa** de 40 × 15,4 × 7,5 mm que va a lo largo de la barra y apoya en la cara exterior del marco (lado de la obra). Se fija con 2 autorroscantes Ø4,8 a 29 mm entre ejes, que **no se mecanizan**.
 - **Husillo:** Ø16,3 × 22 mm (rosca de paso 2), con hexágono interior para llave Allen 10 por el lado interior. Lo atraviesa el tornillo a obra Ø5, avellanado Ø9,5. Al regular sale hacia la obra.
 
-Los valores de arriba son los de por defecto, y todos se pueden cambiar. **Supuesto mío:** la carrera máxima de 10 mm, limitada a la altura del casquillo menos 6 mm de rosca enganchada. Hay que confirmarla.
+Los valores de arriba son los de por defecto, y se pueden cambiar todos salvo dos, que calcula la app:
+
+- **Largo del husillo:** el máximo que cabe en el perfil donde está colocado. Va desde la cara de la placa hasta la cara interior del perfil, menos 0,5 mm. La profundidad se mide en el eje y a ±0,45·Ø del husillo, y se toma la menor.
+- **Carrera máxima:** el largo del husillo menos 6 mm, que es la rosca que siempre queda dentro del casquillo (3 hilos de paso 2). **Supuesto mío:** esos 6 mm hay que confirmarlos.
+
+El precio cambia con el perfil, porque el husillo es más o menos largo. El Worker sólo limita la carrera a `largo del husillo − 6`.
 
 ## Criterios del mecanizado
 

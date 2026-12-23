@@ -61,6 +61,8 @@ details summary { cursor:pointer; font-family:'Montserrat',sans-serif; font-weig
 .param { display:grid; grid-template-columns:minmax(0,1fr) 84px; gap:2px 8px; align-items:center; margin-bottom:6px; }
 .param label { grid-column:1/-1; display:flex; justify-content:space-between; }
 .param label span:last-child { color:#999; font-weight:600; text-transform:none; }
+.param.auto input { opacity:.75; cursor:default; }
+.param.auto input[type=number] { background:#f3f2f0; }
 .param input[type=number] { min-height:36px; padding:5px 8px; }
 .pgroup { font-family:'Montserrat',sans-serif; font-weight:800; font-size:.74rem; text-transform:uppercase; color:var(--dark); margin:14px 0 6px; padding:3px 8px; background:var(--primary-light); border-left:4px solid var(--primary); border-radius:4px; }
 

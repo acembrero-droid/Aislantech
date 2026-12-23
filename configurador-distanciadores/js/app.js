@@ -1,6 +1,6 @@
 import { parseDXF } from './dxf.js';
 import { buildSection, LAYER_DROP, inPoly } from './geom.js';
-import { PARAMS, defaults, clampParams, machining, snapToFace, sectionOutlines, autoPlace } from './spacer.js';
+import { PARAMS, defaults, clampParams, machining, snapToFace, sectionOutlines, autoPlace, ajustePerfil } from './spacer.js';
 import { buildPlan, toDXF, toSVG } from './export.js';
 import { saveFiles } from './files.js';
 import { CONFIG, cargarTarifa } from './config.js';
@@ -49,9 +49,10 @@ import { lineaDist, totalesDist } from './precio.js';
     let g = '', html = '';
     for (const p of PARAMS) {
       if (p.group !== g) { g = p.group; html += `<div class="pgroup">${esc(g)}</div>`; }
-      html += `<div class="param"><label for="p_${p.id}"><span>${esc(p.label)}</span><span>${esc(p.unit)}</span></label>
-        <input type="range" id="r_${p.id}" min="${p.min}" max="${p.max}" step="${p.step}" aria-label="${esc(p.label)}">
-        <input type="number" id="p_${p.id}" min="${p.min}" max="${p.max}" step="${p.step}"></div>`;
+      const dis = p.auto ? ' disabled' : '';
+      html += `<div class="param${p.auto ? ' auto' : ''}"><label for="p_${p.id}"><span>${esc(p.label)}</span><span>${esc(p.unit)}</span></label>
+        <input type="range" id="r_${p.id}" min="${p.min}" max="${p.max}" step="${p.step}" aria-label="${esc(p.label)}"${dis}>
+        <input type="number" id="p_${p.id}" min="${p.min}" max="${p.max}" step="${p.step}"${dis}></div>`;
     }
     $('params').innerHTML = html;
     for (const p of PARAMS) {
@@ -307,6 +308,14 @@ import { lineaDist, totalesDist } from './precio.js';
   }
 
   function update(profileToo) {
+    // husillo y carrera: siempre los máximos que permite el perfil donde está colocado
+    if (section && S.place) {
+      const a = ajustePerfil(S.place, S.params, section.faces);
+      if (a && (a.husL !== S.params.husL || a.regMax !== S.params.regMax)) {
+        S.params = clampParams({ ...S.params, husL: a.husL, regMax: a.regMax });
+        syncParams();
+      }
+    }
     if (section && S.place) mech = machining(S.place, S.params, section.faces, section.bounds);
     else mech = null;
     if (S.place) {

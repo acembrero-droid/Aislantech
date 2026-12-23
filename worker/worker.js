@@ -32,7 +32,7 @@ import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:cr
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-23a';
+const VERSION_WORKER = '2026-12-23b';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -712,7 +712,7 @@ const etiquetaPortes = (order) => order.entrega === 'taller' ? 'Portes (recogida
 // Este bloque es IDÉNTICO en configurador-distanciadores/js/precio.js y en worker/worker.js.
 const RANGOS_DIST = {
   tubeD: [12, 60], tubeL: [10, 80], plateL: [15, 120], plateW: [6, 60], plateT: [2, 30],
-  husD: [8, 50], husL: [8, 100], reg: [0, 40], regMax: [0, 60], screwD: [3, 12], csinkD: [4, 24],
+  husD: [8, 50], husL: [8, 100], reg: [0, 100], regMax: [0, 100], screwD: [3, 12], csinkD: [4, 24],
   clear: [0, 3], accessD: [0, 80],
 };
 const MAX_PIEZAS_LINEA_DIST = 20000;
@@ -729,7 +729,8 @@ function limitarParamsDist(p) {
   if (q.screwD > q.husD - 3) q.screwD = q.husD - 3;
   if (q.csinkD > q.husD - 1) q.csinkD = q.husD - 1;
   if (q.csinkD < q.screwD) q.csinkD = q.screwD;
-  if (q.regMax > Math.max(0, q.tubeL - 6)) q.regMax = Math.max(0, q.tubeL - 6);
+  // carrera: siempre quedan 6 mm de rosca (3 hilos de paso 2) dentro del casquillo
+  if (q.regMax > Math.max(0, q.husL - 6)) q.regMax = Math.max(0, q.husL - 6);
   if (q.reg > q.regMax) q.reg = q.regMax;
   return q;
 }

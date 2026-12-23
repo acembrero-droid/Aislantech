@@ -18,6 +18,10 @@
 import { volumenDistCm3, posicionesDist, limitarBarraDist, limitarParamsDist } from './precio.js';
 
 export const ALLEN = 10; // llave del husillo (hexágono interior 10,2 entre caras)
+// Rosca que tiene que quedar siempre enganchada en el casquillo (3 hilos de paso 2). Supuesto: confirmar.
+export const ENGANCHE_MIN = 6;
+// Lo que el husillo queda por debajo de la cara interior del perfil con regulación 0
+export const MARGEN_INTERIOR = 0.5;
 
 export const PARAMS = [
   { id: 'tubeD', label: 'Ø casquillo', min: 12, max: 60, step: 0.1, def: 21.8, unit: 'mm', group: 'Casquillo' },
@@ -26,9 +30,9 @@ export const PARAMS = [
   { id: 'plateW', label: 'Ancho de placa', min: 6, max: 60, step: 0.1, def: 15.4, unit: 'mm', group: 'Placa' },
   { id: 'plateT', label: 'Grosor de placa', min: 2, max: 30, step: 0.5, def: 7.5, unit: 'mm', group: 'Placa' },
   { id: 'husD', label: 'Ø husillo (rosca)', min: 8, max: 50, step: 0.1, def: 16.3, unit: 'mm', group: 'Husillo' },
-  { id: 'husL', label: 'Largo del husillo', min: 8, max: 100, step: 0.5, def: 22, unit: 'mm', group: 'Husillo' },
-  { id: 'reg', label: 'Regulación (salida hacia obra)', min: 0, max: 40, step: 0.5, def: 0, unit: 'mm', group: 'Husillo' },
-  { id: 'regMax', label: 'Carrera máxima', min: 0, max: 60, step: 0.5, def: 10, unit: 'mm', group: 'Husillo' },
+  { id: 'husL', label: 'Largo del husillo (automático: altura del perfil)', min: 8, max: 100, step: 0.5, def: 22, unit: 'mm', group: 'Husillo', auto: true },
+  { id: 'regMax', label: 'Carrera máxima (automática)', min: 0, max: 100, step: 0.5, def: 16, unit: 'mm', group: 'Husillo', auto: true },
+  { id: 'reg', label: 'Regulación para ver (salida hacia obra)', min: 0, max: 100, step: 0.5, def: 0, unit: 'mm', group: 'Husillo' },
   { id: 'screwD', label: 'Ø tornillo a obra', min: 3, max: 12, step: 0.1, def: 5, unit: 'mm', group: 'Fijación' },
   { id: 'csinkD', label: 'Ø avellanado', min: 4, max: 24, step: 0.1, def: 9.5, unit: 'mm', group: 'Fijación' },
   { id: 'clear', label: 'Holgura de taladro', min: 0, max: 3, step: 0.1, def: 0.5, unit: 'mm', group: 'Mecanizado' },
@@ -39,6 +43,29 @@ export const defaults = () => Object.fromEntries(PARAMS.map((p) => [p.id, p.def]
 
 // Mismas reglas que el servidor (precio.js): rangos y coherencia entre medidas
 export const clampParams = (p) => limitarParamsDist(p);
+
+// Profundidad del perfil sobre el eje, desde la cara de apoyo de la placa hasta la cara interior.
+// Se mira en el eje y a ±radio del husillo y se toma la menor, para que no asome por ningún lado.
+export function profundidadPerfil(place, p, faces) {
+  const th = (place.ang * Math.PI) / 180;
+  const d = [Math.cos(th), Math.sin(th)], n = [-d[1], d[0]];
+  let prof = Infinity;
+  for (const off of [-0.45 * p.husD, 0, 0.45 * p.husD]) {
+    const o = [place.x + n[0] * off, place.y + n[1] * off];
+    const iv = materialIntervals(o, d, faces).filter(([a]) => a < -0.01);
+    if (iv.length) prof = Math.min(prof, -Math.min(...iv.map(([a]) => a)));
+  }
+  return Number.isFinite(prof) ? prof : null;
+}
+
+// Husillo lo más largo posible sin salir por la cara interior, y la carrera máxima que eso permite
+// dejando siempre ENGANCHE_MIN mm de rosca dentro del casquillo.
+export function ajustePerfil(place, p, faces) {
+  const prof = profundidadPerfil(place, p, faces);
+  if (prof == null) return null;
+  const husL = Math.min(100, Math.max(8, Math.floor((p.plateT + prof - MARGEN_INTERIOR) * 2) / 2));
+  return { prof, husL, regMax: Math.max(0, husL - ENGANCHE_MIN) };
+}
 
 // Tramos a lo largo del eje (sin holgura)
 export function spacerParts(p) {
@@ -163,6 +190,8 @@ export function machining(place, p, faces, bounds) {
     const last = Math.max(...inside.map(([, b]) => Math.min(b, 0)));
     if (last < -0.3) warnings.push(`La placa no apoya en la cara del marco: queda un hueco de ${(-last).toFixed(2)} mm. Usa "Apoyar en cara".`);
   }
+  const prof = profundidadPerfil(place, p, faces);
+  if (prof != null && pen > prof + 0.01) warnings.push(`El casquillo (entra ${pen.toFixed(1)} mm) es más largo que el perfil en ese punto (${prof.toFixed(1)} mm): asomaría por el lado interior. Reduce la altura del casquillo.`);
   // la placa (ancho plateW en la sección) no puede tener material del perfil delante
   const pw = p.plateW / 2;
   let choca = 0;
