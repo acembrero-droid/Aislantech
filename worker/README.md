@@ -18,7 +18,7 @@
 
 1. Abre en el navegador `https://aislantech-payment.a-cembrero.workers.dev/api/estado`.
    - Si responde `Not Found`, **sigue desplegado el Worker antiguo**.
-   - Si responde con `"version": "2026-12-20c"`, está el nuevo. Comprueba que todo lo que debe estar configurado ponga `sí`.
+   - Si responde con `"version": "2026-12-23c"`, está el nuevo. Comprueba que todo lo que debe estar configurado ponga `sí`.
 2. Para un pedido concreto: `.../api/estado?pedido=NUMERO` (el número aparece en la página de pedido confirmado y en Redsys).
    - `encontrado: false` o `estado: pending`: la notificación de Redsys no llegó al Worker. Revisa en el panel de Redsys (TPV Virtual) que la notificación online esté activada (tipo HTTP).
    - `emails.cliente` o `emails.interno` con `ERROR: Resend 4xx…`: el mensaje dice el motivo. El más habitual es `domain is not verified` (verifica `aislantech.es` en Resend) o que la cuenta de Resend esté en modo de pruebas, que solo deja enviar a tu propio email.
@@ -45,6 +45,16 @@
 - El ejemplo del panel (cajón 250 × 230 de 1,16 m) usa las mediciones de `presupuestador-cajon/fuente/src/precio.js` y da el mismo PVP que la web. Si cambia la fórmula o la geometría, hay que actualizar las mediciones del ejemplo en `CONJUNTOS.cajon.ejemplo`.
 - Pendiente: el Worker todavía no recalcula ni cobra pedidos de cajón (el botón de pago sigue desactivado).
 - Prueba: `node worker/test-precios.mjs` (los dos paneles, contraseñas, rangos, historial, bloqueo y conjuntos independientes).
+
+## Distanciadores (configurador-distanciadores)
+
+- Web: `aislantech.es/configurador-distanciadores/`. Pago por Redsys con este mismo Worker, misma notificación (`/api/notify`), mismas páginas `success`/`error` y mismos emails (con textos de distanciadores).
+- **Pedido:** `POST /api/order-distanciadores`. El Worker recalcula cantidad (posiciones × barras) e importes **solo** con los parámetros y la tarifa guardada; si la web envía otra cosa responde 409. Se cobra el importe recalculado. El pedido se guarda en KV con `tipo: 'distanciadores'`, los parámetros, el reparto en barra y la colocación de cada línea.
+- **Planos:** un DXF de mecanizado por línea (generado en el navegador), máximo 1 MB. Van a `pendientes/` y, al pagar, a `pedidos/`; el email interno los adjunta. La regla de ciclo de vida de `pendientes/` también los limpia.
+- **Tarifa:** panel **https://pagos.aislantech.es/admin/distanciadores** (secreto `ADMIN_PASSWORD_DISTANCIADORES`, o `ADMIN_PASSWORD` si no existe), clave KV `config:precios-distanciadores`, lectura pública en `/api/precios-distanciadores`. Campos: fijo por pieza, €/cm³, mínimo por pieza, preparación por configuración (por línea) y portes. Valores iniciales **de ejemplo**: 2,40 € + 0,55 €/cm³, mínimo 3,50 €, 12 € por configuración, portes 9 €. **Hay que fijarlos en el panel antes de abrir la venta.**
+- Precio: unitario = máx(mínimo, fijo + cm³ × €/cm³), redondeado a céntimos; línea = unitario × piezas + preparación; IVA 21 % sobre (líneas + portes). La fórmula está repetida en `configurador-distanciadores/js/precio.js` y en `worker.js` entre las marcas `INICIO/FIN BLOQUE DISTANCIADORES`.
+- Entrega: `envio` (España peninsular, portes del panel) o `taller` (sin portes).
+- Prueba: `node worker/test-distanciadores.mjs` (bloque idéntico, rangos, pedido, manipulaciones, notificación firmada, paso a `pedidos/` y emails).
 
 ## Modos de entrega
 

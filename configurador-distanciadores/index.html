@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Distanciadores a medida · Configurador · AISLANTECH</title>
+<meta name="claude:search" content="Configurador web paramétrico de distanciadores regulables para carpintería de aluminio. Se sube el DXF de la sección del perfil, se limpia y extrae el marco, se coloca y gira el distanciador en 2D y 3D con corte booleano, y se descarga el plano de mecanizado en DXF o SVG. Incluye carrito con precio por pieza.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/three.module.js",
+  "three/addons/": "./vendor/three/addons/",
+  "three-mesh-bvh": "./vendor/three-mesh-bvh.module.js",
+  "three-bvh-csg": "./vendor/three-bvh-csg.module.js"
+} }
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="cab">
+    <div><span class="logo">AISLAN<b>TECH</b></span><span class="sub">Distanciadores a medida · configurador 3D</span></div>
+    <nav class="steps" aria-label="Pasos">
+      <a href="#perfil">1 · Perfil</a><a href="#seccion">2 · Colocación</a><a href="#pieza">3 · Distanciador</a><a href="#mecanizado">4 · Mecanizado</a><a href="#pedido">5 · Pedido</a>
+    </nav>
+  </div>
+  <p class="intro">Sube la sección de tu perfil, coloca el distanciador y descarga el plano de mecanizado.</p>
+</header>
+
+<main class="layout">
+  <aside class="side">
+    <section id="perfil" class="card">
+      <h2>Perfil de marco</h2>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept=".dxf">
+        <strong>Arrastra aquí tu DXF</strong>
+        <span>o pulsa para elegirlo. Sección del perfil a escala 1:1.</span>
+      </label>
+      <button type="button" id="demo" class="ghost">Cargar perfil de ejemplo</button>
+      <p class="muted" id="fileInfo">Sin perfil cargado.</p>
+      <div class="row">
+        <label for="units">Unidades del DXF</label>
+        <select id="units"><option value="1">mm</option><option value="10">cm</option><option value="25.4">pulgadas</option><option value="1000">m</option></select>
+      </div>
+      <details id="layersBox">
+        <summary>Capas (<span id="layerCount">0</span>)</summary>
+        <p class="muted">Las capas tachadas se descartan como superfluas (vidrio, juntas, cotas…). Puedes cambiarlo.</p>
+        <div id="layers" class="layers"></div>
+      </details>
+    </section>
+
+    <section id="pieza" class="card">
+      <h2>Distanciador</h2>
+      <div id="params"></div>
+      <button type="button" id="resetParams" class="ghost">Valores por defecto</button>
+    </section>
+
+    <section class="card">
+      <h2>Barra</h2>
+      <div class="row"><label for="barL">Longitud de barra (mm)</label><input id="barL" type="number" min="100" max="8000" step="1" value="1200"></div>
+      <div class="row"><label for="barMode">Reparto</label>
+        <select id="barMode"><option value="auto">Uniforme</option><option value="lista">Posiciones a mano</option></select></div>
+      <div class="row auto"><label for="barN">Distanciadores por barra</label><input id="barN" type="number" min="1" max="60" step="1" value="4"></div>
+      <div class="row auto"><label for="barE">Distancia a extremos (mm)</label><input id="barE" type="number" min="0" max="2000" step="1" value="150"></div>
+      <div class="row lista" hidden><label for="barList">Posiciones (mm, separadas por coma)</label><input id="barList" type="text" value="150, 600, 1050"></div>
+      <div class="row"><label for="barras">Nº de barras iguales</label><input id="barras" type="number" min="1" max="999" step="1" value="1"></div>
+    </section>
+  </aside>
+
+  <section class="work">
+    <div class="views">
+      <figure id="seccion" class="view">
+        <figcaption>
+          <span>Sección</span>
+          <span class="seg" role="group" aria-label="Modo de clic">
+            <button type="button" id="modePlace" class="on">Colocar</button>
+            <button type="button" id="modeFrame">Marcar marco</button>
+          </span>
+        </figcaption>
+        <svg id="sec" role="img" aria-label="Sección del perfil con el distanciador"></svg>
+        <p class="hint" id="secHint">Carga un perfil para empezar.</p>
+      </figure>
+      <figure class="view">
+        <figcaption><span>3D con corte</span>
+          <span class="seg"><button type="button" id="toggleGhost" class="on">Transparente</button><button type="button" id="fit3d">Encuadrar</button></span>
+        </figcaption>
+        <div id="three" class="three"></div>
+        <p class="hint" id="csgInfo"></p>
+      </figure>
+    </div>
+
+    <div class="card place">
+      <h2>Posición en la sección</h2>
+      <div class="grid4">
+        <div class="row"><label for="px">X (mm)</label><input id="px" type="number" step="0.1"></div>
+        <div class="row"><label for="py">Y (mm)</label><input id="py" type="number" step="0.1"></div>
+        <div class="row"><label for="pang">Ángulo (°)</label><input id="pang" type="number" step="0.5"></div>
+        <div class="row"><label for="pangR">Girar</label><input id="pangR" type="range" min="-180" max="180" step="0.5"></div>
+      </div>
+      <div class="btns">
+        <button type="button" id="snap">Apoyar en cara</button>
+        <button type="button" id="flip">Invertir 180°</button>
+        <button type="button" id="rotL">−90°</button>
+        <button type="button" id="rotR">+90°</button>
+        <button type="button" id="nudgeM">◀ −0,5 mm</button>
+        <button type="button" id="nudgeP">+0,5 mm ▶</button>
+      </div>
+      <p class="muted">Clic en la sección = apoyar la placa en la cara exterior más cercana, con el eje perpendicular y el casquillo entrando en el perfil. Arrastra para mover libremente. Los botones de ±0,5 mm desplazan a lo largo de la cara.</p>
+    </div>
+
+    <section id="mecanizado" class="card">
+      <h2>Mecanizado</h2>
+      <div id="warn" class="warn" hidden></div>
+      <div class="scroll"><table class="stack" id="drills"><thead><tr><th>Nº</th><th>Tramo</th><th>Ø taladro</th><th>Desde s</th><th>Hasta s</th><th>Material cortado</th></tr></thead><tbody></tbody></table></div>
+      <p class="muted" id="refs"></p>
+      <div class="btns">
+        <button type="button" id="dlDXF" class="primary">Descargar plano DXF</button>
+        <button type="button" id="dlSVG">Descargar plano SVG</button>
+        <button type="button" id="dlProfile">Descargar perfil limpio DXF</button>
+      </div>
+      <p class="muted" id="dlMsg"></p>
+    </section>
+
+    <section id="pedido" class="card order">
+      <h2>Pedido</h2>
+      <div class="price">
+        <div><span class="big" id="unitPrice">–</span><span class="muted">por distanciador</span></div>
+        <div><span class="big" id="qty">–</span><span class="muted">piezas (posiciones × barras)</span></div>
+        <div><span class="big accent" id="linePrice">–</span><span class="muted">esta configuración</span></div>
+      </div>
+      <p class="warn" id="tarifaMsg" hidden></p>
+      <div class="btns"><button type="button" id="addCart" class="primary">Añadir al carrito</button></div>
+      <div class="scroll"><table id="cart" class="stack"><thead><tr><th>Configuración</th><th>Piezas</th><th>Importe</th><th></th></tr></thead><tbody></tbody></table></div>
+      <dl class="totals">
+        <dt>Subtotal</dt><dd id="tSub">0,00 €</dd>
+        <dt>Portes</dt><dd id="tPortes">0,00 €</dd>
+        <dt>Base imponible</dt><dd id="tBase">0,00 €</dd>
+        <dt>IVA (21 %)</dt><dd id="tIva">0,00 €</dd>
+      </dl>
+      <div class="total"><span>Total (IVA incluido)</span><strong id="cartTotal">0,00 €</strong></div>
+
+      <h3>Datos del pedido</h3>
+      <div class="row"><label for="c_nombre">Nombre o empresa *</label><input id="c_nombre" autocomplete="name" maxlength="120"></div>
+      <div class="row"><label for="c_email">Email *</label><input id="c_email" type="email" autocomplete="email" maxlength="200" placeholder="nombre@empresa.com"></div>
+      <div class="row"><label for="c_telefono">Teléfono *</label><input id="c_telefono" type="tel" autocomplete="tel" maxlength="40"></div>
+      <div class="row"><label for="entrega">Entrega</label>
+        <select id="entrega"><option value="envio">Envío a España peninsular</option><option value="taller">Recogida en taller (sin portes)</option></select></div>
+      <div class="row envio"><label for="c_direccion">Dirección de entrega *</label><input id="c_direccion" autocomplete="street-address" maxlength="280"></div>
+      <div class="row envio"><label for="c_cp">Código postal *</label><input id="c_cp" inputmode="numeric" autocomplete="postal-code" maxlength="5" pattern="[0-9]{5}"></div>
+      <div class="row"><label for="c_facturacion">Datos de facturación (opcional)</label><input id="c_facturacion" maxlength="200" placeholder="Razón social, NIF y dirección si son distintos"></div>
+      <label class="check"><input type="checkbox" id="acepto"><span>He leído y acepto las <a id="condLink" target="_blank" rel="noopener">condiciones de contratación</a>. Al ser piezas fabricadas a medida no hay derecho de desistimiento.</span></label>
+      <button type="button" id="pay" class="pay">Pagar con tarjeta</button>
+      <p class="muted">Pago seguro con tarjeta a través de Redsys.</p>
+      <p class="muted" id="payMsg"></p>
+    </section>
+  </section>
+</main>
+<footer class="foot">Las cotas se calculan sobre la sección cargada. Revisa el plano antes de mecanizar.</footer>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
