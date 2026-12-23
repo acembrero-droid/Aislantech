@@ -14,13 +14,13 @@ ok(casi(s0.area, 1630.4, 1), `área de la funda sin ranura ${s0.area.toFixed(1)}
 const s = seccion(po, { P: 56, e: 20, holgura: 0.3 });
 const rz = s.ranura;
 ok(rz && rz.cara === 'exterior' && !rz.errores.length, `ranura automática en la cara exterior (eje ${rz.centro.toFixed(1)}, EPS bajo la llave ${rz.lig.toFixed(1)} mm)`);
-ok(casi(s0.area - s.area, rz.ancho * rz.prof, 0.5), `la ranura quita ${(s0.area - s.area).toFixed(1)} mm² (= ${rz.ancho} × ${rz.prof})`);
+ok(casi(s0.area - s.area, (rz.ancho + rz.boca) / 2 * rz.prof, 0.5) && rz.ancho > rz.boca, `ranura en cola de milano: quita ${(s0.area - s.area).toFixed(1)} mm² (boca ${rz.boca.toFixed(1)}, fondo ${rz.ancho.toFixed(1)}, prof. ${rz.prof})`);
 ok(rz.tramo && rz.centro >= rz.tramo.a && rz.centro <= rz.tramo.b, `el tornillo cae sobre chapa del perfil (${rz.tramo.a.toFixed(1)}–${rz.tramo.b.toFixed(1)})`);
 const so = seccion(po, { P: 56, e: 20, holgura: 0.3, caraRanura: 'obra' });
-ok(so.ranura.cara === 'obra' && !so.ranura.errores.length && so.ranura.lig > 16, `ranura en la cara de obra (eje ${so.ranura.centro.toFixed(1)}, EPS ${so.ranura.lig.toFixed(1)} mm)`);
+ok(so.ranura.cara === 'obra' && !so.ranura.errores.length && so.ranura.lig > 14, `ranura en la cara de obra (eje ${so.ranura.centro.toFixed(1)}, EPS ${so.ranura.lig.toFixed(1)} mm)`);
 ok(validarSeccion(po, { P: 36, e: 20, holgura: 0.3, caraRanura: 'exterior' }).length > 0, 'ranura exterior sin recubrimiento rechazada');
 ok(seccion(po, { P: 35.7, e: 20, holgura: 0.3 }).ranura.cara === 'obra', 'sin recubrimiento exterior la ranura automática va a la cara de obra');
-ok(validarSeccion(po, { P: 56, e: 10, holgura: 0.3, caraRanura: 'obra' }).length === 0, 'e 10: ligamento de 7 mm admitido en obra');
+ok(validarSeccion(po, { P: 56, e: 11, holgura: 0.3, caraRanura: 'obra' }).length === 0 && validarSeccion(po, { P: 56, e: 10, holgura: 0.3, caraRanura: 'obra' }).length > 0, 'cara de obra: e 11 admitido (6 mm de EPS bajo la llave), e 10 rechazado');
 ok(s.funda.length === 2, 'funda principal + relleno bajo la aleta');
 ok(validarSeccion(po, { P: 56, e: 20, holgura: 0.3 }).length === 0, 'sección por defecto válida');
 ok(validarSeccion(po, { P: 40, e: 20, holgura: 0.3 }).length === 1, 'recubrimiento exterior < 10 mm rechazado');

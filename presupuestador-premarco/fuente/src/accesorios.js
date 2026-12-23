@@ -41,16 +41,20 @@ function aSeccion(sec, a, c) {
   const rz = sec.ranura;
   return rz.cara === 'exterior' ? [sec.P - c, rz.centro + a] : [rz.centro + a, sec.S - c];
 }
-// Llave plana de largo L con taladros en las posiciones bs y casquillos de tope hasta el acero.
-// mitre: inglete en b = 0 (w = −v, como las piezas de la funda). map(u, v, w) → mundo.
-function llave(sec, ac, L, bs, mitre, map) {
+// Llave de largo L con taladros en las posiciones bs y casquillos de tope hasta el acero.
+// cola: sección en cola de milano (boca llaveAncho en la cara, colaFondo en el fondo); si no, rectangular de anchura
+// llaveAncho (brazo liso de la escuadra, que entra de frente en la ranura). mitre: inglete en b = 0 (w = −v).
+function llave(sec, ac, L, bs, mitre, map, cola = true) {
   // signo de la transformación local (a, b, c) → (u, v, w): −1 en la cara exterior, +1 en la de obra
   const sl = sec.ranura.cara === 'exterior' ? -1 : 1;
   const w2 = ac.llaveAncho / 2, t = ac.llave, rt = ac.taladro / 2, rc = ac.casquillo / 2;
+  const f2 = cola ? Math.max(ac.colaFondo || ac.llaveAncho, ac.llaveAncho) / 2 : w2;
   const sh = new Shape([new Vector2(-w2, 0), new Vector2(w2, 0), new Vector2(w2, L), new Vector2(-w2, L)]);
   for (const b of bs) { const h = new Path(); h.absarc(0, b, rt, 0, Math.PI * 2, true); sh.holes.push(h); }
+  // la cola de milano se obtiene ensanchando los vértices del borde (|a| = w2) con la profundidad c: de w2 a f2
+  const ancho = (a, c) => (Math.abs(Math.abs(a) - w2) < 1e-6 ? Math.sign(a) * (w2 + (f2 - w2) * c / t) : a);
   const geos = [remapear(new ExtrudeGeometry(sh, { depth: t, bevelEnabled: false, curveSegments: 20 }), map, (a, b, c) => {
-    const [u, v] = aSeccion(sec, a, c);
+    const [u, v] = aSeccion(sec, ancho(a, c), c);
     return [u, v, mitre && b < 1e-6 ? -v : b];
   }, sl)];
   const largo = sec.ranura.lig - ac.precompresion;
@@ -62,11 +66,15 @@ function llave(sec, ac, L, bs, mitre, map) {
   }
   return geos;
 }
-// Escuadra: dos brazos de llave a inglete que se encuentran en la esquina; un tornillo por brazo.
+// Escuadra: dos brazos a inglete que se encuentran en la esquina; un tornillo por brazo.
 // mapas: { a: brazo que sale de la esquina, b: el otro (invertido) }.
+// En un cerco cerrado la cuarta esquina no se puede cerrar deslizando dos colas de milano. Por eso el brazo «a» es de cola de
+// milano (entra deslizando por el extremo a inglete de su pieza antes de colocarla) y el brazo «b» es liso, de la anchura
+// de la boca: la pieza siguiente se coloca de frente sobre él. La retención a tracción la dan las fijaciones en cola de
+// milano de cada pieza; la escuadra alinea la esquina y la ata al acero.
 export function escuadra(sec, ac, mapas) {
   const L = ac.brazo, bs = [L - Math.max(12, ac.casquillo)];
-  return [...llave(sec, ac, L, bs, true, mapas.a), ...llave(sec, ac, L, bs, true, mapas.b)];
+  return [...llave(sec, ac, L, bs, true, mapas.a, true), ...llave(sec, ac, L, bs, true, mapas.b, false)];
 }
 // Fijación: llave recta de largo «ancho» con un tornillo en el centro.
 export function fijacion(sec, ac, map) { return llave(sec, ac, ac.ancho, [ac.ancho / 2], false, map); }
@@ -77,7 +85,7 @@ export function fijacion(sec, ac, map) { return llave(sec, ac, ac.ancho, [ac.anc
 //   10 mm de alto), así las capas siguen los dos brazos y la esquina no trabaja entre capas. Los casquillos quedan horizontales.
 const ESQ = { a: (u, v, w) => [w, v, u], b: (u, v, w) => [-v, -w, u] };   // dintel a lo largo de +x, jamba a lo largo de −y
 export function escuadraImpresion(sec, ac = sec.ac || ACCESORIOS_POR_DEFECTO) {
-  const z0 = sec.ranura.centro - ac.llaveAncho / 2;
+  const z0 = sec.ranura.centro - Math.max(ac.colaFondo || ac.llaveAncho, ac.llaveAncho) / 2;
   const T = sec.ranura.cara === 'exterior' ? ([x, y, z]) => [x, y, sec.P - z] : ([x, y, z]) => [x, y, z - z0];
   return escuadra(sec, ac, { a: (u, v, w) => T(ESQ.a(u, v, w)), b: (u, v, w) => T(ESQ.b(u, v, w)) });
 }

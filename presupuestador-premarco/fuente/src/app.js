@@ -44,7 +44,9 @@ const guardarPerfiles = () => {
   if (!ls.escribir(CLAVE_PERFILES, perfiles)) aviso('No se pudo guardar el perfil en este navegador (almacenamiento lleno o privado).');
 };
 const perfilDe = id => perfilCatalogo(id) || perfiles[id] || null;
-const muroActual = () => { const m = MUROS.find(x => x.id === muroCfg.muro) || MUROS[0]; return { ...m, retranqueo: Math.max(0, Number(muroCfg.retranqueo) || 0) }; };
+const muroActual = () => { const m = MUROS.find(x => x.id === muroCfg.muro) || MUROS[0]; return { ...m, retranqueo: Number(muroCfg.retranqueo) || 0, pylCapas: Number(muroCfg.pylCapas) || 0, pylEspesor: Number(muroCfg.pylEspesor) || 12.5 }; };
+const textoPosicion = m => m.retranqueo > 0 ? `retranqueado ${num(m.retranqueo)} mm hacia el exterior` : m.retranqueo < 0 ? `sobresale ${num(-m.retranqueo)} mm hacia el interior` : 'enrasado con la cara del muro';
+const textoPyl = m => m.pylCapas ? `${m.pylCapas} × ${num(m.pylEspesor, 1)} mm` : 'sin placa';
 
 function leerHash() {
   if (!location.hash.slice(1)) return null;
@@ -92,7 +94,7 @@ function volcarFormulario() {
   for (const k of ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'caraRanura', 'posRanura', 'remate', 'material', 'ancho', 'alto', 'cantidad', 'referencia']) $(k).value = cfg[k] ?? '';
   $('relleno').checked = cfg.relleno !== false;
   document.querySelectorAll('input[name="lados"]').forEach(r => { r.checked = Number(r.value) === Number(cfg.lados); });
-  $('muro').value = muroCfg.muro; $('retranqueo').value = muroCfg.retranqueo;
+  $('muro').value = muroCfg.muro; $('retranqueo').value = muroCfg.retranqueo; $('pylCapas').value = String(muroCfg.pylCapas || 0); $('pylEspesor').value = String(muroCfg.pylEspesor || 12.5);
 }
 function leerFormulario() {
   const v = id => { const s = $(id).value.trim(); return s === '' ? NaN : Number(s); };
@@ -103,7 +105,7 @@ function leerFormulario() {
     referencia: $('referencia').value.trim(),
   };
   const r = v('retranqueo');
-  muroCfg = { muro: $('muro').value, retranqueo: Number.isFinite(r) && r >= 0 && r <= 200 ? r : muroCfg.retranqueo };
+  muroCfg = { muro: $('muro').value, retranqueo: Number.isFinite(r) && r >= -60 && r <= 200 ? r : muroCfg.retranqueo, pylCapas: Number($('pylCapas').value) || 0, pylEspesor: Number($('pylEspesor').value) || 12.5 };
   ls.escribir(CLAVE_MURO, muroCfg);
 }
 // Al cambiar de perfil: orientación de catálogo y profundidad = perfil + 20 mm
@@ -126,7 +128,7 @@ const lambdaDe = c => material(TAR, c.material).lambda;
 function claveTermica(c, conFunda = true) {
   const m = muroActual();
   return [c.perfil, c.ladoInt, c.ladoCarp, c.unidades, ...(conFunda ? ['F', c.P, c.e, c.holgura, c.relleno !== false ? 1 : 0, c.caraRanura || 'auto', c.posRanura ?? '', lambdaDe(c)] : ['S', c.e]),
-    m.espesor, m.lambda, m.retranqueo, TERM.ti, TERM.te, TERM.resolucion, VERSION_NUCLEO].join('|');
+    m.espesor, m.lambda, m.retranqueo, m.pylCapas, m.pylCapas ? m.pylEspesor : 0, TERM.ti, TERM.te, TERM.resolucion, VERSION_NUCLEO].join('|');
 }
 function modeloDe(c, conFunda) {
   const { po } = geometria(c), m = material(TAR, c.material);
@@ -222,7 +224,7 @@ function actualizar({ reencuadrar = false } = {}) {
   $('huecoNota').textContent = (cfg.remate === 'cajon' ? 'Remate superior con cajón túnel: sin dintel de funda; las jambas suben con corte recto hasta la cara superior del premarco. Presupuesta el cajón en el presupuestador de cajón con «Apoyo sobre premarco» y el mismo perfil. ' : '') + (cfg.remate === 'cajon' ? (Number(cfg.lados) === 3 ? 'Dos jambas con corte recto arriba y abajo: sin escuadras.' : 'Dos jambas y alféizar; 2 escuadras (esquinas inferiores).')
     : Number(cfg.lados) === 3 ? 'Dintel y dos jambas; las jambas llegan al suelo con corte recto. 2 escuadras por hueco.' : 'Dintel, dos jambas y alféizar, todo a inglete. 4 escuadras por hueco.');
   const m = muroActual();
-  $('muroNota').innerHTML = `λ equivalente ${num(m.lambda, 2)} W/(m·K), U<sub>muro</sub> ${dec(uMuro(m), 3)} W/(m²K). Muro homogéneo de referencia para comparar con y sin funda; no es el muro real de la obra.`;
+  $('muroNota').innerHTML = `Premarco ${textoPosicion(m)} · cara acabada ${m.pylCapas ? `con placa ${textoPyl(m)}` : 'sin placa'}${m.pylCapas && Math.abs(m.retranqueo + m.pylCapas * m.pylEspesor) < 0.01 ? ' (enrasado con la placa)' : ''}. Para enrasar el premarco con la placa usa ${num(-(m.pylCapas * m.pylEspesor || 0), 1)} mm.<br>λ equivalente ${num(m.lambda, 2)} W/(m·K), U<sub>muro</sub> ${dec(uMuro(m), 3)} W/(m²K). Muro homogéneo de referencia para comparar con y sin funda; no es el muro real de la obra.`;
   $('errores').hidden = !L.err.length;
   $('errores').innerHTML = L.err.length ? '<b>Revisa:</b><ul>' + L.err.map(e => `<li>${esc(e)}</li>`).join('') + '</ul>' : '';
   document.body.classList.toggle('invalido', L.err.length > 0);
@@ -414,7 +416,7 @@ async function informe(c, titulo = '') {
   <h3>Condiciones y método</h3>
   <table class="t">
     <tr><th>Temperaturas</th><td>θi = ${TERM.ti} °C · θe = ${TERM.te} °C</td></tr>
-    <tr><th>Encuentro modelado</th><td>Premarco + funda + ${esc(m.nombre)}: muro homogéneo de ${m.espesor} mm, λ ${num(m.lambda, 2)} (U = ${dec(uMuro(m), 3)} W/(m²K)), cara interior del premarco retranqueada ${num(m.retranqueo)} mm, franja de ${L_MURO} mm desde la cara de obra del premarco con corte adiabático. La carpintería no se modela: su plano de apoyo es adiabático.</td></tr>
+    <tr><th>Encuentro modelado</th><td>Premarco + funda + ${esc(m.nombre)}: muro homogéneo de ${m.espesor} mm, λ ${num(m.lambda, 2)} (U = ${dec(uMuro(m), 3)} W/(m²K)), premarco ${textoPosicion(m)}, placa de yeso ${textoPyl(m)} (λ 0,25), franja de ${L_MURO} mm desde la cara de obra del premarco con corte adiabático. La carpintería no se modela: su plano de apoyo es adiabático.</td></tr>
     <tr><th>Ψ</th><td>Ψ = L<sup>2D</sup> − U<sub>muro</sub> · l, con l = ${num(t.con.modelo.lRef, 1)} mm (de la cara de la carpintería al corte del muro). Valor <b>comparativo</b> con la ventana adiabática; no sustituye al Ψ de instalación de ISO 10211 / ISO 10077-2 con la carpintería real.</td></tr>
     <tr><th>f<sub>Rsi</sub> (ISO 13788)</th><td>Rsi = 0,25 m²K/W en todas las caras interiores · criterio f<sub>Rsi</sub> ≥ ${num(TERM.fRsiMin, 2)}. Flujo con Rsi 0,13 / Rse 0,04.</td></tr>
     <tr><th>Cálculo</th><td>Diferencias finitas 2D, gradiente conjugado · resolución ${TERM.resolucion} · convergencia ${s.con.convergido && s.sin.convergido ? 'OK' : 'NO'} · estudio de malla con el COR-1710 (res 400–1200): L<sup>2D</sup> ±1 %.</td></tr>

@@ -21,12 +21,21 @@ const pts = r => (r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][
 const rect = (x0, y0, x1, y1) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
 const E = (x1, y1, x2, y2, type) => ({ p1: { x: x1, y: y1 }, p2: { x: x2, y: y2 }, type });
 
-// po: perfil orientado; f: { P, e, holgura, relleno }; mat: { nombre, lambda }; muro: { espesor, lambda, retranqueo, nombre }
+// po: perfil orientado; f: { P, e, holgura, relleno }; mat: { nombre, lambda }
+// muro: { espesor, lambda, retranqueo, nombre, pylCapas, pylEspesor }
+//   retranqueo: posición de la cara interior del premarco respecto a la cara interior del muro (en bruto, sin placa):
+//   > 0 el premarco queda hacia el exterior (mocheta interior), < 0 sobresale hacia el interior.
+//   Con retranqueo = −(espesor de placas) el premarco queda enrasado con la cara acabada.
+//   pylCapas × pylEspesor: placa de yeso (λ 0,25) sobre la cara interior del muro.
+export const LAMBDA_PYL = 0.25;
+export const espesorPyl = muro => (Number(muro.pylCapas) || 0) * (Number(muro.pylEspesor) || 0);
 export function modeloTermico(po, f, { mat, muro, conFunda = true, lambdaAcero = LAMBDA_ACERO }) {
   const { D, H } = po, e = f.e, P = conFunda ? f.P : D, S = conFunda ? H + e : H;
-  const Vc = H + e + L_MURO, off = Math.max(0, muro.retranqueo || 0), Wt = muro.espesor;
+  const Vc = H + e + L_MURO, off = Number(muro.retranqueo) || 0, Wt = muro.espesor, tp = espesorPyl(muro);
+  const xw = -off, xi = xw - tp, xe = Wt - off;          // cara interior del muro, cara acabada (placa) y cara exterior
   const polys = [];
-  polys.push({ pts: rect(-off, S, Wt - off, Vc), comp: 'muro', nombre: muro.nombre || 'Muro' });
+  polys.push({ pts: rect(xw, S, xe, Vc), comp: 'muro', nombre: muro.nombre || 'Muro' });
+  if (tp > 0) polys.push({ pts: rect(xi, S, xw, Vc), comp: 'pyl', nombre: `Placa de yeso ${muro.pylCapas} × ${String(muro.pylEspesor).replace('.', ',')} mm` });
   if (conFunda) {
     const sec = seccion(po, f);
     const piezas = f.relleno === false ? piezaPrincipal(sec.funda) : sec.funda;
@@ -35,15 +44,16 @@ export function modeloTermico(po, f, { mat, muro, conFunda = true, lambdaAcero =
   }
   polys.push({ pts: pts(po.exterior), comp: 'acero', nombre: 'Premarco de acero' });
   po.huecos.forEach(h => polys.push({ pts: pts(h), comp: 'tubo', nombre: 'Cámara del tubo' }));
+  const seg = (u0, u1, v, t) => (Math.abs(u1 - u0) > 1e-9 ? [E(Math.min(u0, u1), v, Math.max(u0, u1), v, t)] : []);
   const bordes = [
     E(0, 0, P, 0, 3),                                   // carpintería (adiabático)
     E(0, 0, 0, S, 2),                                   // cara interior del premarco y de la funda
-    ...(off > 0 ? [E(-off, S, 0, S, 2)] : []),          // mocheta interior
-    E(-off, S, -off, Vc, 2),                            // cara interior del muro
+    ...seg(xi, 0, S, 2),                                // mocheta interior (xi < 0) o cara de obra de la funda que sobresale (xi > 0)
+    E(xi, S, xi, Vc, 2),                                // cara interior acabada (placa o muro)
     E(P, 0, P, S, 1),                                   // cara exterior de la funda (o del perfil, sin funda)
-    E(P, S, Wt - off, S, 1),                            // mocheta exterior
-    E(Wt - off, S, Wt - off, Vc, 1),                    // cara exterior del muro
-    E(-off, Vc, Wt - off, Vc, 3),                       // corte del muro (adiabático)
+    ...seg(P, xe, S, 1),                                // mocheta exterior (o cara de obra de la funda que sobresale)
+    E(xe, S, xe, Vc, 1),                                // cara exterior del muro
+    E(xi, Vc, xe, Vc, 3),                               // corte del muro (adiabático)
   ];
   const materiales = {
     eps: { nombre: mat.nombre, k: mat.lambda, kind: 'solid', color: '#e4e7ea' },
@@ -51,14 +61,17 @@ export function modeloTermico(po, f, { mat, muro, conFunda = true, lambdaAcero =
     tubo: { nombre: 'Cámara del tubo · aire no ventilado (λeq)', k: 0, kind: 'cav_unvent', color: '#ecf0f1' },
     holgura: { nombre: 'Holgura de montaje · aire no ventilado (λeq)', k: 0, kind: 'cav_unvent', color: '#f5f5f5' },
     muro: { nombre: `${muro.nombre || 'Muro'} (λ equivalente)`, k: muro.lambda, kind: 'solid', color: '#c8b49c' },
+    pyl: { nombre: 'Placa de yeso laminado', k: LAMBDA_PYL, kind: 'solid', color: '#f3efe6' },
   };
   if (!conFunda) { delete materiales.eps; delete materiales.holgura; }
   if (conFunda && !polys.some(p => p.comp === 'holgura')) delete materiales.holgura;
   if (!po.huecos.length) delete materiales.tubo;
+  if (!(tp > 0)) delete materiales.pyl;
   return { polys, materiales, bordes, lp: Vc, lRef: Vc, conFunda, muro: { ...muro, Vc }, escalaMalla: 1 };
 }
 
-export const uMuro = muro => 1 / (RSI_U + muro.espesor / 1000 / muro.lambda + RSE);
+// U del muro de referencia, con la placa de yeso si la hay
+export const uMuro = muro => 1 / (RSI_U + muro.espesor / 1000 / muro.lambda + espesorPyl(muro) / 1000 / LAMBDA_PYL + RSE);
 
 // Malla: el modelo incluye la franja de muro (≈ 250 × 340 mm) y el acero mide ~1 mm. Estudio de convergencia con el
 // COR-1710 (P 56, e 20, muro 250 mm λ 0,15): L2D sin/con funda 0,4384/0,2709 (res 400) · 0,4415/0,2729 (600) ·
@@ -90,7 +103,7 @@ export function proyectoAislantherm(lineas) {
 // la franja de muro completa haría que el premarco ocupase un rincón del dibujo.
 export function pintarCampo(canvas, r, modelo, { ti, te }, margen = 45) {
   const ctx = canvas.getContext('2d'), W = canvas.width, Hc = canvas.height;
-  const fun = modelo.polys.filter(p => p.comp !== 'muro');
+  const fun = modelo.polys.filter(p => p.comp !== 'muro' && p.comp !== 'pyl');
   let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
   fun.forEach(p => p.pts.forEach(q => { a = Math.min(a, q.x); b = Math.max(b, q.x); c = Math.min(c, q.y); d = Math.max(d, q.y); }));
   a = Math.min(a, -(modelo.muro.retranqueo || 0)) - margen * 0.4; b += margen; c -= 8; d += margen;
