@@ -61,7 +61,7 @@ function pedido({ entrega = 'envio', tocar = {}, sinPlano = false } = {}) {
 }
 const { fd, t, ls } = pedido();
 ok(ls[0].l.cantidad === 12 && ls[1].l.cantidad === 6, 'cantidades: 4×3 y lista de 3 (coma final ignorada)×2');
-ok(ls[1].l.params.reg === ls[1].l.params.regMax && ls[1].l.params.regMax === 28, 'regulación limitada a la carrera (y la carrera al largo del husillo − 6)');
+ok(ls[1].l.params.reg === ls[1].l.params.regMax && ls[1].l.params.regMax === 30, 'regulación limitada a la carrera (y la carrera al largo del husillo − 4)');
 const r = await call('/api/order-distanciadores', { method: 'POST', body: fd });
 const html = await r.text();
 ok(r.status === 200 && html.includes('Ds_MerchantParameters') && r.headers.get('access-control-allow-origin') === 'https://www.aislantech.es', 'pedido aceptado → formulario Redsys');

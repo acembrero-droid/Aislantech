@@ -18,8 +18,8 @@
 import { volumenDistCm3, posicionesDist, limitarBarraDist, limitarParamsDist } from './precio.js';
 
 export const ALLEN = 10; // llave del husillo (hexágono interior 10,2 entre caras)
-// Rosca que tiene que quedar siempre enganchada en el casquillo (3 hilos de paso 2). Supuesto: confirmar.
-export const ENGANCHE_MIN = 6;
+// Rosca que tiene que quedar siempre enganchada en el casquillo (2 hilos de paso 2), confirmado por el fabricante.
+export const ENGANCHE_MIN = 4;
 // Lo que el husillo queda por debajo de la cara interior del perfil con regulación 0
 export const MARGEN_INTERIOR = 0.5;
 
@@ -31,7 +31,7 @@ export const PARAMS = [
   { id: 'plateT', label: 'Grosor de placa', min: 2, max: 30, step: 0.5, def: 7.5, unit: 'mm', group: 'Placa' },
   { id: 'husD', label: 'Ø husillo (rosca)', min: 8, max: 50, step: 0.1, def: 16.3, unit: 'mm', group: 'Husillo' },
   { id: 'husL', label: 'Largo del husillo (automático: altura del perfil)', min: 8, max: 100, step: 0.5, def: 22, unit: 'mm', group: 'Husillo', auto: true },
-  { id: 'regMax', label: 'Carrera máxima (automática)', min: 0, max: 100, step: 0.5, def: 16, unit: 'mm', group: 'Husillo', auto: true },
+  { id: 'regMax', label: 'Carrera máxima (automática)', min: 0, max: 100, step: 0.5, def: 18, unit: 'mm', group: 'Husillo', auto: true },
   { id: 'reg', label: 'Regulación para ver (salida hacia obra)', min: 0, max: 100, step: 0.5, def: 0, unit: 'mm', group: 'Husillo' },
   { id: 'screwD', label: 'Ø tornillo a obra', min: 3, max: 12, step: 0.1, def: 5, unit: 'mm', group: 'Fijación' },
   { id: 'csinkD', label: 'Ø avellanado', min: 4, max: 24, step: 0.1, def: 9.5, unit: 'mm', group: 'Fijación' },

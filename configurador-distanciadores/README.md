@@ -51,9 +51,9 @@ Sale del modelo de Onshape (STEP «Part Studio 2»). Son dos piezas roscadas:
 Los valores de arriba son los de por defecto, y se pueden cambiar todos salvo dos, que calcula la app:
 
 - **Largo del husillo:** el máximo que cabe en el perfil donde está colocado. Va desde la cara de la placa hasta la cara interior del perfil, menos 0,5 mm. La profundidad se mide en el eje y a ±0,45·Ø del husillo, y se toma la menor.
-- **Carrera máxima:** el largo del husillo menos 6 mm, que es la rosca que siempre queda dentro del casquillo (3 hilos de paso 2). **Supuesto mío:** esos 6 mm hay que confirmarlos.
+- **Carrera máxima:** el largo del husillo menos 4 mm, que es la rosca que siempre queda dentro del casquillo (2 hilos de paso 2).
 
-El precio cambia con el perfil, porque el husillo es más o menos largo. El Worker sólo limita la carrera a `largo del husillo − 6`.
+El precio cambia con el perfil, porque el husillo es más o menos largo. El Worker sólo limita la carrera a `largo del husillo − 4`.
 
 ## Criterios del mecanizado
 

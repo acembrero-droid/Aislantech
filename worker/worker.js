@@ -32,7 +32,7 @@ import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:cr
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-23b';
+const VERSION_WORKER = '2026-12-23c';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -729,8 +729,8 @@ function limitarParamsDist(p) {
   if (q.screwD > q.husD - 3) q.screwD = q.husD - 3;
   if (q.csinkD > q.husD - 1) q.csinkD = q.husD - 1;
   if (q.csinkD < q.screwD) q.csinkD = q.screwD;
-  // carrera: siempre quedan 6 mm de rosca (3 hilos de paso 2) dentro del casquillo
-  if (q.regMax > Math.max(0, q.husL - 6)) q.regMax = Math.max(0, q.husL - 6);
+  // carrera: siempre quedan 4 mm de rosca (2 hilos de paso 2) dentro del casquillo
+  if (q.regMax > Math.max(0, q.husL - 4)) q.regMax = Math.max(0, q.husL - 4);
   if (q.reg > q.regMax) q.reg = q.regMax;
   return q;
 }
