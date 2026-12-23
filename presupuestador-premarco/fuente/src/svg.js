@@ -1,5 +1,5 @@
 // Vistas 2D (SVG): sección de la funda con cotas y vista previa del perfil del DXF con la orientación elegida.
-import { seccionBanda, piezaPrincipal as principal } from './geometria.js';
+import { seccionLlave, piezaPrincipal as principal } from './geometria.js';
 import { anillo } from './perfil.js';
 
 const n = v => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1).replace('.', ','));
@@ -8,7 +8,7 @@ const camino = (r, Y) => 'M' + r.map(([x, y]) => `${x.toFixed(3)},${Y(y).toFixed
 // sec: seccion(); po: perfil orientado; opciones: { accesorios, relleno, mini }
 export function svgSeccion(sec, { accesorios = null, relleno = true, mini = false } = {}) {
   const { P, S, D, H, e } = sec, po = sec.perfil;
-  const ac = accesorios ? (accesorios.holgura + accesorios.espesor) : 0;
+  const ac = 0;
   const W = P + ac, Ht = S + ac, k = Math.max(W, Ht) / 100;          // k: escala de textos y márgenes
   const m = 14 * k, mx = 30 * k;
   const vb = [-mx, -m - 6 * k, W + 2 * mx, Ht + 2 * m + 18 * k];
@@ -21,7 +21,13 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
   const piezas = relleno ? sec.funda : principal(sec.funda);
   for (const poly of piezas) s += `<path d="${poly.map(r => camino(r.slice(0, -1), Y)).join('')}" fill="#e4e7ea" fill-rule="evenodd" stroke="#333" stroke-width="${0.25 * k}"><title>Funda de EPS</title></path>`;
   s += `<path d="${[po.exterior, ...po.huecos].map(r => camino(r, Y)).join('')}" fill="#6f7b86" fill-rule="evenodd" stroke="#222" stroke-width="${0.15 * k}"><title>Premarco de acero</title></path>`;
-  if (accesorios) s += `<path d="${camino(seccionBanda(sec, accesorios), Y)}" fill="#c98a55" opacity=".85" stroke="#7a4a22" stroke-width="${0.15 * k}"><title>Escuadra / fijación impresa (sección)</title></path>`;
+  const ll = accesorios ? seccionLlave(sec) : null;
+  if (ll) {
+    const [p0, p1] = ll.eje;
+    s += `<line x1="${p0[0]}" y1="${Y(p0[1])}" x2="${p1[0]}" y2="${Y(p1[1])}" stroke="#1b5e20" stroke-width="${ll.taladro * 0.8}" stroke-linecap="round" opacity=".55"><title>Tornillo autotaladrante Ø${sec.ac.tornilloDiam} × ${sec.ranura.tornillo} mm</title></line>`;
+    s += `<path d="${camino(ll.casquillo, Y)}" fill="#c98a55" opacity=".9" stroke="#7a4a22" stroke-width="${0.12 * k}"><title>Casquillo de tope (apoya en el acero)</title></path>`;
+    s += `<path d="${camino(ll.llave, Y)}" fill="#c98a55" stroke="#7a4a22" stroke-width="${0.15 * k}"><title>Llave de la escuadra / fijación, enrasada en la ranura</title></path>`;
+  }
   // cotas
   const t = 3.2 * k, tic = 1.6 * k;
   const cotaH = (x0, x1, y, txt) => `<g class="cota"><line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}"/><line x1="${x0}" y1="${y - tic}" x2="${x0}" y2="${y + tic}"/><line x1="${x1}" y1="${y - tic}" x2="${x1}" y2="${y + tic}"/><text x="${(x0 + x1) / 2}" y="${y - 0.8 * k}" text-anchor="middle" style="font-size:${t}px">${txt}</text></g>`;
@@ -33,6 +39,10 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
     s += cotaV(Y(S), Y(0), W + 6 * k, n(S));
     s += cotaV(Y(S), Y(H), -6 * k, 'e ' + n(e));
     s += cotaV(Y(H), Y(0), -6 * k, n(H));
+    const rz = sec.ranura;
+    if (rz) s += rz.cara === 'exterior'
+      ? cotaV(Y(rz.centro + rz.ancho / 2), Y(rz.centro - rz.ancho / 2), W + 14 * k, n(rz.ancho) + '×' + n(rz.prof))
+      : cotaH(rz.centro - rz.ancho / 2, rz.centro + rz.ancho / 2, Y(S) - 8 * k, 'ranura ' + n(rz.ancho) + '×' + n(rz.prof));
   }
   s += `<text x="${-mx + 2 * k}" y="${Y(S / 2)}" class="t-lado int" style="font-size:${3.4 * k}px" transform="rotate(-90 ${-mx + 4 * k} ${Y(S / 2)})" text-anchor="middle">INTERIOR</text>`;
   s += `<text x="${W + mx - 2 * k}" y="${Y(S / 2)}" class="t-lado ext" style="font-size:${3.4 * k}px" transform="rotate(90 ${W + mx - 4 * k} ${Y(S / 2)})" text-anchor="middle">EXTERIOR</text>`;

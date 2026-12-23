@@ -1,5 +1,5 @@
 import { CATALOGO, perfilCatalogo, perfilDeDXF } from './perfil.js';
-import { perfilOrientado, seccion, validarSeccion, seccionBanda, ACCESORIOS_POR_DEFECTO, LIMITES_GEO } from './geometria.js';
+import { perfilOrientado, seccion, validarSeccion, seccionLlave, ACCESORIOS_POR_DEFECTO, LIMITES_GEO } from './geometria.js';
 import { presupuesto, totalPresupuesto, validar, material } from './precio.js';
 import { svgSeccion, svgPerfilDXF } from './svg.js';
 import { dxfSecciones, aBytes } from './dxf.js';
@@ -28,8 +28,8 @@ const fechaHoy = () => new Date().toLocaleDateString('es-ES');
 const ls = { leer: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, escribir: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
 
 // =========================== ESTADO ===========================
-const CLAVES = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'relleno', 'material', 'ancho', 'alto', 'lados', 'cantidad', 'referencia'];
-const BOOL = ['relleno'], TEXTO = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'material', 'referencia'];
+const CLAVES = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'relleno', 'caraRanura', 'posRanura', 'material', 'ancho', 'alto', 'lados', 'cantidad', 'referencia'];
+const BOOL = ['relleno'], TEXTO = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'material', 'referencia', 'caraRanura'];
 const defecto = () => ({ ...TAR.porDefecto, referencia: '' });
 let perfiles = ls.leer(CLAVE_PERFILES, {});          // perfiles DXF subidos: { id: perfil }
 let muroCfg = { ...(TAR.muroPorDefecto || { muro: MUROS[0].id, retranqueo: 0 }), ...ls.leer(CLAVE_MURO, {}) };
@@ -60,14 +60,17 @@ function escribirHash() {
 
 // =========================== GEOMETRÍA DE UNA LÍNEA ===========================
 // { perfil, po, sec, err[] } · err vacío = válida
+// Parámetros de la sección: la línea + los accesorios de la tarifa (ranura y llaves)
+const fSec = c => ({ ...c, ac: AC, ranura: c.caraRanura !== 'no', caraRanura: c.caraRanura === 'no' ? 'auto' : (c.caraRanura || 'auto'),
+  posRanura: Number.isFinite(c.posRanura) ? c.posRanura : undefined });
 function geometria(c) {
   const perfil = perfilDe(c.perfil);
   if (!perfil) return { err: ['El perfil de esta línea no está en este navegador: vuelve a subir su DXF o abre el presupuesto (.json) que lo contiene.'] };
   let po;
   try { po = perfilOrientado(perfil, c); } catch (e) { return { perfil, err: ['Perfil no válido: ' + e.message] }; }
-  const err = validarSeccion(po, c);
+  const err = validarSeccion(po, fSec(c));
   if (err.length) return { perfil, po, err };
-  try { return { perfil, po, sec: seccion(po, c), err: [] }; } catch (e) { return { perfil, po, err: [e.message] }; }
+  try { return { perfil, po, sec: seccion(po, fSec(c)), err: [] }; } catch (e) { return { perfil, po, err: [e.message] }; }
 }
 function calcLinea(c) {
   const g = geometria(c), err = [...g.err, ...validar(c, LIM)];
@@ -86,7 +89,7 @@ function opcionesPerfil() {
 function volcarFormulario() {
   opcionesPerfil();
   if (!perfilDe(cfg.perfil)) { aviso('El perfil del enlace no está en este navegador: se usa el de catálogo.'); cfg.perfil = CATALOGO[0].id; }
-  for (const k of ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'material', 'ancho', 'alto', 'cantidad', 'referencia']) $(k).value = cfg[k] ?? '';
+  for (const k of ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'caraRanura', 'posRanura', 'material', 'ancho', 'alto', 'cantidad', 'referencia']) $(k).value = cfg[k] ?? '';
   $('relleno').checked = cfg.relleno !== false;
   document.querySelectorAll('input[name="lados"]').forEach(r => { r.checked = Number(r.value) === Number(cfg.lados); });
   $('muro').value = muroCfg.muro; $('retranqueo').value = muroCfg.retranqueo;
@@ -95,7 +98,7 @@ function leerFormulario() {
   const v = id => { const s = $(id).value.trim(); return s === '' ? NaN : Number(s); };
   cfg = {
     perfil: $('perfil').value, ladoInt: $('ladoInt').value, ladoCarp: $('ladoCarp').value, unidades: $('unidades').value,
-    P: v('P'), e: v('e'), holgura: v('holgura'), relleno: $('relleno').checked, material: $('material').value,
+    P: v('P'), e: v('e'), holgura: v('holgura'), relleno: $('relleno').checked, caraRanura: $('caraRanura').value, posRanura: v('posRanura'), material: $('material').value,
     ancho: v('ancho'), alto: v('alto'), lados: Number(document.querySelector('input[name="lados"]:checked').value), cantidad: v('cantidad'),
     referencia: $('referencia').value.trim(),
   };
@@ -122,12 +125,12 @@ function ajustarProfundidad(forzar) {
 const lambdaDe = c => material(TAR, c.material).lambda;
 function claveTermica(c, conFunda = true) {
   const m = muroActual();
-  return [c.perfil, c.ladoInt, c.ladoCarp, c.unidades, ...(conFunda ? ['F', c.P, c.e, c.holgura, c.relleno !== false ? 1 : 0, lambdaDe(c)] : ['S', c.e]),
+  return [c.perfil, c.ladoInt, c.ladoCarp, c.unidades, ...(conFunda ? ['F', c.P, c.e, c.holgura, c.relleno !== false ? 1 : 0, c.caraRanura || 'auto', c.posRanura ?? '', lambdaDe(c)] : ['S', c.e]),
     m.espesor, m.lambda, m.retranqueo, TERM.ti, TERM.te, TERM.resolucion, VERSION_NUCLEO].join('|');
 }
 function modeloDe(c, conFunda) {
   const { po } = geometria(c), m = material(TAR, c.material);
-  return modeloTermico(po, c, { mat: { nombre: m.nombre, lambda: m.lambda }, muro: muroActual(), conFunda });
+  return modeloTermico(po, fSec(c), { mat: { nombre: m.nombre, lambda: m.lambda }, muro: muroActual(), conFunda });
 }
 async function unaTermica(c, conFunda, alProgreso) {
   const k = claveTermica(c, conFunda);
@@ -210,13 +213,19 @@ function actualizar({ reencuadrar = false } = {}) {
   $('perfilAvisos').hidden = !avisosPerfil.length; $('perfilAvisos').innerHTML = avisosPerfil.map(esc).join('<br>');
   $('perfilInfo').innerHTML = L.po ? `${esc(p.nombre)} · <b>${num(L.po.D, 1)} × ${num(L.po.H, 1)} mm</b> (profundidad × altura de montaje) · sección de acero ${num(L.po.areaAcero, 1)} mm²${L.po.huecos.length ? ` · ${L.po.huecos.length} cámara(s) cerrada(s)` : ''}${p.origen === 'dxf' ? ' · <span class="badge">DXF del cliente</span> requiere revisión técnica' : ''}` : '';
   $('fundaNota').innerHTML = L.po ? `Recubrimiento exterior = profundidad − perfil = <b>${num(cfg.P - L.po.D, 1)} mm</b> (0 o ≥ ${LIM.recExt} mm). Grosor en obra ${LIM.e[0]}–${LIM.e[1]} mm. ${L.sec ? `Sección de EPS ${num(L.sec.area, 0)} mm²${L.sec.funda.length > 1 ? ` en ${L.sec.funda.length} piezas (principal + ${L.sec.funda.length - 1} relleno${L.sec.funda.length > 2 ? 's' : ''})` : ''}.` : ''}` : '';
+  const rz = L.sec && L.sec.ranura;
+  $('ranuraNota').innerHTML = rz ? `Ranura ${num(rz.ancho, 1)} × ${num(rz.prof, 1)} mm en la cara <b>${rz.cara === 'exterior' ? 'exterior' : 'de obra'}</b>, eje a ${num(rz.centro, 1)} mm `
+    + `(${rz.cara === 'exterior' ? 'desde la carpintería' : 'desde la cara interior'}) · EPS bajo la llave ${num(rz.lig, 1)} mm, precomprimido ${num(AC.precompresion, 1)} mm · tornillo Ø${AC.tornilloDiam} × ${rz.tornillo} mm`
+    + (rz.avisos.length ? `<br><span style="color:#b3261e">${rz.avisos.map(esc).join('<br>')}</span>` : '')
+    : (cfg.caraRanura === 'no' ? 'Sin ranura: escuadras y fijaciones no se pueden colocar (solo para pegar la funda).' : '');
+  ['btnStlEsc', 'btnStlFij'].forEach(b => { if ($(b)) $(b).disabled = !rz; });
   $('huecoNota').textContent = Number(cfg.lados) === 3 ? 'Dintel y dos jambas; las jambas llegan al suelo con corte recto. 2 escuadras por hueco.' : 'Dintel, dos jambas y alféizar, todo a inglete. 4 escuadras por hueco.';
   const m = muroActual();
   $('muroNota').innerHTML = `λ equivalente ${num(m.lambda, 2)} W/(m·K), U<sub>muro</sub> ${dec(uMuro(m), 3)} W/(m²K). Muro homogéneo de referencia para comparar con y sin funda; no es el muro real de la obra.`;
   $('errores').hidden = !L.err.length;
   $('errores').innerHTML = L.err.length ? '<b>Revisa:</b><ul>' + L.err.map(e => `<li>${esc(e)}</li>`).join('') + '</ul>' : '';
   document.body.classList.toggle('invalido', L.err.length > 0);
-  for (const b of ['btnDxf', 'btnStlEsc', 'btnStlFij', 'btnAnadir']) $(b).disabled = L.err.length > 0;
+  for (const b of ['btnDxf', 'btnStlEsc', 'btnStlFij', 'btnAnadir']) $(b).disabled = L.err.length > 0 || (b.startsWith('btnStl') && !(L.sec && L.sec.ranura));
   if (L.err.length) { ultimo = null; $('precioLinea').textContent = ''; $('seccion').innerHTML = ''; pintarPlan(null); pintarTermico(); $('datos').innerHTML = ''; return; }
   ultimo = { ...L, cfg: { ...cfg } };
   const clave = `${cfg.perfil}|${cfg.ladoInt}|${cfg.ladoCarp}|${cfg.ancho}|${cfg.alto}|${cfg.lados}`;
@@ -256,7 +265,7 @@ function pintarDatos(L) {
     ['Material', `${esc(mat.nombre)} · λ ${num(mat.lambda, 3)} W/(m·K)`],
     ['Hueco', `${num(c.ancho)} × ${num(c.alto)} mm (exterior del premarco) · ${c.lados} lados · ${m.cantidad} ud.`],
     ['Barras', `${m.barras} × ${m.barra} mm · ${num(m.volBarras, 4)} m³ fabricados · ${num(m.volPiezas, 4)} m³ colocados`],
-    ['Accesorios impresos', `${m.escuadras} escuadras (brazo ${AC.brazo} mm, ≈ ${num(pesoAcc(sec, 'esc'), 0)} g) · ${m.fijaciones} fijaciones laterales (${AC.ancho} mm, ≈ ${num(pesoAcc(sec, 'fij'), 1)} g) · banda de ${AC.espesor} mm, holgura ${AC.holgura} mm`],
+    ['Accesorios impresos', `${m.escuadras} escuadras (brazo ${AC.brazo} mm, ≈ ${num(pesoAcc(sec, 'esc'), 0)} g) · ${m.fijaciones} fijaciones laterales (${AC.ancho} mm, ≈ ${num(pesoAcc(sec, 'fij'), 1)} g) · llave de ${AC.llaveAncho} × ${AC.llave} mm en ranura · ${m.tornillos} tornillos${m.largoTornillo ? ` Ø${AC.tornilloDiam} × ${m.largoTornillo} mm` : ''}`],
   ];
   if (MODO_INTERNO) filas.push(['Desglose de coste (interno)', '<table class="t">' + pre.lineas.map(l => `<tr><td>${esc(l.concepto)}</td><td class="r">${num(l.cant, l.ud === 'barra' || l.ud === 'ud' || l.ud === 'corte' ? 0 : 3)} ${l.ud}</td><td class="r">${eur(l.precio)}</td><td class="r">${eur(l.importe)}</td></tr>`).join('') + `<tr><th colspan="3">Coste</th><td class="r">${eur(pre.coste)}</td></tr></table>`]);
   $('datos').innerHTML = filas.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
@@ -343,7 +352,7 @@ function descargarDxf(items) {
   const lista = items.map(({ cfg: c, titulo }) => {
     const g = calcLinea(c); if (!g.sec) return null;
     const m = material(TAR, c.material);
-    return { sec: g.sec, banda: seccionBanda(g.sec, AC), relleno: c.relleno !== false, lineas: [
+    return { sec: g.sec, llave: seccionLlave(g.sec), relleno: c.relleno !== false, lineas: [
       `AISLANTECH - Funda de EPS para premarco - SECCIÓN${titulo ? ' - ' + titulo : ''}`,
       `Perfil ${g.perfil.nombre} (${num(g.po.D, 1)} x ${num(g.po.H, 1)}) · P ${num(c.P, 1)} · e ${num(c.e, 1)} · holgura ${num(c.holgura, 1)} mm · ${m.nombre}`,
       `Hueco ${c.ancho} x ${c.alto} mm · ${c.lados} lados · ${c.cantidad} ud.${c.referencia ? ' · Ref.: ' + c.referencia : ''} · Unidades: mm · ${fechaHoy()}`,

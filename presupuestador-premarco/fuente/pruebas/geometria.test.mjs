@@ -9,8 +9,18 @@ const casi = (a, b, t) => Math.abs(a - b) <= t;
 const po = perfilOrientado(perfilCatalogo('cor1710'), {});
 ok(casi(po.D, 35.7, 1e-6) && casi(po.H, 18.4, 1e-6), `COR-1710 orientado ${po.D} × ${po.H}`);
 ok(po.huecos.length === 1, 'cámara interior del tubo detectada');
+const s0 = seccion(po, { P: 56, e: 20, holgura: 0.3, ranura: false });
+ok(casi(s0.area, 1630.4, 1), `área de la funda sin ranura ${s0.area.toFixed(1)} mm² (≈ 1630)`);
 const s = seccion(po, { P: 56, e: 20, holgura: 0.3 });
-ok(casi(s.area, 1630.4, 1), `área de la funda ${s.area.toFixed(1)} mm² (≈ 1630)`);
+const rz = s.ranura;
+ok(rz && rz.cara === 'exterior' && !rz.errores.length, `ranura automática en la cara exterior (eje ${rz.centro.toFixed(1)}, EPS bajo la llave ${rz.lig.toFixed(1)} mm)`);
+ok(casi(s0.area - s.area, rz.ancho * rz.prof, 0.5), `la ranura quita ${(s0.area - s.area).toFixed(1)} mm² (= ${rz.ancho} × ${rz.prof})`);
+ok(rz.tramo && rz.centro >= rz.tramo.a && rz.centro <= rz.tramo.b, `el tornillo cae sobre chapa del perfil (${rz.tramo.a.toFixed(1)}–${rz.tramo.b.toFixed(1)})`);
+const so = seccion(po, { P: 56, e: 20, holgura: 0.3, caraRanura: 'obra' });
+ok(so.ranura.cara === 'obra' && !so.ranura.errores.length && so.ranura.lig > 16, `ranura en la cara de obra (eje ${so.ranura.centro.toFixed(1)}, EPS ${so.ranura.lig.toFixed(1)} mm)`);
+ok(validarSeccion(po, { P: 36, e: 20, holgura: 0.3, caraRanura: 'exterior' }).length > 0, 'ranura exterior sin recubrimiento rechazada');
+ok(seccion(po, { P: 35.7, e: 20, holgura: 0.3 }).ranura.cara === 'obra', 'sin recubrimiento exterior la ranura automática va a la cara de obra');
+ok(validarSeccion(po, { P: 56, e: 10, holgura: 0.3, caraRanura: 'obra' }).length === 0, 'e 10: ligamento de 7 mm admitido en obra');
 ok(s.funda.length === 2, 'funda principal + relleno bajo la aleta');
 ok(validarSeccion(po, { P: 56, e: 20, holgura: 0.3 }).length === 0, 'sección por defecto válida');
 ok(validarSeccion(po, { P: 40, e: 20, holgura: 0.3 }).length === 1, 'recubrimiento exterior < 10 mm rechazado');
@@ -29,7 +39,7 @@ ok(pl.empalmes === 2 && pl.barras.length === 3, `jambas de 2120 → 2 empalmes, 
 ok(fijacionesPieza(1300) === 3 && fijacionesPieza(2000) === 5 && fijacionesPieza(300) === 2, 'fijaciones por pieza: a 150 mm de los extremos y cada ≤ 500 mm');
 
 // Accesorios: sólidos cerrados, volumen positivo, apoyados en z = 0
-for (const [nom, geos] of [['escuadra', escuadraImpresion(s)], ['fijación', fijacionImpresion(s)]]) {
+for (const [nom, geos] of [['escuadra', escuadraImpresion(s)], ['fijación', fijacionImpresion(s)], ['escuadra (obra)', escuadraImpresion(so)], ['fijación (obra)', fijacionImpresion(so)]]) {
   const V = volumen(geos), b = caja3(geos), ab = aristasAbiertas(geos);
   console.log(`  ${nom}: V ${V.toFixed(0)} mm³ · ${(V / 1000 * 1.24).toFixed(1)} g PETG · caja ${b.min.map(v => v.toFixed(1))} → ${b.max.map(v => v.toFixed(1))} · aristas abiertas ${ab}`);
   ok(V > 0, `${nom}: volumen positivo (normales hacia fuera)`);

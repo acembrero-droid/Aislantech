@@ -30,15 +30,21 @@ window.AISLANTECH_TARIFAS = {
   corteInglete: 0.4,                // € por corte a inglete (dos por pieza)
   escuadra_ud: 2.2,                 // € por escuadra impresa en 3D
   fijacion_ud: 0.6,                 // € por fijación lateral impresa en 3D
+  tornillo_ud: 0.05,                // € por tornillo autotaladrante (1 por fijación, 2 por escuadra)
   empalme_ud: 1.0,                  // € por unión de empalme (piezas más largas que la barra)
   fijoLinea: 6,                     // € fijos por línea del presupuesto (preparación, embalaje)
   coeficienteVenta: 1.6,            // PVP = coste × coeficiente
   recargoPerfilDXF: 0,              // fracción sobre el PVP de líneas con un perfil subido por el cliente (ej. 0.10)
   iva: 0.21,
 
-  // Accesorios impresos (mm). La sección de ambos es una banda en L que abraza la funda por la cara de obra y la exterior.
-  // separacion / aExtremo: reparto de las fijaciones a lo largo de cada lado del premarco.
-  accesorios: { espesor: 2, holgura: 0.3, brazo: 60, ancho: 25, pestana: 22, taladro: 4.5, separacion: 500, aExtremo: 150, densidad: 1.24 },
+  // Accesorios impresos (mm). Llave plana enrasada en la ranura de la funda (cara exterior u obra, ver «caraRanura»)
+  // con un casquillo de tope que atraviesa el EPS hasta el acero y un tornillo autotaladrante al tubo del premarco.
+  //   llave: espesor = profundidad de la ranura · llaveAncho · ranuraHolgura: por lado · ligamentoMin: EPS mínimo bajo la llave
+  //   precompresion: lo que el tornillo aprieta el EPS hasta que el casquillo toca el acero · casquillo: Ø exterior
+  //   brazo: de cada brazo de la escuadra · ancho: largo de la fijación · separacion / aExtremo: reparto de fijaciones
+  //   densidad: g/cm³ del filamento (PETG 1,27; ASA 1,07) para el peso estimado
+  accesorios: { llave: 3, llaveAncho: 10, ranuraHolgura: 0.3, ligamentoMin: 6, precompresion: 0.5, casquillo: 8, taladro: 4.5, tornilloDiam: 4.2,
+    brazo: 70, ancho: 30, separacion: 500, aExtremo: 150, densidad: 1.27 },
 
   // Límites de fabricación (PROVISIONALES: confirmar con producción)
   limites: { ladoMin: 200, ladoMax: 4000, cantidadMax: 500 },
@@ -52,7 +58,7 @@ window.AISLANTECH_TARIFAS = {
   ],
 
   // Valores con los que se abre la página
-  porDefecto: { perfil: 'cor1710', ladoInt: 'L', ladoCarp: 'B', unidades: 'auto', P: 56, e: 20, holgura: 0.3, relleno: true,
+  porDefecto: { perfil: 'cor1710', ladoInt: 'L', ladoCarp: 'B', unidades: 'auto', P: 56, e: 20, holgura: 0.3, relleno: true, caraRanura: 'auto',
     material: 'eps_g', ancho: 1200, alto: 1300, lados: 4, cantidad: 1 },
   muroPorDefecto: { muro: 'eq015', retranqueo: 0 },
 };

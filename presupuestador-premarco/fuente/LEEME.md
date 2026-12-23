@@ -14,11 +14,23 @@ node pruebas/e2e.cjs [perfil.dxf]   # Playwright; antes: python3 -m http.server 
 - **Perfil.** Se elige del catálogo (COR-1710, del documento Onshape «easyframe») o se sube un DXF. El lector entiende LWPOLYLINE con bulges, POLYLINE, LINE, ARC, CIRCLE, ELLIPSE y SPLINE, y encadena los tramos abiertos. El cliente indica qué cara del dibujo da al interior y cuál a la carpintería. Los perfiles subidos se guardan en el navegador y viajan dentro del presupuesto `.json`. El enlace con `#hash` no los lleva.
 - **Funda.** Es el rectángulo [0, P] × [0, H + e] menos el perfil engordado con la holgura. Queda abierta por la cara interior y por la de la carpintería. Los huecos abiertos del perfil (bajo la aleta) salen como rellenos sueltos y son opcionales.
 - **Barras.** Las barras son de 2 m. Las piezas van a inglete y su longitud se mide en la arista de obra (lado + 2e). El plan de corte usa First Fit Decreasing con 3 mm de corte. Las piezas más largas que la barra se dividen en empalmes.
-- **Accesorios impresos.** Todos usan una banda en L que abraza las caras de obra y exterior.
-  - Escuadra: 4 por hueco, o 2 si tiene 3 lados.
-  - Fijación lateral: lleva una pestaña sobre la cara interior del muro, a 150 mm de los extremos y cada ≤ 500 mm.
-  - Se descargan como STL binario en su orientación de impresión.
-  - **La geometría de los accesorios es una propuesta y hay que validarla con producción.**
+- **Ranura de fijación.** Es una ranura recta a lo largo de toda la barra. La corta el hilo en la misma pasada que la sección, así que no cuesta más.
+  - Va en la cara **exterior** (u = P) o en la de **obra** (v = S). En «Automática» va a la exterior si el recubrimiento deja ≥ 6 mm de EPS bajo la llave; si no, a la de obra.
+  - Su eje se coloca solo sobre la chapa del perfil, a ser posible con la cámara del tubo detrás. También se puede fijar a mano.
+  - Medida: anchura de la llave + 2 × 0,3 mm, y profundidad = espesor de la llave (10,6 × 3 mm por defecto).
+- **Accesorios impresos: llave en la ranura + casquillo de tope + tornillo autotaladrante.**
+  - La llave plana queda enrasada en la ranura. Su casquillo (Ø 8) atraviesa el EPS y apoya en el acero.
+  - El tornillo (Ø 4,2) entra por el casquillo en la pared del tubo y aprieta el EPS contra el premarco. Al llegar el casquillo al acero, el EPS queda precomprimido 0,5 mm y no se aplasta más.
+  - **A tracción** (el viento o el peso tiran de la funda hacia fuera): la funda apoya en la llave, que está retenida por el tornillo.
+  - **A compresión**: el EPS apoya en el acero y el casquillo transmite la carga sin aplastar el EPS.
+  - En dirección longitudinal la sujeción es geométrica: es un cerco cerrado a inglete. Se recomienda adhesivo en los ingletes.
+  - Escuadra: dos brazos de llave a inglete, con un tornillo por brazo. Van 4 por hueco, o 2 si tiene 3 lados.
+    - Ranura exterior: la escuadra es una L plana que se mete desde fuera con el cerco ya montado.
+    - Ranura en obra: la escuadra es un ángulo que dobla la arista de obra y se monta antes de colocar el premarco.
+  - Fijación: una llave de 30 mm con un tornillo. Va a 150 mm de los extremos y cada ≤ 500 mm.
+  - Largo del tornillo = llave + EPS + chapa + 6 mm. Sale en la sección, en el presupuesto y en el DXF (capa EJE_TORNILLO).
+  - Se descargan como STL binario en su orientación de impresión. La escuadra de la ranura en obra se imprime de canto.
+  - **El diseño es una propuesta y hay que validarlo con producción**: arranque del tornillo en chapa de 1 mm y presión admisible del EPS bajo la llave (σ10 ≈ 100–150 kPa × 10 × 30 mm ≈ 30–45 N por fijación antes de deformar).
 - **Térmica.** Usa el mismo núcleo y el mismo Worker que el cajón: `import` de `presupuestador-cajon/fuente/src/termico.js`, así que el núcleo verificado es uno solo.
   - Modelo: premarco + funda + muro homogéneo de referencia de 250 mm, con una franja de 300 mm y corte adiabático.
   - La carpintería no se modela: su plano de apoyo es adiabático.
@@ -36,6 +48,9 @@ El acero mide 1 mm y la comprobación de malla del núcleo (res/2, celda > 1 mm)
 | P 56, e 20 | 0,088 | 0,637 |
 | P 56, e 40 | 0,088 | 0,633 |
 | P 76, e 20 | 0,058 | 0,742 |
+| P 56, e 20, con ranura exterior (res 600) | 0,090 | 0,623 |
+
+La ranura exterior abierta empeora fRsi en 0,01, porque quita recubrimiento cerca de la esquina. Las llaves sueltas no se modelan en 2D.
 
 El punto crítico es la esquina entre la aleta del premarco y la cara interior del muro. Más grosor en la cara de obra no lo mejora; **más recubrimiento exterior sí**.
 

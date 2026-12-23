@@ -23,6 +23,8 @@ export function medir(sec, cfg, tar) {
     empalmes: plan.empalmes,
     escuadras: escuadrasHueco(cfg.lados) * q,
     fijaciones,
+    tornillos: (escuadrasHueco(cfg.lados) * 2 * q) + fijaciones,                                // 1 por fijación, 2 por escuadra
+    largoTornillo: sec.ranura ? sec.ranura.tornillo : 0,
     metros: plan.lineal / 1000,
   };
 }
@@ -36,6 +38,7 @@ export function presupuesto(sec, cfg, tar, { perfilCatalogo = true } = {}) {
   add('Corte a inglete de piezas', m.cortes, 'corte', tar.corteInglete ?? 0);
   add('Escuadras impresas en 3D', m.escuadras, 'ud', tar.escuadra_ud ?? 0);
   add('Fijaciones laterales impresas en 3D', m.fijaciones, 'ud', tar.fijacion_ud ?? 0);
+  add(`Tornillos autotaladrantes${m.largoTornillo ? ` Ø${(tar.accesorios || {}).tornilloDiam ?? 4.2} × ${m.largoTornillo} mm` : ''}`, m.tornillos, 'ud', tar.tornillo_ud ?? 0);
   add('Uniones de empalme (piezas más largas que la barra)', m.empalmes, 'ud', tar.empalme_ud ?? 0);
   add('Preparación de pedido', 1, 'ud', tar.fijoLinea ?? 0);
   const coste = lineas.reduce((s, l) => s + l.importe, 0);

@@ -4,7 +4,7 @@
 
 import { piezaPrincipal } from './geometria.js';
 
-const CAPAS = [['FUNDA_EPS', 3], ['PERFIL_ACERO', 8], ['ACCESORIO_BANDA', 30], ['COTAS', 2], ['TEXTO', 7]];
+const CAPAS = [['FUNDA_EPS', 3], ['PERFIL_ACERO', 8], ['ACCESORIO_LLAVE', 30], ['EJE_TORNILLO', 1], ['COTAS', 2], ['TEXTO', 7]];
 const f = v => (Math.abs(v) < 1e-9 ? 0 : v).toFixed(4);
 
 class Escritor {
@@ -52,18 +52,18 @@ export function aBytes(txt) {
 }
 const fmt = v => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1).replace('.', ','));
 
-// items: [{ sec, banda, lineas: [texto], titulo }]
+// items: [{ sec, llave, lineas: [texto], titulo }]
 export function dxfSecciones(items) {
   const w = new Escritor(); let x = 0;
   for (const it of items) { w.ox = x; dibujar(w, it); x += it.sec.P + 160; }
   return w.documento();
 }
-function dibujar(w, { sec, banda, lineas = [], relleno = true }) {
+function dibujar(w, { sec, llave, lineas = [], relleno = true }) {
   const po = sec.perfil;
   const piezas = relleno ? sec.funda : piezaPrincipal(sec.funda);
   for (const poly of piezas) for (const r of poly) w.polilinea('FUNDA_EPS', r.slice(0, -1));
   w.polilinea('PERFIL_ACERO', po.exterior); po.huecos.forEach(h => w.polilinea('PERFIL_ACERO', h));
-  if (banda) w.polilinea('ACCESORIO_BANDA', banda);
+  if (llave) { w.polilinea('ACCESORIO_LLAVE', llave.llave); w.polilinea('ACCESORIO_LLAVE', llave.casquillo); w.linea('EJE_TORNILLO', ...llave.eje[0], ...llave.eje[1]); }
   const { P, S, D, H, e } = sec;
   w.cota([0, 0], [P, 0], -8, `P ${fmt(P)}`, 'h');
   w.cota([0, 0], [D, 0], -16, `perfil ${fmt(D)}`, 'h');

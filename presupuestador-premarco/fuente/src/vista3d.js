@@ -102,7 +102,7 @@ export class Visor3D {
       this.malla(barrer(perfil, L, { ingleteIni: ini, ingleteFin: fin }, map), 'ACERO', `Premarco · ${l.nombre}`);
       this.malla(barrer(funda, L, { ingleteIni: ini, ingleteFin: fin }, map), matEPS, `Funda de EPS · ${l.nombre} · ${Math.round(l.L + (l.ini ? sec.S : 0) + (l.fin ? sec.S : 0))} mm (arista de obra)`, !transparente);
     }
-    if (accesorios) {
+    if (accesorios && sec.ranura) {
       // escuadras en las esquinas entre lados consecutivos con inglete
       for (let i = 0; i < lados.length; i++) {
         const a = lados[i], b = lados[(i + 1) % lados.length];

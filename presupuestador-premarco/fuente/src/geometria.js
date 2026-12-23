@@ -93,34 +93,82 @@ export function perfilOrientado(perfil, { ladoInt = 'L', ladoCarp = 'B', unidade
 function centro(r) { let x = 0, y = 0; for (const p of r) { x += p[0]; y += p[1]; } return [x / r.length, y / r.length]; }
 
 // ------------------------------------------------------------------------------------------------
+// Ranura de fijación. Ranura recta, a lo largo de toda la barra (se corta con el hilo en la misma pasada que la sección),
+// en la cara EXTERIOR (u = P) o en la de OBRA (v = S). En ella van, enrasadas, las escuadras y las fijaciones: una llave
+// plana de espesor «llave» con un casquillo que atraviesa el ligamento de EPS y apoya en el acero. El tornillo
+// autotaladrante entra por el casquillo en la pared del tubo: la llave aprieta el EPS contra el premarco (el ligamento
+// queda precomprimido «precompresion» mm) y el casquillo hace de tope, así que la unión trabaja a tracción (el tornillo
+// retiene la llave y la llave retiene el EPS) y a compresión (el casquillo apoya en el acero).
+// Devuelve { cara, centro, ancho (de la ranura), prof, lig, rect: [[u,v]…], tornillo, errores, avisos }.
+export function ranuraDe(po, { P, e, caraRanura = 'auto', posRanura }, ac) {
+  const { D, H } = po, S = H + e, wr = ac.llaveAncho + 2 * ac.ranuraHolgura, prof = ac.llave, errores = [], avisos = [];
+  const huecos = po.huecos, ext = po.exterior;
+  const enAcero = p => dentro(p, ext) && !huecos.some(h => dentro(p, h));
+  const conCamara = p => huecos.some(h => dentro(p, h));
+  // Tramos de la cara del perfil donde el tornillo encuentra chapa (y, mejor, la cámara del tubo detrás)
+  const tramo = (n, punto) => {
+    const paso = n / 400, ok = [], mejor = [];
+    for (let i = 0; i <= 400; i++) { const t = i * paso; ok.push(enAcero(punto(t, 0.3))); mejor.push(ok[i] && conCamara(punto(t, 1.8))); }
+    const largo = arr => { let m = null, i0 = -1; arr.concat([false]).forEach((x, i) => { if (x && i0 < 0) i0 = i; if (!x && i0 >= 0) { const L = (i - 1 - i0) * paso; if (!m || L > m.L) m = { a: i0 * paso, b: (i - 1) * paso, L }; i0 = -1; } }); return m; };
+    return largo(mejor) || largo(ok);
+  };
+  const ligExt = P - D - prof, ligObra = e - prof;
+  let cara = caraRanura;
+  if (cara === 'auto') cara = ligExt >= ac.ligamentoMin ? 'exterior' : 'obra';
+  const t = cara === 'exterior' ? tramo(H, (v, d) => [D - d, v]) : tramo(D, (u, d) => [u, H - d]);
+  const lig = cara === 'exterior' ? ligExt : ligObra;
+  if (lig < ac.ligamentoMin) errores.push(cara === 'exterior'
+    ? `Ranura en la cara exterior: el recubrimiento exterior (${fmt1(P - D)} mm) deja ${fmt1(lig)} mm de EPS bajo la llave; hacen falta ≥ ${ac.ligamentoMin} mm (recubrimiento ≥ ${fmt1(prof + ac.ligamentoMin)} mm). Usa la cara de obra o sube la profundidad.`
+    : `Ranura en la cara de obra: el grosor (${fmt1(e)} mm) deja ${fmt1(lig)} mm de EPS bajo la llave; hacen falta ≥ ${ac.ligamentoMin} mm (grosor ≥ ${fmt1(prof + ac.ligamentoMin)} mm).`);
+  let centro = Number.isFinite(posRanura) ? posRanura : t ? (t.a + t.b) / 2 : (cara === 'exterior' ? H : D) / 2;
+  if (!t) errores.push('No se encuentra chapa del perfil donde atornillar en esa cara.');
+  else {
+    if (t.L < ac.llaveAncho) avisos.push(`La cara del perfil donde se atornilla mide ${fmt1(t.L)} mm, menos que la llave (${ac.llaveAncho} mm).`);
+    if (centro < t.a || centro > t.b) avisos.push(`El tornillo (a ${fmt1(centro)} mm) no cae sobre la chapa útil del perfil (${fmt1(t.a)}–${fmt1(t.b)} mm).`);
+  }
+  const lim = cara === 'exterior' ? S : P;
+  if (centro - wr / 2 < 1 || centro + wr / 2 > lim - 1) errores.push(`La ranura (${fmt1(wr)} mm) no cabe en la cara ${cara === 'exterior' ? 'exterior' : 'de obra'} en la posición ${fmt1(centro)} mm.`);
+  const c0 = centro - wr / 2, c1 = centro + wr / 2;
+  const rect = cara === 'exterior' ? [[P - prof, c0], [P + 1, c0], [P + 1, c1], [P - prof, c1]] : [[c0, S - prof], [c1, S - prof], [c1, S + 1], [c0, S + 1]];
+  // tornillo: llave + ligamento + chapa (1 mm) + 6 mm de punta y rosca dentro del tubo
+  const tornillo = Math.ceil(prof + Math.max(0, lig) + 1 + 6);
+  return { cara, centro, ancho: wr, prof, lig, rect, tornillo, errores, avisos, tramo: t };
+}
+const fmt1 = v => (Math.round(v * 10) / 10).toString().replace('.', ',');
+
+// ------------------------------------------------------------------------------------------------
 // Sección de la funda. po: perfil orientado; P: profundidad total; e: grosor en la cara de obra; holgura: de montaje.
+// Con ranura (por defecto) se resta la ranura de fijación de ranuraDe().
 const cacheSeccion = new Map();
-export function seccion(po, { P, e, holgura = 0.3 }) {
-  const k = `${po.D}|${po.H}|${po.exterior.length}|${JSON.stringify(po.exterior[1] || '')}|${P}|${e}|${holgura}`;
+export function seccion(po, f) {
+  const { P, e, holgura = 0.3 } = f, ac = { ...ACCESORIOS_POR_DEFECTO, ...(f.ac || {}) };
+  const rz = f.ranura === false ? null : ranuraDe(po, f, ac);
+  const k = `${po.D}|${po.H}|${po.exterior.length}|${JSON.stringify(po.exterior[1] || '')}|${P}|${e}|${holgura}|${rz ? rz.rect.flat().join(',') : '-'}`;
   if (cacheSeccion.has(k)) return cacheSeccion.get(k);
   const { D, H } = po, S = H + e;
   const rect = [[[0, 0], [P, 0], [P, S], [0, S], [0, 0]]];
   const gordo = engordar(po.exterior, holgura);
   let funda = [], holguraZona = [];
-  try { funda = pc.difference(rect, gordo); } catch (err) { throw new Error('no se pudo construir la funda: ' + err.message); }
+  try { funda = pc.difference(rect, gordo, ...(rz ? [[[cerrar(rz.rect)]]] : [])); } catch (err) { throw new Error('no se pudo construir la funda: ' + err.message); }
   try { holguraZona = holgura > 0 ? pc.intersection(rect, gordo) : []; } catch { holguraZona = []; }
   // Se descartan astillas (< 0,5 mm²) que deja el recorte en esquinas tangentes
   funda = funda.filter(poly => area(abrir(poly[0])) > 0.5);
   const A = areaMulti(funda);
-  const res = { D, H, P, e, S, ext: P - D, holgura, funda, holguraZona, area: A, perfil: po, piezas: funda.length };
+  const res = { D, H, P, e, S, ext: P - D, holgura, funda, holguraZona, area: A, perfil: po, piezas: funda.length, ranura: rz, ac };
   cacheSeccion.set(k, res);
   while (cacheSeccion.size > 20) cacheSeccion.delete(cacheSeccion.keys().next().value);
   return res;
 }
 
 // Comprobaciones de la sección (mensajes en castellano, vacíos si todo es correcto)
-export function validarSeccion(po, { P, e, holgura }) {
-  const er = [], L = LIMITES_GEO;
+export function validarSeccion(po, f) {
+  const { P, e, holgura } = f, er = [], L = LIMITES_GEO;
   if (!(e >= L.e[0] && e <= L.e[1])) er.push(`Grosor en la cara de obra entre ${L.e[0]} y ${L.e[1]} mm.`);
   if (!(P >= po.D)) er.push(`La profundidad no puede ser menor que la del perfil (${po.D.toFixed(1).replace('.', ',')} mm).`);
   else if (P - po.D > 1e-6 && P - po.D < L.recExt) er.push(`Recubrimiento exterior de ${(P - po.D).toFixed(1).replace('.', ',')} mm: pieza frágil. Usa 0 (sin recubrimiento) o ≥ ${L.recExt} mm.`);
   if (!(P <= L.Pmax)) er.push(`Profundidad máxima ${L.Pmax} mm.`);
   if (!(holgura >= L.holgura[0] && holgura <= L.holgura[1])) er.push(`Holgura de montaje entre ${L.holgura[0]} y ${L.holgura[1]} mm.`);
+  if (!er.length && f.ranura !== false) er.push(...ranuraDe(po, f, { ...ACCESORIOS_POR_DEFECTO, ...(f.ac || {}) }).errores);
   return er;
 }
 
@@ -157,13 +205,25 @@ export function planCorte(piezas, { barra = 2000, kerf = 3 } = {}) {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Accesorios impresos en 3D. Sección de la escuadra y de la fijación: banda en L que abraza la funda por la cara
-// de obra (v = S) y la exterior (u = P), con holgura c y espesor s. No toca la cara interior ni la carpintería.
-export const ACCESORIOS_POR_DEFECTO = { espesor: 2, holgura: 0.3, brazo: 60, ancho: 25, pestana: 22, taladro: 4.5, separacion: 500, aExtremo: 150, pestanaLado: 'int' };
-export function seccionBanda(sec, a = ACCESORIOS_POR_DEFECTO) {
-  const U = sec.P, V = sec.S, c = a.holgura, s = a.espesor;
-  if (sec.ext > 0) return [[0, V + c], [U + c, V + c], [U + c, 0], [U + c + s, 0], [U + c + s, V + c + s], [0, V + c + s]];
-  return [[0, V + c], [U, V + c], [U, V + c + s], [0, V + c + s]];   // sin recubrimiento exterior: solo la banda de obra
+// Accesorios impresos en 3D (llave plana en la ranura + casquillo de tope + tornillo autotaladrante).
+// llave: espesor (= profundidad de la ranura, queda enrasada); llaveAncho; ranuraHolgura por lado; ligamentoMin: EPS mínimo
+// bajo la llave; precompresion: lo que el tornillo comprime el ligamento hasta que el casquillo toca el acero;
+// casquillo: Ø exterior; taladro: Ø del paso del tornillo; brazo: de cada brazo de la escuadra; ancho: largo de la fijación.
+export const ACCESORIOS_POR_DEFECTO = { llave: 3, llaveAncho: 10, ranuraHolgura: 0.3, ligamentoMin: 6, precompresion: 0.5, casquillo: 8, taladro: 4.5,
+  brazo: 70, ancho: 30, separacion: 500, aExtremo: 150, tornilloDiam: 4.2 };
+// Sección (u, v) de la llave y del casquillo, para el SVG y el DXF
+export function seccionLlave(sec) {
+  const rz = sec.ranura; if (!rz) return null;
+  const ac = sec.ac, t = ac.llave, a0 = rz.centro - ac.llaveAncho / 2, a1 = rz.centro + ac.llaveAncho / 2, r = ac.casquillo / 2, rt = ac.taladro / 2;
+  const fondo = rz.lig - ac.precompresion;     // largo del casquillo bajo la llave
+  if (rz.cara === 'exterior') {
+    const u0 = sec.P - t;
+    return { llave: [[u0, a0], [sec.P, a0], [sec.P, a1], [u0, a1]], casquillo: [[u0 - fondo, rz.centro - r], [u0, rz.centro - r], [u0, rz.centro + r], [u0 - fondo, rz.centro + r]],
+      eje: [[sec.P + 2, rz.centro], [sec.D - 6, rz.centro]], taladro: rt };
+  }
+  const v0 = sec.S - t;
+  return { llave: [[a0, v0], [a1, v0], [a1, sec.S], [a0, sec.S]], casquillo: [[rz.centro - r, v0 - fondo], [rz.centro + r, v0 - fondo], [rz.centro + r, v0], [rz.centro - r, v0]],
+    eje: [[rz.centro, sec.S + 2], [rz.centro, sec.H - 6]], taladro: rt };
 }
 
 // Pieza principal de la funda (la que llega a la cara de obra). Las demás son rellenos sueltos (p. ej. bajo una aleta).

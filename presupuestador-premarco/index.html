@@ -57,6 +57,12 @@
         <div class="g2 mt-s">
           <div><label class="l" for="material">Material</label><select id="material"></select></div>
         </div>
+        <div class="g2 mt-s">
+          <div><label class="l" for="caraRanura">Ranura de fijación</label><select id="caraRanura">
+            <option value="auto">Automática</option><option value="exterior">Cara exterior</option><option value="obra">Cara de obra</option><option value="no">Sin ranura</option></select></div>
+          <div><label class="l" for="posRanura">Posición del eje (mm)</label><input id="posRanura" type="number" step="0.5" placeholder="auto"></div>
+        </div>
+        <p class="note" id="ranuraNota"></p>
         <label class="chk mt-s"><input type="checkbox" id="relleno"> Rellenar los huecos abiertos del perfil <small>(piezas sueltas, p. ej. bajo una aleta)</small></label>
       </section>
 
@@ -194,7 +200,7 @@
 <div id="tip" class="tip"></div>
 <div id="toast" class="toast"></div>
 
-<script src="config/tarifas.js?v=0a809ad299"></script>
-<script src="js/app.js?v=cdb3a16422"></script>
+<script src="config/tarifas.js?v=c7d4817c68"></script>
+<script src="js/app.js?v=738f3e8dd2"></script>
 </body>
 </html>
