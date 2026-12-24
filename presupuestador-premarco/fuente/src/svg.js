@@ -41,7 +41,6 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
   if (ll) {
     const [p0, p1] = ll.eje;
     s += `<line x1="${p0[0]}" y1="${Y(p0[1])}" x2="${p1[0]}" y2="${Y(p1[1])}" stroke="#1b5e20" stroke-width="${ll.taladro * 0.8}" stroke-linecap="round" opacity=".55"><title>Tornillo autotaladrante Ø${sec.ac.tornilloDiam} × ${sec.ranura.tornillo} mm</title></line>`;
-    s += `<path d="${camino(ll.casquillo, Y)}" fill="#c98a55" opacity=".9" stroke="#7a4a22" stroke-width="${0.12 * k}"><title>Casquillo de tope (apoya en el acero)</title></path>`;
     s += `<path ${editable ? 'data-drag="ranura" class="arrastre"' : ''} d="${camino(ll.llave, Y)}" fill="#c98a55" stroke="#7a4a22" stroke-width="${0.15 * k}"><title>Llave en cola de milano${editable ? ' · arrastra para mover la ranura' : ''}</title></path>`;
   }
   // cotas

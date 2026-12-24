@@ -27,11 +27,12 @@ node pruebas/e2e.cjs [perfil.dxf]   # Playwright; antes: python3 -m http.server 
     - El brazo en cola de milano entra por el inglete de su pieza.
     - La pieza siguiente se coloca de frente sobre el brazo liso.
     - La retención a tracción la dan las fijaciones de cada pieza.
-- **Accesorios impresos: llave en la ranura + casquillo de tope + tornillo autotaladrante.**
-  - La llave plana queda enrasada en la ranura. Su casquillo (Ø 8) atraviesa el EPS y apoya en el acero.
-  - El tornillo (Ø 4,2) entra por el casquillo en la pared del tubo y aprieta el EPS contra el premarco. Al llegar el casquillo al acero, el EPS queda precomprimido 0,5 mm y no se aplasta más.
-  - **A tracción** (el viento o el peso tiran de la funda hacia fuera): la funda apoya en la llave, que está retenida por el tornillo.
-  - **A compresión**: el EPS apoya en el acero y el casquillo transmite la carga sin aplastar el EPS.
+- **Accesorios impresos: llave en cola de milano + tornillo autotaladrante.**
+  - La llave queda enrasada en la ranura y **no llega al acero**.
+  - El tornillo (Ø 4,2) atraviesa la llave y el EPS y entra en la pared del tubo. Al apretarlo, la llave comprime el EPS contra el premarco con su superficie de apoyo: fondo de la cola × largo, menos el taladro.
+  - **A tracción**: la cola de milano retiene el EPS y el tornillo retiene la llave.
+  - **A compresión**: el EPS apoya directamente en el acero.
+  - **Apriete**: no hay tope, así que el límite lo pone el par. La app da la fuerza que admite cada llave antes de deformar el EPS un 10 % (σ10, `sigma10` en la tarifa, 100 kPa por defecto). Con 11 × 30 mm son ≈ 31 N por fijación y ≈ 75 N por brazo de escuadra. Un autotaladrante apretado a fondo da bastante más: hay que usar atornillador con limitador de par y apretar solo hasta asentar la llave.
   - En dirección longitudinal la sujeción es geométrica: es un cerco cerrado a inglete. Se recomienda adhesivo en los ingletes.
   - Escuadra: dos brazos de llave a inglete, con un tornillo por brazo. Van 4 por hueco, o 2 si tiene 3 lados.
     - Ranura exterior: la escuadra es una L plana que se mete desde fuera con el cerco ya montado.
@@ -39,7 +40,7 @@ node pruebas/e2e.cjs [perfil.dxf]   # Playwright; antes: python3 -m http.server 
   - Fijación: una llave de 30 mm con un tornillo. Va a 150 mm de los extremos y cada ≤ 500 mm.
   - Largo del tornillo = llave + EPS + chapa + 6 mm. Sale en la sección, en el presupuesto y en el DXF (capa EJE_TORNILLO).
   - Se descargan como STL binario en su orientación de impresión. La escuadra de la ranura en obra se imprime de canto.
-  - **El diseño es una propuesta y hay que validarlo con producción**: arranque del tornillo en chapa de 1 mm y presión admisible del EPS bajo la llave (σ10 ≈ 100–150 kPa × 10 × 30 mm ≈ 30–45 N por fijación antes de deformar).
+  - **El diseño es una propuesta y hay que validarlo con producción**: el arranque del tornillo en chapa de 1 mm y el par de apriete que asienta la llave sin aplastar el EPS.
 - **Sección 2D editable.** En la sección se puede arrastrar:
   - el premarco, o el muro con la placa: cambia la posición del premarco respecto al muro;
   - el tirador azul de la cara exterior: cambia P. Salta a 0 o a ≥ 10 mm de recubrimiento;

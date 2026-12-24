@@ -1,5 +1,5 @@
 import { CATALOGO, perfilCatalogo, perfilDeDXF } from './perfil.js';
-import { perfilOrientado, seccion, validarSeccion, seccionLlave, ACCESORIOS_POR_DEFECTO, LIMITES_GEO } from './geometria.js';
+import { perfilOrientado, seccion, validarSeccion, seccionLlave, apriete, ACCESORIOS_POR_DEFECTO, LIMITES_GEO } from './geometria.js';
 import { presupuesto, totalPresupuesto, validar, material } from './precio.js';
 import { svgSeccion, svgPerfilDXF } from './svg.js';
 import { dxfSecciones, aBytes } from './dxf.js';
@@ -221,7 +221,8 @@ function actualizar({ reencuadrar = false } = {}) {
   $('fundaNota').innerHTML = L.po ? `Recubrimiento exterior = profundidad − perfil = <b>${num(cfg.P - L.po.D, 1)} mm</b> (0 o ≥ ${LIM.recExt} mm). Grosor en obra ${LIM.e[0]}–${LIM.e[1]} mm. ${L.sec ? `Sección de EPS ${num(L.sec.area, 0)} mm²${L.sec.funda.length > 1 ? ` en ${L.sec.funda.length} piezas (principal + ${L.sec.funda.length - 1} relleno${L.sec.funda.length > 2 ? 's' : ''})` : ''}.` : ''}` : '';
   const rz = L.sec && L.sec.ranura;
   $('ranuraNota').innerHTML = rz ? `Ranura ${num(rz.ancho, 1)} × ${num(rz.prof, 1)} mm en la cara <b>${rz.cara === 'exterior' ? 'exterior' : 'de obra'}</b>, eje a ${num(rz.centro, 1)} mm `
-    + `(${rz.cara === 'exterior' ? 'desde la carpintería' : 'desde la cara interior'}) · EPS bajo la llave ${num(rz.lig, 1)} mm, precomprimido ${num(AC.precompresion, 1)} mm · tornillo Ø${AC.tornilloDiam} × ${rz.tornillo} mm`
+    + `(${rz.cara === 'exterior' ? 'desde la carpintería' : 'desde la cara interior'}) · EPS bajo la llave ${num(rz.lig, 1)} mm · tornillo Ø${AC.tornilloDiam} × ${rz.tornillo} mm`
+    + (() => { const a = apriete(L.sec.ac); return `<br>Apriete: cada fijación comprime el EPS con ${num(a.areaFij / 100, 1)} cm² y admite ≈ <b>${num(a.fuerzaFij, 0)} N</b> antes de deformarlo un 10 % (σ10 ${a.sigma10} kPa); cada brazo de escuadra, ${num(a.areaEsc / 100, 1)} cm² y ≈ ${num(a.fuerzaEsc, 0)} N. La llave no hace tope en el acero: aprieta con limitador de par y solo hasta asentar la llave.`; })()
     + (rz.avisos.length ? `<br><span style="color:#b3261e">${rz.avisos.map(esc).join('<br>')}</span>` : '')
     : (cfg.caraRanura === 'no' ? 'Sin ranura: escuadras y fijaciones no se pueden colocar (solo para pegar la funda).' : '');
   ['btnStlEsc', 'btnStlFij'].forEach(b => { if ($(b)) $(b).disabled = !rz; });

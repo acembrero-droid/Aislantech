@@ -39,12 +39,13 @@ window.AISLANTECH_TARIFAS = {
 
   // Accesorios impresos (mm). Llave en cola de milano enrasada en la ranura de la funda (colaFondo = anchura en el fondo;
   // si es igual a llaveAncho la ranura es recta). Va en la cara exterior o en la de obra (ver «caraRanura»),
-  // con un casquillo de tope que atraviesa el EPS hasta el acero y un tornillo autotaladrante al tubo del premarco.
+  // La llave no llega al acero: un tornillo autotaladrante la atraviesa, cruza el EPS y entra en el tubo del premarco;
+  // al apretarlo, la llave comprime el EPS con su superficie (fondo de la cola × largo).
   //   llave: espesor = profundidad de la ranura · llaveAncho · ranuraHolgura: por lado · ligamentoMin: EPS mínimo bajo la llave
-  //   precompresion: lo que el tornillo aprieta el EPS hasta que el casquillo toca el acero · casquillo: Ø exterior
+  //   sigma10: compresión del EPS al 10 % (kPa, EN 826; EPS 100 → 100) para la fuerza de apriete admisible por llave
   //   brazo: de cada brazo de la escuadra · ancho: largo de la fijación · separacion / aExtremo: reparto de fijaciones
   //   densidad: g/cm³ del filamento (PETG 1,27; ASA 1,07) para el peso estimado
-  accesorios: { llave: 5, llaveAncho: 8, colaFondo: 11, ranuraHolgura: 0.3, ligamentoMin: 6, precompresion: 0.5, casquillo: 8, taladro: 4.5, tornilloDiam: 4.2,
+  accesorios: { llave: 5, llaveAncho: 8, colaFondo: 11, ranuraHolgura: 0.3, ligamentoMin: 6, taladro: 4.5, sigma10: 100, tornilloDiam: 4.2,
     brazo: 70, ancho: 30, separacion: 500, aExtremo: 150, densidad: 1.27 },
 
   // Límites de fabricación (PROVISIONALES: confirmar con producción)

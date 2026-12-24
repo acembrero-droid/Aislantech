@@ -63,7 +63,7 @@ function dibujar(w, { sec, llave, lineas = [], relleno = true }) {
   const piezas = relleno ? sec.funda : piezaPrincipal(sec.funda);
   for (const poly of piezas) for (const r of poly) w.polilinea('FUNDA_EPS', r.slice(0, -1));
   w.polilinea('PERFIL_ACERO', po.exterior); po.huecos.forEach(h => w.polilinea('PERFIL_ACERO', h));
-  if (llave) { w.polilinea('ACCESORIO_LLAVE', llave.llave); w.polilinea('ACCESORIO_LLAVE', llave.casquillo); w.linea('EJE_TORNILLO', ...llave.eje[0], ...llave.eje[1]); }
+  if (llave) { w.polilinea('ACCESORIO_LLAVE', llave.llave); w.linea('EJE_TORNILLO', ...llave.eje[0], ...llave.eje[1]); }
   const { P, S, D, H, e } = sec;
   w.cota([0, 0], [P, 0], -8, `P ${fmt(P)}`, 'h');
   w.cota([0, 0], [D, 0], -16, `perfil ${fmt(D)}`, 'h');

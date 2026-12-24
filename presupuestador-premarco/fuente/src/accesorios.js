@@ -41,13 +41,13 @@ function aSeccion(sec, a, c) {
   const rz = sec.ranura;
   return rz.cara === 'exterior' ? [sec.P - c, rz.centro + a] : [rz.centro + a, sec.S - c];
 }
-// Llave de largo L con taladros en las posiciones bs y casquillos de tope hasta el acero.
+// Llave de largo L con taladros en las posiciones bs. No llega al acero: el tornillo la aprieta contra el EPS.
 // cola: sección en cola de milano (boca llaveAncho en la cara, colaFondo en el fondo); si no, rectangular de anchura
 // llaveAncho (brazo liso de la escuadra, que entra de frente en la ranura). mitre: inglete en b = 0 (w = −v).
 function llave(sec, ac, L, bs, mitre, map, cola = true) {
   // signo de la transformación local (a, b, c) → (u, v, w): −1 en la cara exterior, +1 en la de obra
   const sl = sec.ranura.cara === 'exterior' ? -1 : 1;
-  const w2 = ac.llaveAncho / 2, t = ac.llave, rt = ac.taladro / 2, rc = ac.casquillo / 2;
+  const w2 = ac.llaveAncho / 2, t = ac.llave, rt = ac.taladro / 2;
   const f2 = cola ? Math.max(ac.colaFondo || ac.llaveAncho, ac.llaveAncho) / 2 : w2;
   const sh = new Shape([new Vector2(-w2, 0), new Vector2(w2, 0), new Vector2(w2, L), new Vector2(-w2, L)]);
   for (const b of bs) { const h = new Path(); h.absarc(0, b, rt, 0, Math.PI * 2, true); sh.holes.push(h); }
@@ -57,13 +57,6 @@ function llave(sec, ac, L, bs, mitre, map, cola = true) {
     const [u, v] = aSeccion(sec, ancho(a, c), c);
     return [u, v, mitre && b < 1e-6 ? -v : b];
   }, sl)];
-  const largo = sec.ranura.lig - ac.precompresion;
-  if (largo > 0.5) for (const b of bs) {
-    const an = new Shape(); an.absarc(0, b, rc, 0, Math.PI * 2, false);
-    const h = new Path(); h.absarc(0, b, rt, 0, Math.PI * 2, true); an.holes.push(h);
-    // el casquillo empieza 0,2 mm dentro de la llave para que el laminador los una
-    geos.push(remapear(new ExtrudeGeometry(an, { depth: largo + 0.2, bevelEnabled: false, curveSegments: 20 }), map, (a, b2, c) => { const [u, v] = aSeccion(sec, a, t - 0.2 + c); return [u, v, b2]; }, sl));
-  }
   return geos;
 }
 // Escuadra: dos brazos a inglete que se encuentran en la esquina; un tornillo por brazo.
@@ -73,16 +66,16 @@ function llave(sec, ac, L, bs, mitre, map, cola = true) {
 // de la boca: la pieza siguiente se coloca de frente sobre él. La retención a tracción la dan las fijaciones en cola de
 // milano de cada pieza; la escuadra alinea la esquina y la ata al acero.
 export function escuadra(sec, ac, mapas) {
-  const L = ac.brazo, bs = [L - Math.max(12, ac.casquillo)];
+  const L = ac.brazo, bs = [L - 12];
   return [...llave(sec, ac, L, bs, true, mapas.a, true), ...llave(sec, ac, L, bs, true, mapas.b, false)];
 }
 // Fijación: llave recta de largo «ancho» con un tornillo en el centro.
 export function fijacion(sec, ac, map) { return llave(sec, ac, ac.ancho, [ac.ancho / 2], false, map); }
 
 // Orientaciones de impresión (cama en z = 0).
-// · Ranura exterior: la escuadra es una L plana; se imprime con la cara vista sobre la cama y los casquillos hacia arriba.
+// · Ranura exterior: la escuadra es una L plana; se imprime con la cara vista sobre la cama.
 // · Ranura en obra: la escuadra es un ángulo que dobla la arista de obra; se imprime de canto (la L en el plano de la cama,
-//   10 mm de alto), así las capas siguen los dos brazos y la esquina no trabaja entre capas. Los casquillos quedan horizontales.
+//   10 mm de alto), así las capas siguen los dos brazos y la esquina no trabaja entre capas.
 const ESQ = { a: (u, v, w) => [w, v, u], b: (u, v, w) => [-v, -w, u] };   // dintel a lo largo de +x, jamba a lo largo de −y
 export function escuadraImpresion(sec, ac = sec.ac || ACCESORIOS_POR_DEFECTO) {
   const z0 = sec.ranura.centro - Math.max(ac.colaFondo || ac.llaveAncho, ac.llaveAncho) / 2;
