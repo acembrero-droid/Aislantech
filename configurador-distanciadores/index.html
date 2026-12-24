@@ -58,14 +58,17 @@
     </section>
 
     <section class="card">
-      <h2>Barra</h2>
-      <div class="row"><label for="barL">Longitud de barra (mm)</label><input id="barL" type="number" min="100" max="8000" step="1" value="1200"></div>
-      <div class="row"><label for="barMode">Reparto</label>
-        <select id="barMode"><option value="auto">Uniforme</option><option value="lista">Posiciones a mano</option></select></div>
-      <div class="row auto"><label for="barN">Distanciadores por barra</label><input id="barN" type="number" min="1" max="60" step="1" value="4"></div>
-      <div class="row auto"><label for="barE">Distancia a extremos (mm)</label><input id="barE" type="number" min="0" max="2000" step="1" value="150"></div>
-      <div class="row lista" hidden><label for="barList">Posiciones (mm, separadas por coma)</label><input id="barList" type="text" value="150, 600, 1050"></div>
-      <div class="row"><label for="barras">Nº de barras iguales</label><input id="barras" type="number" min="1" max="999" step="1" value="1"></div>
+      <h2>Cantidad</h2>
+      <div class="row"><label for="pack">Pack</label>
+        <select id="pack">
+          <option value="ventana">Ventana · 8 uds</option>
+          <option value="balconera">Balconera · 12 uds</option>
+          <option value="p25">25 uds</option>
+          <option value="p50">50 uds</option>
+          <option value="p100">100 uds</option>
+          <option value="p200">200 uds</option>
+        </select></div>
+      <div class="row"><label for="packs">Nº de packs</label><input id="packs" type="number" min="1" max="999" step="1" value="1"></div>
     </section>
   </aside>
 
@@ -126,8 +129,8 @@
     <section id="pedido" class="card order">
       <h2>Pedido</h2>
       <div class="price">
-        <div><span class="big" id="unitPrice">–</span><span class="muted">por distanciador</span></div>
-        <div><span class="big" id="qty">–</span><span class="muted">piezas (posiciones × barras)</span></div>
+        <div><span class="big" id="unitPrice">–</span><span class="muted" id="unitInfo">por distanciador</span></div>
+        <div><span class="big" id="qty">–</span><span class="muted">piezas (uds del pack × packs)</span></div>
         <div><span class="big accent" id="linePrice">–</span><span class="muted">esta configuración</span></div>
       </div>
       <p class="warn" id="tarifaMsg" hidden></p>
@@ -135,7 +138,7 @@
       <div class="scroll"><table id="cart" class="stack"><thead><tr><th>Configuración</th><th>Piezas</th><th>Importe</th><th></th></tr></thead><tbody></tbody></table></div>
       <dl class="totals">
         <dt>Subtotal</dt><dd id="tSub">0,00 €</dd>
-        <dt>Portes</dt><dd id="tPortes">0,00 €</dd>
+        <dt>Portes (por pedido)</dt><dd id="tPortes">0,00 €</dd>
         <dt>Base imponible</dt><dd id="tBase">0,00 €</dd>
         <dt>IVA (21 %)</dt><dd id="tIva">0,00 €</dd>
       </dl>
@@ -145,8 +148,6 @@
       <div class="row"><label for="c_nombre">Nombre o empresa *</label><input id="c_nombre" autocomplete="name" maxlength="120"></div>
       <div class="row"><label for="c_email">Email *</label><input id="c_email" type="email" autocomplete="email" maxlength="200" placeholder="nombre@empresa.com"></div>
       <div class="row"><label for="c_telefono">Teléfono *</label><input id="c_telefono" type="tel" autocomplete="tel" maxlength="40"></div>
-      <div class="row"><label for="entrega">Entrega</label>
-        <select id="entrega"><option value="envio">Envío a España peninsular</option><option value="taller">Recogida en taller (sin portes)</option></select></div>
       <div class="row envio"><label for="c_direccion">Dirección de entrega *</label><input id="c_direccion" autocomplete="street-address" maxlength="280"></div>
       <div class="row envio"><label for="c_cp">Código postal *</label><input id="c_cp" inputmode="numeric" autocomplete="postal-code" maxlength="5" pattern="[0-9]{5}"></div>
       <div class="row"><label for="c_facturacion">Datos de facturación (opcional)</label><input id="c_facturacion" maxlength="200" placeholder="Razón social, NIF y dirección si son distintos"></div>

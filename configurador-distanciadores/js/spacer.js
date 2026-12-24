@@ -15,7 +15,7 @@
 //   husillo    s ∈ [plateT + reg − husL, plateT + reg]
 //   acceso     desde el lado interior hasta el husillo (llave y tornillo)
 
-import { volumenDistCm3, posicionesDist, limitarBarraDist, limitarParamsDist } from './precio.js';
+import { volumenDistCm3, limitarParamsDist } from './precio.js';
 
 export const ALLEN = 10; // llave del husillo (hexágono interior 10,2 entre caras)
 // Rosca que tiene que quedar siempre enganchada en el casquillo (2 hilos de paso 2), confirmado por el fabricante.
@@ -252,9 +252,8 @@ function pip(pt, P) {
   return c;
 }
 
-// Volumen y posiciones: una sola fórmula, la de precio.js (la misma que usa el Worker para cobrar)
+// Volumen: una sola fórmula, la de precio.js (la misma que usa el Worker para cobrar)
 export const volumeCm3 = (p) => volumenDistCm3(p);
-export const positions = (bar) => posicionesDist(limitarBarraDist(bar));
 
 // Posición inicial: placa apoyada en la cara exterior del marco (la opuesta a la hoja/vidrio),
 // eje perpendicular a esa cara, donde la cara es plana en todo el ancho de la placa y el

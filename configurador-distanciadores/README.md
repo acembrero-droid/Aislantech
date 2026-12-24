@@ -5,8 +5,8 @@ Web app para que el cliente:
 1. Suba el **DXF de la sección** de su perfil. La app descarta lo superfluo (vidrio, juntas, cotas, auxiliares…) y propone el **marco**.
 2. Configure el **distanciador paramétrico**: casquillo (Ø y altura), placa (largo, ancho y grosor), husillo (Ø, largo, regulación y carrera), tornillo a obra, holgura y taladro de acceso.
 3. Lo **coloque y gire** en la sección. Lo ve en 2D y en 3D con el **corte booleano** real sobre un tramo de perfil.
-4. Descargue el **plano de mecanizado** (DXF R12 + SVG): sección con taladros, alzado de las dos caras de la barra con las posiciones, y tabla de taladros.
-5. Añada piezas al **carrito** y pague con tarjeta por **Redsys**, con el mismo Worker que el presupuestador de EPS (`aislantech-payment`).
+4. Descargue el **plano de mecanizado** (DXF R12 + SVG): sección con taladros, detalle de las dos caras del perfil con un distanciador, y tabla de taladros.
+5. Elija **pack** (ventana 8 uds, balconera 12, 25, 50, 100 o 200) y número de packs, añada al **carrito** y pague con tarjeta por **Redsys**, con el mismo Worker que el presupuestador de EPS (`aislantech-payment`).
 
 ## Dónde vive
 
@@ -21,7 +21,8 @@ En local (o dentro de Claude) el Worker no responde por CORS: se ven precios ori
 ## Pago (Redsys)
 
 1. La web lee la tarifa de `GET /api/precios-distanciadores`. Se edita en `/admin/distanciadores` del Worker (contraseña `ADMIN_PASSWORD_DISTANCIADORES`, o `ADMIN_PASSWORD` si no existe).
-2. Al pagar envía a `POST /api/order-distanciadores`: líneas (parámetros, reparto en barra, colocación), datos del cliente, entrega (`envio` o `taller`), totales y **un plano DXF por línea** (el que se fabricará).
+   Precio: gramos = volumen × densidad (1,25 g/cm³, PLA/PETG impreso macizo); por pieza = gramos × 0,25 €/g; portes 5,50 € por pedido; IVA 21 % encima.
+2. Al pagar envía a `POST /api/order-distanciadores`: líneas (parámetros, pack, colocación), datos del cliente, entrega (siempre `envio`), totales y **un plano DXF por línea** (el que se fabricará).
 3. El Worker **recalcula** cantidades e importes solo con los parámetros y la tarifa guardada, rechaza con 409 cualquier diferencia de más de medio céntimo, guarda el pedido en KV y los planos en R2 (`pendientes/`) y devuelve el formulario firmado de Redsys, que la web envía.
 4. Redsys avisa a `/api/notify`: el pedido pasa a pagado, los planos van a `pedidos/` y salen los dos emails (cliente con condiciones en PDF; taller con los planos adjuntos y todos los parámetros).
 
@@ -70,5 +71,5 @@ El precio cambia con el perfil, porque el husillo es más o menos largo. El Work
 - **Precisión.** Los arcos se discretizan con un error de cuerda de 0,004 mm, y los extremos de líneas a menos de 0,02 mm se consideran unidos.
 - **Pieza simplificada.** El casquillo, la placa y el husillo se dibujan sin rosca, hexágono, chaflanes ni texto grabado. Para el corte no influye; para la imagen, sí.
 - El plano es 1:1 en mm. Revísalo antes de mecanizar.
-- **El plano lo genera el navegador.** El Worker comprueba el precio (parámetros + reparto), pero no puede comprobar que el DXF enviado corresponda a esos parámetros. El email del taller incluye todos los parámetros y la colocación para cotejarlo.
-- **Volumen aproximado.** El precio usa el volumen de casquillo + placa + husillo sin roscas, chaflanes ni taladros de la placa. Con las medidas del STEP da 8,62 cm³, frente a 8,30 cm³ reales (+4 %).
+- **El plano lo genera el navegador.** El Worker comprueba el precio (parámetros + pack), pero no puede comprobar que el DXF enviado corresponda a esos parámetros. El email del taller incluye todos los parámetros y la colocación para cotejarlo.
+- **Volumen aproximado.** El precio usa el volumen de casquillo + placa + husillo sin roscas, chaflanes ni taladros de la placa. Con las medidas del STEP da 8,62 cm³, frente a 8,30 cm³ reales (+4 %). El peso se calcula como pieza maciza: si se imprime con relleno parcial, la pieza real pesa menos que lo que se cobra; se ajusta bajando la densidad en el panel.

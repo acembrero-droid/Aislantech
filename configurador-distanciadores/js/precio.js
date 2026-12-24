@@ -30,32 +30,18 @@ function limitarParamsDist(p) {
   return q;
 }
 
-function limitarBarraDist(b) {
-  b = b || {};
-  return {
-    L: entreDist(b.L, 100, 8000),
-    mode: b.mode === 'lista' ? 'lista' : 'auto',
-    n: Math.round(entreDist(b.n, 1, 60)),
-    e: entreDist(b.e, 0, 2000),
-    lista: String(b.lista || '').slice(0, 2000),
-    barras: Math.round(entreDist(b.barras, 1, 999)),
-  };
-}
-
-// Posiciones de los distanciadores a lo largo de una barra (mm desde un extremo)
-function posicionesDist(bar) {
-  if (bar.mode === 'lista') {
-    return String(bar.lista || '')
-      .split(/[;,\s]+/)
-      .filter((t) => t !== '')
-      .map(Number)
-      .filter((v) => Number.isFinite(v) && v >= 0 && v <= bar.L)
-      .sort((a, b) => a - b);
-  }
-  const n = Math.max(1, Math.round(bar.n));
-  if (n === 1) return [bar.L / 2];
-  const a = bar.e, b = bar.L - bar.e;
-  return Array.from({ length: n }, (_, i) => a + ((b - a) * i) / (n - 1));
+// Se vende por packs. El cliente elige el pack y cuántos.
+const PACKS_DIST = {
+  ventana: { uds: 8, texto: 'Pack ventana' },
+  balconera: { uds: 12, texto: 'Pack balconera' },
+  p25: { uds: 25, texto: 'Pack 25' },
+  p50: { uds: 50, texto: 'Pack 50' },
+  p100: { uds: 100, texto: 'Pack 100' },
+  p200: { uds: 200, texto: 'Pack 200' },
+};
+function limitarPackDist(k) {
+  k = k || {};
+  return { pack: Object.prototype.hasOwnProperty.call(PACKS_DIST, k.pack) ? k.pack : 'ventana', packs: Math.round(entreDist(k.packs, 1, 999)) };
 }
 
 // Volumen aproximado de un distanciador (cm³): casquillo con placa + husillo.
@@ -71,18 +57,22 @@ function volumenDistCm3(p) {
   return (casquillo + husillo) / 1000;
 }
 
-function precioUnitarioDist(volCm3, t) {
-  return red2Dist(Math.max(t.minimoPorPieza, t.fijoPorPieza + volCm3 * t.porCm3));
+// Peso de una pieza (g) = volumen × densidad del material (tarifa)
+const gramosDist = (volCm3, t) => volCm3 * t.densidad;
+function precioUnitarioDist(gramos, t) {
+  return red2Dist(gramos * t.porGramo);
 }
 
-// Una línea del pedido = una configuración (parámetros + reparto en barra). Importes sin IVA.
-function lineaDist(params, barra, t) {
-  const p = limitarParamsDist(params), bar = limitarBarraDist(barra);
-  const cantidad = posicionesDist(bar).length * bar.barras;
+// Una línea del pedido = una configuración (parámetros + pack). Importes sin IVA.
+// Los portes (t.portesPedido) se cobran una vez por pedido, en totalesDist.
+function lineaDist(params, pedido, t) {
+  const p = limitarParamsDist(params), k = limitarPackDist(pedido);
+  const cantidad = PACKS_DIST[k.pack].uds * k.packs;
   if (cantidad < 1 || cantidad > MAX_PIEZAS_LINEA_DIST) return { error: 'cantidad de piezas no válida' };
   const volumen = volumenDistCm3(p);
-  const precioUnitario = precioUnitarioDist(volumen, t);
-  return { params: p, bar, cantidad, volumen, precioUnitario, subtotal: red2Dist(precioUnitario * cantidad + t.preparacionPorConfig) };
+  const gramos = gramosDist(volumen, t);
+  const precioUnitario = precioUnitarioDist(gramos, t);
+  return { params: p, pack: k, cantidad, volumen, gramos, precioUnitario, subtotal: red2Dist(precioUnitario * cantidad) };
 }
 // ===================== FIN BLOQUE DISTANCIADORES =====================
 
@@ -95,4 +85,4 @@ export function totalesDist(subtotales, portes) {
   return { subtotal, portes, baseImponible, iva, total: red2Dist(baseImponible + iva) };
 }
 
-export { RANGOS_DIST, limitarParamsDist, limitarBarraDist, posicionesDist, volumenDistCm3, precioUnitarioDist, lineaDist, red2Dist };
+export { RANGOS_DIST, PACKS_DIST, limitarParamsDist, limitarPackDist, volumenDistCm3, gramosDist, precioUnitarioDist, lineaDist, red2Dist };

@@ -40,19 +40,19 @@ const call = async (path, init = {}) => W.fetch(new Request('https://pagos.aisla
 
 // 3) Tarifa pública y panel
 const tar = await (await call('/api/precios-distanciadores')).json();
-ok(tar.origen === 'por defecto' && tar.portesEnvio === 9, 'tarifa por defecto');
+ok(tar.origen === 'por defecto' && tar.porGramo === 0.25 && tar.densidad === 1.25 && tar.portesPedido === 5.5, 'tarifa por defecto');
 ok((await (await call('/admin/distanciadores')).text()).includes('Precios de distanciadores'), 'panel /admin/distanciadores');
 
 // 4) Pedido construido como lo hace la web
 const lineas = [
-  { id: 'La1', params: S.defaults(), bar: { L: 1200, mode: 'auto', n: 4, e: 150, lista: '', barras: 3 }, place: { x: 82.3, y: 94.6, ang: 90 } },
-  { id: 'Lb2', params: { ...S.defaults(), tubeD: 26, tubeL: 30, husL: 34, regMax: 60, reg: 50 }, bar: { L: 2000, mode: 'lista', lista: '100, 900,1900,', barras: 2 }, place: { x: 10, y: 5, ang: 0 } },
+  { id: 'La1', params: S.defaults(), pack: { pack: 'balconera', packs: 3 }, place: { x: 82.3, y: 94.6, ang: 90 } },
+  { id: 'Lb2', params: { ...S.defaults(), tubeD: 26, tubeL: 30, husL: 34, regMax: 60, reg: 50 }, pack: { pack: 'p25', packs: 2 }, place: { x: 10, y: 5, ang: 0 } },
 ];
 function pedido({ entrega = 'envio', tocar = {}, sinPlano = false } = {}) {
-  const ls = lineas.map((x) => ({ x, l: P.lineaDist(x.params, x.bar, tar) }));
-  const t = P.totalesDist(ls.map(({ l }) => l.subtotal), entrega === 'taller' ? 0 : tar.portesEnvio);
+  const ls = lineas.map((x) => ({ x, l: P.lineaDist(x.params, x.pack, tar) }));
+  const t = P.totalesDist(ls.map(({ l }) => l.subtotal), tar.portesPedido);
   const fd = new FormData();
-  fd.append('items', JSON.stringify(ls.map(({ x, l }) => ({ id: x.id, descripcion: 'Distanciador ' + x.id, perfil: 'cor60.dxf', params: x.params, bar: x.bar, place: x.place, cantidad: l.cantidad, subtotal: l.subtotal.toFixed(2), ...(tocar[x.id] || {}) }))));
+  fd.append('items', JSON.stringify(ls.map(({ x, l }) => ({ id: x.id, descripcion: 'Distanciador ' + x.id, perfil: 'cor60.dxf', params: x.params, pack: x.pack, place: x.place, cantidad: l.cantidad, subtotal: l.subtotal.toFixed(2), ...(tocar[x.id] || {}) }))));
   fd.append('cliente', JSON.stringify({ nombre: 'Cliente Prueba', email: 'cliente@example.com', telefono: '600000000', direccion: entrega === 'taller' ? '' : 'Calle 1, 08001', codigoPostal: entrega === 'taller' ? '' : '08001', aceptaCondiciones: true, versionCondiciones: '2026-12b', fechaAceptacion: new Date().toISOString() }));
   fd.append('entrega', entrega);
   for (const k of ['subtotal', 'portes', 'baseImponible', 'iva', 'total']) fd.append(k, (tocar[k] ?? t[k]).toFixed(2));
@@ -60,7 +60,10 @@ function pedido({ entrega = 'envio', tocar = {}, sinPlano = false } = {}) {
   return { fd, t, ls };
 }
 const { fd, t, ls } = pedido();
-ok(ls[0].l.cantidad === 12 && ls[1].l.cantidad === 6, 'cantidades: 4×3 y lista de 3 (coma final ignorada)×2');
+ok(ls[0].l.cantidad === 36 && ls[1].l.cantidad === 50, 'cantidades: balconera (12) × 3 y pack 25 × 2');
+ok(Math.abs(ls[0].l.gramos - P.volumenDistCm3(ls[0].l.params) * 1.25) < 1e-9 && ls[0].l.precioUnitario === Math.round(ls[0].l.gramos * 0.25 * 100) / 100, 'precio unitario = gramos × 0,25 €/g');
+ok(t.portes === 5.5 && ls[0].l.subtotal === Math.round(ls[0].l.precioUnitario * 36 * 100) / 100, 'línea = unitario × piezas; portes 5,5 € por pedido');
+ok(P.lineaDist(S.defaults(), { pack: 'xx', packs: 0 }, tar).cantidad === 8, 'pack desconocido → ventana (8 uds), mínimo 1 pack');
 ok(ls[1].l.params.reg === ls[1].l.params.regMax && ls[1].l.params.regMax === 30, 'regulación limitada a la carrera (y la carrera al largo del husillo − 4)');
 const r = await call('/api/order-distanciadores', { method: 'POST', body: fd });
 const html = await r.text();
@@ -79,7 +82,7 @@ ok(await st({ tocar: { La1: { cantidad: 999 } } }) === 409, 'cantidad manipulada
 ok(await st({ tocar: { total: 1 } }) === 409, 'total manipulado → 409');
 ok(await st({ sinPlano: true }) === 400, 'falta un plano → 400');
 ok(await st({ entrega: 'envio2m' }) === 400, 'entrega de EPS → 400');
-ok(await st({ entrega: 'taller' }) === 200, 'recogida en taller sin portes → 200');
+ok(await st({ entrega: 'taller' }) === 400, 'recogida en taller ya no existe → 400');
 
 // 6) Notificación de Redsys firmada → pagado, planos a pedidos/, emails
 const deriv = (oid) => {
@@ -99,7 +102,7 @@ const pag = JSON.parse(kv.get(orderId));
 ok(pag.status === 'paid' && pag.emails.cliente === 'enviado' && pag.emails.interno === 'enviado', 'pedido pagado y emails enviados');
 ok(r2.has(`pedidos/${orderId}/La1_mecanizado_cor60.dxf`) && !r2.has(`pendientes/${orderId}/La1_mecanizado_cor60.dxf`), 'planos movidos a pedidos/');
 const [mc, mi] = mails;
-ok(mc.to[0] === 'cliente@example.com' && mc.html.includes('Distanciadores') && !mc.html.includes('EPS grafitado') && mc.html.includes('placa 40 × 15,4 × 7,5'), 'email al cliente de distanciadores');
+ok(mc.to[0] === 'cliente@example.com' && mc.html.includes('Distanciadores') && !mc.html.includes('EPS grafitado') && mc.html.includes('placa 40 × 15,4 × 7,5') && mc.html.includes('Pack balconera (12 uds) × 3') && !mc.html.includes('preparación'), 'email al cliente de distanciadores');
 ok(mi.subject.includes('DISTANCIADORES') && mi.attachments.length === 2 && mi.html.includes('Planos de mecanizado'), 'email interno con los 2 planos adjuntos');
 
 console.log = log; console.error = err;
