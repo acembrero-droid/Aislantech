@@ -5,28 +5,44 @@ import { anillo } from './perfil.js';
 const n = v => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1).replace('.', ','));
 const camino = (r, Y) => 'M' + r.map(([x, y]) => `${x.toFixed(3)},${Y(y).toFixed(3)}`).join('L') + 'Z';
 
-// sec: seccion(); po: perfil orientado; opciones: { accesorios, relleno, mini }
-export function svgSeccion(sec, { accesorios = null, relleno = true, mini = false } = {}) {
+// sec: seccion(); opciones: { accesorios, relleno, mini, muro, editable }
+// muro: { espesor, retranqueo, pylCapas, pylEspesor }: dibuja el muro en su posición y la placa de yeso delante.
+// editable: añade tiradores (data-drag) para mover el premarco, la placa, las caras de la funda y la cola de milano.
+// El SVG está en mm: x = u, y = Ht − v (ver Y). app.js convierte el arrastre con getScreenCTM().
+export function svgSeccion(sec, { accesorios = null, relleno = true, mini = false, muro = null, editable = false } = {}) {
   const { P, S, D, H, e } = sec, po = sec.perfil;
   const ac = 0;
-  const W = P + ac, Ht = S + ac, k = Math.max(W, Ht) / 100;          // k: escala de textos y márgenes
+  const off = muro ? Number(muro.retranqueo) || 0 : 0, tp = muro ? (Number(muro.pylCapas) || 0) * (Number(muro.pylEspesor) || 0) : 0;
+  const xw = -off, xi = xw - tp, xe = muro ? muro.espesor - off : P;
+  const W = P + ac, k = Math.max(W, S) / 100;          // k: escala de textos y márgenes
+  const hObra = muro ? 26 * k : 0;                     // franja de muro dibujada sobre la cara de obra
+  const Ht = S + ac + hObra;
   const m = 14 * k, mx = 30 * k;
-  const vb = [-mx, -m - 6 * k, W + 2 * mx, Ht + 2 * m + 18 * k];
+  const xmin = Math.min(-mx, xi - 10 * k), xmax = Math.max(W + mx, muro ? Math.min(xe, W + 3 * mx) + 4 * k : 0);
+  const vb = [xmin, -m - 6 * k, xmax - xmin, Ht + 2 * m + 18 * k];
   const Y = y => Ht - y;
-  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.map(v => v.toFixed(2)).join(' ')}" class="svg-seccion svg-funda" role="img" aria-label="Sección de la funda">`;
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.map(v => v.toFixed(2)).join(' ')}" class="svg-seccion svg-funda${editable ? ' editable' : ''}" role="img" aria-label="Sección de la funda" data-ht="${Ht}">`;
   s += `<defs><pattern id="tramaObra" width="${3 * k}" height="${3 * k}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="${3 * k}" stroke="#c8b49c" stroke-width="${0.6 * k}"/></pattern></defs>`;
-  // obra (indicativa) y carpintería
-  s += `<rect x="${-mx * 0.6}" y="${Y(Ht) - m}" width="${W + mx * 1.2}" height="${m - 2 * k}" fill="url(#tramaObra)"><title>Obra (muro)</title></rect>`;
+  // obra y carpintería
+  if (muro) {
+    const x1 = Math.min(xe, xmax - 2 * k);
+    s += `<g ${editable ? 'data-drag="muro" class="arrastre"' : ''}><rect x="${xw}" y="${Y(S + hObra)}" width="${x1 - xw}" height="${hObra}" fill="url(#tramaObra)" stroke="#a38b6d" stroke-width="${0.2 * k}"><title>Muro (${muro.espesor} mm)${editable ? ' · arrastra para mover el premarco respecto al muro' : ''}</title></rect>`;
+    if (tp > 0) s += `<rect x="${xi}" y="${Y(S + hObra)}" width="${tp}" height="${hObra}" fill="#f3efe6" stroke="#9e9e9e" stroke-width="${0.2 * k}"><title>Placa de yeso ${muro.pylCapas} × ${String(muro.pylEspesor).replace('.', ',')} mm${editable ? ' · arrastra para moverla con el muro' : ''}</title></rect>`
+      + (muro.pylCapas > 1 ? `<line x1="${xi + tp / 2}" y1="${Y(S + hObra)}" x2="${xi + tp / 2}" y2="${Y(S)}" stroke="#9e9e9e" stroke-width="${0.12 * k}"/>` : '');
+    s += '</g>';
+  } else s += `<rect x="${-mx * 0.6}" y="${Y(Ht) - m}" width="${W + mx * 1.2}" height="${m - 2 * k}" fill="url(#tramaObra)"><title>Obra (muro)</title></rect>`;
   s += `<rect x="0" y="${Y(0) + 1.5 * k}" width="${Math.min(P, D) * 0.9}" height="${5 * k}" fill="#9aa0a6" opacity=".45"><title>Carpintería (apoya en esta cara)</title></rect>`;
   const piezas = relleno ? sec.funda : principal(sec.funda);
   for (const poly of piezas) s += `<path d="${poly.map(r => camino(r.slice(0, -1), Y)).join('')}" fill="#e4e7ea" fill-rule="evenodd" stroke="#333" stroke-width="${0.25 * k}"><title>Funda de EPS</title></path>`;
-  s += `<path d="${[po.exterior, ...po.huecos].map(r => camino(r, Y)).join('')}" fill="#6f7b86" fill-rule="evenodd" stroke="#222" stroke-width="${0.15 * k}"><title>Premarco de acero</title></path>`;
+  s += `<path ${editable ? 'data-drag="premarco" class="arrastre"' : ''} d="${[po.exterior, ...po.huecos].map(r => camino(r, Y)).join('')}" fill="#6f7b86" fill-rule="evenodd" stroke="#222" stroke-width="${0.15 * k}"><title>Premarco de acero${editable ? ' · arrastra para moverlo respecto al muro' : ''}</title></path>`;
+  // zona de agarre del premarco (también sobre sus cámaras)
+  if (editable) s += `<rect data-drag="premarco" class="arrastre" x="0" y="${Y(H)}" width="${D}" height="${H}" fill="transparent" pointer-events="all"><title>Premarco de acero · arrastra para moverlo respecto al muro</title></rect>`;
   const ll = accesorios ? seccionLlave(sec) : null;
   if (ll) {
     const [p0, p1] = ll.eje;
     s += `<line x1="${p0[0]}" y1="${Y(p0[1])}" x2="${p1[0]}" y2="${Y(p1[1])}" stroke="#1b5e20" stroke-width="${ll.taladro * 0.8}" stroke-linecap="round" opacity=".55"><title>Tornillo autotaladrante Ø${sec.ac.tornilloDiam} × ${sec.ranura.tornillo} mm</title></line>`;
     s += `<path d="${camino(ll.casquillo, Y)}" fill="#c98a55" opacity=".9" stroke="#7a4a22" stroke-width="${0.12 * k}"><title>Casquillo de tope (apoya en el acero)</title></path>`;
-    s += `<path d="${camino(ll.llave, Y)}" fill="#c98a55" stroke="#7a4a22" stroke-width="${0.15 * k}"><title>Llave de la escuadra / fijación, enrasada en la ranura</title></path>`;
+    s += `<path ${editable ? 'data-drag="ranura" class="arrastre"' : ''} d="${camino(ll.llave, Y)}" fill="#c98a55" stroke="#7a4a22" stroke-width="${0.15 * k}"><title>Llave en cola de milano${editable ? ' · arrastra para mover la ranura' : ''}</title></path>`;
   }
   // cotas
   const t = 3.2 * k, tic = 1.6 * k;
@@ -35,7 +51,7 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
   if (!mini) {
     s += cotaH(0, P, Y(0) + 11 * k, 'P ' + n(P));
     s += cotaH(0, D, Y(0) + 17 * k, 'perfil ' + n(D));
-    if (sec.ext > 0) s += cotaH(D, P, Y(S) - 3 * k - ac, n(sec.ext));
+    if (sec.ext > 0) s += cotaH(D, P, Y(0) + 17 * k, n(sec.ext));
     s += cotaV(Y(S), Y(0), W + 6 * k, n(S));
     s += cotaV(Y(S), Y(H), -6 * k, 'e ' + n(e));
     s += cotaV(Y(H), Y(0), -6 * k, n(H));
@@ -44,9 +60,19 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
       ? cotaV(Y(rz.centro + rz.ancho / 2), Y(rz.centro - rz.ancho / 2), W + 14 * k, n(rz.ancho) + '×' + n(rz.prof))
       : cotaH(rz.centro - rz.ancho / 2, rz.centro + rz.ancho / 2, Y(S) - 8 * k, 'ranura ' + n(rz.ancho) + '×' + n(rz.prof));
   }
-  s += `<text x="${-mx + 2 * k}" y="${Y(S / 2)}" class="t-lado int" style="font-size:${3.4 * k}px" transform="rotate(-90 ${-mx + 4 * k} ${Y(S / 2)})" text-anchor="middle">INTERIOR</text>`;
-  s += `<text x="${W + mx - 2 * k}" y="${Y(S / 2)}" class="t-lado ext" style="font-size:${3.4 * k}px" transform="rotate(90 ${W + mx - 4 * k} ${Y(S / 2)})" text-anchor="middle">EXTERIOR</text>`;
-  s += `<text x="${W / 2}" y="${Y(Ht) - m - 1.5 * k}" style="font-size:${3 * k}px" text-anchor="middle" fill="#8d6e63">OBRA</text>`;
+  if (editable) {
+    // tiradores de las caras de la funda: exterior (P) y de obra (e)
+    const tir = (x, y, w, h, tipo, txt) => `<rect data-drag="${tipo}" class="arrastre tirador" x="${x}" y="${y}" width="${w}" height="${h}" rx="${0.8 * k}" fill="#1976d2" opacity=".55"><title>${txt}</title></rect>`;
+    s += tir(P - 0.9 * k, Y(S * 0.62), 1.8 * k, S * 0.24, 'P', 'Arrastra para cambiar la profundidad P');
+    s += tir(P * 0.62, Y(S) - 0.9 * k, P * 0.24, 1.8 * k, 'e', 'Arrastra para cambiar el grosor en la cara de obra e');
+  }
+  if (muro && !mini && Math.abs(off) > 0.05) {
+    const yc = Y(S) + 4 * k;
+    s += `<g class="cota"><line x1="${xw}" y1="${yc}" x2="0" y2="${yc}"/><text x="${Math.min(xw, 0) - 1 * k}" y="${yc + t / 3}" text-anchor="end" style="font-size:${t}px">${off > 0 ? '+' : '−'}${n(Math.abs(off))}</text></g>`;
+  }
+  s += `<text x="${xmin + 4 * k}" y="${Y(S / 2)}" class="t-lado int" style="font-size:${3.4 * k}px" transform="rotate(-90 ${xmin + 6 * k} ${Y(S / 2)})" text-anchor="middle">INTERIOR</text>`;
+  s += `<text x="${xmax - 4 * k}" y="${Y(S / 2)}" class="t-lado ext" style="font-size:${3.4 * k}px" transform="rotate(90 ${xmax - 6 * k} ${Y(S / 2)})" text-anchor="middle">EXTERIOR</text>`;
+  s += `<text x="${muro ? (xw + Math.min(xe, xmax)) / 2 : W / 2}" y="${Y(Ht) - (muro ? 1.5 * k : m + 1.5 * k)}" style="font-size:${3 * k}px" text-anchor="middle" fill="#8d6e63">${muro ? 'MURO' : 'OBRA'}</text>`;
   s += `<text x="${Math.min(P, D) * 0.45}" y="${Y(0) + 5.4 * k}" style="font-size:${2.6 * k}px" text-anchor="middle" fill="#555">carpintería</text>`;
   return s + '</svg>';
 }

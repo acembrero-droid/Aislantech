@@ -40,6 +40,13 @@ node pruebas/e2e.cjs [perfil.dxf]   # Playwright; antes: python3 -m http.server 
   - Largo del tornillo = llave + EPS + chapa + 6 mm. Sale en la sección, en el presupuesto y en el DXF (capa EJE_TORNILLO).
   - Se descargan como STL binario en su orientación de impresión. La escuadra de la ranura en obra se imprime de canto.
   - **El diseño es una propuesta y hay que validarlo con producción**: arranque del tornillo en chapa de 1 mm y presión admisible del EPS bajo la llave (σ10 ≈ 100–150 kPa × 10 × 30 mm ≈ 30–45 N por fijación antes de deformar).
+- **Sección 2D editable.** En la sección se puede arrastrar:
+  - el premarco, o el muro con la placa: cambia la posición del premarco respecto al muro;
+  - el tirador azul de la cara exterior: cambia P. Salta a 0 o a ≥ 10 mm de recubrimiento;
+  - el tirador de la cara de obra: cambia e (10–80 mm);
+  - la llave: mueve la ranura.
+  La funda se redibuja al momento y los campos del formulario se actualizan.
+- **Cola de milano a medida** (por línea): boca 5–20 mm, profundidad 3–10 mm y fondo ≥ boca, con un flanco de 30° como máximo para que el labio de EPS no quede demasiado fino. Vacío = valores de la tarifa (8 / 11 / 5). Cambia la ranura, la sección, los STL, el peso y el tornillo.
 - **Posición y acabado interior** (tarjeta 4, común a todas las líneas).
   - Posición de la cara interior del premarco respecto a la cara interior del muro en bruto: positiva hacia el exterior (deja mocheta) y negativa si sobresale hacia el interior.
   - Placa de yeso delante: 1 o 2 placas de 12,5 o 15 mm, con λ 0,25. Va sobre la cara interior del muro y entra en el térmico, en U_muro y en el 3D.

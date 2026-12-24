@@ -6,7 +6,7 @@
 <title>Funda de EPS para premarco · Presupuesto 3D · AISLANTECH</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilo.css?v=9860821a75">
+<link rel="stylesheet" href="css/estilo.css?v=1c9fa4ee6c">
 </head>
 <body>
 <div class="wrap">
@@ -62,6 +62,12 @@
             <option value="auto">Automática</option><option value="exterior">Cara exterior</option><option value="obra">Cara de obra</option><option value="no">Sin ranura</option></select></div>
           <div><label class="l" for="posRanura">Posición del eje (mm)</label><input id="posRanura" type="number" step="0.5" placeholder="auto"></div>
         </div>
+        <div class="g3 mt-s">
+          <div><label class="l" for="colaBoca">Cola: boca</label><div class="ud"><input id="colaBoca" type="number" step="0.5" min="5" max="20" placeholder="8"><span>mm</span></div></div>
+          <div><label class="l" for="colaFondo">Cola: fondo</label><div class="ud"><input id="colaFondo" type="number" step="0.5" placeholder="11"><span>mm</span></div></div>
+          <div><label class="l" for="colaProf">Cola: profundidad</label><div class="ud"><input id="colaProf" type="number" step="0.5" min="3" max="10" placeholder="5"><span>mm</span></div></div>
+        </div>
+        <p class="note">Medidas de la llave (la ranura lleva 0,3 mm de holgura por lado). En la sección puedes arrastrar el premarco, el muro con la placa, las caras de la funda (tiradores azules) y la llave.</p>
         <p class="note" id="ranuraNota"></p>
         <label class="chk mt-s"><input type="checkbox" id="relleno"> Rellenar los huecos abiertos del perfil <small>(piezas sueltas, p. ej. bajo una aleta)</small></label>
       </section>
@@ -209,6 +215,6 @@
 <div id="toast" class="toast"></div>
 
 <script src="config/tarifas.js?v=1c31ad2ecb"></script>
-<script src="js/app.js?v=52ac934bb2"></script>
+<script src="js/app.js?v=71b5a58d55"></script>
 </body>
 </html>

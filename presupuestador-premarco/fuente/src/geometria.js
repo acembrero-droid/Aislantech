@@ -6,6 +6,8 @@
 import pc from 'polygon-clipping';
 import { anillo, UNIDADES } from './perfil.js';
 
+// Cola de milano: boca (anchura de la llave en la cara), profundidad y ángulo máximo de cada flanco
+export const LIMITES_COLA = { boca: [5, 20], prof: [3, 10], anguloMax: 30 };
 export const LIMITES_GEO = { e: [10, 80], recExt: 10, holgura: [0, 2], ladoMin: 200, ladoMax: 4000, Pmax: 250 };
 export const LADOS = { L: 'izquierda', R: 'derecha', T: 'arriba', B: 'abajo' };
 const NORMAL = { L: [-1, 0], R: [1, 0], T: [0, 1], B: [0, -1] };
@@ -172,7 +174,16 @@ export function validarSeccion(po, f) {
   else if (P - po.D > 1e-6 && P - po.D < L.recExt) er.push(`Recubrimiento exterior de ${(P - po.D).toFixed(1).replace('.', ',')} mm: pieza frágil. Usa 0 (sin recubrimiento) o ≥ ${L.recExt} mm.`);
   if (!(P <= L.Pmax)) er.push(`Profundidad máxima ${L.Pmax} mm.`);
   if (!(holgura >= L.holgura[0] && holgura <= L.holgura[1])) er.push(`Holgura de montaje entre ${L.holgura[0]} y ${L.holgura[1]} mm.`);
-  if (!er.length && f.ranura !== false) er.push(...ranuraDe(po, f, { ...ACCESORIOS_POR_DEFECTO, ...(f.ac || {}) }).errores);
+  if (!er.length && f.ranura !== false) {
+    const ac = { ...ACCESORIOS_POR_DEFECTO, ...(f.ac || {}) }, C = LIMITES_COLA;
+    if (!(ac.llaveAncho >= C.boca[0] && ac.llaveAncho <= C.boca[1])) er.push(`Cola de milano: boca entre ${C.boca[0]} y ${C.boca[1]} mm.`);
+    else if (!(ac.llave >= C.prof[0] && ac.llave <= C.prof[1])) er.push(`Cola de milano: profundidad entre ${C.prof[0]} y ${C.prof[1]} mm.`);
+    else if (!(ac.colaFondo >= ac.llaveAncho)) er.push('Cola de milano: el fondo no puede ser más estrecho que la boca.');
+    else if ((ac.colaFondo - ac.llaveAncho) / 2 > ac.llave * Math.tan(C.anguloMax * Math.PI / 180) + 1e-9)
+      er.push(`Cola de milano: ángulo de ${fmt1(Math.atan((ac.colaFondo - ac.llaveAncho) / 2 / ac.llave) * 180 / Math.PI)}°, máximo ${C.anguloMax}° (el labio de EPS sería demasiado fino). Fondo máximo ${fmt1(ac.llaveAncho + 2 * ac.llave * Math.tan(C.anguloMax * Math.PI / 180))} mm.`);
+    else if (ac.casquillo > ac.llaveAncho + 1e-9 && ac.casquillo > ac.colaFondo) er.push(`Cola de milano: el casquillo (Ø ${ac.casquillo}) es más ancho que la llave.`);
+    else er.push(...ranuraDe(po, f, ac).errores);
+  }
   return er;
 }
 

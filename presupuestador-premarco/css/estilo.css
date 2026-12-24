@@ -173,3 +173,9 @@ select, input { max-width:100%; min-width:0; }
 .barra span.empalme { background:#ffe0b2; }
 .comparativa td.r, .comparativa th.r { text-align:right; }
 @media (max-width:640px) { .perfil-fila { grid-template-columns:1fr; } }
+
+/* Sección 2D editable */
+.svg-funda.editable .arrastre { cursor: grab; touch-action: none; }
+.svg-funda.editable .arrastre:hover { filter: brightness(1.15); }
+.svg-funda.editable .tirador:hover { opacity: .9; }
+body.arrastrando, body.arrastrando * { cursor: grabbing !important; user-select: none; }
