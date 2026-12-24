@@ -6,6 +6,8 @@
 import pc from 'polygon-clipping';
 import { anillo, UNIDADES } from './perfil.js';
 
+// Cola de milano: boca (anchura de la llave en la cara), profundidad y ángulo máximo de cada flanco
+export const LIMITES_COLA = { boca: [5, 20], prof: [3, 10], anguloMax: 30 };
 export const LIMITES_GEO = { e: [10, 80], recExt: 10, holgura: [0, 2], ladoMin: 200, ladoMax: 4000, Pmax: 250 };
 export const LADOS = { L: 'izquierda', R: 'derecha', T: 'arriba', B: 'abajo' };
 const NORMAL = { L: [-1, 0], R: [1, 0], T: [0, 1], B: [0, -1] };
@@ -95,10 +97,10 @@ function centro(r) { let x = 0, y = 0; for (const p of r) { x += p[0]; y += p[1]
 // ------------------------------------------------------------------------------------------------
 // Ranura de fijación. Ranura recta, a lo largo de toda la barra (se corta con el hilo en la misma pasada que la sección),
 // en la cara EXTERIOR (u = P) o en la de OBRA (v = S). En ella van, enrasadas, las escuadras y las fijaciones: una llave
-// plana de espesor «llave» con un casquillo que atraviesa el ligamento de EPS y apoya en el acero. El tornillo
-// autotaladrante entra por el casquillo en la pared del tubo: la llave aprieta el EPS contra el premarco (el ligamento
-// queda precomprimido «precompresion» mm) y el casquillo hace de tope, así que la unión trabaja a tracción (el tornillo
-// retiene la llave y la llave retiene el EPS) y a compresión (el casquillo apoya en el acero).
+// en cola de milano de espesor «llave». La llave NO llega al acero: el tornillo autotaladrante la atraviesa, cruza el
+// ligamento de EPS y entra en la pared del tubo. Al apretarlo, la llave comprime el EPS contra el premarco con toda su
+// superficie de apoyo (fondo de la cola × largo). A tracción, la cola de milano retiene el EPS y el tornillo, la llave.
+// Sin tope, el apriete lo limita el par: ver apriete() para la fuerza admisible por llave según la compresión del EPS.
 // Devuelve { cara, centro, ancho (de la ranura), prof, lig, rect: [[u,v]…], tornillo, errores, avisos }.
 export function ranuraDe(po, { P, e, caraRanura = 'auto', posRanura }, ac) {
   const { D, H } = po, S = H + e, prof = ac.llave, errores = [], avisos = [];
@@ -172,7 +174,15 @@ export function validarSeccion(po, f) {
   else if (P - po.D > 1e-6 && P - po.D < L.recExt) er.push(`Recubrimiento exterior de ${(P - po.D).toFixed(1).replace('.', ',')} mm: pieza frágil. Usa 0 (sin recubrimiento) o ≥ ${L.recExt} mm.`);
   if (!(P <= L.Pmax)) er.push(`Profundidad máxima ${L.Pmax} mm.`);
   if (!(holgura >= L.holgura[0] && holgura <= L.holgura[1])) er.push(`Holgura de montaje entre ${L.holgura[0]} y ${L.holgura[1]} mm.`);
-  if (!er.length && f.ranura !== false) er.push(...ranuraDe(po, f, { ...ACCESORIOS_POR_DEFECTO, ...(f.ac || {}) }).errores);
+  if (!er.length && f.ranura !== false) {
+    const ac = { ...ACCESORIOS_POR_DEFECTO, ...(f.ac || {}) }, C = LIMITES_COLA;
+    if (!(ac.llaveAncho >= C.boca[0] && ac.llaveAncho <= C.boca[1])) er.push(`Cola de milano: boca entre ${C.boca[0]} y ${C.boca[1]} mm.`);
+    else if (!(ac.llave >= C.prof[0] && ac.llave <= C.prof[1])) er.push(`Cola de milano: profundidad entre ${C.prof[0]} y ${C.prof[1]} mm.`);
+    else if (!(ac.colaFondo >= ac.llaveAncho)) er.push('Cola de milano: el fondo no puede ser más estrecho que la boca.');
+    else if ((ac.colaFondo - ac.llaveAncho) / 2 > ac.llave * Math.tan(C.anguloMax * Math.PI / 180) + 1e-9)
+      er.push(`Cola de milano: ángulo de ${fmt1(Math.atan((ac.colaFondo - ac.llaveAncho) / 2 / ac.llave) * 180 / Math.PI)}°, máximo ${C.anguloMax}° (el labio de EPS sería demasiado fino). Fondo máximo ${fmt1(ac.llaveAncho + 2 * ac.llave * Math.tan(C.anguloMax * Math.PI / 180))} mm.`);
+    else er.push(...ranuraDe(po, f, ac).errores);
+  }
   return er;
 }
 
@@ -213,26 +223,33 @@ export function planCorte(piezas, { barra = 2000, kerf = 3 } = {}) {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Accesorios impresos en 3D (llave en cola de milano en la ranura + casquillo de tope + tornillo autotaladrante).
+// Accesorios impresos en 3D (llave en cola de milano en la ranura + tornillo autotaladrante que comprime el EPS).
 // llave: espesor (= profundidad de la ranura, queda enrasada); llaveAncho: anchura en la cara (boca); colaFondo: anchura en
 // el fondo (cola de milano; igual a llaveAncho = ranura recta); ranuraHolgura por lado; ligamentoMin: EPS mínimo
-// bajo la llave; precompresion: lo que el tornillo comprime el ligamento hasta que el casquillo toca el acero;
-// casquillo: Ø exterior; taladro: Ø del paso del tornillo; brazo: de cada brazo de la escuadra; ancho: largo de la fijación.
-export const ACCESORIOS_POR_DEFECTO = { llave: 5, llaveAncho: 8, colaFondo: 11, ranuraHolgura: 0.3, ligamentoMin: 6, precompresion: 0.5, casquillo: 8, taladro: 4.5,
+// bajo la llave; taladro: Ø del paso del tornillo; brazo: de cada brazo de la escuadra; ancho: largo de la fijación;
+// sigma10: tensión de compresión del EPS al 10 % de deformación (kPa, EN 826) para la fuerza de apriete admisible.
+export const ACCESORIOS_POR_DEFECTO = { llave: 5, llaveAncho: 8, colaFondo: 11, ranuraHolgura: 0.3, ligamentoMin: 6, taladro: 4.5, sigma10: 100,
   brazo: 70, ancho: 30, separacion: 500, aExtremo: 150, tornilloDiam: 4.2 };
-// Sección (u, v) de la llave y del casquillo, para el SVG y el DXF
+// Apriete: superficie con la que cada llave comprime el EPS y fuerza que admite antes de llegar al 10 % de deformación.
+// La superficie es la del fondo de la cola (la cara que apoya en el EPS) menos el taladro.
+export function apriete(ac) {
+  const fondo = Math.max(ac.colaFondo || ac.llaveAncho, ac.llaveAncho), agujero = Math.PI * (ac.taladro / 2) ** 2;
+  const fij = fondo * ac.ancho - agujero, esc = fondo * ac.brazo - agujero;              // mm² (escuadra: por brazo)
+  const N = a => a * (ac.sigma10 || 100) / 1000;                                         // kPa × mm² → N
+  return { sigma10: ac.sigma10 || 100, areaFij: fij, areaEsc: esc, fuerzaFij: N(fij), fuerzaEsc: N(esc) };
+}
+// Sección (u, v) de la llave, para el SVG y el DXF
 export function seccionLlave(sec) {
   const rz = sec.ranura; if (!rz) return null;
-  const ac = sec.ac, t = ac.llave, a0 = rz.centro - ac.llaveAncho / 2, a1 = rz.centro + ac.llaveAncho / 2, r = ac.casquillo / 2, rt = ac.taladro / 2;
+  const ac = sec.ac, t = ac.llave, a0 = rz.centro - ac.llaveAncho / 2, a1 = rz.centro + ac.llaveAncho / 2, rt = ac.taladro / 2;
   const cf = Math.max(ac.colaFondo || ac.llaveAncho, ac.llaveAncho), b0 = rz.centro - cf / 2, b1 = rz.centro + cf / 2;
-  const fondo = rz.lig - ac.precompresion;     // largo del casquillo bajo la llave
   if (rz.cara === 'exterior') {
     const u0 = sec.P - t;
-    return { llave: [[u0, b0], [sec.P, a0], [sec.P, a1], [u0, b1]], casquillo: [[u0 - fondo, rz.centro - r], [u0, rz.centro - r], [u0, rz.centro + r], [u0 - fondo, rz.centro + r]],
+    return { llave: [[u0, b0], [sec.P, a0], [sec.P, a1], [u0, b1]],
       eje: [[sec.P + 2, rz.centro], [sec.D - 6, rz.centro]], taladro: rt };
   }
   const v0 = sec.S - t;
-  return { llave: [[b0, v0], [b1, v0], [a1, sec.S], [a0, sec.S]], casquillo: [[rz.centro - r, v0 - fondo], [rz.centro + r, v0 - fondo], [rz.centro + r, v0], [rz.centro - r, v0]],
+  return { llave: [[b0, v0], [b1, v0], [a1, sec.S], [a0, sec.S]],
     eje: [[rz.centro, sec.S + 2], [rz.centro, sec.H - 6]], taladro: rt };
 }
 
