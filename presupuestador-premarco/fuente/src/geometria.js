@@ -101,7 +101,9 @@ function centro(r) { let x = 0, y = 0; for (const p of r) { x += p[0]; y += p[1]
 // retiene la llave y la llave retiene el EPS) y a compresión (el casquillo apoya en el acero).
 // Devuelve { cara, centro, ancho (de la ranura), prof, lig, rect: [[u,v]…], tornillo, errores, avisos }.
 export function ranuraDe(po, { P, e, caraRanura = 'auto', posRanura }, ac) {
-  const { D, H } = po, S = H + e, wr = ac.llaveAncho + 2 * ac.ranuraHolgura, prof = ac.llave, errores = [], avisos = [];
+  const { D, H } = po, S = H + e, prof = ac.llave, errores = [], avisos = [];
+  // Cola de milano: boca (en la cara) = llaveAncho + 2·holgura; fondo = colaFondo + 2·holgura (más ancho: retiene la llave)
+  const wm = ac.llaveAncho + 2 * ac.ranuraHolgura, wr = Math.max(ac.colaFondo || ac.llaveAncho, ac.llaveAncho) + 2 * ac.ranuraHolgura;
   const huecos = po.huecos, ext = po.exterior;
   const enAcero = p => dentro(p, ext) && !huecos.some(h => dentro(p, h));
   const conCamara = p => huecos.some(h => dentro(p, h));
@@ -128,11 +130,13 @@ export function ranuraDe(po, { P, e, caraRanura = 'auto', posRanura }, ac) {
   }
   const lim = cara === 'exterior' ? S : P;
   if (centro - wr / 2 < 1 || centro + wr / 2 > lim - 1) errores.push(`La ranura (${fmt1(wr)} mm) no cabe en la cara ${cara === 'exterior' ? 'exterior' : 'de obra'} en la posición ${fmt1(centro)} mm.`);
-  const c0 = centro - wr / 2, c1 = centro + wr / 2;
-  const rect = cara === 'exterior' ? [[P - prof, c0], [P + 1, c0], [P + 1, c1], [P - prof, c1]] : [[c0, S - prof], [c1, S - prof], [c1, S + 1], [c0, S + 1]];
+  const m0 = centro - wm / 2, m1 = centro + wm / 2, f0 = centro - wr / 2, f1 = centro + wr / 2;
+  const rect = cara === 'exterior'
+    ? [[P - prof, f0], [P, m0], [P + 1, m0], [P + 1, m1], [P, m1], [P - prof, f1]]
+    : [[f0, S - prof], [f1, S - prof], [m1, S], [m1, S + 1], [m0, S + 1], [m0, S]];
   // tornillo: llave + ligamento + chapa (1 mm) + 6 mm de punta y rosca dentro del tubo
   const tornillo = Math.ceil(prof + Math.max(0, lig) + 1 + 6);
-  return { cara, centro, ancho: wr, prof, lig, rect, tornillo, errores, avisos, tramo: t };
+  return { cara, centro, ancho: wr, boca: wm, prof, lig, rect, tornillo, errores, avisos, tramo: t };
 }
 const fmt1 = v => (Math.round(v * 10) / 10).toString().replace('.', ',');
 
@@ -209,24 +213,26 @@ export function planCorte(piezas, { barra = 2000, kerf = 3 } = {}) {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Accesorios impresos en 3D (llave plana en la ranura + casquillo de tope + tornillo autotaladrante).
-// llave: espesor (= profundidad de la ranura, queda enrasada); llaveAncho; ranuraHolgura por lado; ligamentoMin: EPS mínimo
+// Accesorios impresos en 3D (llave en cola de milano en la ranura + casquillo de tope + tornillo autotaladrante).
+// llave: espesor (= profundidad de la ranura, queda enrasada); llaveAncho: anchura en la cara (boca); colaFondo: anchura en
+// el fondo (cola de milano; igual a llaveAncho = ranura recta); ranuraHolgura por lado; ligamentoMin: EPS mínimo
 // bajo la llave; precompresion: lo que el tornillo comprime el ligamento hasta que el casquillo toca el acero;
 // casquillo: Ø exterior; taladro: Ø del paso del tornillo; brazo: de cada brazo de la escuadra; ancho: largo de la fijación.
-export const ACCESORIOS_POR_DEFECTO = { llave: 3, llaveAncho: 10, ranuraHolgura: 0.3, ligamentoMin: 6, precompresion: 0.5, casquillo: 8, taladro: 4.5,
+export const ACCESORIOS_POR_DEFECTO = { llave: 5, llaveAncho: 8, colaFondo: 11, ranuraHolgura: 0.3, ligamentoMin: 6, precompresion: 0.5, casquillo: 8, taladro: 4.5,
   brazo: 70, ancho: 30, separacion: 500, aExtremo: 150, tornilloDiam: 4.2 };
 // Sección (u, v) de la llave y del casquillo, para el SVG y el DXF
 export function seccionLlave(sec) {
   const rz = sec.ranura; if (!rz) return null;
   const ac = sec.ac, t = ac.llave, a0 = rz.centro - ac.llaveAncho / 2, a1 = rz.centro + ac.llaveAncho / 2, r = ac.casquillo / 2, rt = ac.taladro / 2;
+  const cf = Math.max(ac.colaFondo || ac.llaveAncho, ac.llaveAncho), b0 = rz.centro - cf / 2, b1 = rz.centro + cf / 2;
   const fondo = rz.lig - ac.precompresion;     // largo del casquillo bajo la llave
   if (rz.cara === 'exterior') {
     const u0 = sec.P - t;
-    return { llave: [[u0, a0], [sec.P, a0], [sec.P, a1], [u0, a1]], casquillo: [[u0 - fondo, rz.centro - r], [u0, rz.centro - r], [u0, rz.centro + r], [u0 - fondo, rz.centro + r]],
+    return { llave: [[u0, b0], [sec.P, a0], [sec.P, a1], [u0, b1]], casquillo: [[u0 - fondo, rz.centro - r], [u0, rz.centro - r], [u0, rz.centro + r], [u0 - fondo, rz.centro + r]],
       eje: [[sec.P + 2, rz.centro], [sec.D - 6, rz.centro]], taladro: rt };
   }
   const v0 = sec.S - t;
-  return { llave: [[a0, v0], [a1, v0], [a1, sec.S], [a0, sec.S]], casquillo: [[rz.centro - r, v0 - fondo], [rz.centro + r, v0 - fondo], [rz.centro + r, v0], [rz.centro - r, v0]],
+  return { llave: [[b0, v0], [b1, v0], [a1, sec.S], [a0, sec.S]], casquillo: [[rz.centro - r, v0 - fondo], [rz.centro + r, v0 - fondo], [rz.centro + r, v0], [rz.centro - r, v0]],
     eje: [[rz.centro, sec.S + 2], [rz.centro, sec.H - 6]], taladro: rt };
 }
 

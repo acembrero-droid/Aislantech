@@ -37,13 +37,14 @@ window.AISLANTECH_TARIFAS = {
   recargoPerfilDXF: 0,              // fracción sobre el PVP de líneas con un perfil subido por el cliente (ej. 0.10)
   iva: 0.21,
 
-  // Accesorios impresos (mm). Llave plana enrasada en la ranura de la funda (cara exterior u obra, ver «caraRanura»)
+  // Accesorios impresos (mm). Llave en cola de milano enrasada en la ranura de la funda (colaFondo = anchura en el fondo;
+  // si es igual a llaveAncho la ranura es recta). Va en la cara exterior o en la de obra (ver «caraRanura»),
   // con un casquillo de tope que atraviesa el EPS hasta el acero y un tornillo autotaladrante al tubo del premarco.
   //   llave: espesor = profundidad de la ranura · llaveAncho · ranuraHolgura: por lado · ligamentoMin: EPS mínimo bajo la llave
   //   precompresion: lo que el tornillo aprieta el EPS hasta que el casquillo toca el acero · casquillo: Ø exterior
   //   brazo: de cada brazo de la escuadra · ancho: largo de la fijación · separacion / aExtremo: reparto de fijaciones
   //   densidad: g/cm³ del filamento (PETG 1,27; ASA 1,07) para el peso estimado
-  accesorios: { llave: 3, llaveAncho: 10, ranuraHolgura: 0.3, ligamentoMin: 6, precompresion: 0.5, casquillo: 8, taladro: 4.5, tornilloDiam: 4.2,
+  accesorios: { llave: 5, llaveAncho: 8, colaFondo: 11, ranuraHolgura: 0.3, ligamentoMin: 6, precompresion: 0.5, casquillo: 8, taladro: 4.5, tornilloDiam: 4.2,
     brazo: 70, ancho: 30, separacion: 500, aExtremo: 150, densidad: 1.27 },
 
   // Límites de fabricación (PROVISIONALES: confirmar con producción)
@@ -60,5 +61,5 @@ window.AISLANTECH_TARIFAS = {
   // Valores con los que se abre la página
   porDefecto: { perfil: 'cor1710', ladoInt: 'L', ladoCarp: 'B', unidades: 'auto', P: 56, e: 20, holgura: 0.3, relleno: true, caraRanura: 'auto',
     material: 'eps_g', ancho: 1200, alto: 1300, lados: 4, remate: 'funda', cantidad: 1 },
-  muroPorDefecto: { muro: 'eq015', retranqueo: 0 },
+  muroPorDefecto: { muro: 'eq015', retranqueo: 0, pylCapas: 0, pylEspesor: 12.5 },   // retranqueo: + hacia el exterior, − sobresale (mm)
 };
