@@ -46,7 +46,7 @@ window.AISLANTECH_TARIFAS = {
   //   brazo: de cada brazo de la escuadra · ancho: largo de la fijación · separacion / aExtremo: reparto de fijaciones
   //   densidad: g/cm³ del filamento (PETG 1,27; ASA 1,07) para el peso estimado
   accesorios: { llave: 5, llaveAncho: 8, colaFondo: 11, ranuraHolgura: 0.3, ligamentoMin: 6, taladro: 4.5, sigma10: 100, tornilloDiam: 4.2,
-    brazo: 70, ancho: 30, separacion: 500, aExtremo: 150, densidad: 1.27 },
+    brazo: 70, ancho: 60, separacion: 500, aExtremo: 150, densidad: 1.27 },
 
   // Límites de fabricación (PROVISIONALES: confirmar con producción)
   limites: { ladoMin: 200, ladoMax: 4000, cantidadMax: 500 },

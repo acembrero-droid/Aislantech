@@ -229,7 +229,7 @@ export function planCorte(piezas, { barra = 2000, kerf = 3 } = {}) {
 // bajo la llave; taladro: Ø del paso del tornillo; brazo: de cada brazo de la escuadra; ancho: largo de la fijación;
 // sigma10: tensión de compresión del EPS al 10 % de deformación (kPa, EN 826) para la fuerza de apriete admisible.
 export const ACCESORIOS_POR_DEFECTO = { llave: 5, llaveAncho: 8, colaFondo: 11, ranuraHolgura: 0.3, ligamentoMin: 6, taladro: 4.5, sigma10: 100,
-  brazo: 70, ancho: 30, separacion: 500, aExtremo: 150, tornilloDiam: 4.2 };
+  brazo: 70, ancho: 60, separacion: 500, aExtremo: 150, tornilloDiam: 4.2 };
 // Apriete: superficie con la que cada llave comprime el EPS y fuerza que admite antes de llegar al 10 % de deformación.
 // La superficie es la del fondo de la cola (la cara que apoya en el EPS) menos el taladro.
 export function apriete(ac) {
