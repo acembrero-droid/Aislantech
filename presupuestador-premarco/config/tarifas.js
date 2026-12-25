@@ -27,11 +27,9 @@ window.AISLANTECH_TARIFAS = {
   barra: 2000,                      // mm de cada barra de funda
   kerf: 3,                          // mm que se pierden en cada corte
   corteBarra: 1.5,                  // € de corte CNC (hilo caliente) por barra, además del material
-  corteInglete: 0.4,                // € por corte a inglete (dos por pieza)
   escuadra_ud: 2.2,                 // € por escuadra impresa en 3D
   fijacion_ud: 0.6,                 // € por fijación lateral impresa en 3D
   tornillo_ud: 0.05,                // € por tornillo autotaladrante (1 por fijación, 2 por escuadra)
-  empalme_ud: 1.0,                  // € por unión de empalme (piezas más largas que la barra)
   fijoLinea: 6,                     // € fijos por línea del presupuesto (preparación, embalaje)
   coeficienteVenta: 1.6,            // PVP = coste × coeficiente
   recargoPerfilDXF: 0,              // fracción sobre el PVP de líneas con un perfil subido por el cliente (ej. 0.10)
@@ -49,7 +47,7 @@ window.AISLANTECH_TARIFAS = {
     brazo: 70, ancho: 60, separacion: 500, aExtremo: 150, densidad: 1.27 },
 
   // Límites de fabricación (PROVISIONALES: confirmar con producción)
-  limites: { ladoMin: 200, ladoMax: 4000, cantidadMax: 500 },
+  limites: { barrasMax: 2000 },
 
   // Cálculo térmico (Aislantherm v2). Muro de referencia del encuentro: homogéneo equivalente, solo para el cálculo.
   termico: { ti: 20, te: 0, fRsiMin: 0.70, resolucion: 450 },
@@ -61,6 +59,6 @@ window.AISLANTECH_TARIFAS = {
 
   // Valores con los que se abre la página
   porDefecto: { perfil: 'cor1710', ladoInt: 'L', ladoCarp: 'B', unidades: 'auto', P: 56, e: 20, holgura: 0.3, relleno: true, caraRanura: 'auto',
-    material: 'eps_g', ancho: 1200, alto: 1300, lados: 4, remate: 'funda', cantidad: 1 },
+    material: 'eps_g', barras: 10, escuadras: 0 },
   muroPorDefecto: { muro: 'eq015', retranqueo: 0, pylCapas: 0, pylEspesor: 12.5 },   // retranqueo: + hacia el exterior, − sobresale (mm)
 };

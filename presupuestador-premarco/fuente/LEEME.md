@@ -5,7 +5,7 @@ Misma arquitectura que `presupuestador-cajon/`. Los módulos ES están en `src/`
 ```
 npm install
 npm run build          # ../js/app.js + ?v=hash en index.html
-npm test               # geometría, plan de corte, accesorios (STL cerrados)
+npm test               # geometría, accesorios (STL cerrados)
 npm run test:termico   # con y sin funda con el núcleo Aislantherm v2
 node pruebas/e2e.cjs [perfil.dxf]   # Playwright; antes: python3 -m http.server 8765 en la raíz del repo
 ```
@@ -17,7 +17,7 @@ node pruebas/e2e.cjs [perfil.dxf]   # Playwright; antes: python3 -m http.server 
   - Las jambas suben con corte recto hasta la cara superior del premarco.
   - Solo hay escuadras abajo.
   - El cajón se presupuesta en `presupuestador-cajon/` con «Apoyo sobre premarco metálico». Allí la base de la pared interior aloja el dintel del premarco.
-- **Barras.** Las barras son de 2 m. Las piezas van a inglete y su longitud se mide en la arista de obra (lado + 2e). El plan de corte usa First Fit Decreasing con 3 mm de corte. Las piezas más largas que la barra se dividen en empalmes.
+- **Venta por barras.** Se vende la barra de funda de 2 m, sin cortar (el corte a inglete se hace en obra). Cada línea del presupuesto es una sección × número de barras; el precio de la barra = (sección × 2 m × €/m³ del material + corte CNC) × coeficiente de venta. Escuadras y fijaciones se piden por unidades: fijaciones sugeridas = una cada 500 mm de barra (4 por barra); escuadras, una por esquina a inglete.
 - **Ranura de fijación en cola de milano.** Corre a lo largo de toda la barra. La corta el hilo en la misma pasada que la sección, así que no cuesta más.
   - Va en la cara **exterior** (u = P) o en la de **obra** (v = S). En «Automática» va a la exterior si el recubrimiento deja ≥ 6 mm de EPS bajo la llave; si no, a la de obra.
   - Su eje se coloca solo sobre la chapa del perfil, a ser posible con la cámara del tubo detrás. También se puede fijar a mano.
@@ -34,7 +34,7 @@ node pruebas/e2e.cjs [perfil.dxf]   # Playwright; antes: python3 -m http.server 
   - **A compresión**: el EPS apoya directamente en el acero.
   - **Apriete**: no hay tope, así que el límite lo pone el par. La app da la fuerza que admite cada llave antes de deformar el EPS un 10 % (σ10, `sigma10` en la tarifa, 100 kPa por defecto). Con 11 × 60 mm son ≈ 64 N por fijación y ≈ 75 N por brazo de escuadra. Un autotaladrante apretado a fondo da bastante más: hay que usar atornillador con limitador de par y apretar solo hasta asentar la llave.
   - En dirección longitudinal la sujeción es geométrica: es un cerco cerrado a inglete. Se recomienda adhesivo en los ingletes.
-  - Escuadra: dos brazos de llave a inglete, con un tornillo por brazo. Van 4 por hueco, o 2 si tiene 3 lados.
+  - Escuadra: dos brazos de llave a inglete, con un tornillo por brazo. Una por esquina a inglete; se piden por unidades.
     - Ranura exterior: la escuadra es una L plana que se mete desde fuera con el cerco ya montado.
     - Ranura en obra: la escuadra es un ángulo que dobla la arista de obra y se monta antes de colocar el premarco.
   - Fijación: una llave de 60 mm con un tornillo en el centro. Va a 150 mm de los extremos y cada ≤ 500 mm.
