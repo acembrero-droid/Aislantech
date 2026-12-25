@@ -4,7 +4,7 @@ import { PARAMS, defaults, clampParams, machining, snapToFace, sectionOutlines, 
 import { buildPlan, toDXF, toSVG } from './export.js';
 import { saveFiles } from './files.js';
 import { CONFIG, cargarTarifa } from './config.js';
-import { lineaDist, totalesDist } from './precio.js';
+import { lineaDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.js';
 
 {
   const $ = (id) => document.getElementById(id);
@@ -21,10 +21,9 @@ import { lineaDist, totalesDist } from './precio.js';
     faceOn: null, // puntos interiores de caras activas (null = propuesta automática)
     params: defaults(),
     place: null,
-    bar: { L: 1200, mode: 'auto', n: 4, e: 150, lista: '150, 600, 1050', barras: 1 },
+    pedido: { pack: 'ventana', packs: 1 },
     cart: [],
     cliente: { nombre: '', email: '', telefono: '', direccion: '', cp: '', facturacion: '' },
-    entrega: 'envio',
   };
   let parsed = null, section = null, mech = null;
   let view = null; // viewBox actual
@@ -151,15 +150,12 @@ import { lineaDist, totalesDist } from './precio.js';
   $('demo').hidden = true;
   fetch('examples/cor60-ejemplo.txt', { method: 'HEAD' }).then((r) => { $('demo').hidden = !r.ok; }).catch(() => {});
 
-  // ---------------- barra ----------------
-  const barIds = { barL: 'L', barMode: 'mode', barN: 'n', barE: 'e', barList: 'lista', barras: 'barras' };
-  for (const [id, k] of Object.entries(barIds)) {
-    $(id).addEventListener('input', (e) => { S.bar[k] = k === 'mode' || k === 'lista' ? e.target.value : +e.target.value; syncBar(); update(); });
-  }
-  function syncBar() {
-    for (const [id, k] of Object.entries(barIds)) if (document.activeElement !== $(id)) $(id).value = S.bar[k];
-    document.querySelectorAll('.row.auto').forEach((r) => (r.hidden = S.bar.mode !== 'auto'));
-    document.querySelectorAll('.row.lista').forEach((r) => (r.hidden = S.bar.mode !== 'lista'));
+  // ---------------- cantidad (packs) ----------------
+  $('pack').addEventListener('change', (e) => { S.pedido = limitarPackDist({ ...S.pedido, pack: e.target.value }); syncPedido(); renderPrice(); persist(); });
+  $('packs').addEventListener('input', (e) => { S.pedido = limitarPackDist({ ...S.pedido, packs: +e.target.value }); syncPedido(); renderPrice(); persist(); });
+  function syncPedido() {
+    $('pack').value = S.pedido.pack;
+    if (document.activeElement !== $('packs')) $('packs').value = S.pedido.packs;
   }
 
   // ---------------- colocación ----------------
@@ -356,16 +352,17 @@ import { lineaDist, totalesDist } from './precio.js';
       $('tarifaMsg').innerHTML = '<b>Precios orientativos.</b> No se ha podido leer la tarifa actual, así que el pago está desactivado. Recarga la página; si sigue igual, escríbenos a info@aislantech.es.';
       renderCart();
     });
-  const portesNow = () => (S.entrega === 'taller' ? 0 : tarifa.portesEnvio);
+  const portesNow = () => tarifa.portesPedido;
 
   function renderPrice() {
-    const l = lineaDist(S.params, S.bar, tarifa);
+    const l = lineaDist(S.params, S.pedido, tarifa);
     $('unitPrice').textContent = l.error ? '–' : eur(l.precioUnitario);
+    $('unitInfo').innerHTML = l.error ? 'por distanciador' : `por distanciador <span class="nocaps">(${fmt(l.gramos)} g)</span>`;
     $('qty').textContent = l.error ? '–' : l.cantidad;
     $('linePrice').textContent = l.error ? '–' : eur(l.subtotal);
     renderCart();
   }
-  const lineasCarrito = () => S.cart.map((c) => ({ c, l: lineaDist(c.config.params, c.config.bar, tarifa) }));
+  const lineasCarrito = () => S.cart.map((c) => ({ c, l: lineaDist(c.config.params, c.config.pedido, tarifa) }));
   function renderCart() {
     const ls = lineasCarrito();
     const tb = $('cart').tBodies[0];
@@ -391,8 +388,8 @@ import { lineaDist, totalesDist } from './precio.js';
     const id = 'L' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
     S.cart.push({
       id,
-      label: `Casquillo Ø${fmt(p.tubeD)}×${fmt(p.tubeL)} · placa ${fmt(p.plateL, 0)}×${fmt(p.plateW)}×${fmt(p.plateT)} · ${S.fileName || 'perfil'} · barra ${fmt(S.bar.L, 0)}`,
-      config: { params: { ...p }, place: { ...S.place }, bar: { ...S.bar }, perfil: S.fileName, units: S.units },
+      label: `Casquillo Ø${fmt(p.tubeD)}×${fmt(p.tubeL)} · placa ${fmt(p.plateL, 0)}×${fmt(p.plateW)}×${fmt(p.plateT)} · ${S.fileName || 'perfil'} · ${PACKS_DIST[S.pedido.pack].texto} × ${S.pedido.packs}`,
+      config: { params: { ...p }, place: { ...S.place }, pedido: { ...S.pedido }, perfil: S.fileName, units: S.units },
       plano: plan.rows,
       dxf: toDXF(plan), // el plano que se fabrica: se envía con el pedido
     });
@@ -403,11 +400,6 @@ import { lineaDist, totalesDist } from './precio.js';
   // datos del cliente
   const CAMPOS = ['nombre', 'email', 'telefono', 'direccion', 'cp', 'facturacion'];
   for (const k of CAMPOS) $('c_' + k).addEventListener('input', (e) => { S.cliente[k] = e.target.value; persist(); });
-  const syncEntrega = () => {
-    $('entrega').value = S.entrega;
-    for (const el of document.querySelectorAll('.envio')) el.hidden = S.entrega === 'taller';
-  };
-  $('entrega').addEventListener('change', (e) => { S.entrega = e.target.value === 'taller' ? 'taller' : 'envio'; syncEntrega(); renderCart(); persist(); });
   $('condLink').href = CONFIG.condicionesUrl;
 
   const esCPPeninsular = (cp) => /^\d{5}$/.test(cp) && +cp.slice(0, 2) >= 1 && +cp.slice(0, 2) <= 50 && ![7, 35, 38].includes(+cp.slice(0, 2));
@@ -417,10 +409,9 @@ import { lineaDist, totalesDist } from './precio.js';
     const msg = (t) => ($('payMsg').textContent = t);
     if (!tarifaReal) return msg('No se ha podido leer la tarifa: recarga la página.');
     const c = Object.fromEntries(CAMPOS.map((k) => [k, String(S.cliente[k] || '').trim()]));
-    const recogida = S.entrega === 'taller';
-    if (!c.nombre || !c.telefono || (!recogida && !c.direccion)) return msg(recogida ? 'Completa nombre, email y teléfono.' : 'Completa nombre, email, teléfono y dirección de entrega.');
+    if (!c.nombre || !c.telefono || !c.direccion) return msg('Completa nombre, email, teléfono y dirección de entrega.');
     if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(c.email)) return msg('El email no es válido.');
-    if (!recogida && !esCPPeninsular(c.cp)) return msg('Solo enviamos a España peninsular: revisa el código postal (no Baleares, Canarias, Ceuta ni Melilla).');
+    if (!esCPPeninsular(c.cp)) return msg('Solo enviamos a España peninsular: revisa el código postal (no Baleares, Canarias, Ceuta ni Melilla).');
     if (!$('acepto').checked) return msg('Debes aceptar las condiciones de contratación.');
     const ls = lineasCarrito();
     if (ls.some(({ c: x }) => !x.dxf || !x.id)) return msg('Hay líneas añadidas con una versión anterior sin plano: quítalas y vuelve a añadirlas.');
@@ -429,16 +420,16 @@ import { lineaDist, totalesDist } from './precio.js';
     const t = totalesDist(ls.map(({ l }) => l.subtotal), portesNow());
     const fd = new FormData();
     fd.append('items', JSON.stringify(ls.map(({ c: x, l }) => ({
-      id: x.id, descripcion: x.label, perfil: x.config.perfil || '', params: x.config.params, bar: x.config.bar, place: x.config.place,
+      id: x.id, descripcion: x.label, perfil: x.config.perfil || '', params: x.config.params, pack: x.config.pedido, place: x.config.place,
       cantidad: l.cantidad, subtotal: l.subtotal.toFixed(2),
     }))));
     fd.append('cliente', JSON.stringify({
       nombre: c.nombre, email: c.email, telefono: c.telefono,
-      direccion: recogida ? '' : `${c.direccion}, ${c.cp}`, codigoPostal: recogida ? '' : c.cp,
+      direccion: `${c.direccion}, ${c.cp}`, codigoPostal: c.cp,
       facturacion: c.facturacion, aceptaCondiciones: true,
       versionCondiciones: CONFIG.condicionesVersion, fechaAceptacion: new Date().toISOString(),
     }));
-    fd.append('entrega', S.entrega);
+    fd.append('entrega', 'envio'); // siempre envío: los portes son un fijo por pedido
     for (const k of ['subtotal', 'portes', 'baseImponible', 'iva', 'total']) fd.append(k, t[k].toFixed(2));
     for (const { c: x } of ls) {
       const nombre = `${x.id}_mecanizado_${String(x.config.perfil || 'perfil').replace(/\.dxf$/i, '').replace(/[^\w\-]+/g, '_').slice(0, 60)}.dxf`;
@@ -497,18 +488,16 @@ import { lineaDist, totalesDist } from './precio.js';
     if (saved) {
       Object.assign(S, saved);
       S.params = clampParams({ ...defaults(), ...saved.params });
-      S.bar = { ...S.bar, ...saved.bar };
+      S.pedido = limitarPackDist(saved.pedido);
       // las líneas guardadas con el modelo anterior (base redonda + cabeza) ya no valen
-      S.cart = Array.isArray(saved.cart) ? saved.cart.filter((c) => c?.config?.params && 'tubeD' in c.config.params) : [];
+      S.cart = Array.isArray(saved.cart) ? saved.cart.filter((c) => c?.config?.params && 'tubeD' in c.config.params && c.config.pedido) : [];
       S.cliente = { ...{ nombre: '', email: '', telefono: '', direccion: '', cp: '', facturacion: '' }, ...(saved.cliente || {}) };
       if (saved.email && !S.cliente.email) S.cliente.email = saved.email; // versión anterior
       delete S.email;
-      S.entrega = saved.entrega === 'taller' ? 'taller' : 'envio';
     }
     renderParams();
-    syncBar();
+    syncPedido();
     for (const k of CAMPOS) $('c_' + k).value = S.cliente[k] || '';
-    syncEntrega();
     setMode('place');
     if (S.dxfText) rebuild(false);
     else update();

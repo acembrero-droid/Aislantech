@@ -1,5 +1,5 @@
 // Plano de mecanizado: DXF (R12, compatible con cualquier CAD/CAM) y SVG imprimible.
-import { sectionOutlines, positions, ALLEN } from './spacer.js';
+import { sectionOutlines, ALLEN } from './spacer.js';
 
 const f3 = (v) => (Math.round(v * 1000) / 1000).toString();
 const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',');
@@ -7,7 +7,7 @@ const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',');
 // ---------- construcción geométrica común ----------
 // Devuelve primitivas {layer, type:'poly'|'circle'|'text', ...} en mm, plano XY.
 export function buildPlan(state, mech) {
-  const { faces, params: p, place, bar } = state;
+  const { faces, params: p, place } = state;
   const prims = [];
   const on = faces.filter((f) => f.on);
   const pts = on.flatMap((f) => f.P);
@@ -30,11 +30,12 @@ export function buildPlan(state, mech) {
   // título sección
   prims.push({ layer: 'TEXTOS', type: 'text', at: [x0, y1 + 6], h: 3, text: 'SECCION - MECANIZADO' });
 
-  // --- vista 2: alzados de las dos caras (barra desplegada), debajo de la sección.
+  // --- vista 2: detalle de las dos caras en un tramo de perfil, con un distanciador.
   // Lado interior = taladro de acceso (llave Allen y tornillo); lado exterior = casquillo, con la placa de referencia.
+  // La posición a lo largo de la barra la decide quien monta: aquí sólo se acota respecto al eje.
   const W = mech.ref.anchoCara;
-  const L = bar.L;
-  const pos = positions(bar);
+  const L = Math.max(80, p.plateL + 40);
+  const pos = [L / 2];
   const gx = x0;
   let gy = y0 - 30 - W;
   const views = [
@@ -51,11 +52,9 @@ export function buildPlan(state, mech) {
       // huella de la placa (no se mecaniza: va atornillada con 2 autorroscantes Ø4,8)
       if (placa) prims.push({ layer: 'DISTANCIADOR', type: 'poly', closed: true, pts: [[gx + z - p.plateL / 2, yAxis - p.plateW / 2], [gx + z + p.plateL / 2, yAxis - p.plateW / 2], [gx + z + p.plateL / 2, yAxis + p.plateW / 2], [gx + z - p.plateL / 2, yAxis + p.plateW / 2]] });
       prims.push({ layer: 'COTAS', type: 'poly', pts: [[gx + z, gy - 2], [gx + z, gy - 6]] });
-      prims.push({ layer: 'COTAS', type: 'text', at: [gx + z - 4, gy - 10], h: 2.5, text: f1(z) });
     }
-    prims.push({ layer: 'COTAS', type: 'text', at: [gx - 2, gy - 10], h: 2.5, text: '0' });
     prims.push({ layer: 'COTAS', type: 'text', at: [gx + L + 8, yAxis - 1], h: 2.5, text: `eje a ${f1(mech.ref.desdeLadoA)} del lado A` });
-    prims.push({ layer: 'TEXTOS', type: 'text', at: [gx, gy + W + 4], h: 3, text: `${title} - BARRA ${f1(L)} mm - ${dias.length ? dias.map((v) => 'Ø' + f1(v)).join(' + ') : 'sin taladros'}` });
+    prims.push({ layer: 'TEXTOS', type: 'text', at: [gx, gy + W + 4], h: 3, text: `${title} - ${dias.length ? dias.map((v) => 'Ø' + f1(v)).join(' + ') : 'sin taladros'}` });
     gy -= W + 26;
   }
 
@@ -63,12 +62,11 @@ export function buildPlan(state, mech) {
   let ty = gy + W + 4;
   const tx = gx;
   const rows = [
-    `PERFIL: ${state.fileName || '-'}   DISTANCIADORES POR BARRA: ${pos.length}   BARRAS: ${bar.barras}`,
+    `PERFIL: ${state.fileName || '-'}`,
     `EJE: ${f1(mech.ref.desdeLadoA)} mm desde lado A / ${f1(mech.ref.desdeLadoB)} mm desde lado B (cara de ${f1(W)} mm)   ANGULO SECCION: ${f1(place.ang)} grados`,
     `CASQUILLO Ø${f1(p.tubeD)}x${f1(p.tubeL)}  PLACA ${f1(p.plateL)}x${f1(p.plateW)}x${f1(p.plateT)} (a lo largo de la barra, 2 autorroscantes Ø4,8)  HUSILLO Ø${f1(p.husD)}x${f1(p.husL)} ALLEN ${ALLEN}  REGULACION ${f1(p.reg)}/${f1(p.regMax)}  TORNILLO A OBRA Ø${f1(p.screwD)} AVELL. Ø${f1(p.csinkD)}`,
     'TALADROS (s = distancia sobre el eje desde la cara de apoyo de la placa; - dentro del perfil):',
     ...mech.drills.map((w, i) => `T${i + 1}  ${w.tramo.padEnd(18)}  Ø ${f1(w.d)}  s ${f1(w.s0)} a ${f1(w.s1)}  pared ${f1(w.grosor)}${w.centro ? '' : '  (ROCE LATERAL)'}`),
-    'POSICIONES EN BARRA (mm desde el extremo): ' + pos.map(f1).join('  '),
   ];
   if (mech.warnings.length) rows.push('AVISOS: ' + mech.warnings.join(' | '));
   for (const r of rows) { prims.push({ layer: 'TEXTOS', type: 'text', at: [tx, ty], h: 2.2, text: r }); ty -= 4.5; }

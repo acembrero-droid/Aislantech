@@ -115,3 +115,4 @@ tr.roce td { color:#8a6d00; background:#fff8e1; }
 @media (max-width:560px) { .grid4, .price { grid-template-columns:1fr 1fr; } .sub { display:none; } #sec, .three { height:360px; }
   .stack thead { display:none; } .stack tr { display:grid; padding-block:8px; border-bottom:1px solid #eee; } .stack td { display:flow-root; border:0; padding:2px 0; padding-inline-start:8em; } .stack td::before { content:attr(data-l); float:inline-start; width:7.5em; margin-inline-start:-8em; font-size:.68rem; font-weight:700; text-transform:uppercase; color:#555; } .stack td:empty { display:none; } }
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
+.nocaps { text-transform:none; }
