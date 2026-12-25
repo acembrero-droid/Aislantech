@@ -9,10 +9,16 @@
 // Casquillo: placa apoyada en la cama (cara de la obra abajo, con los avellanados de los autorroscantes)
 // y tubo hacia arriba; rosca de arriba abajo. Husillo: extremo de la obra en la cama y hexágono de la llave arriba.
 import * as THREE from 'three';
-import { spacerParts, PASO, AVANCE, FONDO_HEMBRA, TORN_PLACA, cabenAgujerosPlaca } from './spacer.js?v=20261226a';
+import { spacerParts, PASO, AVANCE, FONDO_HEMBRA, TORN_PLACA, cabenAgujerosPlaca } from './spacer.js?v=20261226b';
 
-const N = 72; // divisiones por vuelta (múltiplo de 6: las esquinas del hexágono caen en la malla)
-const DZ = 0.1; // paso axial de la malla en las zonas roscadas
+let N = 72; // divisiones por vuelta (múltiplo de 6: las esquinas del hexágono caen en la malla)
+let DZ = 0.1; // paso axial de la malla en las zonas roscadas
+// Malla más ligera para la vista 3D (misma forma, menos puntos); el STL del pedido usa la fina
+export function enVista(fn) {
+  const antes = [N, DZ];
+  [N, DZ] = [48, 0.2];
+  try { return fn(); } finally { [N, DZ] = antes; }
+}
 const H_MACHO = 1.18, F_HEMBRA_CRESTA = 0.55, F_HEMBRA_FONDO = FONDO_HEMBRA;
 const PEND = H_MACHO / (PASO / 3); // pendiente radial de los flancos (mm por mm axial)
 
