@@ -1,6 +1,6 @@
 import { CATALOGO, perfilCatalogo, perfilDeDXF } from './perfil.js';
 import { perfilOrientado, seccion, validarSeccion, seccionLlave, apriete, ACCESORIOS_POR_DEFECTO, LIMITES_GEO } from './geometria.js';
-import { presupuesto, totalPresupuesto, validar, material } from './precio.js';
+import { presupuesto, totalPresupuesto, validar, material, fijacionesSugeridas } from './precio.js';
 import { svgSeccion, svgPerfilDXF } from './svg.js';
 import { dxfSecciones, aBytes } from './dxf.js';
 import { escuadraImpresion, fijacionImpresion, stlBinario, volumen } from './accesorios.js';
@@ -11,7 +11,9 @@ const TAR = window.AISLANTECH_TARIFAS;
 if (!TAR) throw new Error('Falta config/tarifas.js');
 const TERM = Object.assign({ ti: 20, te: 0, fRsiMin: 0.7, resolucion: 450 }, TAR.termico || {});
 const AC = { ...ACCESORIOS_POR_DEFECTO, ...(TAR.accesorios || {}) };
-let arrastre = null, pendiente = false;   // arrastre en la sección 2D (ver más abajo)
+let arrastre = null, pendiente = false;
+// El 3D dibuja una esquina de un cerco de ejemplo (no entra en el precio, que es por barras)
+const CERCO_3D = { ancho: 1000, alto: 1000, lados: 4, remate: 'funda' };
 const LIM = { ...LIMITES_GEO, ...(TAR.limites || {}) };
 const MUROS = TAR.muros && TAR.muros.length ? TAR.muros : [{ id: 'eq015', nombre: 'Muro con aislamiento (λeq 0,15)', espesor: 250, lambda: 0.15 }];
 const $ = id => document.getElementById(id);
@@ -29,13 +31,14 @@ const fechaHoy = () => new Date().toLocaleDateString('es-ES');
 const ls = { leer: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, escribir: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
 
 // =========================== ESTADO ===========================
-const CLAVES = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'relleno', 'caraRanura', 'posRanura', 'colaBoca', 'colaFondo', 'colaProf', 'material', 'ancho', 'alto', 'lados', 'remate', 'cantidad', 'referencia'];
-const BOOL = ['relleno'], TEXTO = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'material', 'referencia', 'caraRanura', 'remate'];
+const CLAVES = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'relleno', 'caraRanura', 'posRanura', 'colaBoca', 'colaFondo', 'colaProf', 'material', 'barras', 'escuadras', 'fijaciones', 'referencia'];
+const BOOL = ['relleno'], TEXTO = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'material', 'referencia', 'caraRanura'];
 const defecto = () => ({ ...TAR.porDefecto, referencia: '' });
 let perfiles = ls.leer(CLAVE_PERFILES, {});          // perfiles DXF subidos: { id: perfil }
 let muroCfg = { ...(TAR.muroPorDefecto || { muro: MUROS[0].id, retranqueo: 0 }), ...ls.leer(CLAVE_MURO, {}) };
 let cfg = leerHash() || defecto();
-let lineas = ls.leer(CLAVE_LS, {}).lineas || [];
+// Las líneas guardadas antes de la venta por barras no tienen «barras»: toman el valor por defecto.
+let lineas = (ls.leer(CLAVE_LS, {}).lineas || []).map(l => ({ ...l, cfg: { ...defecto(), ...l.cfg } }));
 let editando = null, ultimo = null;
 const cache = new Map();                              // clave térmica → { r, modelo, resumen }
 const guardar = () => ls.escribir(CLAVE_LS, { lineas });
@@ -95,9 +98,8 @@ function opcionesPerfil() {
 function volcarFormulario() {
   opcionesPerfil();
   if (!perfilDe(cfg.perfil)) { aviso('El perfil del enlace no está en este navegador: se usa el de catálogo.'); cfg.perfil = CATALOGO[0].id; }
-  for (const k of ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'caraRanura', 'posRanura', 'colaBoca', 'colaFondo', 'colaProf', 'remate', 'material', 'ancho', 'alto', 'cantidad', 'referencia']) $(k).value = cfg[k] ?? '';
+  for (const k of ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'caraRanura', 'posRanura', 'colaBoca', 'colaFondo', 'colaProf', 'material', 'barras', 'escuadras', 'fijaciones', 'referencia']) $(k).value = cfg[k] ?? '';
   $('relleno').checked = cfg.relleno !== false;
-  document.querySelectorAll('input[name="lados"]').forEach(r => { r.checked = Number(r.value) === Number(cfg.lados); });
   $('muro').value = muroCfg.muro; $('retranqueo').value = muroCfg.retranqueo; $('pylCapas').value = String(muroCfg.pylCapas || 0); $('pylEspesor').value = String(muroCfg.pylEspesor || 12.5);
 }
 function leerFormulario() {
@@ -105,7 +107,7 @@ function leerFormulario() {
   cfg = {
     perfil: $('perfil').value, ladoInt: $('ladoInt').value, ladoCarp: $('ladoCarp').value, unidades: $('unidades').value,
     P: v('P'), e: v('e'), holgura: v('holgura'), relleno: $('relleno').checked, caraRanura: $('caraRanura').value, posRanura: v('posRanura'), colaBoca: v('colaBoca'), colaFondo: v('colaFondo'), colaProf: v('colaProf'), material: $('material').value,
-    ancho: v('ancho'), alto: v('alto'), lados: Number(document.querySelector('input[name="lados"]:checked').value), remate: $('remate').value || 'funda', cantidad: v('cantidad'),
+    barras: v('barras'), escuadras: v('escuadras'), fijaciones: v('fijaciones'),
     referencia: $('referencia').value.trim(),
   };
   const r = v('retranqueo');
@@ -205,7 +207,7 @@ function pintarTermico() {
 const visor = new Visor3D($('visor'), $('tip'));
 function pintar3D(reencuadrar = false) {
   if (!ultimo) return;
-  visor.construir(ultimo.sec, ultimo.cfg, { vista: $('vista3d').value, ac: ultimo.sec.ac, muro: muroActual(), verMuro: $('verMuro').checked, transparente: $('transp').checked,
+  visor.construir(ultimo.sec, { ...ultimo.cfg, ...CERCO_3D }, { vista: $('vista3d').value, ac: ultimo.sec.ac, muro: muroActual(), verMuro: $('verMuro').checked, transparente: $('transp').checked,
     grafitado: ultimo.cfg.material === 'eps_g', accesorios: $('verAcc').checked, reencuadrar });
 }
 
@@ -226,8 +228,9 @@ function actualizar({ reencuadrar = false } = {}) {
     + (rz.avisos.length ? `<br><span style="color:#b3261e">${rz.avisos.map(esc).join('<br>')}</span>` : '')
     : (cfg.caraRanura === 'no' ? 'Sin ranura: escuadras y fijaciones no se pueden colocar (solo para pegar la funda).' : '');
   ['btnStlEsc', 'btnStlFij'].forEach(b => { if ($(b)) $(b).disabled = !rz; });
-  $('huecoNota').textContent = (cfg.remate === 'cajon' ? 'Remate superior con cajón túnel: sin dintel de funda; las jambas suben con corte recto hasta la cara superior del premarco. Presupuesta el cajón en el presupuestador de cajón con «Apoyo sobre premarco» y el mismo perfil. ' : '') + (cfg.remate === 'cajon' ? (Number(cfg.lados) === 3 ? 'Dos jambas con corte recto arriba y abajo: sin escuadras.' : 'Dos jambas y alféizar; 2 escuadras (esquinas inferiores).')
-    : Number(cfg.lados) === 3 ? 'Dintel y dos jambas; las jambas llegan al suelo con corte recto. 2 escuadras por hueco.' : 'Dintel, dos jambas y alféizar, todo a inglete. 4 escuadras por hueco.');
+  $('pedidoNota').innerHTML = Number.isInteger(cfg.barras) && cfg.barras > 0
+    ? `${cfg.barras} barra${cfg.barras > 1 ? 's' : ''} = ${num(cfg.barras * (TAR.barra || 2000) / 1000, 1)} m de funda. Fijaciones sugeridas: ${fijacionesSugeridas(cfg.barras, TAR)} (una cada ${AC.separacion} mm); deja el campo vacío para usarlas. Escuadras: una por esquina a inglete.` : '';
+  $('fijaciones').placeholder = Number.isInteger(cfg.barras) ? `${fijacionesSugeridas(cfg.barras, TAR)}` : '';
   const m = muroActual();
   $('muroNota').innerHTML = `Premarco ${textoPosicion(m)} · cara acabada ${m.pylCapas ? `con placa ${textoPyl(m)}` : 'sin placa'}${m.pylCapas && Math.abs(m.retranqueo + m.pylCapas * m.pylEspesor) < 0.01 ? ' (enrasado con la placa)' : ''}. Para enrasar el premarco con la placa usa ${num(-(m.pylCapas * m.pylEspesor || 0), 1)} mm.<br>λ equivalente ${num(m.lambda, 2)} W/(m·K), U<sub>muro</sub> ${dec(uMuro(m), 3)} W/(m²K). Muro homogéneo de referencia para comparar con y sin funda; no es el muro real de la obra.`;
   $('errores').hidden = !L.err.length;
@@ -236,11 +239,11 @@ function actualizar({ reencuadrar = false } = {}) {
   for (const b of ['btnDxf', 'btnStlEsc', 'btnStlFij', 'btnAnadir']) $(b).disabled = L.err.length > 0 || (b.startsWith('btnStl') && !(L.sec && L.sec.ranura));
   if (L.err.length) { ultimo = null; $('precioLinea').textContent = ''; if (!arrastre) $('seccion').innerHTML = ''; pintarPlan(null); pintarTermico(); $('datos').innerHTML = ''; return; }
   ultimo = { ...L, cfg: { ...cfg } };
-  const clave = `${cfg.perfil}|${cfg.ladoInt}|${cfg.ladoCarp}|${cfg.ancho}|${cfg.alto}|${cfg.lados}`;
+  const clave = `${cfg.perfil}|${cfg.ladoInt}|${cfg.ladoCarp}`;
   if (clave !== actualizar.clave) { reencuadrar = true; actualizar.clave = clave; }
   pintar3D(reencuadrar);
   $('seccion').innerHTML = svgSeccion(L.sec, { accesorios: L.sec.ac, relleno: cfg.relleno !== false, muro: muroActual(), editable: true });
-  $('precioLinea').innerHTML = `${p.origen === 'dxf' ? '<span class="badge">Perfil DXF</span> ' : ''}Precio de esta línea: <b>${eur(L.pre.unidad)}</b> /hueco × ${L.pre.cantidad} = <b>${eur(L.pre.base)}</b> + IVA`;
+  $('precioLinea').innerHTML = `${p.origen === 'dxf' ? '<span class="badge">Perfil DXF</span> ' : ''}Barra de ${num((TAR.barra || 2000) / 1000, 0)} m: <b>${eur(L.pre.precioBarra)}</b> + IVA · Esta línea (${L.pre.medidas.barras} barras${L.pre.medidas.escuadras || L.pre.medidas.fijaciones ? ' + accesorios' : ''}): <b>${eur(L.pre.base)}</b> + IVA`;
   pintarPlan(L.pre);
   pintarDatos(L);
   pintarTermico();
@@ -250,18 +253,16 @@ function actualizar({ reencuadrar = false } = {}) {
 // =========================== PLAN DE CORTE ===========================
 const pesoAcc = (() => { const c = new Map(); return (sec, tipo) => { const k = `${tipo}|${sec.P}|${sec.S}|${sec.ext > 0}|${sec.ranura ? sec.ranura.cara + sec.ranura.lig : ''}|${sec.ac.llave}|${sec.ac.llaveAncho}|${sec.ac.colaFondo}`; if (!c.has(k)) c.set(k, volumen(tipo === 'esc' ? escuadraImpresion(sec, sec.ac) : fijacionImpresion(sec, sec.ac)) / 1000 * (AC.densidad || 1.24)); return c.get(k); }; })();
 function pintarPlan(pre) {
-  if (!pre) { $('planKpis').innerHTML = $('planBarras').innerHTML = $('planPiezas').innerHTML = ''; $('planResumen').textContent = ''; return; }
+  if (!pre) { $('planKpis').innerHTML = $('planTabla').innerHTML = ''; $('planResumen').textContent = ''; return; }
   const m = pre.medidas, sec = ultimo.sec;
-  $('planResumen').textContent = `${m.cantidad} hueco${m.cantidad > 1 ? 's' : ''}`;
+  $('planResumen').textContent = `${m.barras} barra${m.barras > 1 ? 's' : ''} de ${num(m.barra / 1000, 0)} m`;
   $('planKpis').innerHTML = [
-    [m.barras, `barras de ${num(m.barra / 1000, 1)} m`], [num(m.metros, 2), 'm de funda colocada'], [num(m.plan.aprovechamiento * 100, 0) + ' %', 'aprovechamiento'],
-    [m.escuadras, `escuadras · ${num(pesoAcc(sec, 'esc'), 0)} g/ud`], [m.fijaciones, `fijaciones · ${num(pesoAcc(sec, 'fij'), 1)} g/ud`], [m.empalmes, 'empalmes'],
+    [eur(pre.precioBarra), `por barra de ${num(m.barra / 1000, 0)} m + IVA`], [num(m.metros, 1), 'm de funda'], [num(m.volBarras, 3), 'm³ de EPS'],
+    [m.escuadras, `escuadras · ${num(pesoAcc(sec, 'esc'), 0)} g/ud`], [m.fijaciones, `fijaciones · ${num(pesoAcc(sec, 'fij'), 1)} g/ud`], [m.tornillos, `tornillos${m.largoTornillo ? ` Ø${AC.tornilloDiam} × ${m.largoTornillo}` : ''}`],
   ].map(([v, t]) => `<div class="kpi"><div class="kpi-v">${v}</div><div class="kpi-s">${t}</div></div>`).join('');
-  const N = 30, bs = m.plan.barras;
-  $('planBarras').innerHTML = bs.slice(0, N).map((b, i) => `<div class="barra-fila"><span>Barra ${i + 1}</span><div class="barra">${b.tramos.map(t => `<span class="${t.empalme ? 'empalme' : ''}" style="width:${(t.L / m.barra * 100).toFixed(2)}%" title="${esc(t.etiqueta)} · ${num(t.L)} mm${t.empalme ? ' (tramo de empalme)' : ''}">${esc(t.etiqueta)} ${num(t.L)}</span>`).join('')}</div></div>`).join('')
-    + (bs.length > N ? `<p class="note">… y ${bs.length - N} barras más.</p>` : '')
-    + `<p class="note">D = dintel, A = alféizar, J = jamba. ${TAR.kerf ?? 3} mm de pérdida por corte. Longitudes en la arista de obra del inglete. Las piezas más largas que la barra se dividen (empalme, en naranja).</p>`;
-  $('planPiezas').innerHTML = '<tr><th>Pieza</th><th>Longitud</th><th>Uds.</th><th>Cortes</th></tr>' + m.piezas.map(p => `<tr><td>${p.nombre}</td><td>${num(p.L)} mm</td><td>${p.n}</td><td>${p.corte}</td></tr>`).join('');
+  $('planTabla').innerHTML = '<tr><th>Concepto</th><th class="r">Cant.</th><th class="r">Precio ud.</th><th class="r">Importe</th></tr>'
+    + pre.lineas.map(l => `<tr><td>${esc(l.concepto)}</td><td class="r">${num(l.cant)}</td><td class="r">${eur(l.pvp)}</td><td class="r">${eur(l.pvp * l.cant)}</td></tr>`).join('')
+    + `<tr><th colspan="3">Base imponible</th><td class="r"><b>${eur(pre.base)}</b></td></tr>`;
 }
 
 function pintarDatos(L) {
@@ -271,8 +272,7 @@ function pintarDatos(L) {
     ['Funda', `profundidad ${num(sec.P, 1)} mm · grosor en obra ${num(sec.e, 1)} mm · recubrimiento exterior ${num(sec.ext, 1)} mm · holgura ${num(sec.holgura, 1)} mm`],
     ['Sección de EPS', `${num(m.areaSeccion, 0)} mm² · ${num(m.areaSeccion / 1000, 3)} m³ por km de barra${sec.funda.length > 1 ? ` · ${c.relleno !== false ? `${sec.funda.length} piezas (con rellenos)` : 'solo la pieza principal'}` : ''}`],
     ['Material', `${esc(mat.nombre)} · λ ${num(mat.lambda, 3)} W/(m·K)`],
-    ['Hueco', `${num(c.ancho)} × ${num(c.alto)} mm (exterior del premarco) · ${c.lados} lados${c.remate === 'cajon' ? ' · remate con cajón túnel' : ''} · ${m.cantidad} ud.`],
-    ['Barras', `${m.barras} × ${m.barra} mm · ${num(m.volBarras, 4)} m³ fabricados · ${num(m.volPiezas, 4)} m³ colocados`],
+    ['Barras', `${m.barras} × ${m.barra} mm · ${num(m.metros, 1)} m · ${num(m.volBarras, 4)} m³ de EPS · ${eur(pre.precioBarra)} por barra + IVA`],
     ['Accesorios impresos', `${m.escuadras} escuadras (brazo ${AC.brazo} mm, ≈ ${num(pesoAcc(sec, 'esc'), 0)} g) · ${m.fijaciones} fijaciones laterales (${AC.ancho} mm, ≈ ${num(pesoAcc(sec, 'fij'), 1)} g) · llave en cola de milano ${sec.ac.llaveAncho} → ${sec.ac.colaFondo} × ${sec.ac.llave} mm · ${m.tornillos} tornillos${m.largoTornillo ? ` Ø${AC.tornilloDiam} × ${m.largoTornillo} mm` : ''}`],
   ];
   if (MODO_INTERNO) filas.push(['Desglose de coste (interno)', '<table class="t">' + pre.lineas.map(l => `<tr><td>${esc(l.concepto)}</td><td class="r">${num(l.cant, l.ud === 'barra' || l.ud === 'ud' || l.ud === 'corte' ? 0 : 3)} ${l.ud}</td><td class="r">${eur(l.precio)}</td><td class="r">${eur(l.importe)}</td></tr>`).join('') + `<tr><th colspan="3">Coste</th><td class="r">${eur(pre.coste)}</td></tr></table>`]);
@@ -282,21 +282,21 @@ function pintarDatos(L) {
 function descripcion(c) {
   const p = perfilDe(c.perfil), mat = material(TAR, c.material);
   return `${p && p.origen === 'dxf' ? '<span class="badge">Perfil DXF</span> ' : ''}${esc(p ? p.nombre : c.perfil)} · P ${num(c.P, 1)} · e ${num(c.e, 1)} mm<br>
-    <small>Hueco ${num(c.ancho)} × ${num(c.alto)} mm · ${c.lados} lados${c.remate === 'cajon' ? ' · bajo cajón túnel' : ''} · ${esc(mat.nombre)}</small>`;
+    <small>${c.barras} barras de ${num((TAR.barra || 2000) / 1000, 0)} m${c.escuadras ? ` · ${c.escuadras} escuadras` : ''} · ${Number.isFinite(c.fijaciones) ? c.fijaciones : fijacionesSugeridas(c.barras, TAR)} fijaciones · ${esc(mat.nombre)}</small>`;
 }
 function pintarLineas() {
   $('nLineas').textContent = lineas.length ? `${lineas.length} línea${lineas.length > 1 ? 's' : ''}` : '';
   ['btnTermTodas', 'btnDxfTodas', 'btnAislanthermTodas', 'btnImprimir', 'btnExportar', 'btnVaciar'].forEach(b => { $(b).disabled = !lineas.length; });
-  if (!lineas.length) { $('lineas').innerHTML = '<p class="note">Todavía no hay líneas. Configura un hueco y pulsa «Añadir al presupuesto». Añade una línea por cada tipo de hueco de la obra.</p>'; return; }
+  if (!lineas.length) { $('lineas').innerHTML = '<p class="note">Todavía no hay líneas. Configura la funda y el número de barras y pulsa «Añadir al presupuesto». Añade una línea por cada sección distinta.</p>'; return; }
   const bases = [];
-  let h = `<div class="tabla-scroll"><table class="t lineas"><tr><th>#</th><th>Referencia</th><th>Configuración</th><th>Térmica</th><th class="r">Cant.</th><th class="r">Precio ud.</th><th class="r">Importe</th><th></th></tr>`;
+  let h = `<div class="tabla-scroll"><table class="t lineas"><tr><th>#</th><th>Referencia</th><th>Configuración</th><th>Térmica</th><th class="r">Barras</th><th class="r">€/barra</th><th class="r">Importe</th><th></th></tr>`;
   lineas.forEach((l, i) => {
     const { pre, err } = calcLinea(l.cfg);
     if (pre && !err.length) bases.push(pre.base);
     const s = l.termico && l.termico.clave === claveTermica(l.cfg) ? l.termico : resumenGuardado(l.cfg);
     const term = s ? `<span class="${s.con.cumpleFRsi ? '' : 'ko'}">Ψ ${dec(s.con.psi, 3)} (−${dec(mejora(s) * 100, 0)} %)<br>f<sub>Rsi</sub> ${dec(s.con.fRsi, 3)}</span>` : `<button class="btn btn-out btn-xs" data-acc="term" data-i="${i}" type="button"${err.length ? ' disabled' : ''}>Calcular</button>`;
     h += `<tr class="${editando === i ? 'editando' : ''}"><td>${i + 1}</td><td>${esc(l.cfg.referencia) || '—'}</td><td>${descripcion(l.cfg)}${err.length ? `<div class="ko">${esc(err.join(' · '))}</div>` : ''}</td>
-      <td class="term">${term}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${pre ? eur(pre.unidad) : '—'}</td><td class="r"><b>${pre ? eur(pre.base) : '—'}</b></td>
+      <td class="term">${term}</td><td class="r">${l.cfg.barras}</td><td class="r">${pre ? eur(pre.precioBarra) : '—'}</td><td class="r"><b>${pre ? eur(pre.base) : '—'}</b></td>
       <td class="acc"><button class="btn btn-out btn-xs" data-acc="editar" data-i="${i}" type="button">Editar</button><button class="btn btn-out btn-xs" data-acc="dup" data-i="${i}" type="button">Duplicar</button>${pre ? `<button class="btn btn-out btn-xs" data-acc="dxf" data-i="${i}" type="button">DXF</button>` : ''}${s ? `<button class="btn btn-out btn-xs" data-acc="informe" data-i="${i}" type="button">Informe</button>` : ''}<button class="btn btn-out btn-xs" data-acc="borrar" data-i="${i}" type="button" aria-label="Eliminar línea ${i + 1}">✕</button></td></tr>`;
   });
   const T = totalPresupuesto(bases, TAR);
@@ -363,7 +363,7 @@ function descargarDxf(items) {
     return { sec: g.sec, llave: seccionLlave(g.sec), relleno: c.relleno !== false, lineas: [
       `AISLANTECH - Funda de EPS para premarco - SECCIÓN${titulo ? ' - ' + titulo : ''}`,
       `Perfil ${g.perfil.nombre} (${num(g.po.D, 1)} x ${num(g.po.H, 1)}) · P ${num(c.P, 1)} · e ${num(c.e, 1)} · holgura ${num(c.holgura, 1)} mm · ${m.nombre}`,
-      `Hueco ${c.ancho} x ${c.alto} mm · ${c.lados} lados${c.remate === 'cajon' ? ' · remate cajón' : ''} · ${c.cantidad} ud.${c.referencia ? ' · Ref.: ' + c.referencia : ''} · Unidades: mm · ${fechaHoy()}`,
+      `${c.barras} barras de ${(TAR.barra || 2000) / 1000} m${c.referencia ? ' · Ref.: ' + c.referencia : ''} · Unidades: mm · ${fechaHoy()}`,
     ], g };
   }).filter(Boolean);
   if (!lista.length) return;
@@ -436,14 +436,14 @@ function imprimirPresupuesto() {
     const s = resumenGuardado(l.cfg) || (l.termico && l.termico.clave === claveTermica(l.cfg) ? l.termico : null);
     const mm = g.pre.medidas;
     filas += `<tr><td>${i + 1}</td><td class="mini">${svgSeccion(g.sec, { mini: true, relleno: l.cfg.relleno !== false })}</td><td><b>${esc(l.cfg.referencia) || '—'}</b><br>${descripcion(l.cfg)}<br><small>${mm.barras} barras · ${mm.escuadras} escuadras · ${mm.fijaciones} fijaciones</small></td>
-      <td>${s ? `Ψ ${dec(s.con.psi, 3)}<br>fRsi ${dec(s.con.fRsi, 3)}` : '—'}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${eur(g.pre.unidad)}</td><td class="r">${eur(g.pre.base)}</td></tr>`;
+      <td>${s ? `Ψ ${dec(s.con.psi, 3)}<br>fRsi ${dec(s.con.fRsi, 3)}` : '—'}</td><td class="r">${l.cfg.barras}</td><td class="r">${eur(g.pre.precioBarra)}</td><td class="r">${eur(g.pre.base)}</td></tr>`;
   });
   const T = totalPresupuesto(bases, TAR);
   imprimir(`${cabecera('Presupuesto · funda de EPS para premarco')}
-    <table class="t lineas"><tr><th>#</th><th>Sección</th><th>Configuración</th><th>Térmica</th><th class="r">Cant.</th><th class="r">Precio ud.</th><th class="r">Importe</th></tr>${filas}
+    <table class="t lineas"><tr><th>#</th><th>Sección</th><th>Configuración</th><th>Térmica</th><th class="r">Barras</th><th class="r">€/barra</th><th class="r">Importe</th></tr>${filas}
     <tr class="subt"><td colspan="6">Base imponible</td><td class="r">${eur(T.base)}</td></tr><tr class="subt"><td colspan="6">IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(T.iva)}</td></tr>
     <tr class="total"><td colspan="6">TOTAL</td><td class="r">${eur(T.total)}</td></tr></table>
-    <p class="note">${TAR.ejemplo ? '<b>TARIFA DE EJEMPLO, sin validez comercial.</b> ' : ''}Precio orientativo sujeto a revisión técnica. Incluye barras de ${TAR.barra || 2000} mm cortadas a inglete, escuadras y fijaciones impresas en 3D. Ψ y fRsi: comparación con un muro de referencia (${esc(muroActual().nombre)}), cálculo Aislantherm v2.</p>`, 'presupuesto');
+    <p class="note">${TAR.ejemplo ? '<b>TARIFA DE EJEMPLO, sin validez comercial.</b> ' : ''}Precio orientativo sujeto a revisión técnica. Barras de funda de ${TAR.barra || 2000} mm sin cortar (el corte a inglete en obra no está incluido); escuadras, fijaciones y tornillos según la cantidad de cada línea. Ψ y fRsi: comparación con un muro de referencia (${esc(muroActual().nombre)}), cálculo Aislantherm v2.</p>`, 'presupuesto');
 }
 
 // =========================== GUARDAR / ABRIR ===========================

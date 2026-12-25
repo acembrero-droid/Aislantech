@@ -56,3 +56,16 @@ if (ruta) {
   const p = perfilDeDXF(readFileSync(ruta, 'utf8'), 'onshape.dxf'), o = perfilOrientado(p, {});
   ok(casi(o.D, 35.7, 0.01) && casi(o.H, 18.4, 0.01), `DXF de Onshape: ${o.D} × ${o.H}, ${p.loops.length} contornos`);
 }
+
+// Venta por barras de 2 m
+{
+  const { presupuesto, validar } = await import('../src/precio.js');
+  globalThis.window = {}; await import('../../config/tarifas.js'); const TARIFAS = window.AISLANTECH_TARIFAS;
+  const sb = seccion(po, { P: 56, e: 20, holgura: 0.3 });
+  const p1 = presupuesto(sb, { barras: 1, escuadras: 0, fijaciones: 0, material: 'eps_g' }, TARIFAS);
+  const p10 = presupuesto(sb, { barras: 10, escuadras: 0, fijaciones: 0, material: 'eps_g' }, TARIFAS);
+  ok(p1.precioBarra > 0 && Math.abs((p10.base - p1.base) - 9 * p1.precioBarra) < 0.06, `precio por barra ${p1.precioBarra} €: 10 barras = 1 + 9 × barra`);
+  const ps = presupuesto(sb, { barras: 3, escuadras: 2, material: 'eps_g' }, TARIFAS);
+  ok(ps.medidas.fijaciones === 12 && ps.medidas.tornillos === 16, 'fijaciones sugeridas 4 por barra; tornillos = 2 × escuadras + fijaciones');
+  ok(validar({ barras: 0 }, {}).length === 1 && validar({ barras: 5, escuadras: 4, fijaciones: 20 }, {}).length === 0, 'validación de barras y accesorios');
+}
