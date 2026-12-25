@@ -142,11 +142,11 @@ export class Visor3D {
       // Muro alrededor del hueco de obra (premarco + funda), con la cara interior en z = −retranqueo
       const e = sec.e, off = muro.retranqueo || 0, Wt = muro.espesor, m = 250;
       const x0 = -e, x1 = W + e, y0 = Number(cfg.lados) === 3 ? 0 : -e, y1 = Hh + e;
-      const tp = (Number(muro.pylCapas) || 0) * (Number(muro.pylEspesor) || 0);
+      const tp = (Number(muro.pylCapas) || 0) * (Number(muro.pylEspesor) || 0), cam = tp > 0 ? Math.max(0, Number(muro.pylSeparacion) || 0) : 0;
       const caja = (a, b, c, d, info) => {
         const g = new BoxGeometry(c - a, d - b, Wt); g.translate((a + c) / 2, (b + d) / 2, Wt / 2 - off); this.malla(g, 'MURO', info);
-        // placa de yeso sobre la cara interior del muro (z = −retranqueo − espesor)
-        if (tp > 0) { const p = new BoxGeometry(c - a, d - b, tp); p.translate((a + c) / 2, (b + d) / 2, -off - tp / 2); this.malla(p, 'PYL', `Placa de yeso ${muro.pylCapas} × ${muro.pylEspesor} mm`); }
+        // placa de yeso delante de la cara interior del muro, separada «cam» (cámara del trasdosado)
+        if (tp > 0) { const p = new BoxGeometry(c - a, d - b, tp); p.translate((a + c) / 2, (b + d) / 2, -off - cam - tp / 2); this.malla(p, 'PYL', `Placa de yeso ${muro.pylCapas} × ${muro.pylEspesor} mm`); }
       };
       const vb = vista === 'esquina' ? [x0 - m, Math.max(y0, y1 - brazo - 60), Math.min(x1, x0 + brazo + 60), y1 + m] : [x0 - m, y0 - m, x1 + m, y1 + m];
       caja(vb[0], y1, vb[2], vb[3], `Muro de referencia · ${Wt} mm (solo visual)`);

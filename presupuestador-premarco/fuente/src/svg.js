@@ -13,12 +13,14 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
   const { P, S, D, H, e } = sec, po = sec.perfil;
   const ac = 0;
   const off = muro ? Number(muro.retranqueo) || 0 : 0, tp = muro ? (Number(muro.pylCapas) || 0) * (Number(muro.pylEspesor) || 0) : 0;
-  const xw = -off, xi = xw - tp, xe = muro ? muro.espesor - off : P;
+  const cam = muro && tp > 0 ? Math.max(0, Number(muro.pylSeparacion) || 0) : 0;
+  const xw = -off, xc = xw - cam, xi = xc - tp, xe = muro ? muro.espesor - off : P;   // muro, cámara, cara acabada
+  const u0 = Math.min(0, sec.uInt || 0);                                                // cara interior de la funda
   const W = P + ac, k = Math.max(W, S) / 100;          // k: escala de textos y márgenes
   const hObra = muro ? 26 * k : 0;                     // franja de muro dibujada sobre la cara de obra
   const Ht = S + ac + hObra;
   const m = 14 * k, mx = 30 * k;
-  const xmin = Math.min(-mx, xi - 10 * k), xmax = Math.max(W + mx, muro ? Math.min(xe, W + 3 * mx) + 4 * k : 0);
+  const xmin = Math.min(-mx, xi - 10 * k, u0 - 18 * k), xmax = Math.max(W + mx, muro ? Math.min(xe, W + 3 * mx) + 4 * k : 0);
   const vb = [xmin, -m - 6 * k, xmax - xmin, Ht + 2 * m + 18 * k];
   const Y = y => Ht - y;
   let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.map(v => v.toFixed(2)).join(' ')}" class="svg-seccion svg-funda${editable ? ' editable' : ''}" role="img" aria-label="Sección de la funda" data-ht="${Ht}">`;
@@ -27,9 +29,10 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
   if (muro) {
     const x1 = Math.min(xe, xmax - 2 * k);
     s += `<g ${editable ? 'data-drag="muro" class="arrastre"' : ''}><rect x="${xw}" y="${Y(S + hObra)}" width="${x1 - xw}" height="${hObra}" fill="url(#tramaObra)" stroke="#a38b6d" stroke-width="${0.2 * k}"><title>Muro (${muro.espesor} mm)${editable ? ' · arrastra para mover el premarco respecto al muro' : ''}</title></rect>`;
-    if (tp > 0) s += `<rect x="${xi}" y="${Y(S + hObra)}" width="${tp}" height="${hObra}" fill="#f3efe6" stroke="#9e9e9e" stroke-width="${0.2 * k}"><title>Placa de yeso ${muro.pylCapas} × ${String(muro.pylEspesor).replace('.', ',')} mm${editable ? ' · arrastra para moverla con el muro' : ''}</title></rect>`
-      + (muro.pylCapas > 1 ? `<line x1="${xi + tp / 2}" y1="${Y(S + hObra)}" x2="${xi + tp / 2}" y2="${Y(S)}" stroke="#9e9e9e" stroke-width="${0.12 * k}"/>` : '');
     s += '</g>';
+    if (cam > 0) s += `<rect x="${xc}" y="${Y(S + hObra)}" width="${cam}" height="${hObra}" fill="#fafafa" stroke="#bdbdbd" stroke-dasharray="${k} ${0.6 * k}" stroke-width="${0.15 * k}"><title>Cámara del trasdosado ${n(cam)} mm (aire)</title></rect>`;
+    if (tp > 0) s += `<g ${editable ? 'data-drag="pyl" class="arrastre"' : ''}><rect x="${xi}" y="${Y(S + hObra)}" width="${tp}" height="${hObra}" fill="#f3efe6" stroke="#9e9e9e" stroke-width="${0.2 * k}"><title>Placa de yeso ${muro.pylCapas} × ${String(muro.pylEspesor).replace('.', ',')} mm${editable ? ' · arrastra para separarla del muro o acercarla' : ''}</title></rect>`
+      + (muro.pylCapas > 1 ? `<line x1="${xi + tp / 2}" y1="${Y(S + hObra)}" x2="${xi + tp / 2}" y2="${Y(S)}" stroke="#9e9e9e" stroke-width="${0.12 * k}"/>` : '') + '</g>';
   } else s += `<rect x="${-mx * 0.6}" y="${Y(Ht) - m}" width="${W + mx * 1.2}" height="${m - 2 * k}" fill="url(#tramaObra)"><title>Obra (muro)</title></rect>`;
   s += `<rect x="0" y="${Y(0) + 1.5 * k}" width="${Math.min(P, D) * 0.9}" height="${5 * k}" fill="#9aa0a6" opacity=".45"><title>Carpintería (apoya en esta cara)</title></rect>`;
   const piezas = relleno ? sec.funda : principal(sec.funda);
@@ -52,8 +55,8 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
     s += cotaH(0, D, Y(0) + 17 * k, 'perfil ' + n(D));
     if (sec.ext > 0) s += cotaH(D, P, Y(0) + 17 * k, n(sec.ext));
     s += cotaV(Y(S), Y(0), W + 6 * k, n(S));
-    s += cotaV(Y(S), Y(H), -6 * k, 'e ' + n(e));
-    s += cotaV(Y(H), Y(0), -6 * k, n(H));
+    s += cotaV(Y(S), Y(H), Math.min(0, sec.uInt || 0) - 6 * k, 'e ' + n(e));
+    s += cotaV(Y(H), Y(0), Math.min(0, sec.uInt || 0) - 6 * k, n(H));
     const rz = sec.ranura;
     if (rz) s += rz.cara === 'exterior'
       ? cotaV(Y(rz.centro + rz.ancho / 2), Y(rz.centro - rz.ancho / 2), W + 14 * k, n(rz.ancho) + '×' + n(rz.prof))
@@ -65,10 +68,11 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
     s += tir(P - 0.9 * k, Y(S * 0.62), 1.8 * k, S * 0.24, 'P', 'Arrastra para cambiar la profundidad P');
     s += tir(P * 0.62, Y(S) - 0.9 * k, P * 0.24, 1.8 * k, 'e', 'Arrastra para cambiar el grosor en la cara de obra e');
   }
-  if (muro && !mini && Math.abs(off) > 0.05) {
+  if (muro && !mini && Math.abs(off) > 0.05 && !(u0 < 0)) {
     const yc = Y(S) + 4 * k;
     s += `<g class="cota"><line x1="${xw}" y1="${yc}" x2="0" y2="${yc}"/><text x="${Math.min(xw, 0) - 1 * k}" y="${yc + t / 3}" text-anchor="end" style="font-size:${t}px">${off > 0 ? '+' : '−'}${n(Math.abs(off))}</text></g>`;
   }
+  if (!mini && u0 < 0) s += cotaH(u0, 0, Y(0) + 11 * k, 'relleno ' + n(-u0));   // EPS entre la cara acabada y el premarco
   s += `<text x="${xmin + 4 * k}" y="${Y(S / 2)}" class="t-lado int" style="font-size:${3.4 * k}px" transform="rotate(-90 ${xmin + 6 * k} ${Y(S / 2)})" text-anchor="middle">INTERIOR</text>`;
   s += `<text x="${xmax - 4 * k}" y="${Y(S / 2)}" class="t-lado ext" style="font-size:${3.4 * k}px" transform="rotate(90 ${xmax - 6 * k} ${Y(S / 2)})" text-anchor="middle">EXTERIOR</text>`;
   s += `<text x="${muro ? (xw + Math.min(xe, xmax)) / 2 : W / 2}" y="${Y(Ht) - (muro ? 1.5 * k : m + 1.5 * k)}" style="font-size:${3 * k}px" text-anchor="middle" fill="#8d6e63">${muro ? 'MURO' : 'OBRA'}</text>`;

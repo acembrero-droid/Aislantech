@@ -102,7 +102,7 @@ function centro(r) { let x = 0, y = 0; for (const p of r) { x += p[0]; y += p[1]
 // superficie de apoyo (fondo de la cola × largo). A tracción, la cola de milano retiene el EPS y el tornillo, la llave.
 // Sin tope, el apriete lo limita el par: ver apriete() para la fuerza admisible por llave según la compresión del EPS.
 // Devuelve { cara, centro, ancho (de la ranura), prof, lig, rect: [[u,v]…], tornillo, errores, avisos }.
-export function ranuraDe(po, { P, e, caraRanura = 'auto', posRanura }, ac) {
+export function ranuraDe(po, { P, e, caraRanura = 'auto', posRanura, uInt = 0 }, ac) {
   const { D, H } = po, S = H + e, prof = ac.llave, errores = [], avisos = [];
   // Cola de milano: boca (en la cara) = llaveAncho + 2·holgura; fondo = colaFondo + 2·holgura (más ancho: retiene la llave)
   const wm = ac.llaveAncho + 2 * ac.ranuraHolgura, wr = Math.max(ac.colaFondo || ac.llaveAncho, ac.llaveAncho) + 2 * ac.ranuraHolgura;
@@ -130,8 +130,8 @@ export function ranuraDe(po, { P, e, caraRanura = 'auto', posRanura }, ac) {
     if (t.L < ac.llaveAncho) avisos.push(`La cara del perfil donde se atornilla mide ${fmt1(t.L)} mm, menos que la llave (${ac.llaveAncho} mm).`);
     if (centro < t.a || centro > t.b) avisos.push(`El tornillo (a ${fmt1(centro)} mm) no cae sobre la chapa útil del perfil (${fmt1(t.a)}–${fmt1(t.b)} mm).`);
   }
-  const lim = cara === 'exterior' ? S : P;
-  if (centro - wr / 2 < 1 || centro + wr / 2 > lim - 1) errores.push(`La ranura (${fmt1(wr)} mm) no cabe en la cara ${cara === 'exterior' ? 'exterior' : 'de obra'} en la posición ${fmt1(centro)} mm.`);
+  const lim = cara === 'exterior' ? S : P, ini = cara === 'exterior' ? 0 : Math.min(0, Number(uInt) || 0);
+  if (centro - wr / 2 < ini + 1 || centro + wr / 2 > lim - 1) errores.push(`La ranura (${fmt1(wr)} mm) no cabe en la cara ${cara === 'exterior' ? 'exterior' : 'de obra'} en la posición ${fmt1(centro)} mm.`);
   const m0 = centro - wm / 2, m1 = centro + wm / 2, f0 = centro - wr / 2, f1 = centro + wr / 2;
   const rect = cara === 'exterior'
     ? [[P - prof, f0], [P, m0], [P + 1, m0], [P + 1, m1], [P, m1], [P - prof, f1]]
@@ -144,15 +144,18 @@ const fmt1 = v => (Math.round(v * 10) / 10).toString().replace('.', ',');
 
 // ------------------------------------------------------------------------------------------------
 // Sección de la funda. po: perfil orientado; P: profundidad total; e: grosor en la cara de obra; holgura: de montaje.
+// uInt (≤ 0): cara interior de la funda. Si el premarco queda retranqueado respecto a la cara acabada (placa de yeso),
+// la funda rellena el hueco entre esa cara y el premarco: va de u = uInt a u = P. Con uInt = 0 queda abierta por dentro.
 // Con ranura (por defecto) se resta la ranura de fijación de ranuraDe().
 const cacheSeccion = new Map();
 export function seccion(po, f) {
   const { P, e, holgura = 0.3 } = f, ac = { ...ACCESORIOS_POR_DEFECTO, ...(f.ac || {}) };
+  const uInt = Math.min(0, Number(f.uInt) || 0);
   const rz = f.ranura === false ? null : ranuraDe(po, f, ac);
-  const k = `${po.D}|${po.H}|${po.exterior.length}|${JSON.stringify(po.exterior[1] || '')}|${P}|${e}|${holgura}|${rz ? rz.rect.flat().join(',') : '-'}`;
+  const k = `${po.D}|${po.H}|${po.exterior.length}|${JSON.stringify(po.exterior[1] || '')}|${P}|${e}|${holgura}|${uInt}|${rz ? rz.rect.flat().join(',') : '-'}`;
   if (cacheSeccion.has(k)) return cacheSeccion.get(k);
   const { D, H } = po, S = H + e;
-  const rect = [[[0, 0], [P, 0], [P, S], [0, S], [0, 0]]];
+  const rect = [[[uInt, 0], [P, 0], [P, S], [uInt, S], [uInt, 0]]];
   const gordo = engordar(po.exterior, holgura);
   let funda = [], holguraZona = [];
   try { funda = pc.difference(rect, gordo, ...(rz ? [[[cerrar(rz.rect)]]] : [])); } catch (err) { throw new Error('no se pudo construir la funda: ' + err.message); }
@@ -160,7 +163,7 @@ export function seccion(po, f) {
   // Se descartan astillas (< 0,5 mm²) que deja el recorte en esquinas tangentes
   funda = funda.filter(poly => area(abrir(poly[0])) > 0.5);
   const A = areaMulti(funda);
-  const res = { D, H, P, e, S, ext: P - D, holgura, funda, holguraZona, area: A, perfil: po, piezas: funda.length, ranura: rz, ac };
+  const res = { D, H, P, e, S, ext: P - D, uInt, relleno: -uInt, holgura, funda, holguraZona, area: A, perfil: po, piezas: funda.length, ranura: rz, ac };
   cacheSeccion.set(k, res);
   while (cacheSeccion.size > 20) cacheSeccion.delete(cacheSeccion.keys().next().value);
   return res;

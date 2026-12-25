@@ -69,3 +69,12 @@ if (ruta) {
   ok(ps.medidas.fijaciones === 12 && ps.medidas.tornillos === 16, 'fijaciones sugeridas 4 por barra; tornillos = 2 × escuadras + fijaciones');
   ok(validar({ barras: 0 }, {}).length === 1 && validar({ barras: 5, escuadras: 4, fijaciones: 20 }, {}).length === 0, 'validación de barras y accesorios');
 }
+
+// Relleno interior: la funda llega hasta la cara acabada cuando el premarco está retranqueado
+{
+  const { uInteriorFunda } = await import('../src/termico.js');
+  const u = uInteriorFunda({ retranqueo: 20, pylCapas: 1, pylEspesor: 12.5, pylSeparacion: 20 });
+  const s0 = seccion(po, { P: 56, e: 20, holgura: 0.3 }), s1 = seccion(po, { P: 56, e: 20, holgura: 0.3, uInt: u });
+  ok(u === -52.5 && casi(s1.area - s0.area, 52.5 * s0.S, 1), `relleno interior ${-u} mm: +${Math.round(s1.area - s0.area)} mm² de EPS`);
+  ok(uInteriorFunda({ retranqueo: -30, pylCapas: 1, pylEspesor: 15 }) === 0, 'premarco que sobresale: sin relleno');
+}
