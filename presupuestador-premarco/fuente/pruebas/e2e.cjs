@@ -16,8 +16,8 @@ const SAL = path.join(__dirname, 'salida');
   const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) process.exitCode = 1; };
   ok(await p.locator('#seccion svg').count() === 1, 'sección SVG dibujada');
   ok(await p.locator('#perfilVista svg').count() === 1, 'vista previa del perfil');
-  ok(/Precio de esta línea/.test(await p.textContent('#precioLinea')), 'precio de la línea: ' + (await p.textContent('#precioLinea')).trim());
-  ok(await p.locator('#planBarras .barra-fila').count() >= 1, 'plan de barras');
+  ok(/Barra de 2 m: .*€/.test(await p.textContent('#precioLinea')), 'precio: ' + (await p.textContent('#precioLinea')).trim());
+  ok(await p.locator('#planTabla tr').count() >= 3, 'desglose de la línea');
   await p.screenshot({ path: path.join(SAL, 'inicio.png'), fullPage: false });
   // cálculo térmico
   const t0 = Date.now();
@@ -28,15 +28,15 @@ const SAL = path.join(__dirname, 'salida');
   await p.locator('#campo').screenshot({ path: path.join(SAL, 'campo_con.png') });
   await p.check('input[name="campoVer"][value="sin"]', { force: true });
   await p.locator('#campo').screenshot({ path: path.join(SAL, 'campo_sin.png') });
-  // añadir línea y segunda línea de 3 lados
+  // añadir línea y segunda línea con accesorios
   await p.click('#btnAnadir');
-  await p.fill('#ancho', '900'); await p.fill('#alto', '2100'); await p.check('input[name="lados"][value="3"]', { force: true }); await p.fill('#cantidad', '3'); await p.fill('#referencia', 'Puerta balconera');
+  await p.fill('#barras', '25'); await p.fill('#escuadras', '8'); await p.fill('#fijaciones', ''); await p.fill('#referencia', 'Obra B');
   await p.dispatchEvent('#form', 'change');
   await p.click('#btnAnadir');
   ok(await p.locator('table.lineas tr').count() >= 5, 'dos líneas en el presupuesto');
   console.log('  total: ' + (await p.textContent('table.lineas tr.total')).replace(/\s+/g, ' ').trim());
   // vistas 3D
-  for (const v of ['hueco', 'escuadra', 'fijacion', 'esquina']) { await p.selectOption('#vista3d', v); await p.waitForTimeout(300); await p.locator('#visor').screenshot({ path: path.join(SAL, `3d_${v}.png`) }); }
+  for (const v of ['escuadra', 'fijacion', 'esquina']) { await p.selectOption('#vista3d', v); await p.waitForTimeout(300); await p.locator('#visor').screenshot({ path: path.join(SAL, `3d_${v}.png`) }); }
   // descargas
   for (const [btn, ext] of [['#btnDxf', '.dxf'], ['#btnStlEsc', '.stl'], ['#btnStlFij', '.stl'], ['#btnExportar', '.json']]) {
     const [d] = await Promise.all([p.waitForEvent('download'), p.click(btn)]);

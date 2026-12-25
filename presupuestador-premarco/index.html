@@ -73,20 +73,13 @@
       </section>
 
       <section class="card">
-        <h2>3 · Hueco <span class="h-note">medidas exteriores del premarco</span></h2>
-        <div class="g2">
-          <div><label class="l" for="ancho">Ancho</label><div class="ud"><input id="ancho" type="number" inputmode="numeric" step="1"><span>mm</span></div></div>
-          <div><label class="l" for="alto">Alto</label><div class="ud"><input id="alto" type="number" inputmode="numeric" step="1"><span>mm</span></div></div>
+        <h2>3 · Pedido <span class="h-note">barras de 2 m y accesorios</span></h2>
+        <div class="g3">
+          <div><label class="l" for="barras">Barras de 2 m</label><input id="barras" type="number" inputmode="numeric" min="1" step="1"></div>
+          <div><label class="l" for="escuadras">Escuadras</label><input id="escuadras" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></div>
+          <div><label class="l" for="fijaciones">Fijaciones</label><input id="fijaciones" type="number" inputmode="numeric" min="0" step="1" placeholder=""></div>
         </div>
-        <div class="seg mt-s" role="radiogroup" aria-label="Lados del premarco">
-          <label><input type="radio" name="lados" value="4" checked><span>4 lados · ventana</span></label>
-          <label><input type="radio" name="lados" value="3"><span>3 lados · sin alféizar</span></label>
-        </div>
-        <div class="g2 mt-s">
-          <div><label class="l" for="remate">Remate superior</label><select id="remate">
-            <option value="funda">Dintel con funda</option><option value="cajon">Cajón túnel sobre el premarco</option></select></div>
-        </div>
-        <p class="note" id="huecoNota"></p>
+        <p class="note" id="pedidoNota"></p>
       </section>
 
       <section class="card">
@@ -105,8 +98,7 @@
       <section class="card">
         <h2>5 · Línea del presupuesto</h2>
         <div class="g2">
-          <div><label class="l" for="cantidad">Cantidad de huecos iguales</label><input id="cantidad" type="number" min="1" step="1"></div>
-          <div><label class="l" for="referencia">Referencia / ventana</label><input id="referencia" type="text" maxlength="60" placeholder="Ej.: Vivienda 3B · salón"></div>
+          <div><label class="l" for="referencia">Referencia</label><input id="referencia" type="text" maxlength="60" placeholder="Ej.: Vivienda 3B · salón"></div>
         </div>
         <div id="errores" class="errbox mt-s" hidden></div>
         <p class="precio-linea" id="precioLinea"></p>
@@ -125,7 +117,6 @@
           <div class="visor-btns">
             <select id="vista3d" aria-label="Vista 3D">
               <option value="esquina">Detalle de esquina</option>
-              <option value="hueco">Hueco completo</option>
               <option value="escuadra">Escuadra · para imprimir</option>
               <option value="fijacion">Fijación lateral · para imprimir</option>
             </select>
@@ -174,10 +165,9 @@
       </div>
 
       <section class="card">
-        <h2>Barras y accesorios de la línea en edición <span class="h-note" id="planResumen"></span></h2>
+        <h2>Precio de la línea en edición <span class="h-note" id="planResumen"></span></h2>
         <div id="planKpis" class="kpis"></div>
-        <div id="planBarras" class="barras"></div>
-        <table class="t mt-s" id="planPiezas"></table>
+        <table class="t mt-s" id="planTabla"></table>
       </section>
 
       <section class="card">
@@ -214,7 +204,7 @@
 <div id="tip" class="tip"></div>
 <div id="toast" class="toast"></div>
 
-<script src="config/tarifas.js?v=06714f5529"></script>
-<script src="js/app.js?v=9a1c77d79a"></script>
+<script src="config/tarifas.js?v=e082c9d7bb"></script>
+<script src="js/app.js?v=42b4f90f57"></script>
 </body>
 </html>
