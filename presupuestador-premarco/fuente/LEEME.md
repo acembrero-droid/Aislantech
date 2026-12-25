@@ -45,8 +45,11 @@ node pruebas/e2e.cjs [perfil.dxf]   # Playwright; antes: python3 -m http.server 
   - Largo del tornillo = llave + EPS + chapa + 6 mm. Sale en la sección, en el presupuesto y en el DXF (capa EJE_TORNILLO).
   - Se descargan como STL binario en su orientación de impresión. La escuadra de la ranura en obra se imprime de canto.
   - **El diseño es una propuesta y hay que validarlo con producción**: el arranque del tornillo en chapa de 1 mm y el par de apriete que asienta la llave sin aplastar el EPS.
+- **Placa de yeso y relleno interior.** La placa puede ir pegada al muro o separada (cámara de trasdosado, aire no ventilado: λeq en el cálculo y R de la UNE-EN ISO 6946 en el U del muro). Si el premarco queda retranqueado respecto a la cara acabada, la funda rellena de EPS el hueco hasta esa cara (cota «relleno» en la sección): u de −relleno a P. Si el premarco sobresale, no hay relleno.
+  - COR-1710, P 56, e 20, muro 250 mm λ 0,15 (res 450): posición +30 y placa 1×15 → relleno 45 mm, Ψ 0,050, fRsi 0,726 (sin relleno era Ψ 0,071, fRsi 0,594). Con la placa a 40 mm del muro → relleno 85 mm, Ψ 0,042, fRsi 0,712.
 - **Sección 2D editable.** En la sección se puede arrastrar:
-  - el premarco, o el muro con la placa: cambia la posición del premarco respecto al muro;
+  - el premarco, o el muro: cambia la posición del premarco respecto al muro;
+  - la placa de yeso: cambia su separación al muro (cámara del trasdosado);
   - el tirador azul de la cara exterior: cambia P. Salta a 0 o a ≥ 10 mm de recubrimiento;
   - el tirador de la cara de obra: cambia e (10–80 mm);
   - la llave: mueve la ranura.

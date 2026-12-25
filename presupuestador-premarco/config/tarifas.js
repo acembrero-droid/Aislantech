@@ -68,5 +68,5 @@ window.AISLANTECH_TARIFAS = {
   // Valores con los que se abre la página
   porDefecto: { perfil: 'cor1710', ladoInt: 'L', ladoCarp: 'B', unidades: 'auto', P: 56, e: 20, holgura: 0.3, relleno: true, caraRanura: 'auto',
     material: 'eps_g', barras: 10, escuadras: 0 },
-  muroPorDefecto: { muro: 'eq015', retranqueo: 0, pylCapas: 0, pylEspesor: 12.5 },   // retranqueo: + hacia el exterior, − sobresale (mm)
+  muroPorDefecto: { muro: 'eq015', retranqueo: 0, pylCapas: 0, pylEspesor: 12.5, pylSeparacion: 0 },   // retranqueo: + hacia el exterior, − sobresale (mm)
 };
