@@ -69,7 +69,8 @@
         </div>
         <p class="note">Medidas de la llave (la ranura lleva 0,3 mm de holgura por lado). En la sección puedes arrastrar el premarco, el muro con la placa, las caras de la funda (tiradores azules) y la llave.</p>
         <p class="note" id="ranuraNota"></p>
-        <label class="chk mt-s"><input type="checkbox" id="relleno"> Rellenar los huecos abiertos del perfil <small>(piezas sueltas, p. ej. bajo una aleta)</small></label>
+        <div class="g2 mt-s"><div><label class="l" for="eMin">Espacio mínimo para rellenar de EPS <span class="h-note">más estrecho: queda aire</span></label><div class="ud"><input id="eMin" type="number" inputmode="decimal" step="0.5" min="0" max="20"><span>mm</span></div></div></div>
+        <p class="note">La funda es siempre una sola pieza: los huecos más estrechos que este valor, o que quedarían separados de la pieza (por ejemplo, bajo una aleta del perfil o entre la placa y el acero), quedan de aire.</p>
       </section>
 
       <section class="card">
@@ -217,7 +218,7 @@
 <div id="tip" class="tip"></div>
 <div id="toast" class="toast"></div>
 
-<script src="config/tarifas.js?v=06aab0f48c"></script>
-<script src="js/app.js?v=6bf5bcf088"></script>
+<script src="config/tarifas.js?v=17aef30a64"></script>
+<script src="js/app.js?v=c430ab7f2d"></script>
 </body>
 </html>

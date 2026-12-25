@@ -22,7 +22,7 @@ const pts = r => (r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][
 const rect = (x0, y0, x1, y1) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
 const E = (x1, y1, x2, y2, type) => ({ p1: { x: x1, y: y1 }, p2: { x: x2, y: y2 }, type });
 
-// po: perfil orientado; f: { P, e, holgura, relleno }; mat: { nombre, lambda }
+// po: perfil orientado; f: { P, e, holgura, eMin }; mat: { nombre, lambda }
 // muro: { espesor, lambda, retranqueo, nombre, pylCapas, pylEspesor }
 //   retranqueo: posición de la cara interior del premarco respecto a la cara interior del muro (en bruto, sin placa):
 //   > 0 el premarco queda hacia el exterior (mocheta interior), < 0 sobresale hacia el interior.
@@ -49,15 +49,15 @@ export function modeloTermico(po, f, { mat, muro, conFunda = true, lambdaAcero =
   const Vc = H + e + L_MURO, off = Number(muro.retranqueo) || 0, Wt = muro.espesor, tp = espesorPyl(muro);
   const pm = posicionMuro(muro, S), cam = pm.cam, xw = pm.xw, xc = pm.xc, xi = pm.xi, xe = Wt - off;
   // borde de la placa: sin funda no puede atravesar el premarco
-  const vP = !conFunda && xc > 0 && xi < D ? Math.max(pm.vP, H) : pm.vP;
+  const vP = !conFunda && xc > 0 && xi < D ? Math.max(pm.vP, H) : xc > 0 ? Math.max(pm.vP, 0) : pm.vP;
   const polys = [];
   polys.push({ pts: rect(xw, S, xe, Vc), comp: 'muro', nombre: muro.nombre || 'Muro' });
   if (cam > 0) polys.push({ pts: rect(xc, Math.max(S, vP), xw, Vc), comp: 'camara', nombre: `Cámara del trasdosado ${String(cam).replace('.', ',')} mm` });
   if (tp > 0) polys.push({ pts: rect(xi, vP, xc, Vc), comp: 'pyl', nombre: `Placa de yeso ${muro.pylCapas} × ${String(muro.pylEspesor).replace('.', ',')} mm` });
   if (conFunda) {
     const sec = seccion(po, { ...f, muro });
-    const piezas = f.relleno === false ? piezaPrincipal(sec.funda) : sec.funda;
-    for (const poly of piezas) polys.push({ pts: pts(poly[0]), comp: 'eps', nombre: 'Funda de EPS' });
+    for (const poly of sec.funda) polys.push({ pts: pts(poly[0]), comp: 'eps', nombre: 'Funda de EPS' });
+    for (const poly of sec.aire) polys.push({ pts: pts(poly[0]), comp: 'aire', nombre: `Hueco de aire (< ${String(sec.eMin).replace('.', ',')} mm o fuera de la pieza)` });
     for (const poly of sec.holguraZona) polys.push({ pts: pts(poly[0]), comp: 'holgura', nombre: 'Holgura de montaje' });
   }
   polys.push({ pts: pts(po.exterior), comp: 'acero', nombre: 'Premarco de acero' });
@@ -90,7 +90,9 @@ export function modeloTermico(po, f, { mat, muro, conFunda = true, lambdaAcero =
     muro: { nombre: `${muro.nombre || 'Muro'} (λ equivalente)`, k: muro.lambda, kind: 'solid', color: '#c8b49c' },
     pyl: { nombre: 'Placa de yeso laminado', k: LAMBDA_PYL, kind: 'solid', color: '#f3efe6' },
     camara: { nombre: 'Cámara del trasdosado · aire no ventilado (λeq)', k: 0, kind: 'cav_unvent', color: '#fafafa' },
+    aire: { nombre: 'Huecos de aire sin EPS · aire no ventilado (λeq)', k: 0, kind: 'cav_unvent', color: '#f3f8fc' },
   };
+  if (!polys.some(p => p.comp === 'aire')) delete materiales.aire;
   if (!(cam > 0)) delete materiales.camara;
   if (!conFunda) { delete materiales.eps; delete materiales.holgura; }
   if (conFunda && !polys.some(p => p.comp === 'holgura')) delete materiales.holgura;

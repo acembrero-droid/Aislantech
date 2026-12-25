@@ -5,7 +5,7 @@ import { areaMulti, piezaPrincipal } from './geometria.js';
 export function material(tar, id) { return (tar.materiales || []).find(m => m.id === id) || (tar.materiales || [])[0]; }
 export const redondear = v => Math.round(v * 100) / 100;
 
-// Venta por barras de 2 m (no por ventana). cfg: { barras, escuadras, fijaciones, relleno, material }
+// Venta por barras de 2 m (no por ventana). cfg: { barras, escuadras, fijaciones, material }
 // fijaciones vacío (no numérico) = sugeridas: una cada «separacion» mm de barra (4 por barra de 2 m con 500 mm).
 export const fijacionesSugeridas = (barras, tar) => Math.max(0, Math.floor(barras || 0)) * Math.ceil((tar.barra || 2000) / ((tar.accesorios || {}).separacion || 500));
 const perimetro = mp => mp.reduce((s, poly) => s + poly.reduce((t, r) => {
@@ -13,7 +13,7 @@ const perimetro = mp => mp.reduce((s, poly) => s + poly.reduce((t, r) => {
 export function medir(sec, cfg, tar) {
   const barra = tar.barra || 2000, margen = tar.margenBloque ?? 5;
   const barras = Math.max(1, Math.floor(cfg.barras || 1));
-  const piezas = cfg.relleno === false ? piezaPrincipal(sec.funda) : sec.funda;
+  const piezas = sec.funda;                                                                      // una sola pieza
   const area = areaMulti(piezas);                                                                 // mm²
   let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;                                  // rectángulo envolvente de la sección
   for (const poly of piezas) for (const [u, v] of poly[0]) { a = Math.min(a, u); b = Math.max(b, u); c = Math.min(c, v); d = Math.max(d, v); }

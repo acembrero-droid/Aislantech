@@ -16,12 +16,12 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
   const pm = muro ? posicionMuro(muro, S) : { cam: 0, vP: S };
   const cam = pm.cam, vP = pm.vP;
   const xw = -off, xc = xw - cam, xi = xc - tp, xe = muro ? muro.espesor - off : P;   // muro, cámara, cara acabada
-  const u0 = Math.min(0, sec.uInt || 0);                                                // cara interior de la funda
+  const u0 = Math.min(0, ...sec.funda.flatMap(p => p[0].map(q => q[0])));                // cara interior real de la funda (EPS)
   const W = P + ac, k = Math.max(W, S) / 100;          // k: escala de textos y márgenes
   const hObra = muro ? 26 * k : 0;                     // franja de muro dibujada sobre la cara de obra
   const Ht = S + ac + hObra;
   const m = 14 * k, mx = 30 * k;
-  const xmin = Math.min(-mx, xi - 10 * k, u0 - 18 * k), xmax = Math.max(W + mx, muro ? Math.min(xe, W + 3 * mx) + 4 * k : 0);
+  const xmin = Math.min(-mx, xi - 18 * k, u0 - 18 * k), xmax = Math.max(W + mx, muro ? Math.min(xe, W + 3 * mx) + 4 * k : 0);
   const vb = [xmin, -m - 6 * k, xmax - xmin, Ht + 2 * m + 18 * k];
   const Y = y => Ht - y;
   let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.map(v => v.toFixed(2)).join(' ')}" class="svg-seccion svg-funda${editable ? ' editable' : ''}" role="img" aria-label="Sección de la funda" data-ht="${Ht}">`;
@@ -37,8 +37,9 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
       + (muro.pylCapas > 1 ? `<line x1="${xi + tp / 2}" y1="${Y(S + hObra)}" x2="${xi + tp / 2}" y2="${Y(Math.min(vP, S + hObra))}" stroke="#9e9e9e" stroke-width="${0.12 * k}"/>` : '') + '</g>';
   } else s += `<rect x="${-mx * 0.6}" y="${Y(Ht) - m}" width="${W + mx * 1.2}" height="${m - 2 * k}" fill="url(#tramaObra)"><title>Obra (muro)</title></rect>`;
   s += `<rect x="0" y="${Y(0) + 1.5 * k}" width="${Math.min(P, D) * 0.9}" height="${5 * k}" fill="#9aa0a6" opacity=".45"><title>Carpintería (apoya en esta cara)</title></rect>`;
-  const piezas = relleno ? sec.funda : principal(sec.funda);
-  for (const poly of piezas) s += `<path d="${poly.map(r => camino(r.slice(0, -1), Y)).join('')}" fill="#e4e7ea" fill-rule="evenodd" stroke="#333" stroke-width="${0.25 * k}"><title>Funda de EPS</title></path>`;
+  const piezas = sec.funda;
+  for (const poly of piezas) s += `<path d="${poly.map(r => camino(r.slice(0, -1), Y)).join('')}" fill="#e4e7ea" fill-rule="evenodd" stroke="#333" stroke-width="${0.25 * k}"><title>Funda de EPS (una sola pieza)</title></path>`;
+  for (const poly of sec.aire || []) s += `<path d="${poly.map(r => camino(r.slice(0, -1), Y)).join('')}" fill="#e3f2fd" fill-rule="evenodd" stroke="#64b5f6" stroke-dasharray="${0.8 * k} ${0.5 * k}" stroke-width="${0.15 * k}"><title>Aire: hueco sin EPS (más estrecho que ${n(sec.eMin)} mm o separado de la pieza)</title></path>`;
   s += `<path ${editable ? 'data-drag="premarco" class="arrastre"' : ''} d="${[po.exterior, ...po.huecos].map(r => camino(r, Y)).join('')}" fill="#6f7b86" fill-rule="evenodd" stroke="#222" stroke-width="${0.15 * k}"><title>Premarco de acero${editable ? ' · arrastra para moverlo respecto al muro' : ''}</title></path>`;
   // zona de agarre del premarco (también sobre sus cámaras)
   if (editable) s += `<rect data-drag="premarco" class="arrastre" x="0" y="${Y(H)}" width="${D}" height="${H}" fill="transparent" pointer-events="all"><title>Premarco de acero · arrastra para moverlo respecto al muro</title></rect>`;

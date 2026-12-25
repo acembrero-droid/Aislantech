@@ -31,8 +31,8 @@ const fechaHoy = () => new Date().toLocaleDateString('es-ES');
 const ls = { leer: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, escribir: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
 
 // =========================== ESTADO ===========================
-const CLAVES = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'relleno', 'caraRanura', 'posRanura', 'colaBoca', 'colaFondo', 'colaProf', 'material', 'barras', 'escuadras', 'fijaciones', 'referencia'];
-const BOOL = ['relleno'], TEXTO = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'material', 'referencia', 'caraRanura'];
+const CLAVES = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'eMin', 'caraRanura', 'posRanura', 'colaBoca', 'colaFondo', 'colaProf', 'material', 'barras', 'escuadras', 'fijaciones', 'referencia'];
+const BOOL = [], TEXTO = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'material', 'referencia', 'caraRanura'];
 const defecto = () => ({ ...TAR.porDefecto, referencia: '' });
 let perfiles = ls.leer(CLAVE_PERFILES, {});          // perfiles DXF subidos: { id: perfil }
 let muroCfg = { ...(TAR.muroPorDefecto || { muro: MUROS[0].id, retranqueo: 0 }), ...ls.leer(CLAVE_MURO, {}) };
@@ -101,15 +101,14 @@ function opcionesPerfil() {
 function volcarFormulario() {
   opcionesPerfil();
   if (!perfilDe(cfg.perfil)) { aviso('El perfil del enlace no está en este navegador: se usa el de catálogo.'); cfg.perfil = CATALOGO[0].id; }
-  for (const k of ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'caraRanura', 'posRanura', 'colaBoca', 'colaFondo', 'colaProf', 'material', 'barras', 'escuadras', 'fijaciones', 'referencia']) $(k).value = cfg[k] ?? '';
-  $('relleno').checked = cfg.relleno !== false;
+  for (const k of ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'eMin', 'caraRanura', 'posRanura', 'colaBoca', 'colaFondo', 'colaProf', 'material', 'barras', 'escuadras', 'fijaciones', 'referencia']) $(k).value = cfg[k] ?? '';
   $('muro').value = muroCfg.muro; $('retranqueo').value = muroCfg.retranqueo; $('pylCapas').value = String(muroCfg.pylCapas || 0); $('pylEspesor').value = String(muroCfg.pylEspesor || 12.5); $('pylSeparacion').value = muroCfg.pylSeparacion || 0; $('pylBorde').value = muroCfg.pylBorde || 0;
 }
 function leerFormulario() {
   const v = id => { const s = $(id).value.trim(); return s === '' ? NaN : Number(s); };
   cfg = {
     perfil: $('perfil').value, ladoInt: $('ladoInt').value, ladoCarp: $('ladoCarp').value, unidades: $('unidades').value,
-    P: v('P'), e: v('e'), holgura: v('holgura'), relleno: $('relleno').checked, caraRanura: $('caraRanura').value, posRanura: v('posRanura'), colaBoca: v('colaBoca'), colaFondo: v('colaFondo'), colaProf: v('colaProf'), material: $('material').value,
+    P: v('P'), e: v('e'), holgura: v('holgura'), eMin: v('eMin'), caraRanura: $('caraRanura').value, posRanura: v('posRanura'), colaBoca: v('colaBoca'), colaFondo: v('colaFondo'), colaProf: v('colaProf'), material: $('material').value,
     barras: v('barras'), escuadras: v('escuadras'), fijaciones: v('fijaciones'),
     referencia: $('referencia').value.trim(),
   };
@@ -138,7 +137,7 @@ function ajustarProfundidad(forzar) {
 const lambdaDe = c => material(TAR, c.material).lambda;
 function claveTermica(c, conFunda = true) {
   const m = muroActual();
-  return [c.perfil, c.ladoInt, c.ladoCarp, c.unidades, ...(conFunda ? ['F', c.P, c.e, c.holgura, c.relleno !== false ? 1 : 0, c.caraRanura || 'auto', c.posRanura ?? '', c.colaBoca ?? '', c.colaFondo ?? '', c.colaProf ?? '', lambdaDe(c)] : ['S', c.e]),
+  return [c.perfil, c.ladoInt, c.ladoCarp, c.unidades, ...(conFunda ? ['F', c.P, c.e, c.holgura, c.eMin ?? '', c.caraRanura || 'auto', c.posRanura ?? '', c.colaBoca ?? '', c.colaFondo ?? '', c.colaProf ?? '', lambdaDe(c)] : ['S', c.e]),
     m.espesor, m.lambda, m.retranqueo, m.pylCapas, m.pylCapas ? m.pylEspesor : 0, camaraPyl(m), m.pylCapas ? m.pylBorde : 0, TERM.ti, TERM.te, TERM.resolucion, VERSION_NUCLEO].join('|');
 }
 function modeloDe(c, conFunda) {
@@ -225,7 +224,7 @@ function actualizar({ reencuadrar = false } = {}) {
   if (p && p.ignorado && Object.keys(p.ignorado).length) avisosPerfil.push('Entidades del DXF no usadas: ' + Object.entries(p.ignorado).map(([k, n]) => `${k} × ${n}`).join(', ') + (p.ignorado.INSERT ? ' (descompón los bloques antes de exportar).' : '.'));
   $('perfilAvisos').hidden = !avisosPerfil.length; $('perfilAvisos').innerHTML = avisosPerfil.map(esc).join('<br>');
   $('perfilInfo').innerHTML = L.po ? `${esc(p.nombre)} · <b>${num(L.po.D, 1)} × ${num(L.po.H, 1)} mm</b> (profundidad × altura de montaje) · sección de acero ${num(L.po.areaAcero, 1)} mm²${L.po.huecos.length ? ` · ${L.po.huecos.length} cámara(s) cerrada(s)` : ''}${p.origen === 'dxf' ? ' · <span class="badge">DXF del cliente</span> requiere revisión técnica' : ''}` : '';
-  $('fundaNota').innerHTML = L.po ? `Recubrimiento exterior = profundidad − perfil = <b>${num(cfg.P - L.po.D, 1)} mm</b> (0 o ≥ ${LIM.recExt} mm). Grosor en obra ${LIM.e[0]}–${LIM.e[1]} mm. ${L.sec ? `Sección de EPS ${num(L.sec.area, 0)} mm²${L.sec.funda.length > 1 ? ` en ${L.sec.funda.length} piezas (principal + ${L.sec.funda.length - 1} relleno${L.sec.funda.length > 2 ? 's' : ''})` : ''}.` : ''}` : '';
+  $('fundaNota').innerHTML = L.po ? `Recubrimiento exterior = profundidad − perfil = <b>${num(cfg.P - L.po.D, 1)} mm</b> (0 o ≥ ${LIM.recExt} mm). Grosor en obra ${LIM.e[0]}–${LIM.e[1]} mm. ${L.sec ? `Sección de EPS ${num(L.sec.area, 0)} mm², una sola pieza${L.sec.areaAire > 0.5 ? ` · ${num(L.sec.areaAire, 0)} mm² quedan de aire (huecos de menos de ${num(L.sec.eMin, 1)} mm o separados de la pieza)` : ''}.` : ''}` : '';
   const rz = L.sec && L.sec.ranura;
   $('ranuraNota').innerHTML = rz ? `Ranura ${num(rz.ancho, 1)} × ${num(rz.prof, 1)} mm en la cara <b>${rz.cara === 'exterior' ? 'exterior' : 'de obra'}</b>, eje a ${num(rz.centro, 1)} mm `
     + `(${rz.cara === 'exterior' ? 'desde la carpintería' : 'desde la cara interior'}) · EPS bajo la llave ${num(rz.lig, 1)} mm · tornillo Ø${AC.tornilloDiam} × ${rz.tornillo} mm`
@@ -251,7 +250,7 @@ function actualizar({ reencuadrar = false } = {}) {
   const clave = `${cfg.perfil}|${cfg.ladoInt}|${cfg.ladoCarp}`;
   if (clave !== actualizar.clave) { reencuadrar = true; actualizar.clave = clave; }
   pintar3D(reencuadrar);
-  $('seccion').innerHTML = svgSeccion(L.sec, { accesorios: L.sec.ac, relleno: cfg.relleno !== false, muro: muroActual(), editable: true });
+  $('seccion').innerHTML = svgSeccion(L.sec, { accesorios: L.sec.ac, muro: muroActual(), editable: true });
   $('precioLinea').innerHTML = `${p.origen === 'dxf' ? '<span class="badge">Perfil DXF</span> ' : ''}Barra de ${num((TAR.barra || 2000) / 1000, 0)} m: <b>${eur(L.pre.precioBarra)}</b> + IVA · Esta línea (${L.pre.medidas.barras} barras${L.pre.medidas.escuadras || L.pre.medidas.fijaciones ? ' + accesorios' : ''}): <b>${eur(L.pre.base)}</b> + IVA`;
   pintarPlan(L.pre);
   pintarDatos(L);
@@ -279,7 +278,7 @@ function pintarDatos(L) {
   const filas = [
     ['Perfil', `${esc(perfil.nombre)} · ${num(po.D, 1)} × ${num(po.H, 1)} mm${perfil.origen === 'dxf' ? ' · DXF del cliente (requiere revisión técnica)' : ' · catálogo'}`],
     ['Funda', `profundidad ${num(sec.P, 1)} mm · grosor en obra ${num(sec.e, 1)} mm · recubrimiento exterior ${num(sec.ext, 1)} mm · holgura ${num(sec.holgura, 1)} mm`],
-    ['Sección de EPS', `${num(m.areaSeccion, 0)} mm² · ${num(m.areaSeccion / 1000, 3)} m³ por km de barra${sec.funda.length > 1 ? ` · ${c.relleno !== false ? `${sec.funda.length} piezas (con rellenos)` : 'solo la pieza principal'}` : ''}`],
+    ['Sección de EPS', `${num(m.areaSeccion, 0)} mm² · ${num(m.areaSeccion / 1000, 3)} m³ por km de barra${sec.areaAire > 0.5 ? ` · ${num(sec.areaAire, 0)} mm² de aire sin EPS` : ''}`],
     ['Material', `${esc(mat.nombre)} · λ ${num(mat.lambda, 3)} W/(m·K)`],
     ['Barras', `${m.barras} × ${m.barra} mm · ${num(m.metros, 1)} m · ${num(m.volBarras, 4)} m³ de EPS · ${eur(pre.precioBarra)} por barra + IVA`],
     ['Accesorios impresos', `${m.escuadras} escuadras (brazo ${AC.brazo} mm, ≈ ${num(pesoAcc(sec, 'esc'), 0)} g) · ${m.fijaciones} fijaciones laterales (${AC.ancho} mm, ≈ ${num(pesoAcc(sec, 'fij'), 1)} g) · llave en cola de milano ${sec.ac.llaveAncho} → ${sec.ac.colaFondo} × ${sec.ac.llave} mm · ${m.tornillos} tornillos${m.largoTornillo ? ` Ø${AC.tornilloDiam} × ${m.largoTornillo} mm` : ''}`],
@@ -371,7 +370,7 @@ function descargarDxf(items) {
   const lista = items.map(({ cfg: c, titulo }) => {
     const g = calcLinea(c); if (!g.sec) return null;
     const m = material(TAR, c.material);
-    return { sec: g.sec, llave: seccionLlave(g.sec), relleno: c.relleno !== false, lineas: [
+    return { sec: g.sec, llave: seccionLlave(g.sec), lineas: [
       `AISLANTECH - Funda de EPS para premarco - SECCIÓN${titulo ? ' - ' + titulo : ''}`,
       `Perfil ${g.perfil.nombre} (${num(g.po.D, 1)} x ${num(g.po.H, 1)}) · P ${num(c.P, 1)} · e ${num(c.e, 1)} · holgura ${num(c.holgura, 1)} mm · ${m.nombre}`,
       `${c.barras} barras de ${(TAR.barra || 2000) / 1000} m${c.referencia ? ' · Ref.: ' + c.referencia : ''} · Unidades: mm · ${fechaHoy()}`,
@@ -446,7 +445,7 @@ function imprimirPresupuesto() {
     const g = calcLinea(l.cfg); if (!g.pre) return; bases.push(g.pre.base);
     const s = resumenGuardado(l.cfg) || (l.termico && l.termico.clave === claveTermica(l.cfg) ? l.termico : null);
     const mm = g.pre.medidas;
-    filas += `<tr><td>${i + 1}</td><td class="mini">${svgSeccion(g.sec, { mini: true, relleno: l.cfg.relleno !== false })}</td><td><b>${esc(l.cfg.referencia) || '—'}</b><br>${descripcion(l.cfg)}<br><small>${mm.barras} barras · ${mm.escuadras} escuadras · ${mm.fijaciones} fijaciones</small></td>
+    filas += `<tr><td>${i + 1}</td><td class="mini">${svgSeccion(g.sec, { mini: true })}</td><td><b>${esc(l.cfg.referencia) || '—'}</b><br>${descripcion(l.cfg)}<br><small>${mm.barras} barras · ${mm.escuadras} escuadras · ${mm.fijaciones} fijaciones</small></td>
       <td>${s ? `Ψ ${dec(s.con.psi, 3)}<br>fRsi ${dec(s.con.fRsi, 3)}` : '—'}</td><td class="r">${l.cfg.barras}</td><td class="r">${eur(g.pre.precioBarra)}</td><td class="r">${eur(g.pre.base)}</td></tr>`;
   });
   const T = totalPresupuesto(bases, TAR, entrega());
@@ -514,7 +513,7 @@ window.addEventListener('pointermove', ev => {
   else if (a.tipo === 'muro') $('retranqueo').value = Math.min(200, Math.max(-60, r01(a.off0 - du)));
   else if (a.tipo === 'pyl') {   // hacia el interior = más cámara; arriba/abajo = borde de la placa
     $('pylSeparacion').value = Math.min(150, Math.max(0, r01(a.sep0 - du)));
-    $('pylBorde').value = Math.min(150, Math.max(-(a.H + cfg.e), r01(a.borde0 + dv)));
+    $('pylBorde').value = Math.min(150, Math.max(-(a.H + cfg.e + 100), r01(a.borde0 + dv)));
   }
   else if (a.tipo === 'P') {
     let P = r05(a.P0 + du); const ext = P - a.D;

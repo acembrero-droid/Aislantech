@@ -88,7 +88,7 @@ export class Visor3D {
     this.mats.EPS.transparent = this.mats.EPS_G.transparent = transparente;
     this.mats.EPS.opacity = this.mats.EPS_G.opacity = transparente ? 0.45 : 1;
     this.mats.EPS.depthWrite = this.mats.EPS_G.depthWrite = !transparente;
-    const funda = (cfg.relleno === false ? piezaPrincipal(sec.funda) : sec.funda).map(p => p.map(r => r.slice(0, -1)));
+    const funda = sec.funda.map(p => p.map(r => r.slice(0, -1)));
     const perfil = [[po.exterior, ...po.huecos]];
     if (vista === 'escuadra' || vista === 'fijacion') {
       const geos = vista === 'escuadra' ? escuadraImpresion(sec, ac) : fijacionImpresion(sec, ac);

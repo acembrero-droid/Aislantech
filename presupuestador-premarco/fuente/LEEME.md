@@ -49,6 +49,10 @@ node pruebas/e2e.cjs [perfil.dxf]   # Playwright; antes: python3 -m http.server 
   - El borde de la placa se puede subir o bajar (eje v, «pylBorde»): si baja por delante de la funda, la funda se recorta y queda detrás de la placa; si se queda corta, la funda sube a rellenar el hueco bajo la placa. La placa no puede atravesar el premarco.
   - Botones de ajuste fino (0,1 mm, mantener para repetir) para el premarco (←→ posición, ↑↓ grosor e) y la placa (←→ separación, ↑↓ borde). Los arrastres también van a 0,1 mm.
   - Por defecto la ranura de las llaves va en la cara de obra.
+  - La placa puede ocupar cualquier espacio que no sea acero (se comprueba con el contorno real del perfil, no con su rectángulo) y puede bajar por delante del premarco más allá de la cara de la carpintería (hasta 100 mm).
+- **Una sola pieza y huecos de aire.** La funda es siempre una sola pieza (la mayor). Los huecos más estrechos que «Espacio mínimo para rellenar de EPS» (eMin, 5 mm por defecto; apertura morfológica que no redondea las esquinas) y los que quedarían separados de la pieza (por ejemplo, bajo la aleta del COR-1710) quedan de aire: se dibujan en azul y en el cálculo térmico son aire no ventilado (λeq). Sustituye a la antigua casilla «rellenar los huecos abiertos del perfil».
+  - COR-1710, P 56, e 20, ranura en obra, sin placa: EPS 1.427 mm² + 153 mm² de aire bajo la aleta → Ψ 0,089, fRsi 0,655.
+  - Placa 1×12,5 a 2 mm del premarco hasta la carpintería: la franja de 2 mm queda de aire → EPS 1.465 mm², aire 190 mm², Ψ 0,084, fRsi 0,786.
   - COR-1710, P 56, e 20, muro 250 mm λ 0,15 (res 450): posición +30 y placa 1×15 → relleno 45 mm, Ψ 0,050, fRsi 0,726 (sin relleno era Ψ 0,071, fRsi 0,594). Con la placa a 40 mm del muro → relleno 85 mm, Ψ 0,042, fRsi 0,712.
 - **Sección 2D editable.** En la sección se puede arrastrar:
   - el premarco, o el muro: cambia la posición del premarco respecto al muro;
