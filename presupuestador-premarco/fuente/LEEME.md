@@ -17,7 +17,11 @@ node pruebas/e2e.cjs [perfil.dxf]   # Playwright; antes: python3 -m http.server 
   - Las jambas suben con corte recto hasta la cara superior del premarco.
   - Solo hay escuadras abajo.
   - El cajón se presupuesta en `presupuestador-cajon/` con «Apoyo sobre premarco metálico». Allí la base de la pared interior aloja el dintel del premarco.
-- **Venta por barras.** Se vende la barra de funda de 2 m, sin cortar (el corte a inglete se hace en obra). Cada línea del presupuesto es una sección × número de barras; el precio de la barra = (sección × 2 m × €/m³ del material + corte CNC) × coeficiente de venta. Escuadras y fijaciones se piden por unidades: fijaciones sugeridas = una cada 500 mm de barra (4 por barra); escuadras, una por esquina a inglete.
+- **Venta por barras.** Se vende la barra de funda de 2 m, sin cortar (el corte a inglete se hace en obra). Cada línea del presupuesto es una sección × número de barras. Escuadras y fijaciones se piden por unidades: fijaciones sugeridas = una cada 500 mm de barra (4 por barra); escuadras, una por esquina a inglete.
+- **Precio: mismos criterios que el presupuestador de EPS grafitado** (`presupuesto-eps-grafitado.html`), con los mismos precios del panel `/admin` (se leen de `/api/precios` al cargar; si no responde, se usa la copia de `config/tarifas.js`):
+  - barra = volumen de la sección × 2 m × precioFigura + (rectángulo P × S con 5 mm de margen por lado − sección) × 2 m × precioRetal + metros de contorno cortado × corteMetro;
+  - línea = (barra × nº de barras + accesorios + manipulacionLinea) ÷ divisor;
+  - pedido = líneas + preparacionPedido + portes (2 m, 1 m o recogida en taller), más IVA.
 - **Ranura de fijación en cola de milano.** Corre a lo largo de toda la barra. La corta el hilo en la misma pasada que la sección, así que no cuesta más.
   - Va en la cara **exterior** (u = P) o en la de **obra** (v = S). En «Automática» va a la exterior si el recubrimiento deja ≥ 6 mm de EPS bajo la llave; si no, a la de obra.
   - Su eje se coloca solo sobre la chapa del perfil, a ser posible con la cámara del tubo detrás. También se puede fijar a mano.

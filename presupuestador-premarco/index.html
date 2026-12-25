@@ -18,7 +18,7 @@
     </div>
   </header>
 
-  <div id="avisoTarifa" class="warn" hidden><b>Tarifa de ejemplo.</b> Los precios de esta página son provisionales y no constituyen oferta. Edita <code>config/tarifas.js</code> con la tarifa real.</div>
+  <div id="avisoTarifa" class="warn" hidden><b>Tarifa de ejemplo.</b> No se han podido leer los precios vigentes: se muestran los de referencia de <code>config/tarifas.js</code>. Los precios de escuadras, fijaciones y tornillos son provisionales.</div>
 
   <div class="layout">
     <!-- ===================== EDITOR DE LA LÍNEA ===================== -->
@@ -179,6 +179,8 @@
             <button class="btn btn-out btn-sm" id="btnAislanthermTodas" type="button">Todas a Aislantherm</button>
           </div>
         </div>
+        <div class="g2 mt-s"><div><label class="l" for="entrega">Entrega</label><select id="entrega">
+          <option value="envio2m">Portes · barras enteras de 2 m</option><option value="envio1m">Portes · cortado en trozos de 1 m</option><option value="taller">Recogida en taller (sin portes)</option></select></div></div>
         <div id="lineas"></div>
         <div class="pie-presupuesto">
           <div class="visor-btns">
@@ -204,7 +206,7 @@
 <div id="tip" class="tip"></div>
 <div id="toast" class="toast"></div>
 
-<script src="config/tarifas.js?v=e082c9d7bb"></script>
-<script src="js/app.js?v=42b4f90f57"></script>
+<script src="config/tarifas.js?v=ea3ff3a065"></script>
+<script src="js/app.js?v=9f0bfb5ce9"></script>
 </body>
 </html>
