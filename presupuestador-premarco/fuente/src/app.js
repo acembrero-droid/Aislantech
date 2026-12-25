@@ -41,7 +41,10 @@ let cfg = leerHash() || defecto();
 let lineas = (ls.leer(CLAVE_LS, {}).lineas || []).map(l => ({ ...l, cfg: { ...defecto(), ...l.cfg } }));
 let editando = null, ultimo = null;
 const cache = new Map();                              // clave térmica → { r, modelo, resumen }
-const guardar = () => ls.escribir(CLAVE_LS, { lineas });
+const guardar = () => ls.escribir(CLAVE_LS, { lineas, entrega: entrega() });
+// Entrega (como en el presupuestador de EPS grafitado): portes una vez por pedido
+const TEXTO_ENTREGA = { envio2m: 'Portes · barras enteras de 2 m', envio1m: 'Portes · cortado en trozos de 1 m', taller: 'Recogida en taller (sin portes)' };
+const entrega = () => (document.getElementById('entrega') || {}).value || 'envio2m';
 const guardarPerfiles = () => {
   const usados = new Set([cfg.perfil, ...lineas.map(l => l.cfg.perfil)]);
   for (const id of Object.keys(perfiles)) if (!usados.has(id) && Object.keys(perfiles).length > 12) delete perfiles[id];
@@ -299,8 +302,10 @@ function pintarLineas() {
       <td class="term">${term}</td><td class="r">${l.cfg.barras}</td><td class="r">${pre ? eur(pre.precioBarra) : '—'}</td><td class="r"><b>${pre ? eur(pre.base) : '—'}</b></td>
       <td class="acc"><button class="btn btn-out btn-xs" data-acc="editar" data-i="${i}" type="button">Editar</button><button class="btn btn-out btn-xs" data-acc="dup" data-i="${i}" type="button">Duplicar</button>${pre ? `<button class="btn btn-out btn-xs" data-acc="dxf" data-i="${i}" type="button">DXF</button>` : ''}${s ? `<button class="btn btn-out btn-xs" data-acc="informe" data-i="${i}" type="button">Informe</button>` : ''}<button class="btn btn-out btn-xs" data-acc="borrar" data-i="${i}" type="button" aria-label="Eliminar línea ${i + 1}">✕</button></td></tr>`;
   });
-  const T = totalPresupuesto(bases, TAR);
-  h += `<tr class="subt"><td colspan="6">Base imponible</td><td class="r">${eur(T.base)}</td><td></td></tr>
+  const T = totalPresupuesto(bases, TAR, entrega());
+  h += `<tr class="subt"><td colspan="6">Preparación de pedido</td><td class="r">${eur(T.preparacion)}</td><td></td></tr>
+        <tr class="subt"><td colspan="6">${esc(TEXTO_ENTREGA[entrega()])}</td><td class="r">${eur(T.portes)}</td><td></td></tr>
+        <tr class="subt"><td colspan="6">Base imponible</td><td class="r">${eur(T.base)}</td><td></td></tr>
         <tr class="subt"><td colspan="6">IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(T.iva)}</td><td></td></tr>
         <tr class="total"><td colspan="6">TOTAL</td><td class="r">${eur(T.total)}</td><td></td></tr></table></div>`;
   $('lineas').innerHTML = h;
@@ -438,12 +443,13 @@ function imprimirPresupuesto() {
     filas += `<tr><td>${i + 1}</td><td class="mini">${svgSeccion(g.sec, { mini: true, relleno: l.cfg.relleno !== false })}</td><td><b>${esc(l.cfg.referencia) || '—'}</b><br>${descripcion(l.cfg)}<br><small>${mm.barras} barras · ${mm.escuadras} escuadras · ${mm.fijaciones} fijaciones</small></td>
       <td>${s ? `Ψ ${dec(s.con.psi, 3)}<br>fRsi ${dec(s.con.fRsi, 3)}` : '—'}</td><td class="r">${l.cfg.barras}</td><td class="r">${eur(g.pre.precioBarra)}</td><td class="r">${eur(g.pre.base)}</td></tr>`;
   });
-  const T = totalPresupuesto(bases, TAR);
+  const T = totalPresupuesto(bases, TAR, entrega());
   imprimir(`${cabecera('Presupuesto · funda de EPS para premarco')}
     <table class="t lineas"><tr><th>#</th><th>Sección</th><th>Configuración</th><th>Térmica</th><th class="r">Barras</th><th class="r">€/barra</th><th class="r">Importe</th></tr>${filas}
+    <tr class="subt"><td colspan="6">Preparación de pedido</td><td class="r">${eur(T.preparacion)}</td></tr><tr class="subt"><td colspan="6">${esc(TEXTO_ENTREGA[entrega()])}</td><td class="r">${eur(T.portes)}</td></tr>
     <tr class="subt"><td colspan="6">Base imponible</td><td class="r">${eur(T.base)}</td></tr><tr class="subt"><td colspan="6">IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(T.iva)}</td></tr>
     <tr class="total"><td colspan="6">TOTAL</td><td class="r">${eur(T.total)}</td></tr></table>
-    <p class="note">${TAR.ejemplo ? '<b>TARIFA DE EJEMPLO, sin validez comercial.</b> ' : ''}Precio orientativo sujeto a revisión técnica. Barras de funda de ${TAR.barra || 2000} mm sin cortar (el corte a inglete en obra no está incluido); escuadras, fijaciones y tornillos según la cantidad de cada línea. Ψ y fRsi: comparación con un muro de referencia (${esc(muroActual().nombre)}), cálculo Aislantherm v2.</p>`, 'presupuesto');
+    <p class="note">${TAR.ejemplo ? '<b>TARIFA DE EJEMPLO, sin validez comercial.</b> ' : ''}Precio orientativo sujeto a revisión técnica. Barras de funda de ${TAR.barra || 2000} mm sin cortar (el corte a inglete en obra no está incluido), con los mismos criterios de precio que el EPS grafitado a medida; escuadras, fijaciones y tornillos según la cantidad de cada línea. Ψ y fRsi: comparación con un muro de referencia (${esc(muroActual().nombre)}), cálculo Aislantherm v2.</p>`, 'presupuesto');
 }
 
 // =========================== GUARDAR / ABRIR ===========================
@@ -559,9 +565,9 @@ async function cargarPreciosServidor() {
     const p = await r.json();
     if (p.origen !== 'panel') return;
     const n = v => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-    const mats = { eps_g: n(p.eps_g_m3), eps: n(p.eps_m3) };
-    for (const m of TAR.materiales || []) if (mats[m.id] !== undefined) m.precio_m3 = mats[m.id];
-    for (const k of ['corteBarra', 'corteInglete', 'escuadra_ud', 'fijacion_ud', 'empalme_ud', 'fijoLinea', 'coeficienteVenta', 'recargoPerfilDXF']) if (n(p[k]) !== undefined) TAR[k] = p[k];
+    // mismas claves que el panel del presupuestador de EPS grafitado (/admin)
+    for (const k of Object.keys(TAR.precios)) if (n(p[k]) !== undefined) TAR.precios[k] = p[k];
+    if (!(TAR.precios.divisor > 0)) throw new Error('divisor no válido');
     TAR.ejemplo = false;
     TAR.origenPrecios = 'Tarifa vigente' + (p.actualizado ? ` (actualizada el ${new Date(p.actualizado).toLocaleDateString('es-ES')}).` : '.');
   } catch (e) { console.warn('Precios del servidor no disponibles; se usa config/tarifas.js:', e.message); }
@@ -571,6 +577,10 @@ async function cargarPreciosServidor() {
 if (MODO_INTERNO) document.body.classList.add('interno');
 const listo = (async () => {
   await cargarPreciosServidor();
+  { const e = ls.leer(CLAVE_LS, {}).entrega; if (TEXTO_ENTREGA[e]) $('entrega').value = e; }
+  $('entrega').addEventListener('change', () => { guardar(); pintarLineas(); });
+  const opcionesEntrega = () => { const f = TAR.precios; [['envio2m', f.portes2m], ['envio1m', f.portes1m], ['taller', 0]].forEach(([v, x]) => { $('entrega').querySelector(`option[value="${v}"]`).textContent = `${TEXTO_ENTREGA[v]} – ${eur(x)}`; }); };
+  opcionesEntrega();
   $('avisoTarifa').hidden = !TAR.ejemplo;
   $('origenPrecios').textContent = TAR.origenPrecios || '';
   volcarFormulario();

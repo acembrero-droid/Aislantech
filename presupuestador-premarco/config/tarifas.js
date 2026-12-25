@@ -13,25 +13,33 @@ window.AISLANTECH_TARIFAS = {
   ejemplo: true,
   moneda: 'EUR',
 
-  // Precios desde un panel del Worker (como /admin/cajon). VACÍO hasta que el Worker tenga el endpoint
-  // /api/precios-premarco: con la dirección puesta, si el panel tiene tarifa guardada, sustituye a los precios de aquí.
-  servidorPrecios: '',
+  // Las barras se calculan con los MISMOS criterios y precios que el presupuestador de EPS grafitado a medida
+  // (presupuesto-eps-grafitado.html), que se editan en el panel https://pagos.aislantech.es/admin.
+  // La página los lee de servidorPrecios al cargar; «precios» es la copia local (= valores por defecto del Worker)
+  // que se usa si el servidor no responde.
+  servidorPrecios: 'https://aislantech-payment.a-cembrero.workers.dev/api/precios',
+  precios: {
+    precioFigura: 220,              // €/m³ de EPS de la propia pieza
+    precioRetal: 260,               // €/m³ del sobrante: rectángulo envolvente (con margenBloque por lado) − pieza
+    corteMetro: 3.25,               // € por metro de contorno cortado, por barra
+    manipulacionLinea: 12,          // € fijos por línea del presupuesto
+    divisor: 0.7,                   // PVP = coste ÷ divisor (0,70 = +42,9 %)
+    preparacionPedido: 12,          // € por pedido (sin margen)
+    portes2m: 69,                   // € por pedido, España peninsular, barras de 2 m
+    portes1m: 19,                   // € por pedido, cortado en trozos de 1 m
+  },
+  margenBloque: 5,                  // mm de margen de corte por lado alrededor de la sección (como en el presupuestador de EPS)
 
-  // Material de la funda: precio, λ para el cálculo térmico y densidad (kg/m³).
-  // λ ORIENTATIVOS: para el informe usa el λD declarado (DoP / marcado CE) del EPS que fabricáis.
+  // Material: Knauf EPS200 SE GR (el mismo bloque del presupuestador de EPS grafitado). λ ORIENTATIVO:
+  // para el informe usa el λD declarado en la DoP del fabricante.
   materiales: [
-    { id: 'eps_g', nombre: 'EPS grafitado', lambda: 0.031, precio_m3: 110, densidad: 32 },
-    { id: 'eps', nombre: 'EPS blanco', lambda: 0.036, precio_m3: 95, densidad: 25 },
+    { id: 'eps_g', nombre: 'EPS grafitado EPS200', lambda: 0.031, densidad: 30 },
   ],
 
   barra: 2000,                      // mm de cada barra de funda
-  kerf: 3,                          // mm que se pierden en cada corte
-  corteBarra: 1.5,                  // € de corte CNC (hilo caliente) por barra, además del material
-  escuadra_ud: 2.2,                 // € por escuadra impresa en 3D
-  fijacion_ud: 0.6,                 // € por fijación lateral impresa en 3D
-  tornillo_ud: 0.05,                // € por tornillo autotaladrante (1 por fijación, 2 por escuadra)
-  fijoLinea: 6,                     // € fijos por línea del presupuesto (preparación, embalaje)
-  coeficienteVenta: 1.6,            // PVP = coste × coeficiente
+  escuadra_ud: 2.2,                 // € de coste por escuadra impresa en 3D (PVP = ÷ divisor)
+  fijacion_ud: 0.6,                 // € de coste por fijación lateral impresa en 3D
+  tornillo_ud: 0.05,                // € de coste por tornillo autotaladrante (1 por fijación, 2 por escuadra)
   recargoPerfilDXF: 0,              // fracción sobre el PVP de líneas con un perfil subido por el cliente (ej. 0.10)
   iva: 0.21,
 
@@ -40,10 +48,10 @@ window.AISLANTECH_TARIFAS = {
   // La llave no llega al acero: un tornillo autotaladrante la atraviesa, cruza el EPS y entra en el tubo del premarco;
   // al apretarlo, la llave comprime el EPS con su superficie (fondo de la cola × largo).
   //   llave: espesor = profundidad de la ranura · llaveAncho · ranuraHolgura: por lado · ligamentoMin: EPS mínimo bajo la llave
-  //   sigma10: compresión del EPS al 10 % (kPa, EN 826; EPS 100 → 100) para la fuerza de apriete admisible por llave
+  //   sigma10: compresión del EPS al 10 % (kPa, EN 826; EPS200 → 200) para la fuerza de apriete admisible por llave
   //   brazo: de cada brazo de la escuadra · ancho: largo de la fijación · separacion / aExtremo: reparto de fijaciones
   //   densidad: g/cm³ del filamento (PETG 1,27; ASA 1,07) para el peso estimado
-  accesorios: { llave: 5, llaveAncho: 8, colaFondo: 11, ranuraHolgura: 0.3, ligamentoMin: 6, taladro: 4.5, sigma10: 100, tornilloDiam: 4.2,
+  accesorios: { llave: 5, llaveAncho: 8, colaFondo: 11, ranuraHolgura: 0.3, ligamentoMin: 6, taladro: 4.5, sigma10: 200, tornilloDiam: 4.2,
     brazo: 70, ancho: 60, separacion: 500, aExtremo: 150, densidad: 1.27 },
 
   // Límites de fabricación (PROVISIONALES: confirmar con producción)

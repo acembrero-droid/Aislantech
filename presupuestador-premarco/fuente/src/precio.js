@@ -8,45 +8,61 @@ export const redondear = v => Math.round(v * 100) / 100;
 // Venta por barras de 2 m (no por ventana). cfg: { barras, escuadras, fijaciones, relleno, material }
 // fijaciones vacío (no numérico) = sugeridas: una cada «separacion» mm de barra (4 por barra de 2 m con 500 mm).
 export const fijacionesSugeridas = (barras, tar) => Math.max(0, Math.floor(barras || 0)) * Math.ceil((tar.barra || 2000) / ((tar.accesorios || {}).separacion || 500));
+const perimetro = mp => mp.reduce((s, poly) => s + poly.reduce((t, r) => {
+  let q = 0; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; q += Math.hypot(b[0] - a[0], b[1] - a[1]); } return t + q; }, 0), 0);
 export function medir(sec, cfg, tar) {
-  const barra = tar.barra || 2000;
+  const barra = tar.barra || 2000, margen = tar.margenBloque ?? 5;
   const barras = Math.max(1, Math.floor(cfg.barras || 1));
-  const area = cfg.relleno === false ? areaMulti(piezaPrincipal(sec.funda)) : sec.area;          // mm²
+  const piezas = cfg.relleno === false ? piezaPrincipal(sec.funda) : sec.funda;
+  const area = areaMulti(piezas);                                                                 // mm²
+  const rect = (sec.P + 2 * margen) * (sec.S + 2 * margen);                                       // rectángulo envolvente + margen, mm²
   const escuadras = Math.max(0, Math.floor(cfg.escuadras || 0));
   const fijaciones = Number.isFinite(cfg.fijaciones) ? Math.max(0, Math.floor(cfg.fijaciones)) : fijacionesSugeridas(barras, tar);
   return {
-    cantidad: barras, barras, barra, areaSeccion: area,
-    volBarras: area * barra * barras / 1e9,                                                      // m³ de EPS
+    cantidad: barras, barras, barra, areaSeccion: area, areaRect: rect,
+    volPieza: area * barra / 1e9, volRetal: Math.max(0, rect - area) * barra / 1e9,               // m³ por barra
+    corte: perimetro(piezas) / 1000,                                                              // m de contorno cortado por barra
+    volBarras: area * barra * barras / 1e9,
     metros: barras * barra / 1000,
     escuadras, fijaciones,
-    tornillos: escuadras * 2 + fijaciones,                                                       // 1 por fijación, 2 por escuadra
+    tornillos: escuadras * 2 + fijaciones,                                                        // 1 por fijación, 2 por escuadra
     largoTornillo: sec.ranura ? sec.ranura.tornillo : 0,
   };
 }
 
-// Precio: coste × coeficiente de venta (× recargo de perfil DXF). precioBarra = PVP de una barra de 2 m, sin accesorios.
+// Mismos criterios que el presupuestador de EPS grafitado a medida (presupuesto-eps-grafitado.html):
+//   barra = volumen de la pieza × precioFigura + retal (rectángulo envolvente con 5 mm de margen − pieza) × precioRetal
+//         + metros de contorno cortado × corteMetro
+//   línea = (barra × nº de barras + manipulacionLinea) ÷ divisor;  preparacionPedido y portes, una vez por pedido (sin margen).
+// Los precios vienen del mismo panel (/admin del Worker); tar.precios es la copia local por si no responde.
+// Escuadras, fijaciones y tornillos: coste unitario ÷ divisor.
 export function presupuesto(sec, cfg, tar, { perfilCatalogo = true } = {}) {
-  const m = medir(sec, cfg, tar), mat = material(tar, cfg.material);
+  const m = medir(sec, cfg, tar), mat = material(tar, cfg.material), f = tar.precios;
   const lineas = [];
   const add = (concepto, cant, ud, precio) => { if (cant > 0) lineas.push({ concepto, cant, ud, precio, importe: cant * precio }); };
-  const costeBarra = m.areaSeccion * m.barra / 1e9 * (mat.precio_m3 ?? 0) + (tar.corteBarra ?? 0);
+  const pieza = m.volPieza * f.precioFigura, retal = m.volRetal * f.precioRetal, corte = m.corte * f.corteMetro;
+  const costeBarra = pieza + retal + corte;
   add(`Barras de funda ${mat.nombre} · ${m.barra} mm (sección ${Math.round(m.areaSeccion)} mm²)`, m.barras, 'barra', costeBarra);
   add('Escuadras impresas en 3D', m.escuadras, 'ud', tar.escuadra_ud ?? 0);
   add('Fijaciones impresas en 3D', m.fijaciones, 'ud', tar.fijacion_ud ?? 0);
   add(`Tornillos autotaladrantes${m.largoTornillo ? ` Ø${(tar.accesorios || {}).tornilloDiam ?? 4.2} × ${m.largoTornillo} mm` : ''}`, m.tornillos, 'ud', tar.tornillo_ud ?? 0);
-  add('Preparación de pedido', 1, 'ud', tar.fijoLinea ?? 0);
+  add('Manipulación de la línea', 1, 'ud', f.manipulacionLinea);
   const coste = lineas.reduce((s, l) => s + l.importe, 0);
   const recargo = !perfilCatalogo && tar.recargoPerfilDXF > 0 ? tar.recargoPerfilDXF : 0;
-  const k = tar.coeficienteVenta * (1 + recargo);
-  const pvp = l => ({ ...l, pvp: redondear(l.precio * k) });
-  const lv = lineas.map(pvp);
-  const base = redondear(lv.reduce((s, l) => s + l.pvp * l.cant, 0));
-  return { medidas: m, lineas: lv, coste, recargo, precioBarra: redondear(costeBarra * k), unidad: redondear(costeBarra * k), cantidad: m.barras, base, moneda: tar.moneda };
+  const k = (1 + recargo) / f.divisor;
+  const lv = lineas.map(l => ({ ...l, pvp: redondear(l.precio * k) }));
+  const base = redondear(lineas.reduce((s, l) => s + l.importe, 0) * k);
+  return { medidas: m, lineas: lv, coste, recargo, desgloseBarra: { pieza, retal, corte },
+    precioBarra: redondear(costeBarra * k), unidad: redondear(costeBarra * k), cantidad: m.barras, base, moneda: tar.moneda };
 }
 
-export function totalPresupuesto(bases, tar) {
-  const base = redondear(bases.reduce((s, b) => s + b, 0)), iva = redondear(base * tar.iva);
-  return { base, iva, total: redondear(base + iva) };
+// Total del pedido: líneas + preparación de pedido + portes (estos dos sin margen, como en el presupuestador de EPS).
+export function totalPresupuesto(bases, tar, entrega = 'envio2m') {
+  const f = tar.precios, lineas = redondear(bases.reduce((s, b) => s + b, 0));
+  const preparacion = bases.length ? f.preparacionPedido : 0;
+  const portes = !bases.length || entrega === 'taller' ? 0 : entrega === 'envio1m' ? f.portes1m : f.portes2m;
+  const base = redondear(lineas + preparacion + portes), iva = redondear(base * tar.iva);
+  return { lineas, preparacion, portes, base, iva, total: redondear(base + iva) };
 }
 
 export function validar(cfg, lim) {
