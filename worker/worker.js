@@ -32,10 +32,12 @@ import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:cr
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-25a';
+const VERSION_WORKER = '2026-12-26a';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
+const MAX_STL_SIZE = 20 * 1024 * 1024; // STL de las piezas de un distanciador (binario: ~3 MB el normal, ~14 MB el mayor posible)
+const MAX_ADJUNTOS_EMAIL = 30 * 1024 * 1024; // Resend admite 40 MB por email: lo que pase va solo con enlace
 const MAX_LINEAS = 50;
 const MAX_CANTIDAD = 10000;
 const TTL_PENDIENTE_S = 3 * 24 * 3600;   // pedidos sin pagar: se borran de KV a los 3 días
@@ -1283,6 +1285,7 @@ async function handleOrderDistanciadores(request, env, corsHeaders) {
     try { items = JSON.parse(formData.get('items') || '[]'); cliente = JSON.parse(formData.get('cliente') || '{}'); }
     catch { return textoError('Pedido mal formado.', 400, corsHeaders); }
     const planos = formData.getAll('plano').filter((f) => typeof f === 'object' && f !== null);
+    const stls = formData.getAll('stl').filter((f) => typeof f === 'object' && f !== null);
 
     const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
     const c = {
@@ -1304,6 +1307,14 @@ async function handleOrderDistanciadores(request, env, corsHeaders) {
       if (f.size > MAX_FILE_SIZE) return textoError(`El plano ${f.name} supera 1 MB.`, 400, corsHeaders);
       if (!/\.dxf$/i.test(f.name)) return textoError('Los planos deben ser DXF.', 400, corsHeaders);
     }
+    // STL de las piezas para imprimir: uno por línea (opcional para no rechazar páginas en caché sin él)
+    if (stls.length && stls.length !== items.length) return textoError('Falta el STL de alguna línea del pedido.', 400, corsHeaders);
+    for (const f of stls) {
+      if (f.size > MAX_STL_SIZE) return textoError(`El STL ${f.name} supera 20 MB.`, 400, corsHeaders);
+      if (!/\.stl$/i.test(f.name) || f.size < 84) return textoError('Las piezas deben ser STL.', 400, corsHeaders);
+      const cab = new DataView(await f.slice(80, 84).arrayBuffer());
+      if (84 + 50 * cab.getUint32(0, true) !== f.size) return textoError(`El STL ${f.name} no es un STL binario válido.`, 400, corsHeaders);
+    }
 
     // ---- Recalcular el precio en el servidor ----
     const tarifa = await leerPrecios(env, CONJUNTOS.distanciadores);
@@ -1317,6 +1328,8 @@ async function handleOrderDistanciadores(request, env, corsHeaders) {
       usados.add(id);
       const file = planos.find((f) => f.name.startsWith(id + '_'));
       if (!file) return textoError('Falta el plano de mecanizado de una línea del pedido.', 400, corsHeaders);
+      const stl = stls.find((f) => f.name.startsWith(id + '_')) || null;
+      if (stls.length && !stl) return textoError('Falta el STL de una línea del pedido.', 400, corsHeaders);
       const r = calc.lineas[n];
       if (Number(it.cantidad) !== r.cantidad || Math.abs(Number(it.subtotal) - r.subtotal) > 0.005) {
         console.error(`Distanciadores, línea ${id}: cliente ${it.cantidad} uds / ${it.subtotal} € – servidor ${r.cantidad} uds / ${r.subtotal} €`);
@@ -1325,6 +1338,7 @@ async function handleOrderDistanciadores(request, env, corsHeaders) {
       const pl = it.place || {};
       lineas.push({
         id, archivo: file.name.replace(/[\/\\]/g, '_'), file,
+        stl: stl ? stl.name.replace(/[\/\\]/g, '_') : null, stlFile: stl,
         descripcion: str(it.descripcion, 200) || `Distanciador ${id}`,
         perfil: str(it.perfil, 120),
         cantidad: r.cantidad, precioUnitario: r.precioUnitario, subtotal: r.subtotal,
@@ -1351,16 +1365,18 @@ async function handleOrderDistanciadores(request, env, corsHeaders) {
 
     for (const l of lineas) {
       await env.BUCKET.put(`pendientes/${orderId}/${l.archivo}`, await l.file.arrayBuffer(), { httpMetadata: { contentType: 'application/dxf' } });
+      if (l.stlFile) await env.BUCKET.put(`pendientes/${orderId}/${l.stl}`, await l.stlFile.arrayBuffer(), { httpMetadata: { contentType: 'model/stl' } });
     }
+    const archivos = lineas.flatMap((l) => (l.stl ? [l.archivo, l.stl] : [l.archivo]));
 
     const order = {
       tipo: 'distanciadores',
       cliente: c,
-      items: lineas.map(({ file, ...l }) => l),
+      items: lineas.map(({ file, stlFile, ...l }) => l),
       entrega, subtotal, preparacion: 0, portes, baseImponible, ivaPorcentaje: IVA * 100, iva, total, totalServidor: total,
       tarifa: { ...tarifa },
       status: 'pending', createdAt: Date.now(),
-      fileCount: lineas.length, fileNames: lineas.map((l) => l.archivo),
+      fileCount: archivos.length, fileNames: archivos,
     };
     await env.ORDERS.put(orderId, JSON.stringify(order), { expirationTtl: TTL_PENDIENTE_S });
 
@@ -1541,7 +1557,7 @@ async function handleDownload(request, env, corsHeaders) {
     const object = (await env.BUCKET.get(`pedidos/${orderId}/${filename}`)) || (await env.BUCKET.get(`${orderId}/${filename}`));
     if (!object) return new Response('Archivo no encontrado', { status: 404, headers: corsHeaders });
     const headers = new Headers(corsHeaders);
-    headers.set('Content-Type', 'application/dxf');
+    headers.set('Content-Type', /\.stl$/i.test(filename) ? 'model/stl' : 'application/dxf');
     headers.set('Content-Disposition', `attachment; filename="${filename.replace(/["\\\r\n]/g, '_')}"`);
     headers.set('Cache-Control', 'private, no-store');
     return new Response(object.body, { headers });
@@ -1714,7 +1730,7 @@ async function enviarEmailInterno(orderId, order, env) {
   const dist = esDist(order);
   const itemsList = order.items.map((i) => dist
     ? `<li><strong>${esc(i.descripcion)}</strong> × ${i.cantidad} – ${eur(i.subtotal)} sin IVA (${eur(i.precioUnitario)}/ud + preparación; ${esc(i.volumenCm3)} cm³/ud)<br>
-       ${esc(resumenDist(i))}<br>Perfil: ${esc(i.perfil || '-')} · colocación x ${esc(i.place.x)}, y ${esc(i.place.y)}, ${esc(i.place.ang)}° · plano: ${esc(i.archivo)}</li>`
+       ${esc(resumenDist(i))}<br>Perfil: ${esc(i.perfil || '-')} · colocación x ${esc(i.place.x)}, y ${esc(i.place.y)}, ${esc(i.place.ang)}° · plano: ${esc(i.archivo)} · piezas: ${esc(i.stl || 'sin STL (página antigua): generarlo con los parámetros')}</li>`
     : `<li>${esc(i.descripcion)} × ${i.cantidad} – ${eur(i.subtotal)} sin IVA (sección ${esc(i.anchoMm)} × ${esc(i.altoMm)} mm, tolerancia unión ${esc(i.tolerancia)} mm)</li>`
   ).join('');
   const links = order.fileNames.map((f) =>
@@ -1734,15 +1750,19 @@ async function enviarEmailInterno(orderId, order, env) {
     <p>${dist ? `Manipulación y envío dentro del precio de las piezas: ${eur(order.tarifa ? order.tarifa.gestionPedido : 0)} (no se muestra al cliente)` : `Preparación: ${eur(order.preparacion)} · Portes: ${eur(order.portes)}`}<br>
     Base imponible: ${eur(order.baseImponible)} · IVA ${order.ivaPorcentaje} %: ${eur(order.iva)}<br>
     <strong>Total cobrado: ${eur(order.total)}</strong></p>
-    <h2>${dist ? 'Planos de mecanizado' : 'Archivos DXF'} (${order.fileCount})</h2>
-    <p>Van adjuntos a este email. Enlaces de descarga de respaldo:</p><ul>${links}</ul>
+    <h2>${dist ? 'Planos de mecanizado y piezas (STL)' : 'Archivos DXF'} (${order.fileCount})</h2>
+    <p>Van adjuntos a este email${dist ? ' (si pasan de 30 MB en total, los últimos van solo con enlace)' : ''}. Enlaces de descarga de respaldo:</p><ul>${links}</ul>
     <p style="font-size:12px;color:#888;">Los enlaces de descarga son privados: no reenvíes este email.</p>`;
 
-  // Adjuntar los DXF directamente (máx. 20 archivos de 1 MB: dentro del límite de Resend)
+  // Adjuntar los archivos directamente, sin pasar de MAX_ADJUNTOS_EMAIL (el resto queda en los enlaces)
   const attachments = [];
+  let bytes = 0;
   for (const nombre of order.fileNames) {
     const obj = (await env.BUCKET.get(`pedidos/${orderId}/${nombre}`)) || (await env.BUCKET.get(`pendientes/${orderId}/${nombre}`));
-    if (obj) {
+    if (obj && bytes + obj.size > MAX_ADJUNTOS_EMAIL) {
+      console.error(`Pedido ${orderId}: ${nombre} no se adjunta (límite del email); queda el enlace`);
+    } else if (obj) {
+      bytes += obj.size;
       attachments.push({ filename: nombre, content: Buffer.from(await obj.arrayBuffer()).toString('base64') });
     } else {
       console.error(`Pedido ${orderId}: no se encontró ${nombre} en R2 para adjuntarlo`);
