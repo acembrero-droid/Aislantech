@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Brush, Evaluator, SUBTRACTION } from 'three-bvh-csg';
-import { spacerParts, cutSegments } from './spacer.js';
+import { spacerParts, cutSegments, PASO } from './spacer.js';
 
 export function create3D(host, onInfo) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -20,6 +20,7 @@ export function create3D(host, onInfo) {
   const cutMat = new THREE.MeshStandardMaterial({ color: 0xEDD00E, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
   const spMat = new THREE.MeshStandardMaterial({ color: 0x4a4a4a, metalness: 0.2, roughness: 0.4, side: THREE.DoubleSide });
   const spMat2 = new THREE.MeshStandardMaterial({ color: 0x8a8a8a, metalness: 0.3, roughness: 0.4, side: THREE.DoubleSide });
+  const threadMat = new THREE.MeshStandardMaterial({ color: 0xEDD00E, metalness: 0.2, roughness: 0.5 });
   const profileGroup = new THREE.Group();
   const spacerGroup = new THREE.Group();
   scene.add(profileGroup, spacerGroup);
@@ -43,9 +44,32 @@ export function create3D(host, onInfo) {
   const ro = new ResizeObserver(resize);
   ro.observe(host);
   resize();
-  renderer.setAnimationLoop(() => { ctl.update(); renderer.render(scene, cam); });
+  // Simulación de la regulación: el husillo gira y avanza PASO mm por vuelta, de 0 a la carrera máxima y vuelta.
+  const sim = { on: false, t0: 0, regMax: 0, reg: 0, onTick: null };
+  const husGroup = new THREE.Group();
+  husGroup.matrixAutoUpdate = false;
+  let husBase = new THREE.Matrix4();
+  const placeHus = (reg) => {
+    // la geometría del husillo está hecha con regulación 0; aquí se desplaza y se gira
+    const giro = -(reg / PASO) * Math.PI * 2;
+    husGroup.matrix.copy(husBase)
+      .multiply(new THREE.Matrix4().makeTranslation(0, reg, 0))
+      .multiply(new THREE.Matrix4().makeRotationY(giro));
+    husGroup.matrixWorldNeedsUpdate = true;
+  };
+  renderer.setAnimationLoop((now) => {
+    if (sim.on) {
+      const T = Math.max(4000, sim.regMax * 400); // ida y vuelta
+      const ph = ((now - sim.t0) % T) / T;
+      const reg = (sim.regMax * (1 - Math.cos(ph * Math.PI * 2))) / 2;
+      placeHus(reg);
+      sim.onTick?.(reg, reg / PASO);
+    }
+    ctl.update();
+    renderer.render(scene, cam);
+  });
 
-  const clear = (g) => { while (g.children.length) { const c = g.children.pop(); c.geometry?.dispose(); } };
+  const clear = (g) => { while (g.children.length) { const c = g.children[g.children.length - 1]; g.remove(c); if (c !== husGroup) c.geometry?.dispose(); } };
 
   function shapeOf(f) {
     const toV = (P) => P.map(([x, y]) => new THREE.Vector2(x - center[0], y - center[1]));
@@ -94,8 +118,35 @@ export function create3D(host, onInfo) {
     const pm = new THREE.Mesh(pg, spMat);
     pm.applyMatrix4(M);
     spacerGroup.add(pm);
-    // husillo con el paso del tornillo
-    lathe(ring(k.bore, k.screw.r, k.screw.s0, k.screw.s1), spMat2);
+    // husillo: hexágono de la llave en el extremo interior, avellanado, taladro del tornillo y la rosca
+    // (hélice amarilla) para que se vea el giro. Se construye con regulación 0 y se mueve con placeHus.
+    clear(husGroup);
+    const S0 = p.plateT - p.husL, S1 = p.plateT, rO = k.screw.r;
+    const hexF = Math.min(k.hex.fondo, p.husL - 2);
+    const sh = new THREE.Shape();
+    sh.absarc(0, 0, rO, 0, Math.PI * 2, false);
+    const hx = new THREE.Path();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3, R = k.hex.af / Math.sqrt(3); // radio a vértices
+      i ? hx.lineTo(R * Math.cos(a), R * Math.sin(a)) : hx.moveTo(R * Math.cos(a), R * Math.sin(a));
+    }
+    hx.closePath();
+    sh.holes.push(hx);
+    const hg = new THREE.ExtrudeGeometry(sh, { depth: hexF, bevelEnabled: false, curveSegments: 48 });
+    hg.rotateX(-Math.PI / 2); // z de la extrusión → eje del distanciador
+    hg.translate(0, S0, 0);
+    husGroup.add(new THREE.Mesh(hg, spMat2));
+    const sc = S0 + hexF, rc = Math.min(k.csink, k.hex.af / 2), rb = k.bore;
+    const prof = [[rc, sc], [rO, sc], [rO, S1], [rb, S1], [rb, sc + Math.max(0, rc - rb)], [rc, sc]];
+    husGroup.add(new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(Math.max(0.01, r), y)), 64), spMat2));
+    const vueltas = Math.max(1, (S1 - S0) / PASO);
+    const helix = new THREE.Curve();
+    helix.getPoint = (t, v = new THREE.Vector3()) => v.set((rO + 0.05) * Math.cos(t * vueltas * Math.PI * 2), S0 + t * (S1 - S0), (rO + 0.05) * Math.sin(t * vueltas * Math.PI * 2));
+    husGroup.add(new THREE.Mesh(new THREE.TubeGeometry(helix, Math.ceil(vueltas * 40), 0.35, 6, false), threadMat));
+    husBase = M.clone();
+    placeHus(sim.on ? 0 : p.reg);
+    sim.regMax = p.regMax;
+    spacerGroup.add(husGroup);
   }
 
   let job = 0;
@@ -157,5 +208,26 @@ export function create3D(host, onInfo) {
     refit: (bounds) => fit(bounds),
     resetFit: () => (fitted = false),
     toggleGhost() { ghost = !ghost; aluFor(); alu.needsUpdate = true; return ghost; },
+    toggleFrame() {
+      profileGroup.visible = !profileGroup.visible;
+      if (!profileGroup.visible) {
+        // encuadrar el distanciador solo, visto desde el lado interior (por donde entra la llave)
+        const box = new THREE.Box3().setFromObject(spacerGroup);
+        if (!box.isEmpty()) {
+          const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length();
+          const dir = cam.position.clone().sub(ctl.target).normalize();
+          ctl.target.copy(c);
+          cam.position.copy(c).add(dir.multiplyScalar(r * 2.2));
+          ctl.update();
+        }
+      }
+      return !profileGroup.visible;
+    },
+    // on: arranca/para la simulación; onTick(reg, vueltas) en cada fotograma; al parar vuelve a regFinal
+    simulate(on, onTick, regFinal) {
+      sim.on = on; sim.onTick = onTick; sim.t0 = performance.now();
+      if (!on) placeHus(regFinal || 0);
+      return on;
+    },
   };
 }

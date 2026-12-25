@@ -87,9 +87,10 @@
       </figure>
       <figure class="view">
         <figcaption><span>3D con corte</span>
-          <span class="seg"><button type="button" id="toggleGhost" class="on">Transparente</button><button type="button" id="fit3d">Encuadrar</button></span>
+          <span class="seg"><button type="button" id="toggleGhost" class="on">Transparente</button><button type="button" id="toggleFrame">Ocultar marco</button><button type="button" id="simReg">Simular regulación</button><button type="button" id="fit3d">Encuadrar</button></span>
         </figcaption>
         <div id="three" class="three"></div>
+        <p class="hint" id="simInfo" hidden></p>
         <p class="hint" id="csgInfo"></p>
       </figure>
     </div>
@@ -137,8 +138,7 @@
       <div class="btns"><button type="button" id="addCart" class="primary">Añadir al carrito</button></div>
       <div class="scroll"><table id="cart" class="stack"><thead><tr><th>Configuración</th><th>Piezas</th><th>Importe</th><th></th></tr></thead><tbody></tbody></table></div>
       <dl class="totals">
-        <dt>Subtotal</dt><dd id="tSub">0,00 €</dd>
-        <dt>Portes (por pedido)</dt><dd id="tPortes">0,00 €</dd>
+        <dt>Envío a España peninsular</dt><dd>Incluido</dd>
         <dt>Base imponible</dt><dd id="tBase">0,00 €</dd>
         <dt>IVA (21 %)</dt><dd id="tIva">0,00 €</dd>
       </dl>
