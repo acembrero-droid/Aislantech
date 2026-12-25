@@ -40,7 +40,7 @@ const call = async (path, init = {}) => W.fetch(new Request('https://pagos.aisla
 
 // 3) Tarifa pública y panel
 const tar = await (await call('/api/precios-distanciadores')).json();
-ok(tar.origen === 'por defecto' && tar.porGramo === 0.25 && tar.densidad === 1.25 && tar.portesPedido === 5.5, 'tarifa por defecto');
+ok(tar.origen === 'por defecto' && tar.porGramo === 0.12 && tar.densidad === 1.25 && tar.gestionPedido === 8.5, 'tarifa por defecto');
 ok((await (await call('/admin/distanciadores')).text()).includes('Precios de distanciadores'), 'panel /admin/distanciadores');
 
 // 4) Pedido construido como lo hace la web
@@ -49,8 +49,9 @@ const lineas = [
   { id: 'Lb2', params: { ...S.defaults(), tubeD: 26, tubeL: 30, husL: 34, regMax: 60, reg: 50 }, pack: { pack: 'p25', packs: 2 }, place: { x: 10, y: 5, ang: 0 } },
 ];
 function pedido({ entrega = 'envio', tocar = {}, sinPlano = false } = {}) {
-  const ls = lineas.map((x) => ({ x, l: P.lineaDist(x.params, x.pack, tar) }));
-  const t = P.totalesDist(ls.map(({ l }) => l.subtotal), tar.portesPedido);
+  const calc = P.pedidoDist(lineas.map((x) => ({ params: x.params, pack: x.pack })), tar);
+  const ls = lineas.map((x, i) => ({ x, l: calc.lineas[i] }));
+  const t = P.totalesDist(ls.map(({ l }) => l.subtotal));
   const fd = new FormData();
   fd.append('items', JSON.stringify(ls.map(({ x, l }) => ({ id: x.id, descripcion: 'Distanciador ' + x.id, perfil: 'cor60.dxf', params: x.params, pack: x.pack, place: x.place, cantidad: l.cantidad, subtotal: l.subtotal.toFixed(2), ...(tocar[x.id] || {}) }))));
   fd.append('cliente', JSON.stringify({ nombre: 'Cliente Prueba', email: 'cliente@example.com', telefono: '600000000', direccion: entrega === 'taller' ? '' : 'Calle 1, 08001', codigoPostal: entrega === 'taller' ? '' : '08001', aceptaCondiciones: true, versionCondiciones: '2026-12b', fechaAceptacion: new Date().toISOString() }));
@@ -61,9 +62,13 @@ function pedido({ entrega = 'envio', tocar = {}, sinPlano = false } = {}) {
 }
 const { fd, t, ls } = pedido();
 ok(ls[0].l.cantidad === 36 && ls[1].l.cantidad === 50, 'cantidades: balconera (12) × 3 y pack 25 × 2');
-ok(Math.abs(ls[0].l.gramos - P.volumenDistCm3(ls[0].l.params) * 1.25) < 1e-9 && ls[0].l.precioUnitario === Math.round(ls[0].l.gramos * 0.25 * 100) / 100, 'precio unitario = gramos × 0,25 €/g');
-ok(t.portes === 5.5 && ls[0].l.subtotal === Math.round(ls[0].l.precioUnitario * 36 * 100) / 100, 'línea = unitario × piezas; portes 5,5 € por pedido');
+ok(Math.abs(ls[0].l.gramos - P.volumenDistCm3(ls[0].l.params) * 1.25) < 1e-9 && ls[0].l.precioUnitario === Math.round((ls[0].l.gramos * 0.12 + 8.5 / 86) * 100) / 100, 'unitario = gramos × 0,12 €/g + 8,50 € / 86 piezas del pedido');
+ok(t.portes === 0 && t.baseImponible === t.subtotal && ls[0].l.subtotal === Math.round(ls[0].l.precioUnitario * 36 * 100) / 100, 'sin línea de portes; línea = unitario × piezas');
+const gest = ls.reduce((a, { l }) => a + l.subtotal, 0) - ls.reduce((a, { l }) => a + l.gramos * 0.12 * l.cantidad, 0);
+ok(Math.abs(gest - 8.5) <= 0.005 * 86, `la gestión se recupera (${gest.toFixed(2)} € ≈ 8,50 €)`);
 ok(P.lineaDist(S.defaults(), { pack: 'xx', packs: 0 }, tar).cantidad === 8, 'pack desconocido → ventana (8 uds), mínimo 1 pack');
+ok(ls[0].l.params.hexAF === 10 && P.limitarParamsDist({ ...S.defaults(), husD: 18.5, hexAF: 2 }).hexAF === 12, 'llave Allen: la mayor que cabe (10 con Ø16,3; 12 con Ø18,5), no la que mande el cliente');
+ok(P.limitarParamsDist({ ...S.defaults(), csinkD: 14 }).csinkD === 10, 'la cabeza del tornillo no puede ser mayor que la llave');
 ok(ls[1].l.params.reg === ls[1].l.params.regMax && ls[1].l.params.regMax === 30, 'regulación limitada a la carrera (y la carrera al largo del husillo − 4)');
 const r = await call('/api/order-distanciadores', { method: 'POST', body: fd });
 const html = await r.text();
@@ -102,8 +107,8 @@ const pag = JSON.parse(kv.get(orderId));
 ok(pag.status === 'paid' && pag.emails.cliente === 'enviado' && pag.emails.interno === 'enviado', 'pedido pagado y emails enviados');
 ok(r2.has(`pedidos/${orderId}/La1_mecanizado_cor60.dxf`) && !r2.has(`pendientes/${orderId}/La1_mecanizado_cor60.dxf`), 'planos movidos a pedidos/');
 const [mc, mi] = mails;
-ok(mc.to[0] === 'cliente@example.com' && mc.html.includes('Distanciadores') && !mc.html.includes('EPS grafitado') && mc.html.includes('placa 40 × 15,4 × 7,5') && mc.html.includes('Pack balconera (12 uds) × 3') && !mc.html.includes('preparación'), 'email al cliente de distanciadores');
-ok(mi.subject.includes('DISTANCIADORES') && mi.attachments.length === 2 && mi.html.includes('Planos de mecanizado'), 'email interno con los 2 planos adjuntos');
+ok(mc.to[0] === 'cliente@example.com' && mc.html.includes('Distanciadores') && !mc.html.includes('EPS grafitado') && mc.html.includes('placa 40 × 15,4 × 7,5') && mc.html.includes('Pack balconera (12 uds) × 3') && !mc.html.includes('preparación') && mc.html.includes('incluido') && !mc.html.includes('8,50'), 'email al cliente de distanciadores');
+ok(mi.subject.includes('DISTANCIADORES') && mi.attachments.length === 2 && mi.html.includes('Planos de mecanizado') && mi.html.includes('8,50 € (no se muestra al cliente)'), 'email interno con los 2 planos adjuntos y la gestión de 8,50 €');
 
 console.log = log; console.error = err;
 console.log(`test-distanciadores: ${n} comprobaciones OK`);

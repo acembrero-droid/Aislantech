@@ -4,7 +4,7 @@ Web app para que el cliente:
 
 1. Suba el **DXF de la sección** de su perfil. La app descarta lo superfluo (vidrio, juntas, cotas, auxiliares…) y propone el **marco**.
 2. Configure el **distanciador paramétrico**: casquillo (Ø y altura), placa (largo, ancho y grosor), husillo (Ø, largo, regulación y carrera), tornillo a obra, holgura y taladro de acceso.
-3. Lo **coloque y gire** en la sección. Lo ve en 2D y en 3D con el **corte booleano** real sobre un tramo de perfil.
+3. Lo **coloque y gire** en la sección. Lo ve en 2D y en 3D con el **corte booleano** real sobre un tramo de perfil. En 3D puede **ocultar el marco** y **simular la regulación**: el husillo gira con la llave y avanza 2 mm por vuelta hasta la carrera máxima.
 4. Descargue el **plano de mecanizado** (DXF R12 + SVG): sección con taladros, detalle de las dos caras del perfil con un distanciador, y tabla de taladros.
 5. Elija **pack** (ventana 8 uds, balconera 12, 25, 50, 100 o 200) y número de packs, añada al **carrito** y pague con tarjeta por **Redsys**, con el mismo Worker que el presupuestador de EPS (`aislantech-payment`).
 
@@ -21,7 +21,7 @@ En local (o dentro de Claude) el Worker no responde por CORS: se ven precios ori
 ## Pago (Redsys)
 
 1. La web lee la tarifa de `GET /api/precios-distanciadores`. Se edita en `/admin/distanciadores` del Worker (contraseña `ADMIN_PASSWORD_DISTANCIADORES`, o `ADMIN_PASSWORD` si no existe).
-   Precio: gramos = volumen × densidad (1,25 g/cm³, PLA/PETG impreso macizo); por pieza = gramos × 0,25 €/g; portes 5,50 € por pedido; IVA 21 % encima.
+   Precio: gramos = volumen × densidad (1,25 g/cm³, PLA/PETG impreso macizo); por pieza = gramos × 0,12 €/g + 8,50 € de manipulación y envío repartidos entre todas las piezas del pedido; IVA 21 % encima. El cliente no ve los 8,50 € aparte (ve «Envío: incluido»), así que el precio por pieza de una línea baja si añade más piezas al pedido.
 2. Al pagar envía a `POST /api/order-distanciadores`: líneas (parámetros, pack, colocación), datos del cliente, entrega (siempre `envio`), totales y **un plano DXF por línea** (el que se fabricará).
 3. El Worker **recalcula** cantidades e importes solo con los parámetros y la tarifa guardada, rechaza con 409 cualquier diferencia de más de medio céntimo, guarda el pedido en KV y los planos en R2 (`pendientes/`) y devuelve el formulario firmado de Redsys, que la web envía.
 4. Redsys avisa a `/api/notify`: el pedido pasa a pagado, los planos van a `pedidos/` y salen los dos emails (cliente con condiciones en PDF; taller con los planos adjuntos y todos los parámetros).
@@ -47,7 +47,7 @@ La fórmula está en `js/precio.js` entre las marcas `BLOQUE DISTANCIADORES` y c
 Sale del modelo de Onshape (STEP «Part Studio 2»). Son dos piezas roscadas:
 
 - **Casquillo:** Ø21,8 × 19,5 mm con rosca interior. Lleva en un extremo una **placa** de 40 × 15,4 × 7,5 mm que va a lo largo de la barra y apoya en la cara exterior del marco (lado de la obra). Se fija con 2 autorroscantes Ø4,8 a 29 mm entre ejes, que **no se mecanizan**.
-- **Husillo:** Ø16,3 × 22 mm (rosca de paso 2), con hexágono interior para llave Allen 10 por el lado interior. Lo atraviesa el tornillo a obra Ø5, avellanado Ø9,5. Al regular sale hacia la obra.
+- **Husillo:** Ø16,3 (rosca de paso 2), con hexágono interior de 5 mm de fondo por el lado interior para la llave Allen. La llave la calcula la app: es la mayor de la serie (…8, 10, 12…) que deja 1 mm de pared hasta el fondo de la rosca. Con Ø16,3 sale la 10 y con Ø18,5 la 12. Lo atraviesa el tornillo a obra de Ø5,5, con taladro de Ø6 y avellanado de hasta el tamaño de la llave, porque la cabeza tiene que pasar por el hexágono. Al regular sale hacia la obra.
 
 Los valores de arriba son los de por defecto, y se pueden cambiar todos salvo dos, que calcula la app:
 

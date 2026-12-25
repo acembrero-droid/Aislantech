@@ -8,7 +8,7 @@ export const CONFIG = {
   condicionesUrl: 'https://www.aislantech.es/condiciones-contratacion.html',
   // Solo para mostrar algo si no se puede leer la tarifa (p. ej. fuera de aislantech.es). Con estos
   // valores NO se puede pagar: el botón se desactiva hasta leer la tarifa real.
-  tarifaOrientativa: { porGramo: 0.25, densidad: 1.25, portesPedido: 5.5 },
+  tarifaOrientativa: { porGramo: 0.12, densidad: 1.25, gestionPedido: 8.5 },
 };
 
 export async function cargarTarifa() {

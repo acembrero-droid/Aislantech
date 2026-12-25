@@ -32,7 +32,7 @@ import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:cr
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-24a';
+const VERSION_WORKER = '2026-12-25a';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -648,14 +648,14 @@ const PRECIOS_CAJON_POR_DEFECTO = {
 
 // --- Configurador de distanciadores (/admin/distanciadores) ---
 // Fórmula (configurador-distanciadores/js/precio.js, copiada abajo en BLOQUE DISTANCIADORES):
-// gramos = cm³ × densidad; precio unitario = gramos × €/g redondeado a céntimos; línea = unitario × uds del pack × packs.
-// Portes: un fijo por pedido.
+// gramos = cm³ × densidad; precio unitario = gramos × €/g + gestión del pedido / piezas del pedido (a céntimos);
+// línea = unitario × piezas. La gestión (manipulación y envío) no se muestra al cliente: va dentro del precio.
 const CAMPOS_PRECIOS_DIST = [
   ['porGramo', 'Precio por gramo', '€/g', 0, 100, 'Se multiplica por el peso calculado de cada distanciador.'],
   ['densidad', 'Densidad del material', 'g/cm³', 0.1, 20, 'Pasa el volumen calculado a gramos. PLA/PETG impreso macizo ≈ 1,25.'],
-  ['portesPedido', 'Portes', '€ por pedido', 0, 10000, 'Fijo por pedido, España peninsular.'],
+  ['gestionPedido', 'Manipulación y envío', '€ por pedido', 0, 10000, 'Fijo por pedido. No se muestra al cliente: se reparte entre las piezas del pedido.'],
 ];
-const PRECIOS_DIST_POR_DEFECTO = { porGramo: 0.25, densidad: 1.25, portesPedido: 5.5 };
+const PRECIOS_DIST_POR_DEFECTO = { porGramo: 0.12, densidad: 1.25, gestionPedido: 8.5 };
 
 // Conjuntos de precios con panel propio. Todos usan el secreto ADMIN_PASSWORD; el del cajón usa
 // ADMIN_PASSWORD_CAJON y el de distanciadores ADMIN_PASSWORD_DISTANCIADORES si existen.
@@ -683,10 +683,10 @@ const CONJUNTOS = {
     clave: 'config:precios-distanciadores', historial: 'config:precios-distanciadores:historial', campos: CAMPOS_PRECIOS_DIST, defecto: PRECIOS_DIST_POR_DEFECTO,
     secreto: 'ADMIN_PASSWORD_DISTANCIADORES', panel: '/admin/distanciadores', api: '/api/precios-distanciadores', apiGuardar: '/api/admin/precios-distanciadores', apiHistorial: '/api/admin/historial-distanciadores',
     titulo: 'Precios de distanciadores', sub: 'Configurador de distanciadores a medida (aislantech.es/configurador-distanciadores). Los cambios se ven en la web al recargarla. Precios sin IVA.',
-    // Ejemplo: distanciador con los valores por defecto del configurador (8,62 cm³), un pack ventana (8 uds).
-    ejemplo: `const g = 8.62 * f.densidad, unit = Math.round(g * f.porGramo * 100) / 100;
-  const linea = unit * 8, total = (linea + f.portesPedido) * 1.21;
-  return isFinite(total) ? 'Ejemplo: distanciador por defecto (8,62 cm³ → ' + fmt(g.toFixed(1)) + ' g) → ' + fmt(unit.toFixed(2)) + ' €/pieza; pack ventana (8 uds) ' + fmt(linea.toFixed(2)) + ' € + portes → ' + fmt(total.toFixed(2)) + ' € con IVA.' : '';`,
+    // Ejemplo: distanciador con los valores por defecto del configurador (8,41 cm³), pedido de un pack ventana (8 uds).
+    ejemplo: `const g = 8.41 * f.densidad, unit = Math.round((g * f.porGramo + f.gestionPedido / 8) * 100) / 100;
+  const linea = unit * 8, total = linea * 1.21;
+  return isFinite(total) ? 'Ejemplo: distanciador por defecto (8,41 cm³ → ' + fmt(g.toFixed(1)) + ' g), pedido de un pack ventana (8 uds) → ' + fmt(unit.toFixed(2)) + ' €/pieza con la manipulación y el envío dentro; ' + fmt(linea.toFixed(2)) + ' € sin IVA, ' + fmt(total.toFixed(2)) + ' € con IVA.' : '';`,
   },
 };
 
@@ -698,24 +698,37 @@ const ENTREGAS = {
   taller: { texto: 'Recogida en taller (sin portes)', portes: () => 0 },
 };
 const ENTREGAS_DIST = {
-  envio: { texto: 'Envío a España peninsular', portes: (p) => p.portesPedido },
+  envio: { texto: 'Envío a España peninsular', portes: () => 0 }, // incluido en el precio de las piezas
 };
 const esDist = (order) => order.tipo === 'distanciadores';
 const textoEntrega = (order) => esDist(order)
   ? (ENTREGAS_DIST[order.entrega] || ENTREGAS_DIST.envio).texto
   : (ENTREGAS[order.entrega] || ENTREGAS.envio2m).texto;
-const etiquetaPortes = (order) => order.entrega === 'taller' ? 'Portes (recogida en taller)' : 'Portes (España peninsular)';
+const etiquetaPortes = (order) => esDist(order) ? 'Envío (España peninsular)' : order.entrega === 'taller' ? 'Portes (recogida en taller)' : 'Portes (España peninsular)';
+// En distanciadores el envío va dentro del precio de las piezas: al cliente no se le da importe
+const importePortes = (order) => esDist(order) ? 'incluido' : eur(order.portes);
 
 // ===================== INICIO BLOQUE DISTANCIADORES =====================
 // Este bloque es IDÉNTICO en configurador-distanciadores/js/precio.js y en worker/worker.js.
 const RANGOS_DIST = {
   tubeD: [12, 60], tubeL: [10, 80], plateL: [15, 120], plateW: [6, 60], plateT: [2, 30],
-  husD: [8, 50], husL: [8, 100], reg: [0, 100], regMax: [0, 100], screwD: [3, 12], csinkD: [4, 24],
+  husD: [8, 50], husL: [8, 100], reg: [0, 100], regMax: [0, 100], hexAF: [2, 19], screwD: [3, 12], csinkD: [4, 24],
   clear: [0, 3], accessD: [0, 80],
 };
 const MAX_PIEZAS_LINEA_DIST = 20000;
 const red2Dist = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 const entreDist = (v, a, b) => Math.min(b, Math.max(a, Number.isFinite(+v) ? +v : 0));
+
+// Llave Allen del husillo: la mayor de la serie normal que cabe dejando 1 mm de pared hasta el
+// fondo de la rosca (rosca de 1,2 mm de profundidad, como el STEP) y 0,2 mm de holgura en el hexágono.
+const LLAVES_DIST = [2, 2.5, 3, 4, 5, 6, 8, 10, 12, 14, 17, 19];
+function llaveDist(husD) {
+  const esquinasMax = husD - 2 * 1.2 - 2 * 1.0;
+  const ok = LLAVES_DIST.filter((k) => (k + 0.2) * 1.1547 <= esquinasMax + 1e-9);
+  return ok.length ? ok[ok.length - 1] : LLAVES_DIST[0];
+}
+// Taladro del tornillo a obra en el husillo: Ø nominal + 0,5 mm
+const taladroTornilloDist = (screwD) => screwD + 0.5;
 
 // Rangos y coherencia entre medidas (husillo dentro del casquillo, placa que cubre el casquillo…)
 function limitarParamsDist(p) {
@@ -724,8 +737,10 @@ function limitarParamsDist(p) {
   if (q.plateT > q.tubeL - 2) q.plateT = q.tubeL - 2;
   if (q.husD > q.tubeD - 2) q.husD = q.tubeD - 2;
   if (q.plateL < q.tubeD) q.plateL = q.tubeD;
-  if (q.screwD > q.husD - 3) q.screwD = q.husD - 3;
-  if (q.csinkD > q.husD - 1) q.csinkD = q.husD - 1;
+  q.hexAF = llaveDist(q.husD); // siempre la mayor posible: no se elige
+  if (taladroTornilloDist(q.screwD) > q.hexAF - 1) q.screwD = q.hexAF - 1.5;
+  // la cabeza del tornillo entra por el hexágono: el avellanado no puede ser mayor que la llave
+  if (q.csinkD > q.hexAF) q.csinkD = q.hexAF;
   if (q.csinkD < q.screwD) q.csinkD = q.screwD;
   // carrera: siempre quedan 4 mm de rosca (2 hilos de paso 2) dentro del casquillo
   if (q.regMax > Math.max(0, q.husL - 4)) q.regMax = Math.max(0, q.husL - 4);
@@ -750,32 +765,43 @@ function limitarPackDist(k) {
 // Volumen aproximado de un distanciador (cm³): casquillo con placa + husillo.
 // Contra el STEP de Onshape (Part Studio 2) da un 4 % más: no descuenta roscas, chaflanes ni taladros de la placa.
 function volumenDistCm3(p) {
-  const PI = Math.PI, rT = p.tubeD / 2, rH = p.husD / 2, rS = p.screwD / 2;
+  const PI = Math.PI, rT = p.tubeD / 2, rH = p.husD / 2, rS = taladroTornilloDist(p.screwD) / 2, af = p.hexAF + 0.2;
   // parte de la placa que queda dentro del círculo del casquillo (franja de ancho plateW)
   const a = Math.min(p.plateW / 2, rT);
   const solape = 2 * (a * Math.sqrt(rT * rT - a * a) + rT * rT * Math.asin(a / rT));
   const casquillo = PI * rT * rT * p.tubeL + Math.max(0, p.plateL * p.plateW - solape) * p.plateT - PI * rH * rH * p.tubeL;
   const rE = Math.max(rH - 0.6, rS + 0.5); // radio medio del husillo roscado
-  const husillo = Math.max(0, PI * rE * rE * p.husL - PI * rS * rS * p.husL - 0.866 * 100 * 5);
+  const husillo = Math.max(0, PI * rE * rE * p.husL - PI * rS * rS * p.husL - 0.866 * af * af * 5); // hexágono de 5 mm de fondo
   return (casquillo + husillo) / 1000;
 }
 
 // Peso de una pieza (g) = volumen × densidad del material (tarifa)
 const gramosDist = (volCm3, t) => volCm3 * t.densidad;
-function precioUnitarioDist(gramos, t) {
-  return red2Dist(gramos * t.porGramo);
-}
 
-// Una línea del pedido = una configuración (parámetros + pack). Importes sin IVA.
-// Los portes (t.portesPedido) se cobran una vez por pedido, en totalesDist.
+// Una línea del pedido = una configuración (parámetros + pack): piezas y peso.
 function lineaDist(params, pedido, t) {
   const p = limitarParamsDist(params), k = limitarPackDist(pedido);
   const cantidad = PACKS_DIST[k.pack].uds * k.packs;
   if (cantidad < 1 || cantidad > MAX_PIEZAS_LINEA_DIST) return { error: 'cantidad de piezas no válida' };
   const volumen = volumenDistCm3(p);
-  const gramos = gramosDist(volumen, t);
-  const precioUnitario = precioUnitarioDist(gramos, t);
-  return { params: p, pack: k, cantidad, volumen, gramos, precioUnitario, subtotal: red2Dist(precioUnitario * cantidad) };
+  return { params: p, pack: k, cantidad, volumen, gramos: gramosDist(volumen, t) };
+}
+
+// Pedido completo. La manipulación y el envío (t.gestionPedido, € por pedido) no se muestran aparte:
+// se reparten por igual entre todas las piezas del pedido y van dentro del precio unitario.
+// precio unitario = gramos × €/g + gestión / piezas del pedido (a céntimos); línea = unitario × piezas.
+// Importes sin IVA.
+function pedidoDist(items, t) {
+  const ls = items.map((it) => lineaDist(it && it.params, it && it.pack, t));
+  const bad = ls.find((l) => l.error);
+  if (bad) return { error: bad.error };
+  const piezas = ls.reduce((a, l) => a + l.cantidad, 0);
+  const fijo = piezas ? t.gestionPedido / piezas : 0;
+  const lineas = ls.map((l) => {
+    const precioUnitario = red2Dist(l.gramos * t.porGramo + fijo);
+    return { ...l, precioUnitario, subtotal: red2Dist(precioUnitario * l.cantidad) };
+  });
+  return { lineas, piezas };
 }
 // ===================== FIN BLOQUE DISTANCIADORES =====================
 
@@ -1281,16 +1307,17 @@ async function handleOrderDistanciadores(request, env, corsHeaders) {
 
     // ---- Recalcular el precio en el servidor ----
     const tarifa = await leerPrecios(env, CONJUNTOS.distanciadores);
+    const calc = pedidoDist(items, tarifa); // el pedido entero: la gestión se reparte entre todas las piezas
+    if (calc.error) return textoError(`Pedido: ${calc.error}.`, 422, corsHeaders);
     const lineas = [];
     const usados = new Set();
-    for (const it of items) {
+    for (const [n, it] of items.entries()) {
       const id = String((it && it.id) || '');
       if (!/^[\w-]{1,40}$/.test(id) || usados.has(id)) return textoError('Identificador de línea no válido.', 400, corsHeaders);
       usados.add(id);
       const file = planos.find((f) => f.name.startsWith(id + '_'));
       if (!file) return textoError('Falta el plano de mecanizado de una línea del pedido.', 400, corsHeaders);
-      const r = lineaDist(it.params, it.pack, tarifa);
-      if (r.error) return textoError(`Línea ${id}: ${r.error}.`, 422, corsHeaders);
+      const r = calc.lineas[n];
       if (Number(it.cantidad) !== r.cantidad || Math.abs(Number(it.subtotal) - r.subtotal) > 0.005) {
         console.error(`Distanciadores, línea ${id}: cliente ${it.cantidad} uds / ${it.subtotal} € – servidor ${r.cantidad} uds / ${r.subtotal} €`);
         return noCoincide();
@@ -1591,7 +1618,7 @@ function construirEmailCliente(orderId, order) {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px;">
       <tr style="background:#FFF8DC;color:#3E3E3E;"><th style="padding:8px;text-align:left;">${dist ? 'Distanciador' : 'Perfil'}</th><th style="padding:8px;">Cant.</th><th style="padding:8px;text-align:right;">Precio unit. (sin IVA)</th><th style="padding:8px;text-align:right;">Subtotal (sin IVA)</th></tr>${filasItems}
       ${dist ? '' : filaTotal('Preparación de pedido', eur(order.preparacion))}
-      ${filaTotal(etiquetaPortes(order), eur(order.portes))}
+      ${filaTotal(etiquetaPortes(order), importePortes(order))}
       ${filaTotal('Base imponible', eur(order.baseImponible))}
       ${filaTotal(`IVA (${order.ivaPorcentaje} %)`, eur(order.iva))}
       ${filaTotal('Total pagado (IVA incluido)', eur(order.total), true)}
@@ -1633,7 +1660,7 @@ function construirEmailCliente(orderId, order) {
     ...order.items.map((i) => `- ${i.cantidad} × ${i.descripcion}: ${eur(i.precioUnitario)}/ud, subtotal ${eur(i.subtotal)} (sin IVA)` +
       (dist ? `\n  ${resumenDist(i)}${i.perfil ? ` · perfil ${i.perfil}` : ''}` : '')),
     dist ? null : `Preparación de pedido: ${eur(order.preparacion)}`,
-    `${etiquetaPortes(order)}: ${eur(order.portes)}`,
+    `${etiquetaPortes(order)}: ${importePortes(order)}`,
     `Base imponible: ${eur(order.baseImponible)}`,
     `IVA (${order.ivaPorcentaje} %): ${eur(order.iva)}`,
     `TOTAL PAGADO (IVA incluido): ${eur(order.total)}`,
@@ -1704,7 +1731,7 @@ async function enviarEmailInterno(orderId, order, env) {
     <strong>Condiciones aceptadas:</strong> versión ${esc(c.versionCondiciones)} el ${esc(c.fechaAceptacion)}<br>
     <strong>Autorización Redsys:</strong> ${esc(order.autorizacion || '-')}</p>
     <h2>Productos</h2><ul>${itemsList}</ul>
-    <p>${dist ? '' : `Preparación: ${eur(order.preparacion)} · `}Portes: ${eur(order.portes)}<br>
+    <p>${dist ? `Manipulación y envío dentro del precio de las piezas: ${eur(order.tarifa ? order.tarifa.gestionPedido : 0)} (no se muestra al cliente)` : `Preparación: ${eur(order.preparacion)} · Portes: ${eur(order.portes)}`}<br>
     Base imponible: ${eur(order.baseImponible)} · IVA ${order.ivaPorcentaje} %: ${eur(order.iva)}<br>
     <strong>Total cobrado: ${eur(order.total)}</strong></p>
     <h2>${dist ? 'Planos de mecanizado' : 'Archivos DXF'} (${order.fileCount})</h2>
