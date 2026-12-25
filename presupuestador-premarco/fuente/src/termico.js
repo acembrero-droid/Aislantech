@@ -10,7 +10,8 @@
 //     cara exterior de la funda (u = P), mocheta exterior y cara exterior del muro → Rse.
 // Sin funda (comparación): el muro empieza en v = H y el perfil queda al aire exterior por su cara u = D.
 import { parametrosSolver as parametrosCajon, calcular, resumen as resumenCajon, proyectoAislantherm as proyectoCajon, VERSION_NUCLEO } from '../../../presupuestador-cajon/fuente/src/termico.js';
-import { seccion, piezaPrincipal } from './geometria.js';
+import pc from 'polygon-clipping';
+import { seccion, piezaPrincipal, posicionMuro } from './geometria.js';
 
 export { calcular, VERSION_NUCLEO };
 export const LAMBDA_ACERO = 50;
@@ -46,14 +47,15 @@ export function rCamara(d) {
 export function modeloTermico(po, f, { mat, muro, conFunda = true, lambdaAcero = LAMBDA_ACERO }) {
   const { D, H } = po, e = f.e, P = conFunda ? f.P : D, S = conFunda ? H + e : H;
   const Vc = H + e + L_MURO, off = Number(muro.retranqueo) || 0, Wt = muro.espesor, tp = espesorPyl(muro);
-  const cam = camaraPyl(muro), xw = -off, xc = xw - cam, xi = xc - tp, xe = Wt - off;   // muro, cámara, cara acabada, exterior
-  const u0 = conFunda ? Math.min(0, Number(f.uInt) || 0) : 0;                            // cara interior de la funda
+  const pm = posicionMuro(muro, S), cam = pm.cam, xw = pm.xw, xc = pm.xc, xi = pm.xi, xe = Wt - off;
+  // borde de la placa: sin funda no puede atravesar el premarco
+  const vP = !conFunda && xc > 0 && xi < D ? Math.max(pm.vP, H) : pm.vP;
   const polys = [];
   polys.push({ pts: rect(xw, S, xe, Vc), comp: 'muro', nombre: muro.nombre || 'Muro' });
-  if (cam > 0) polys.push({ pts: rect(xc, S, xw, Vc), comp: 'camara', nombre: `Cámara del trasdosado ${String(cam).replace('.', ',')} mm` });
-  if (tp > 0) polys.push({ pts: rect(xi, S, xc, Vc), comp: 'pyl', nombre: `Placa de yeso ${muro.pylCapas} × ${String(muro.pylEspesor).replace('.', ',')} mm` });
+  if (cam > 0) polys.push({ pts: rect(xc, Math.max(S, vP), xw, Vc), comp: 'camara', nombre: `Cámara del trasdosado ${String(cam).replace('.', ',')} mm` });
+  if (tp > 0) polys.push({ pts: rect(xi, vP, xc, Vc), comp: 'pyl', nombre: `Placa de yeso ${muro.pylCapas} × ${String(muro.pylEspesor).replace('.', ',')} mm` });
   if (conFunda) {
-    const sec = seccion(po, { ...f, uInt: u0 });
+    const sec = seccion(po, { ...f, muro });
     const piezas = f.relleno === false ? piezaPrincipal(sec.funda) : sec.funda;
     for (const poly of piezas) polys.push({ pts: pts(poly[0]), comp: 'eps', nombre: 'Funda de EPS' });
     for (const poly of sec.holguraZona) polys.push({ pts: pts(poly[0]), comp: 'holgura', nombre: 'Holgura de montaje' });
@@ -61,16 +63,24 @@ export function modeloTermico(po, f, { mat, muro, conFunda = true, lambdaAcero =
   polys.push({ pts: pts(po.exterior), comp: 'acero', nombre: 'Premarco de acero' });
   po.huecos.forEach(h => polys.push({ pts: pts(h), comp: 'tubo', nombre: 'Cámara del tubo' }));
   const seg = (u0, u1, v, t) => (Math.abs(u1 - u0) > 1e-9 ? [E(Math.min(u0, u1), v, Math.max(u0, u1), v, t)] : []);
+  // Cara interior: contorno de la unión de todos los materiales del lado interior (u ≤ max(0, xi)): funda con su
+  // relleno, placa (en cualquier posición), mochetas y cara interior del premarco → Rsi.
+  const uCorte = Math.max(0, xi) + 1e-6, interiores = [];
+  const anillos = pc.union(...polys.map(p => [[...p.pts.map(q => [q.x, q.y]), [p.pts[0].x, p.pts[0].y]]])).map(poly => poly[0]);
+  for (const r of anillos) for (let i = 0; i < r.length - 1; i++) {
+    const [u1, v1] = r[i], [u2, v2] = r[i + 1];
+    if (Math.max(u1, u2) > uCorte || (Math.abs(v1 - Vc) < 1e-6 && Math.abs(v2 - Vc) < 1e-6)) continue;
+    if (Math.abs(v1) < 1e-6 && Math.abs(v2) < 1e-6) { const a = Math.min(u1, u2), b = Math.min(Math.max(u1, u2), 0); if (b - a > 1e-6) interiores.push(E(a, 0, b, 0, 2)); continue; }
+    if (Math.hypot(u2 - u1, v2 - v1) > 1e-6) interiores.push(E(u1, v1, u2, v2, 2));
+  }
+  const uTop = Math.min(xi, xw);
   const bordes = [
     E(0, 0, P, 0, 3),                                   // carpintería (adiabático)
-    ...(u0 < 0 ? [E(u0, 0, 0, 0, 2)] : []),             // relleno interior de la funda: cara hacia la carpintería (interior)
-    E(u0, 0, u0, S, 2),                                 // cara interior del premarco y de la funda
-    ...seg(xi, u0, S, 2),                               // mocheta interior (xi < u0) o cara de obra de la funda que sobresale (xi > 0)
-    E(xi, S, xi, Vc, 2),                                // cara interior acabada (placa o muro)
+    ...interiores,                                      // cara interior (premarco, funda y relleno, mochetas, placa)
     E(P, 0, P, S, 1),                                   // cara exterior de la funda (o del perfil, sin funda)
     ...seg(P, xe, S, 1),                                // mocheta exterior (o cara de obra de la funda que sobresale)
     E(xe, S, xe, Vc, 1),                                // cara exterior del muro
-    E(xi, Vc, xe, Vc, 3),                               // corte del muro (adiabático)
+    E(uTop, Vc, xe, Vc, 3),                             // corte del muro (adiabático)
   ];
   const materiales = {
     eps: { nombre: mat.nombre, k: mat.lambda, kind: 'solid', color: '#e4e7ea' },

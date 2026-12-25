@@ -179,3 +179,8 @@ select, input { max-width:100%; min-width:0; }
 .svg-funda.editable .arrastre:hover { filter: brightness(1.15); }
 .svg-funda.editable .tirador:hover { opacity: .9; }
 body.arrastrando, body.arrastrando * { cursor: grabbing !important; user-select: none; }
+
+.mover { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-top: 8px; }
+.mover-g { display: flex; align-items: center; gap: 4px; }
+.mover-g span { font-size: .82rem; font-weight: 600; margin-right: 4px; }
+.mover-g .btn { min-width: 30px; padding: 2px 6px; user-select: none; touch-action: manipulation; }

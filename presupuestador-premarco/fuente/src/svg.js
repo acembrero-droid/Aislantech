@@ -1,5 +1,5 @@
 // Vistas 2D (SVG): sección de la funda con cotas y vista previa del perfil del DXF con la orientación elegida.
-import { seccionLlave, piezaPrincipal as principal } from './geometria.js';
+import { seccionLlave, piezaPrincipal as principal, posicionMuro } from './geometria.js';
 import { anillo } from './perfil.js';
 
 const n = v => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1).replace('.', ','));
@@ -13,7 +13,8 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
   const { P, S, D, H, e } = sec, po = sec.perfil;
   const ac = 0;
   const off = muro ? Number(muro.retranqueo) || 0 : 0, tp = muro ? (Number(muro.pylCapas) || 0) * (Number(muro.pylEspesor) || 0) : 0;
-  const cam = muro && tp > 0 ? Math.max(0, Number(muro.pylSeparacion) || 0) : 0;
+  const pm = muro ? posicionMuro(muro, S) : { cam: 0, vP: S };
+  const cam = pm.cam, vP = pm.vP;
   const xw = -off, xc = xw - cam, xi = xc - tp, xe = muro ? muro.espesor - off : P;   // muro, cámara, cara acabada
   const u0 = Math.min(0, sec.uInt || 0);                                                // cara interior de la funda
   const W = P + ac, k = Math.max(W, S) / 100;          // k: escala de textos y márgenes
@@ -30,9 +31,10 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
     const x1 = Math.min(xe, xmax - 2 * k);
     s += `<g ${editable ? 'data-drag="muro" class="arrastre"' : ''}><rect x="${xw}" y="${Y(S + hObra)}" width="${x1 - xw}" height="${hObra}" fill="url(#tramaObra)" stroke="#a38b6d" stroke-width="${0.2 * k}"><title>Muro (${muro.espesor} mm)${editable ? ' · arrastra para mover el premarco respecto al muro' : ''}</title></rect>`;
     s += '</g>';
-    if (cam > 0) s += `<rect x="${xc}" y="${Y(S + hObra)}" width="${cam}" height="${hObra}" fill="#fafafa" stroke="#bdbdbd" stroke-dasharray="${k} ${0.6 * k}" stroke-width="${0.15 * k}"><title>Cámara del trasdosado ${n(cam)} mm (aire)</title></rect>`;
-    if (tp > 0) s += `<g ${editable ? 'data-drag="pyl" class="arrastre"' : ''}><rect x="${xi}" y="${Y(S + hObra)}" width="${tp}" height="${hObra}" fill="#f3efe6" stroke="#9e9e9e" stroke-width="${0.2 * k}"><title>Placa de yeso ${muro.pylCapas} × ${String(muro.pylEspesor).replace('.', ',')} mm${editable ? ' · arrastra para separarla del muro o acercarla' : ''}</title></rect>`
-      + (muro.pylCapas > 1 ? `<line x1="${xi + tp / 2}" y1="${Y(S + hObra)}" x2="${xi + tp / 2}" y2="${Y(S)}" stroke="#9e9e9e" stroke-width="${0.12 * k}"/>` : '') + '</g>';
+    const vC = Math.min(Math.max(S, vP), S + hObra);
+    if (cam > 0) s += `<rect x="${xc}" y="${Y(S + hObra)}" width="${cam}" height="${S + hObra - vC}" fill="#fafafa" stroke="#bdbdbd" stroke-dasharray="${k} ${0.6 * k}" stroke-width="${0.15 * k}"><title>Cámara del trasdosado ${n(cam)} mm (aire)</title></rect>`;
+    if (tp > 0) s += `<g ${editable ? 'data-drag="pyl" class="arrastre"' : ''}><rect x="${xi}" y="${Y(S + hObra)}" width="${tp}" height="${Math.max(0.5 * k, S + hObra - Math.min(vP, S + hObra - 0.5 * k))}" fill="#eadfc6" stroke="#7d7462" stroke-width="${0.25 * k}"><title>Placa de yeso ${muro.pylCapas} × ${String(muro.pylEspesor).replace('.', ',')} mm${editable ? ' · arrastra: ←→ separación al muro, ↑↓ borde de la placa' : ''}</title></rect>`
+      + (muro.pylCapas > 1 ? `<line x1="${xi + tp / 2}" y1="${Y(S + hObra)}" x2="${xi + tp / 2}" y2="${Y(Math.min(vP, S + hObra))}" stroke="#9e9e9e" stroke-width="${0.12 * k}"/>` : '') + '</g>';
   } else s += `<rect x="${-mx * 0.6}" y="${Y(Ht) - m}" width="${W + mx * 1.2}" height="${m - 2 * k}" fill="url(#tramaObra)"><title>Obra (muro)</title></rect>`;
   s += `<rect x="0" y="${Y(0) + 1.5 * k}" width="${Math.min(P, D) * 0.9}" height="${5 * k}" fill="#9aa0a6" opacity=".45"><title>Carpintería (apoya en esta cara)</title></rect>`;
   const piezas = relleno ? sec.funda : principal(sec.funda);

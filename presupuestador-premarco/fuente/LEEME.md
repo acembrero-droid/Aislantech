@@ -46,6 +46,9 @@ node pruebas/e2e.cjs [perfil.dxf]   # Playwright; antes: python3 -m http.server 
   - Se descargan como STL binario en su orientación de impresión. La escuadra de la ranura en obra se imprime de canto.
   - **El diseño es una propuesta y hay que validarlo con producción**: el arranque del tornillo en chapa de 1 mm y el par de apriete que asienta la llave sin aplastar el EPS.
 - **Placa de yeso y relleno interior.** La placa puede ir pegada al muro o separada (cámara de trasdosado, aire no ventilado: λeq en el cálculo y R de la UNE-EN ISO 6946 en el U del muro). Si el premarco queda retranqueado respecto a la cara acabada, la funda rellena de EPS el hueco hasta esa cara (cota «relleno» en la sección): u de −relleno a P. Si el premarco sobresale, no hay relleno.
+  - El borde de la placa se puede subir o bajar (eje v, «pylBorde»): si baja por delante de la funda, la funda se recorta y queda detrás de la placa; si se queda corta, la funda sube a rellenar el hueco bajo la placa. La placa no puede atravesar el premarco.
+  - Botones de ajuste fino (0,1 mm, mantener para repetir) para el premarco (←→ posición, ↑↓ grosor e) y la placa (←→ separación, ↑↓ borde). Los arrastres también van a 0,1 mm.
+  - Por defecto la ranura de las llaves va en la cara de obra.
   - COR-1710, P 56, e 20, muro 250 mm λ 0,15 (res 450): posición +30 y placa 1×15 → relleno 45 mm, Ψ 0,050, fRsi 0,726 (sin relleno era Ψ 0,071, fRsi 0,594). Con la placa a 40 mm del muro → relleno 85 mm, Ψ 0,042, fRsi 0,712.
 - **Sección 2D editable.** En la sección se puede arrastrar:
   - el premarco, o el muro: cambia la posición del premarco respecto al muro;
