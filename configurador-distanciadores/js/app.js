@@ -1,10 +1,10 @@
-import { parseDXF } from './dxf.js';
-import { buildSection, LAYER_DROP, inPoly } from './geom.js';
-import { PARAMS, defaults, clampParams, machining, snapToFace, sectionOutlines, autoPlace, ajustePerfil } from './spacer.js';
-import { buildPlan, toDXF, toSVG } from './export.js';
-import { saveFiles } from './files.js';
-import { CONFIG, cargarTarifa } from './config.js';
-import { lineaDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.js';
+import { parseDXF } from './dxf.js?v=20261225b';
+import { buildSection, LAYER_DROP, inPoly } from './geom.js?v=20261225b';
+import { PARAMS, defaults, clampParams, machining, snapToFace, sectionOutlines, autoPlace, ajustePerfil } from './spacer.js?v=20261225b';
+import { buildPlan, toDXF, toSVG } from './export.js?v=20261225b';
+import { saveFiles } from './files.js?v=20261225b';
+import { CONFIG, cargarTarifa } from './config.js?v=20261225b';
+import { pedidoDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.js?v=20261225b';
 
 {
   const $ = (id) => document.getElementById(id);
@@ -36,7 +36,7 @@ import { lineaDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.js
   window.claude?.hot?.snapshot?.(() => ({ ...S, dxfText: S.dxfText.length < 1.5e6 ? S.dxfText : '' }));
 
   // ---------------- 3D (carga diferida: la página funciona aunque falle WebGL) ----------------
-  import('./view3d.js')
+  import('./view3d.js?v=20261225b')
     .then((m) => {
       three = m.create3D($('three'), (t) => ($('csgInfo').textContent = t));
       refresh3D(true);
@@ -352,26 +352,30 @@ import { lineaDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.js
       $('tarifaMsg').innerHTML = '<b>Precios orientativos.</b> No se ha podido leer la tarifa actual, así que el pago está desactivado. Recarga la página; si sigue igual, escríbenos a info@aislantech.es.';
       renderCart();
     });
-  const portesNow = () => tarifa.portesPedido;
+  const itemsCarrito = () => S.cart.map((c) => ({ params: c.config.params, pack: c.config.pedido }));
 
+  // Precio de la configuración actual tal como quedaría al añadirla al carrito (la manipulación y el
+  // envío del pedido se reparten entre todas las piezas, así que depende de lo que ya haya en él).
   function renderPrice() {
-    const l = lineaDist(S.params, S.pedido, tarifa);
+    const r = pedidoDist([...itemsCarrito(), { params: S.params, pack: S.pedido }], tarifa);
+    const l = r.error ? r : r.lineas[r.lineas.length - 1];
     $('unitPrice').textContent = l.error ? '–' : eur(l.precioUnitario);
     $('unitInfo').innerHTML = l.error ? 'por distanciador' : `por distanciador <span class="nocaps">(${fmt(l.gramos)} g)</span>`;
     $('qty').textContent = l.error ? '–' : l.cantidad;
     $('linePrice').textContent = l.error ? '–' : eur(l.subtotal);
     renderCart();
   }
-  const lineasCarrito = () => S.cart.map((c) => ({ c, l: lineaDist(c.config.params, c.config.pedido, tarifa) }));
+  const lineasCarrito = () => {
+    const r = pedidoDist(itemsCarrito(), tarifa);
+    return S.cart.map((c, i) => ({ c, l: r.error ? { error: r.error } : r.lineas[i] }));
+  };
   function renderCart() {
     const ls = lineasCarrito();
     const tb = $('cart').tBodies[0];
     tb.innerHTML = ls
       .map(({ c, l }, i) => `<tr><td>${esc(c.label)}</td><td class="num">${l.error ? '–' : l.cantidad}</td><td class="num">${l.error ? '–' : eur(l.subtotal)}</td><td><button type="button" data-del="${i}" aria-label="Quitar">Quitar</button></td></tr>`)
       .join('') || '<tr><td colspan="4" class="muted">El carrito está vacío.</td></tr>';
-    const t = totalesDist(ls.map(({ l }) => (l.error ? 0 : l.subtotal)), ls.length ? portesNow() : 0);
-    $('tSub').textContent = eur(t.subtotal);
-    $('tPortes').textContent = eur(t.portes);
+    const t = totalesDist(ls.map(({ l }) => (l.error ? 0 : l.subtotal)));
     $('tBase').textContent = eur(t.baseImponible);
     $('tIva').textContent = eur(t.iva);
     $('cartTotal').textContent = eur(t.total);
@@ -417,7 +421,7 @@ import { lineaDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.js
     if (ls.some(({ c: x }) => !x.dxf || !x.id)) return msg('Hay líneas añadidas con una versión anterior sin plano: quítalas y vuelve a añadirlas.');
     if (ls.some(({ l }) => l.error)) return msg('Hay una línea con una cantidad de piezas no válida: revísala.');
 
-    const t = totalesDist(ls.map(({ l }) => l.subtotal), portesNow());
+    const t = totalesDist(ls.map(({ l }) => l.subtotal));
     const fd = new FormData();
     fd.append('items', JSON.stringify(ls.map(({ c: x, l }) => ({
       id: x.id, descripcion: x.label, perfil: x.config.perfil || '', params: x.config.params, pack: x.config.pedido, place: x.config.place,
@@ -429,7 +433,7 @@ import { lineaDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.js
       facturacion: c.facturacion, aceptaCondiciones: true,
       versionCondiciones: CONFIG.condicionesVersion, fechaAceptacion: new Date().toISOString(),
     }));
-    fd.append('entrega', 'envio'); // siempre envío: los portes son un fijo por pedido
+    fd.append('entrega', 'envio'); // siempre envío, incluido en el precio de las piezas
     for (const k of ['subtotal', 'portes', 'baseImponible', 'iva', 'total']) fd.append(k, t[k].toFixed(2));
     for (const { c: x } of ls) {
       const nombre = `${x.id}_mecanizado_${String(x.config.perfil || 'perfil').replace(/\.dxf$/i, '').replace(/[^\w\-]+/g, '_').slice(0, 60)}.dxf`;
@@ -480,6 +484,26 @@ import { lineaDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.js
 
   $('toggleGhost').addEventListener('click', (e) => { if (three) e.target.classList.toggle('on', three.toggleGhost()); });
   $('fit3d').addEventListener('click', () => section && three?.refit(section.bounds));
+  // Sin perfil cargado (o sin 3D) los botones de la vista 3D no tienen nada que hacer: se avisa
+  const aviso3D = () => {
+    const t = !three ? 'La vista 3D no está disponible en este navegador.' : 'Carga primero el DXF de tu perfil (arriba, «Perfil de marco») para ver el distanciador en 3D.';
+    $('simInfo').hidden = false; $('simInfo').textContent = t;
+  };
+  $('toggleFrame').addEventListener('click', (e) => {
+    if (!three || !section || !S.place) return aviso3D();
+    const oculto = three.toggleFrame();
+    e.target.classList.toggle('on', oculto);
+    e.target.textContent = oculto ? 'Mostrar marco' : 'Ocultar marco';
+  });
+  // Simulación: gira el husillo (paso 2 mm por vuelta) de 0 a la carrera máxima y vuelve
+  $('simReg').addEventListener('click', (e) => {
+    if (!three || !section || !S.place) return aviso3D();
+    const on = !e.target.classList.contains('on');
+    e.target.classList.toggle('on', on);
+    e.target.textContent = on ? 'Parar simulación' : 'Simular regulación';
+    $('simInfo').hidden = !on;
+    three.simulate(on, (reg, v) => { $('simInfo').textContent = `Regulación ${fmt(reg)} de ${fmt(S.params.regMax)} mm · ${fmt(v)} vueltas de llave Allen ${fmt(S.params.hexAF)}`; }, S.params.reg);
+  });
 
   // ---------------- arranque ----------------
   function start(data) {

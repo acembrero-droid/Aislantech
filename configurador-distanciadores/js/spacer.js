@@ -15,9 +15,12 @@
 //   husillo    s ∈ [plateT + reg − husL, plateT + reg]
 //   acceso     desde el lado interior hasta el husillo (llave y tornillo)
 
-import { volumenDistCm3, limitarParamsDist } from './precio.js';
+import { volumenDistCm3, limitarParamsDist, taladroTornilloDist } from './precio.js?v=20261225b';
 
-export const ALLEN = 10; // llave del husillo (hexágono interior 10,2 entre caras)
+// Paso de la rosca casquillo–husillo (STEP: picos cada 2 mm). Una vuelta = 2 mm de regulación.
+export const PASO = 2;
+// Fondo del hexágono de la llave en el husillo (STEP: 5 mm)
+export const FONDO_LLAVE = 5;
 // Rosca que tiene que quedar siempre enganchada en el casquillo (2 hilos de paso 2), confirmado por el fabricante.
 export const ENGANCHE_MIN = 4;
 // Lo que el husillo queda por debajo de la cara interior del perfil con regulación 0
@@ -33,8 +36,9 @@ export const PARAMS = [
   { id: 'husL', label: 'Largo del husillo (automático: altura del perfil)', min: 8, max: 100, step: 0.5, def: 22, unit: 'mm', group: 'Husillo', auto: true },
   { id: 'regMax', label: 'Carrera máxima (automática)', min: 0, max: 100, step: 0.5, def: 18, unit: 'mm', group: 'Husillo', auto: true },
   { id: 'reg', label: 'Regulación para ver (salida hacia obra)', min: 0, max: 100, step: 0.5, def: 0, unit: 'mm', group: 'Husillo' },
-  { id: 'screwD', label: 'Ø tornillo a obra', min: 3, max: 12, step: 0.1, def: 5, unit: 'mm', group: 'Fijación' },
-  { id: 'csinkD', label: 'Ø avellanado', min: 4, max: 24, step: 0.1, def: 9.5, unit: 'mm', group: 'Fijación' },
+  { id: 'hexAF', label: 'Llave Allen (automática: la mayor que cabe)', min: 2, max: 19, step: 0.5, def: 10, unit: 'mm', group: 'Husillo', auto: true },
+  { id: 'screwD', label: 'Ø tornillo a obra (nominal)', min: 3, max: 12, step: 0.1, def: 5.5, unit: 'mm', group: 'Fijación' },
+  { id: 'csinkD', label: 'Ø avellanado (cabeza, ≤ llave)', min: 4, max: 24, step: 0.1, def: 10, unit: 'mm', group: 'Fijación' },
   { id: 'clear', label: 'Holgura de taladro', min: 0, max: 3, step: 0.1, def: 0.5, unit: 'mm', group: 'Mecanizado' },
   { id: 'accessD', label: 'Ø taladro de acceso (0 = sin)', min: 0, max: 80, step: 0.5, def: 14, unit: 'mm', group: 'Mecanizado' },
 ];
@@ -75,7 +79,9 @@ export function spacerParts(p) {
     tube: { r: p.tubeD / 2, s0: s0c, s1: p.plateT },
     plate: { w: p.plateW / 2, l: p.plateL, s0: 0, s1: p.plateT },
     screw: { r: p.husD / 2, s0: hb - p.husL, s1: hb },
-    bore: p.screwD / 2,
+    bore: taladroTornilloDist(p.screwD) / 2,
+    hex: { af: p.hexAF + 0.2, fondo: FONDO_LLAVE }, // hueco de la llave, en el extremo interior del husillo
+    csink: p.csinkD / 2,
   };
 }
 

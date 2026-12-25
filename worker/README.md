@@ -18,7 +18,7 @@
 
 1. Abre en el navegador `https://aislantech-payment.a-cembrero.workers.dev/api/estado`.
    - Si responde `Not Found`, **sigue desplegado el Worker antiguo**.
-   - Si responde con `"version": "2026-12-24a"`, está el nuevo. Comprueba que todo lo que debe estar configurado ponga `sí`.
+   - Si responde con `"version": "2026-12-25a"`, está el nuevo. Comprueba que todo lo que debe estar configurado ponga `sí`.
 2. Para un pedido concreto: `.../api/estado?pedido=NUMERO` (el número aparece en la página de pedido confirmado y en Redsys).
    - `encontrado: false` o `estado: pending`: la notificación de Redsys no llegó al Worker. Revisa en el panel de Redsys (TPV Virtual) que la notificación online esté activada (tipo HTTP).
    - `emails.cliente` o `emails.interno` con `ERROR: Resend 4xx…`: el mensaje dice el motivo. El más habitual es `domain is not verified` (verifica `aislantech.es` en Resend) o que la cuenta de Resend esté en modo de pruebas, que solo deja enviar a tu propio email.
@@ -51,10 +51,10 @@
 - Web: `aislantech.es/configurador-distanciadores/`. Pago por Redsys con este mismo Worker, misma notificación (`/api/notify`), mismas páginas `success`/`error` y mismos emails (con textos de distanciadores).
 - **Pedido:** `POST /api/order-distanciadores`. El Worker recalcula cantidad (uds del pack × packs) e importes **solo** con los parámetros y la tarifa guardada; si la web envía otra cosa responde 409. Se cobra el importe recalculado. El pedido se guarda en KV con `tipo: 'distanciadores'`, los parámetros, el pack y la colocación de cada línea.
 - **Planos:** un DXF de mecanizado por línea (generado en el navegador), máximo 1 MB. Van a `pendientes/` y, al pagar, a `pedidos/`; el email interno los adjunta. La regla de ciclo de vida de `pendientes/` también los limpia.
-- **Tarifa:** panel **https://pagos.aislantech.es/admin/distanciadores** (secreto `ADMIN_PASSWORD_DISTANCIADORES`, o `ADMIN_PASSWORD` si no existe), clave KV `config:precios-distanciadores`, lectura pública en `/api/precios-distanciadores`. Campos: €/g, densidad (g/cm³) y portes por pedido. Valores iniciales: 0,25 €/g, 1,25 g/cm³ (PLA/PETG impreso macizo) y 5,50 € de portes, todo sin IVA.
-- Precio: gramos = cm³ × densidad; unitario = gramos × €/g, redondeado a céntimos; línea = unitario × uds del pack × packs; IVA 21 % sobre (líneas + portes). La fórmula está repetida en `configurador-distanciadores/js/precio.js` y en `worker.js` entre las marcas `INICIO/FIN BLOQUE DISTANCIADORES`.
+- **Tarifa:** panel **https://pagos.aislantech.es/admin/distanciadores** (secreto `ADMIN_PASSWORD_DISTANCIADORES`, o `ADMIN_PASSWORD` si no existe), clave KV `config:precios-distanciadores`, lectura pública en `/api/precios-distanciadores`. Campos: €/g, densidad (g/cm³) y manipulación y envío por pedido. Valores iniciales: 0,12 €/g, 1,25 g/cm³ (PLA/PETG impreso macizo) y 8,50 €, todo sin IVA.
+- Precio: gramos = cm³ × densidad; unitario = gramos × €/g + (manipulación y envío) / piezas del pedido, redondeado a céntimos; línea = unitario × uds del pack × packs; IVA 21 %. La manipulación y el envío no se enseñan al cliente: van dentro del precio unitario, y los emails al cliente dicen «Envío: incluido». El email interno sí indica el importe. Por el redondeo a céntimos se recupera ese importe ± medio céntimo por pieza. La fórmula está repetida en `configurador-distanciadores/js/precio.js` y en `worker.js` entre las marcas `INICIO/FIN BLOQUE DISTANCIADORES`.
 - Packs: ventana (8 uds), balconera (12), 25, 50, 100 y 200; de 1 a 999 packs por línea.
-- Entrega: solo `envio` (España peninsular), con portes fijos por pedido.
+- Entrega: solo `envio` (España peninsular), incluido en el precio.
 - Prueba: `node worker/test-distanciadores.mjs` (bloque idéntico, rangos, pedido, manipulaciones, notificación firmada, paso a `pedidos/` y emails).
 
 ## Modos de entrega

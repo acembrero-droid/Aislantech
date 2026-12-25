@@ -1,5 +1,5 @@
 // Plano de mecanizado: DXF (R12, compatible con cualquier CAD/CAM) y SVG imprimible.
-import { sectionOutlines, ALLEN } from './spacer.js';
+import { sectionOutlines } from './spacer.js?v=20261225b';
 
 const f3 = (v) => (Math.round(v * 1000) / 1000).toString();
 const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',');
@@ -64,7 +64,7 @@ export function buildPlan(state, mech) {
   const rows = [
     `PERFIL: ${state.fileName || '-'}`,
     `EJE: ${f1(mech.ref.desdeLadoA)} mm desde lado A / ${f1(mech.ref.desdeLadoB)} mm desde lado B (cara de ${f1(W)} mm)   ANGULO SECCION: ${f1(place.ang)} grados`,
-    `CASQUILLO Ø${f1(p.tubeD)}x${f1(p.tubeL)}  PLACA ${f1(p.plateL)}x${f1(p.plateW)}x${f1(p.plateT)} (a lo largo de la barra, 2 autorroscantes Ø4,8)  HUSILLO Ø${f1(p.husD)}x${f1(p.husL)} ALLEN ${ALLEN}  REGULACION ${f1(p.reg)}/${f1(p.regMax)}  TORNILLO A OBRA Ø${f1(p.screwD)} AVELL. Ø${f1(p.csinkD)}`,
+    `CASQUILLO Ø${f1(p.tubeD)}x${f1(p.tubeL)}  PLACA ${f1(p.plateL)}x${f1(p.plateW)}x${f1(p.plateT)} (a lo largo de la barra, 2 autorroscantes Ø4,8)  HUSILLO Ø${f1(p.husD)}x${f1(p.husL)} ALLEN ${f1(p.hexAF)}  REGULACION ${f1(p.reg)}/${f1(p.regMax)}  TORNILLO A OBRA Ø${f1(p.screwD)} AVELL. Ø${f1(p.csinkD)}`,
     'TALADROS (s = distancia sobre el eje desde la cara de apoyo de la placa; - dentro del perfil):',
     ...mech.drills.map((w, i) => `T${i + 1}  ${w.tramo.padEnd(18)}  Ø ${f1(w.d)}  s ${f1(w.s0)} a ${f1(w.s1)}  pared ${f1(w.grosor)}${w.centro ? '' : '  (ROCE LATERAL)'}`),
   ];
