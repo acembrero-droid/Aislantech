@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Brush, Evaluator, SUBTRACTION } from 'three-bvh-csg';
-import { spacerParts, cutSegments, PASO } from './spacer.js?v=20261225b';
+import { spacerParts, cutSegments, AVANCE } from './spacer.js?v=20261226a';
 
 export function create3D(host, onInfo) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -44,14 +44,16 @@ export function create3D(host, onInfo) {
   const ro = new ResizeObserver(resize);
   ro.observe(host);
   resize();
-  // Simulación de la regulación: el husillo gira y avanza PASO mm por vuelta, de 0 a la carrera máxima y vuelta.
+  // Simulación de la regulación: el husillo gira y avanza AVANCE mm por vuelta (rosca a derechas: visto desde
+  // el lado interior, por donde entra la llave, gira en sentido horario al salir hacia la obra).
+  // De 0 a la carrera máxima y vuelta.
   const sim = { on: false, t0: 0, regMax: 0, reg: 0, onTick: null };
   const husGroup = new THREE.Group();
   husGroup.matrixAutoUpdate = false;
   let husBase = new THREE.Matrix4();
   const placeHus = (reg) => {
     // la geometría del husillo está hecha con regulación 0; aquí se desplaza y se gira
-    const giro = -(reg / PASO) * Math.PI * 2;
+    const giro = (reg / AVANCE) * Math.PI * 2; // positivo alrededor de +s (hacia la obra) = a derechas
     husGroup.matrix.copy(husBase)
       .multiply(new THREE.Matrix4().makeTranslation(0, reg, 0))
       .multiply(new THREE.Matrix4().makeRotationY(giro));
@@ -63,7 +65,7 @@ export function create3D(host, onInfo) {
       const ph = ((now - sim.t0) % T) / T;
       const reg = (sim.regMax * (1 - Math.cos(ph * Math.PI * 2))) / 2;
       placeHus(reg);
-      sim.onTick?.(reg, reg / PASO);
+      sim.onTick?.(reg, reg / AVANCE);
     }
     ctl.update();
     renderer.render(scene, cam);
@@ -139,10 +141,16 @@ export function create3D(host, onInfo) {
     const sc = S0 + hexF, rc = Math.min(k.csink, k.hex.af / 2), rb = k.bore;
     const prof = [[rc, sc], [rO, sc], [rO, S1], [rb, S1], [rb, sc + Math.max(0, rc - rb)], [rc, sc]];
     husGroup.add(new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(Math.max(0.01, r), y)), 64), spMat2));
-    const vueltas = Math.max(1, (S1 - S0) / PASO);
-    const helix = new THREE.Curve();
-    helix.getPoint = (t, v = new THREE.Vector3()) => v.set((rO + 0.05) * Math.cos(t * vueltas * Math.PI * 2), S0 + t * (S1 - S0), (rO + 0.05) * Math.sin(t * vueltas * Math.PI * 2));
-    husGroup.add(new THREE.Mesh(new THREE.TubeGeometry(helix, Math.ceil(vueltas * 40), 0.35, 6, false), threadMat));
+    // dos hélices a derechas (rosca de 2 entradas): x = r·sen φ, z = r·cos φ con φ creciendo hacia +s
+    const vueltas = Math.max(1, (S1 - S0) / AVANCE);
+    for (const f0 of [0, Math.PI]) {
+      const helix = new THREE.Curve();
+      helix.getPoint = (t, v = new THREE.Vector3()) => {
+        const f = f0 + t * vueltas * Math.PI * 2;
+        return v.set((rO + 0.05) * Math.sin(f), S0 + t * (S1 - S0), (rO + 0.05) * Math.cos(f));
+      };
+      husGroup.add(new THREE.Mesh(new THREE.TubeGeometry(helix, Math.ceil(vueltas * 48), 0.35, 6, false), threadMat));
+    }
     husBase = M.clone();
     placeHus(sim.on ? 0 : p.reg);
     sim.regMax = p.regMax;

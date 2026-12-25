@@ -15,10 +15,21 @@
 //   husillo    s ∈ [plateT + reg − husL, plateT + reg]
 //   acceso     desde el lado interior hasta el husillo (llave y tornillo)
 
-import { volumenDistCm3, limitarParamsDist, taladroTornilloDist } from './precio.js?v=20261225b';
+import { volumenDistCm3, limitarParamsDist, taladroTornilloDist } from './precio.js?v=20261226a';
 
-// Paso de la rosca casquillo–husillo (STEP: picos cada 2 mm). Una vuelta = 2 mm de regulación.
+// Rosca casquillo–husillo (medida en el STEP): a derechas, 2 entradas, 2 mm entre crestas y 4 mm de
+// avance por vuelta de llave.
 export const PASO = 2;
+export const AVANCE = 4;
+// Profundidad de la rosca hembra del casquillo por fuera del Ø del husillo (radio) y tornillos de la placa (STEP)
+export const FONDO_HEMBRA = 0.57;
+export const TORN_PLACA = { d: 4.8, avell: 8.4, aBorde: 5.5 };
+// ¿Caben los dos agujeros avellanados de la placa sin tocar el tubo, la rosca ni el borde?
+export function cabenAgujerosPlaca(p) {
+  const RT = p.tubeD / 2, rr = p.husD / 2 + FONDO_HEMBRA, hx = p.plateL / 2, hy = p.plateW / 2;
+  const ra = TORN_PLACA.avell / 2, rt = TORN_PLACA.d / 2, xs = hx - TORN_PLACA.aBorde;
+  return xs - rt >= RT + 0.4 && xs - ra >= rr + 0.6 && hy >= ra + 0.4 && xs + ra <= hx - 0.4;
+}
 // Fondo del hexágono de la llave en el husillo (STEP: 5 mm)
 export const FONDO_LLAVE = 5;
 // Rosca que tiene que quedar siempre enganchada en el casquillo (2 hilos de paso 2), confirmado por el fabricante.
@@ -207,6 +218,9 @@ export function machining(place, p, faces, bounds) {
     choca = Math.max(choca, ...clip(materialIntervals(oo, d, faces), 0.05, p.plateT).map(([a, b]) => b - a), 0);
   }
   if (choca > 0.05) warnings.push(`La placa (ancho ${p.plateW.toFixed(1)} mm) choca con el perfil: hay material delante de la cara de apoyo. Busca una cara plana al menos tan ancha como la placa.`);
+  const pared = (p.tubeD - p.husD) / 2 - FONDO_HEMBRA;
+  if (pared < 1.2) warnings.push(`La pared del casquillo queda en ${pared.toFixed(1)} mm en el fondo de la rosca: demasiado fina para imprimir. Aumenta el Ø del casquillo o reduce el del husillo.`);
+  if (!cabenAgujerosPlaca(p)) warnings.push(`En la placa no caben los dos tornillos de fijación (Ø${TORN_PLACA.d} avellanados, a ${TORN_PLACA.aBorde} mm del borde): alarga la placa o ensánchala; si no, se fabrica sin agujeros.`);
 
   // Cotas: posición del eje respecto a la caja del perfil activo
   const pts = faces.filter((f) => f.on).flatMap((f) => f.P);
