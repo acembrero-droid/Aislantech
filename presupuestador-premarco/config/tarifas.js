@@ -19,13 +19,13 @@ window.AISLANTECH_TARIFAS = {
   // que se usa si el servidor no responde.
   servidorPrecios: 'https://aislantech-payment.a-cembrero.workers.dev/api/precios',
   precios: {
-    precioFigura: 600,              // €/m³ de EPS de la propia pieza
-    precioRetal: 250,               // €/m³ del sobrante: rectángulo envolvente (con margenBloque por lado) − pieza
-    corteMetro: 4,                  // € por metro de contorno cortado, por barra
-    manipulacionLinea: 11,          // € fijos por línea del presupuesto
+    precioFigura: 220,              // €/m³ de EPS de la propia pieza
+    precioRetal: 260,               // €/m³ del sobrante: rectángulo envolvente (con margenBloque por lado) − pieza
+    corteMetro: 3.25,               // € por metro de contorno cortado, por barra
+    manipulacionLinea: 12,          // € fijos por línea del presupuesto
     divisor: 0.7,                   // PVP = coste ÷ divisor (0,70 = +42,9 %)
-    preparacionPedido: 11,          // € por pedido (sin margen)
-    portes2m: 75,                   // € por pedido, España peninsular, barras de 2 m
+    preparacionPedido: 12,          // € por pedido (sin margen)
+    portes2m: 69,                   // € por pedido, España peninsular, barras de 2 m
     portes1m: 19,                   // € por pedido, cortado en trozos de 1 m
   },
   margenBloque: 5,                  // mm de margen de corte por lado alrededor de la sección (como en el presupuestador de EPS)
