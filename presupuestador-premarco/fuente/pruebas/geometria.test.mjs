@@ -78,3 +78,14 @@ if (ruta) {
   ok(u === -52.5 && casi(s1.area - s0.area, 52.5 * s0.S, 1), `relleno interior ${-u} mm: +${Math.round(s1.area - s0.area)} mm² de EPS`);
   ok(uInteriorFunda({ retranqueo: -30, pylCapas: 1, pylEspesor: 15 }) === 0, 'premarco que sobresale: sin relleno');
 }
+
+// Placa de yeso en el eje v: bajando por delante de la funda la recorta; quedándose corta, la funda sube a rellenar
+{
+  const base = { retranqueo: 30, pylCapas: 1, pylEspesor: 15 };
+  const s0 = seccion(po, { P: 56, e: 20, holgura: 0.3, muro: base });
+  const sb = seccion(po, { P: 56, e: 20, holgura: 0.3, muro: { ...base, pylBorde: -10 } });
+  const sa = seccion(po, { P: 56, e: 20, holgura: 0.3, muro: { ...base, pylBorde: 10 } });
+  ok(casi(s0.area - sb.area, 15 * 10, 1), `placa 10 mm por delante: la funda pierde ${Math.round(s0.area - sb.area)} mm² (15 × 10)`);
+  ok(casi(sa.area - s0.area, 15 * 10, 1), `placa 10 mm corta: la funda sube bajo la placa y gana ${Math.round(sa.area - s0.area)} mm² (15 × 10)`);
+  ok(validarSeccion(po, { P: 56, e: 20, holgura: 0.3, muro: { retranqueo: -30, pylCapas: 1, pylEspesor: 15, pylBorde: -30 } }).some(t => /choca/.test(t)), 'la placa no puede atravesar el premarco');
+}

@@ -6,7 +6,7 @@
 <title>Funda de EPS para premarco · Presupuesto 3D · AISLANTECH</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilo.css?v=1c9fa4ee6c">
+<link rel="stylesheet" href="css/estilo.css?v=2b595ada4a">
 </head>
 <body>
 <div class="wrap">
@@ -49,7 +49,7 @@
       <section class="card">
         <h2>2 · Funda de EPS <span class="h-note">abierta por la cara interior y por la de la carpintería</span></h2>
         <div class="g3">
-          <div><label class="l" for="e">Grosor en la cara de obra</label><div class="ud"><input id="e" type="number" inputmode="decimal" step="1"><span>mm</span></div></div>
+          <div><label class="l" for="e">Grosor en la cara de obra</label><div class="ud"><input id="e" type="number" inputmode="decimal" step="0.1"><span>mm</span></div></div>
           <div><label class="l" for="P">Profundidad total</label><div class="ud"><input id="P" type="number" inputmode="decimal" step="1"><span>mm</span></div></div>
           <div><label class="l" for="holgura">Holgura de montaje</label><div class="ud"><input id="holgura" type="number" inputmode="decimal" step="0.1" min="0"><span>mm</span></div></div>
         </div>
@@ -86,14 +86,15 @@
         <h2>4 · Muro, posición y acabado <span class="h-note">para el cálculo térmico y el dibujo · común a todas las líneas</span></h2>
         <div class="g2">
           <div><label class="l" for="muro">Muro</label><select id="muro"></select></div>
-          <div><label class="l" for="retranqueo">Posición del premarco respecto a la cara interior del muro <span class="h-note">+ hacia el exterior · − sobresale</span></label><div class="ud"><input id="retranqueo" type="number" inputmode="numeric" step="0.5" min="-60" max="200"><span>mm</span></div></div>
+          <div><label class="l" for="retranqueo">Posición del premarco respecto a la cara interior del muro <span class="h-note">+ hacia el exterior · − sobresale</span></label><div class="ud"><input id="retranqueo" type="number" inputmode="decimal" step="0.1" min="-60" max="200"><span>mm</span></div></div>
         </div>
         <div class="g2 mt-s">
           <div><label class="l" for="pylCapas">Placa de yeso delante</label><select id="pylCapas"><option value="0">Sin placa</option><option value="1">1 placa</option><option value="2">2 placas</option></select></div>
           <div><label class="l" for="pylEspesor">Espesor de cada placa</label><select id="pylEspesor"><option value="12.5">12,5 mm</option><option value="15">15 mm</option></select></div>
         </div>
         <div class="g2 mt-s">
-          <div><label class="l" for="pylSeparacion">Separación de la placa al muro <span class="h-note">cámara del trasdosado</span></label><div class="ud"><input id="pylSeparacion" type="number" inputmode="numeric" step="0.5" min="0" max="150"><span>mm</span></div></div>
+          <div><label class="l" for="pylSeparacion">Separación de la placa al muro <span class="h-note">cámara del trasdosado</span></label><div class="ud"><input id="pylSeparacion" type="number" inputmode="decimal" step="0.1" min="0" max="150"><span>mm</span></div></div>
+          <div><label class="l" for="pylBorde">Borde de la placa respecto a la cara de obra de la funda <span class="h-note">− baja por delante · + se queda corta</span></label><div class="ud"><input id="pylBorde" type="number" inputmode="decimal" step="0.1" min="-400" max="150"><span>mm</span></div></div>
         </div>
         <p class="note" id="muroNota"></p>
       </section>
@@ -144,7 +145,14 @@
             </div>
           </div>
           <div id="seccion" class="seccion"></div>
-          <div class="leyenda"><span><i style="background:#e4e7ea"></i>EPS</span><span><i style="background:#6f7b86"></i>Premarco</span><span><i style="background:#c98a55"></i>Escuadra / fijación</span><span><i style="background:#c8b49c"></i>Obra</span></div>
+          <div class="mover" id="mover" aria-label="Mover con precisión">
+            <div class="mover-g"><span>Premarco</span>
+              <button type="button" class="btn btn-out btn-xs" data-mov="premarco" data-dx="-1" data-dy="0" title="Hacia el interior 0,1 mm">←</button><button type="button" class="btn btn-out btn-xs" data-mov="premarco" data-dx="1" data-dy="0" title="Hacia el exterior 0,1 mm">→</button><button type="button" class="btn btn-out btn-xs" data-mov="premarco" data-dx="0" data-dy="1" title="Hacia la obra 0,1 mm (menos grosor e)">↑</button><button type="button" class="btn btn-out btn-xs" data-mov="premarco" data-dx="0" data-dy="-1" title="Hacia la carpintería 0,1 mm (más grosor e)">↓</button></div>
+            <div class="mover-g"><span>Placa de yeso</span>
+              <button type="button" class="btn btn-out btn-xs" data-mov="pyl" data-dx="-1" data-dy="0" title="Hacia el interior 0,1 mm (más cámara)">←</button><button type="button" class="btn btn-out btn-xs" data-mov="pyl" data-dx="1" data-dy="0" title="Hacia el muro 0,1 mm">→</button><button type="button" class="btn btn-out btn-xs" data-mov="pyl" data-dx="0" data-dy="1" title="Subir el borde 0,1 mm">↑</button><button type="button" class="btn btn-out btn-xs" data-mov="pyl" data-dx="0" data-dy="-1" title="Bajar el borde 0,1 mm">↓</button></div>
+            <small class="note">0,1 mm por pulsación; mantén pulsado para repetir.</small>
+          </div>
+          <div class="leyenda"><span><i style="background:#e4e7ea"></i>EPS</span><span><i style="background:#6f7b86"></i>Premarco</span><span><i style="background:#c98a55"></i>Escuadra / fijación</span><span><i style="background:#c8b49c"></i>Obra</span><span><i style="background:#eadfc6"></i>Placa de yeso</span></div>
         </section>
 
         <section class="card">
@@ -209,7 +217,7 @@
 <div id="tip" class="tip"></div>
 <div id="toast" class="toast"></div>
 
-<script src="config/tarifas.js?v=9a7536a1b1"></script>
-<script src="js/app.js?v=3051f55b6c"></script>
+<script src="config/tarifas.js?v=06aab0f48c"></script>
+<script src="js/app.js?v=6bf5bcf088"></script>
 </body>
 </html>

@@ -143,6 +143,31 @@ export function ranuraDe(po, { P, e, caraRanura = 'auto', posRanura, uInt = 0 },
 const fmt1 = v => (Math.round(v * 10) / 10).toString().replace('.', ',');
 
 // ------------------------------------------------------------------------------------------------
+// Posición del muro y de la placa de yeso respecto al premarco (u: interior → exterior; v: carpintería → obra).
+// muro: { retranqueo, pylCapas, pylEspesor, pylSeparacion, pylBorde }; S: cara de obra de la funda (H + e).
+//   xw: cara interior del muro · xc: cara trasera de la placa (cámara entre xc y xw) · xi: cara acabada
+//   vP: borde de la placa = S + pylBorde (− baja por delante de la funda hacia la carpintería, + se queda corta)
+export function posicionMuro(muro, S) {
+  const tp = (Number(muro.pylCapas) || 0) * (Number(muro.pylEspesor) || 0);
+  const cam = tp > 0 ? Math.max(0, Number(muro.pylSeparacion) || 0) : 0;
+  const xw = -(Number(muro.retranqueo) || 0), xc = xw - cam, xi = xc - tp;
+  const vP = tp > 0 ? Math.max(0, S + (Number(muro.pylBorde) || 0)) : S;
+  return { tp, cam, xw, xc, xi, vP };
+}
+// Contorno de la funda con el muro: rellena el espacio entre la cara acabada (la placa) y el premarco.
+//   uInt: cara interior de la funda (≤ 0) · sube: rectángulo que sube entre la placa y el muro si la placa se queda corta
+//   recortes: la placa, si baja por delante de la funda
+export function contornoFunda(muro, S, P) {
+  if (!muro) return { uInt: 0, sube: null, recortes: [] };
+  const m = posicionMuro(muro, S), r1 = x => Math.round(x * 10) / 10;
+  const uInt = Math.min(0, r1(m.xi));
+  const sube = m.vP > S + 1e-6 && Math.min(m.xw, P) > m.xi + 1e-6 ? [r1(m.xi), S, r1(Math.min(m.xw, P)), r1(m.vP)] : null;
+  const recortes = m.tp > 0 && m.vP < S - 1e-6 ? [[r1(m.xi), r1(m.vP), r1(m.xc), S + 1]] : [];
+  return { uInt, sube, recortes, ...m };
+}
+const rectPoly = ([a, b, c, d]) => [[[a, b], [c, b], [c, d], [a, d], [a, b]]];
+
+// ------------------------------------------------------------------------------------------------
 // Sección de la funda. po: perfil orientado; P: profundidad total; e: grosor en la cara de obra; holgura: de montaje.
 // uInt (≤ 0): cara interior de la funda. Si el premarco queda retranqueado respecto a la cara acabada (placa de yeso),
 // la funda rellena el hueco entre esa cara y el premarco: va de u = uInt a u = P. Con uInt = 0 queda abierta por dentro.
@@ -150,20 +175,22 @@ const fmt1 = v => (Math.round(v * 10) / 10).toString().replace('.', ',');
 const cacheSeccion = new Map();
 export function seccion(po, f) {
   const { P, e, holgura = 0.3 } = f, ac = { ...ACCESORIOS_POR_DEFECTO, ...(f.ac || {}) };
-  const uInt = Math.min(0, Number(f.uInt) || 0);
-  const rz = f.ranura === false ? null : ranuraDe(po, f, ac);
-  const k = `${po.D}|${po.H}|${po.exterior.length}|${JSON.stringify(po.exterior[1] || '')}|${P}|${e}|${holgura}|${uInt}|${rz ? rz.rect.flat().join(',') : '-'}`;
+  const cf = f.muro ? contornoFunda(f.muro, po.H + e, P) : { uInt: Math.min(0, Number(f.uInt) || 0), sube: null, recortes: [] };
+  const uInt = cf.uInt;
+  const rz = f.ranura === false ? null : ranuraDe(po, { ...f, uInt }, ac);
+  const k = `${po.D}|${po.H}|${po.exterior.length}|${JSON.stringify(po.exterior[1] || '')}|${P}|${e}|${holgura}|${uInt}|${JSON.stringify(cf.sube)}|${JSON.stringify(cf.recortes)}|${rz ? rz.rect.flat().join(',') : '-'}`;
   if (cacheSeccion.has(k)) return cacheSeccion.get(k);
   const { D, H } = po, S = H + e;
-  const rect = [[[uInt, 0], [P, 0], [P, S], [uInt, S], [uInt, 0]]];
+  let rect = [[[uInt, 0], [P, 0], [P, S], [uInt, S], [uInt, 0]]];
+  if (cf.sube) rect = pc.union(rect, rectPoly(cf.sube))[0];
   const gordo = engordar(po.exterior, holgura);
   let funda = [], holguraZona = [];
-  try { funda = pc.difference(rect, gordo, ...(rz ? [[[cerrar(rz.rect)]]] : [])); } catch (err) { throw new Error('no se pudo construir la funda: ' + err.message); }
-  try { holguraZona = holgura > 0 ? pc.intersection(rect, gordo) : []; } catch { holguraZona = []; }
+  try { funda = pc.difference(rect, gordo, ...(rz ? [[[cerrar(rz.rect)]]] : []), ...cf.recortes.map(rectPoly)); } catch (err) { throw new Error('no se pudo construir la funda: ' + err.message); }
+  try { holguraZona = holgura > 0 ? pc.intersection([[[0, 0], [P, 0], [P, S], [0, S], [0, 0]]], gordo) : []; } catch { holguraZona = []; }
   // Se descartan astillas (< 0,5 mm²) que deja el recorte en esquinas tangentes
   funda = funda.filter(poly => area(abrir(poly[0])) > 0.5);
   const A = areaMulti(funda);
-  const res = { D, H, P, e, S, ext: P - D, uInt, relleno: -uInt, holgura, funda, holguraZona, area: A, perfil: po, piezas: funda.length, ranura: rz, ac };
+  const res = { D, H, P, e, S, ext: P - D, uInt, relleno: -uInt, sube: cf.sube, recortes: cf.recortes, holgura, funda, holguraZona, area: A, perfil: po, piezas: funda.length, ranura: rz, ac };
   cacheSeccion.set(k, res);
   while (cacheSeccion.size > 20) cacheSeccion.delete(cacheSeccion.keys().next().value);
   return res;
@@ -177,6 +204,10 @@ export function validarSeccion(po, f) {
   else if (P - po.D > 1e-6 && P - po.D < L.recExt) er.push(`Recubrimiento exterior de ${(P - po.D).toFixed(1).replace('.', ',')} mm: pieza frágil. Usa 0 (sin recubrimiento) o ≥ ${L.recExt} mm.`);
   if (!(P <= L.Pmax)) er.push(`Profundidad máxima ${L.Pmax} mm.`);
   if (!(holgura >= L.holgura[0] && holgura <= L.holgura[1])) er.push(`Holgura de montaje entre ${L.holgura[0]} y ${L.holgura[1]} mm.`);
+  if (f.muro && e > 0) {   // la placa no puede atravesar el premarco
+    const m = posicionMuro(f.muro, po.H + e);
+    if (m.tp > 0 && m.vP < po.H - 1e-6 && m.xc > 1e-6 && m.xi < po.D) er.push('La placa de yeso choca con el premarco: súbela o llévala hacia el interior.');
+  }
   if (!er.length && f.ranura !== false) {
     const ac = { ...ACCESORIOS_POR_DEFECTO, ...(f.ac || {}) }, C = LIMITES_COLA;
     if (!(ac.llaveAncho >= C.boca[0] && ac.llaveAncho <= C.boca[1])) er.push(`Cola de milano: boca entre ${C.boca[0]} y ${C.boca[1]} mm.`);

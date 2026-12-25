@@ -15,7 +15,9 @@ export function medir(sec, cfg, tar) {
   const barras = Math.max(1, Math.floor(cfg.barras || 1));
   const piezas = cfg.relleno === false ? piezaPrincipal(sec.funda) : sec.funda;
   const area = areaMulti(piezas);                                                                 // mm²
-  const rect = (sec.P - (sec.uInt || 0) + 2 * margen) * (sec.S + 2 * margen);                     // rectángulo envolvente + margen, mm²
+  let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;                                  // rectángulo envolvente de la sección
+  for (const poly of piezas) for (const [u, v] of poly[0]) { a = Math.min(a, u); b = Math.max(b, u); c = Math.min(c, v); d = Math.max(d, v); }
+  const rect = (b - a + 2 * margen) * (d - c + 2 * margen);                                       // + margen por lado, mm²
   const escuadras = Math.max(0, Math.floor(cfg.escuadras || 0));
   const fijaciones = Number.isFinite(cfg.fijaciones) ? Math.max(0, Math.floor(cfg.fijaciones)) : fijacionesSugeridas(barras, tar);
   return {

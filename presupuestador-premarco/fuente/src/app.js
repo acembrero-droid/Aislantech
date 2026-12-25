@@ -51,8 +51,8 @@ const guardarPerfiles = () => {
   if (!ls.escribir(CLAVE_PERFILES, perfiles)) aviso('No se pudo guardar el perfil en este navegador (almacenamiento lleno o privado).');
 };
 const perfilDe = id => perfilCatalogo(id) || perfiles[id] || null;
-const muroActual = () => { const m = MUROS.find(x => x.id === muroCfg.muro) || MUROS[0]; return { ...m, retranqueo: Number(muroCfg.retranqueo) || 0, pylCapas: Number(muroCfg.pylCapas) || 0, pylEspesor: Number(muroCfg.pylEspesor) || 12.5, pylSeparacion: Math.max(0, Number(muroCfg.pylSeparacion) || 0) }; };
-const textoPosicion = m => m.retranqueo > 0 ? `retranqueado ${num(m.retranqueo)} mm hacia el exterior` : m.retranqueo < 0 ? `sobresale ${num(-m.retranqueo)} mm hacia el interior` : 'enrasado con la cara del muro';
+const muroActual = () => { const m = MUROS.find(x => x.id === muroCfg.muro) || MUROS[0]; return { ...m, retranqueo: Number(muroCfg.retranqueo) || 0, pylCapas: Number(muroCfg.pylCapas) || 0, pylEspesor: Number(muroCfg.pylEspesor) || 12.5, pylSeparacion: Math.max(0, Number(muroCfg.pylSeparacion) || 0), pylBorde: Number(muroCfg.pylBorde) || 0 }; };
+const textoPosicion = m => m.retranqueo > 0 ? `retranqueado ${num(m.retranqueo, 1)} mm hacia el exterior` : m.retranqueo < 0 ? `sobresale ${num(-m.retranqueo, 1)} mm hacia el interior` : 'enrasado con la cara del muro';
 const textoPyl = m => m.pylCapas ? `${m.pylCapas} × ${num(m.pylEspesor, 1)} mm` : 'sin placa';
 
 function leerHash() {
@@ -73,7 +73,7 @@ function escribirHash() {
 // Accesorios de la línea: los de la tarifa con la cola de milano de la línea (boca, fondo, profundidad), si la tiene
 const acDe = c => ({ ...AC, ...(Number.isFinite(c.colaBoca) ? { llaveAncho: c.colaBoca } : {}), ...(Number.isFinite(c.colaFondo) ? { colaFondo: c.colaFondo } : {}),
   ...(Number.isFinite(c.colaProf) ? { llave: c.colaProf } : {}) });
-const fSec = c => ({ ...c, uInt: uInteriorFunda(muroActual()), ac: acDe(c), ranura: c.caraRanura !== 'no', caraRanura: c.caraRanura === 'no' ? 'auto' : (c.caraRanura || 'auto'),
+const fSec = c => ({ ...c, muro: muroActual(), ac: acDe(c), ranura: c.caraRanura !== 'no', caraRanura: c.caraRanura === 'no' ? 'auto' : (c.caraRanura || 'auto'),
   posRanura: Number.isFinite(c.posRanura) ? c.posRanura : undefined });
 function geometria(c) {
   const perfil = perfilDe(c.perfil);
@@ -103,7 +103,7 @@ function volcarFormulario() {
   if (!perfilDe(cfg.perfil)) { aviso('El perfil del enlace no está en este navegador: se usa el de catálogo.'); cfg.perfil = CATALOGO[0].id; }
   for (const k of ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'caraRanura', 'posRanura', 'colaBoca', 'colaFondo', 'colaProf', 'material', 'barras', 'escuadras', 'fijaciones', 'referencia']) $(k).value = cfg[k] ?? '';
   $('relleno').checked = cfg.relleno !== false;
-  $('muro').value = muroCfg.muro; $('retranqueo').value = muroCfg.retranqueo; $('pylCapas').value = String(muroCfg.pylCapas || 0); $('pylEspesor').value = String(muroCfg.pylEspesor || 12.5); $('pylSeparacion').value = muroCfg.pylSeparacion || 0;
+  $('muro').value = muroCfg.muro; $('retranqueo').value = muroCfg.retranqueo; $('pylCapas').value = String(muroCfg.pylCapas || 0); $('pylEspesor').value = String(muroCfg.pylEspesor || 12.5); $('pylSeparacion').value = muroCfg.pylSeparacion || 0; $('pylBorde').value = muroCfg.pylBorde || 0;
 }
 function leerFormulario() {
   const v = id => { const s = $(id).value.trim(); return s === '' ? NaN : Number(s); };
@@ -113,9 +113,10 @@ function leerFormulario() {
     barras: v('barras'), escuadras: v('escuadras'), fijaciones: v('fijaciones'),
     referencia: $('referencia').value.trim(),
   };
-  const r = v('retranqueo'), sp = v('pylSeparacion');
+  const r = v('retranqueo'), sp = v('pylSeparacion'), pb = v('pylBorde');
   muroCfg = { muro: $('muro').value, retranqueo: Number.isFinite(r) && r >= -60 && r <= 200 ? r : muroCfg.retranqueo, pylCapas: Number($('pylCapas').value) || 0, pylEspesor: Number($('pylEspesor').value) || 12.5,
-    pylSeparacion: Number.isFinite(sp) && sp >= 0 && sp <= 150 ? sp : (muroCfg.pylSeparacion || 0) };
+    pylSeparacion: Number.isFinite(sp) && sp >= 0 && sp <= 150 ? sp : (muroCfg.pylSeparacion || 0),
+    pylBorde: Number.isFinite(pb) && pb >= -400 && pb <= 150 ? pb : (muroCfg.pylBorde || 0) };
   ls.escribir(CLAVE_MURO, muroCfg);
 }
 // Al cambiar de perfil: orientación de catálogo y profundidad = perfil + 20 mm
@@ -138,7 +139,7 @@ const lambdaDe = c => material(TAR, c.material).lambda;
 function claveTermica(c, conFunda = true) {
   const m = muroActual();
   return [c.perfil, c.ladoInt, c.ladoCarp, c.unidades, ...(conFunda ? ['F', c.P, c.e, c.holgura, c.relleno !== false ? 1 : 0, c.caraRanura || 'auto', c.posRanura ?? '', c.colaBoca ?? '', c.colaFondo ?? '', c.colaProf ?? '', lambdaDe(c)] : ['S', c.e]),
-    m.espesor, m.lambda, m.retranqueo, m.pylCapas, m.pylCapas ? m.pylEspesor : 0, camaraPyl(m), TERM.ti, TERM.te, TERM.resolucion, VERSION_NUCLEO].join('|');
+    m.espesor, m.lambda, m.retranqueo, m.pylCapas, m.pylCapas ? m.pylEspesor : 0, camaraPyl(m), m.pylCapas ? m.pylBorde : 0, TERM.ti, TERM.te, TERM.resolucion, VERSION_NUCLEO].join('|');
 }
 function modeloDe(c, conFunda) {
   const { po } = geometria(c), m = material(TAR, c.material);
@@ -237,8 +238,8 @@ function actualizar({ reencuadrar = false } = {}) {
   $('fijaciones').placeholder = Number.isInteger(cfg.barras) ? `${fijacionesSugeridas(cfg.barras, TAR)}` : '';
   const m = muroActual();
   { const tp = m.pylCapas * m.pylEspesor || 0, cam = camaraPyl(m), uI = uInteriorFunda(m);
-    $('pylSeparacion').disabled = !m.pylCapas;
-    $('muroNota').innerHTML = `Premarco ${textoPosicion(m)} · cara acabada ${m.pylCapas ? `con placa ${textoPyl(m)}${cam ? ` a ${num(cam, 1)} mm del muro (cámara de aire)` : ' pegada al muro'}` : 'sin placa'}.`
+    $('pylSeparacion').disabled = $('pylBorde').disabled = !m.pylCapas;
+    $('muroNota').innerHTML = `Premarco ${textoPosicion(m)} · cara acabada ${m.pylCapas ? `con placa ${textoPyl(m)}${cam ? ` a ${num(cam, 1)} mm del muro (cámara de aire)` : ' pegada al muro'}${m.pylBorde < 0 ? `, bajando ${num(-m.pylBorde, 1)} mm por delante de la funda` : m.pylBorde > 0 ? `, quedándose ${num(m.pylBorde, 1)} mm antes de la funda (lo rellena el EPS)` : ''}` : 'sin placa'}.`
       + (uI < 0 ? ` <b>La funda rellena ${num(-uI, 1)} mm de EPS</b> entre la cara acabada y el premarco.` : (m.retranqueo + cam + tp < 0 ? ` El premarco sobresale ${num(-(m.retranqueo + cam + tp), 1)} mm de la cara acabada.` : ' Premarco enrasado con la cara acabada.'))
       + ` En la sección puedes arrastrar el premarco, el muro y la placa.<br>λ equivalente ${num(m.lambda, 2)} W/(m·K), U<sub>muro</sub> ${dec(uMuro(m), 3)} W/(m²K). Muro homogéneo de referencia para comparar con y sin funda; no es el muro real de la obra.`; }
   $('errores').hidden = !L.err.length;
@@ -497,21 +498,24 @@ function aviso(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 // =========================== ARRASTRE EN LA SECCIÓN 2D ===========================
 // Premarco o muro/placa: posición del premarco respecto al muro · tiradores P y e: caras de la funda · llave: ranura.
 // El desplazamiento se mide en píxeles de pantalla con la escala del inicio (el SVG se redibuja y cambia de encuadre).
-const r05 = v => Math.round(v * 2) / 2;
+const r05 = v => Math.round(v * 2) / 2, r01 = v => Math.round(v * 10) / 10;
 $('seccion').addEventListener('pointerdown', ev => {
   const el = ev.target.closest('[data-drag]'); if (!el || !ultimo) return;
   const svg = el.ownerSVGElement || el.closest('svg'), m = svg.getScreenCTM(); if (!m) return;
   const rz = ultimo.sec.ranura;
-  arrastre = { tipo: el.dataset.drag, x0: ev.clientX, y0: ev.clientY, mm: 1 / m.a, off0: Number(muroCfg.retranqueo) || 0, sep0: Number(muroCfg.pylSeparacion) || 0, P0: cfg.P, e0: cfg.e,
+  arrastre = { tipo: el.dataset.drag, x0: ev.clientX, y0: ev.clientY, mm: 1 / m.a, off0: Number(muroCfg.retranqueo) || 0, sep0: Number(muroCfg.pylSeparacion) || 0, borde0: Number(muroCfg.pylBorde) || 0, P0: cfg.P, e0: cfg.e,
     c0: rz ? rz.centro : 0, cara: rz ? rz.cara : null, D: ultimo.po.D, H: ultimo.po.H, wr: rz ? rz.ancho : 0 };
   document.body.classList.add('arrastrando'); ev.preventDefault();
 });
 window.addEventListener('pointermove', ev => {
   if (!arrastre) return;
   const a = arrastre, du = (ev.clientX - a.x0) * a.mm, dv = -(ev.clientY - a.y0) * a.mm;
-  if (a.tipo === 'premarco') $('retranqueo').value = Math.min(200, Math.max(-60, r05(a.off0 + du)));
-  else if (a.tipo === 'muro') $('retranqueo').value = Math.min(200, Math.max(-60, r05(a.off0 - du)));
-  else if (a.tipo === 'pyl') $('pylSeparacion').value = Math.min(150, Math.max(0, r05(a.sep0 - du)));   // hacia el interior = más cámara
+  if (a.tipo === 'premarco') $('retranqueo').value = Math.min(200, Math.max(-60, r01(a.off0 + du)));
+  else if (a.tipo === 'muro') $('retranqueo').value = Math.min(200, Math.max(-60, r01(a.off0 - du)));
+  else if (a.tipo === 'pyl') {   // hacia el interior = más cámara; arriba/abajo = borde de la placa
+    $('pylSeparacion').value = Math.min(150, Math.max(0, r01(a.sep0 - du)));
+    $('pylBorde').value = Math.min(150, Math.max(-(a.H + cfg.e), r01(a.borde0 + dv)));
+  }
   else if (a.tipo === 'P') {
     let P = r05(a.P0 + du); const ext = P - a.D;
     if (ext < LIM.recExt) P = ext < LIM.recExt / 2 ? Math.ceil(a.D * 10) / 10 : r05(a.D + LIM.recExt + 0.25);   // 0 o ≥ mínimo
@@ -523,6 +527,28 @@ window.addEventListener('pointermove', ev => {
   }
   if (!pendiente) { pendiente = true; requestAnimationFrame(() => { pendiente = false; actualizar(); }); }
 });
+// Botones de ajuste fino (0,1 mm). Premarco: ←→ posición respecto al muro, ↑↓ grosor e (el premarco sube hacia la obra
+// = menos e). Placa: ←→ separación al muro (← más cámara), ↑↓ borde de la placa.
+function moverFino(tipo, dx, dy) {
+  const val = id => Number($(id).value) || 0, pon = (id, v, a, b) => { $(id).value = r01(Math.min(b, Math.max(a, v))); };
+  if (tipo === 'premarco') {
+    if (dx) pon('retranqueo', val('retranqueo') + 0.1 * dx, -60, 200);
+    if (dy) pon('e', val('e') - 0.1 * dy, LIM.e[0], LIM.e[1]);
+  } else {
+    if (!(Number($('pylCapas').value) > 0)) return;
+    if (dx) pon('pylSeparacion', val('pylSeparacion') - 0.1 * dx, 0, 150);
+    if (dy) pon('pylBorde', val('pylBorde') + 0.1 * dy, -400, 150);
+  }
+  actualizar();
+}
+let repeticion = null;
+const pararRepeticion = () => { clearTimeout(repeticion); clearInterval(repeticion); repeticion = null; };
+$('mover').addEventListener('pointerdown', ev => {
+  const b = ev.target.closest('[data-mov]'); if (!b) return; ev.preventDefault();
+  const go = () => moverFino(b.dataset.mov, Number(b.dataset.dx), Number(b.dataset.dy));
+  go(); pararRepeticion(); repeticion = setTimeout(() => { repeticion = setInterval(go, 70); }, 400);
+});
+for (const t of ['pointerup', 'pointerleave', 'pointercancel']) $('mover').addEventListener(t, pararRepeticion);
 window.addEventListener('pointerup', () => { if (!arrastre) return; arrastre = null; document.body.classList.remove('arrastrando'); actualizar(); });
 
 // =========================== EVENTOS ===========================

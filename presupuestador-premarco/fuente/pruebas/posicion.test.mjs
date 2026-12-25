@@ -8,8 +8,10 @@ const ctx = { module: { exports: {} }, console }; vm.createContext(ctx); vm.runI
 const core = ctx.module.exports;
 const po = perfilOrientado(perfilCatalogo('cor1710'), {});
 const f = { P: 56, e: 20, holgura: 0.3 };
-for (const [ret, capas, esp, sep = 0] of [[0, 0, 12.5], [0, 1, 12.5], [-25, 2, 12.5], [-15, 1, 15], [30, 1, 15], [30, 1, 15, 40], [0, 2, 12.5, 46]]) {
-  const muro = { nombre: 'Muro', espesor: 250, lambda: 0.15, retranqueo: ret, pylCapas: capas, pylEspesor: esp, pylSeparacion: sep };
+const solo = process.argv[2] === 'borde';
+const casos = [[0, 0, 12.5], [0, 1, 12.5], [-25, 2, 12.5], [-15, 1, 15], [30, 1, 15], [30, 1, 15, 40], [0, 2, 12.5, 46], [30, 1, 15, 0, -20], [30, 1, 15, 0, 20], [-30, 1, 15, 0, 15]];
+for (const [ret, capas, esp, sep = 0, borde = 0] of solo ? casos.slice(4, 5).concat(casos.slice(7)) : casos) {
+  const muro = { nombre: 'Muro', espesor: 250, lambda: 0.15, retranqueo: ret, pylCapas: capas, pylEspesor: esp, pylSeparacion: sep, pylBorde: borde };
   const out = [];
   for (const conFunda of [false, true]) {
     const m = modeloTermico(po, { ...f, uInt: uInteriorFunda(muro) }, { mat: { nombre: 'EPS', lambda: 0.031 }, muro, conFunda });
@@ -17,5 +19,5 @@ for (const [ret, capas, esp, sep = 0] of [[0, 0, 12.5], [0, 1, 12.5], [-25, 2, 1
     const s = resumen(r, { ti: 20, te: 0, fRsiMin: 0.7 }, m);
     out.push(`Ψ ${s.psi.toFixed(3)} fRsi ${s.fRsi.toFixed(3)}`);
   }
-  console.log(`posición ${ret} · PYL ${capas ? capas + '×' + esp : 'no'}${sep ? ' a ' + sep + ' mm' : ''} · relleno ${-uInteriorFunda(muro)} · U muro ${uMuro(muro).toFixed(3)} · sin funda ${out[0]} · con funda ${out[1]}`);
+  console.log(`posición ${ret} · PYL ${capas ? capas + '×' + esp : 'no'}${sep ? ' a ' + sep + ' mm' : ''}${borde ? ' borde ' + borde : ''} · relleno ${-uInteriorFunda(muro)} · U muro ${uMuro(muro).toFixed(3)} · sin funda ${out[0]} · con funda ${out[1]}`);
 }
