@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Brush, Evaluator, SUBTRACTION } from 'three-bvh-csg';
-import { spacerParts, cutSegments, PASO } from './spacer.js';
+import { spacerParts, cutSegments, PASO } from './spacer.js?v=20261225b';
 
 export function create3D(host, onInfo) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });

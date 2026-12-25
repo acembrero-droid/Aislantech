@@ -1,10 +1,10 @@
-import { parseDXF } from './dxf.js';
-import { buildSection, LAYER_DROP, inPoly } from './geom.js';
-import { PARAMS, defaults, clampParams, machining, snapToFace, sectionOutlines, autoPlace, ajustePerfil } from './spacer.js';
-import { buildPlan, toDXF, toSVG } from './export.js';
-import { saveFiles } from './files.js';
-import { CONFIG, cargarTarifa } from './config.js';
-import { pedidoDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.js';
+import { parseDXF } from './dxf.js?v=20261225b';
+import { buildSection, LAYER_DROP, inPoly } from './geom.js?v=20261225b';
+import { PARAMS, defaults, clampParams, machining, snapToFace, sectionOutlines, autoPlace, ajustePerfil } from './spacer.js?v=20261225b';
+import { buildPlan, toDXF, toSVG } from './export.js?v=20261225b';
+import { saveFiles } from './files.js?v=20261225b';
+import { CONFIG, cargarTarifa } from './config.js?v=20261225b';
+import { pedidoDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.js?v=20261225b';
 
 {
   const $ = (id) => document.getElementById(id);
@@ -36,7 +36,7 @@ import { pedidoDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.j
   window.claude?.hot?.snapshot?.(() => ({ ...S, dxfText: S.dxfText.length < 1.5e6 ? S.dxfText : '' }));
 
   // ---------------- 3D (carga diferida: la página funciona aunque falle WebGL) ----------------
-  import('./view3d.js')
+  import('./view3d.js?v=20261225b')
     .then((m) => {
       three = m.create3D($('three'), (t) => ($('csgInfo').textContent = t));
       refresh3D(true);
@@ -484,15 +484,20 @@ import { pedidoDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.j
 
   $('toggleGhost').addEventListener('click', (e) => { if (three) e.target.classList.toggle('on', three.toggleGhost()); });
   $('fit3d').addEventListener('click', () => section && three?.refit(section.bounds));
+  // Sin perfil cargado (o sin 3D) los botones de la vista 3D no tienen nada que hacer: se avisa
+  const aviso3D = () => {
+    const t = !three ? 'La vista 3D no está disponible en este navegador.' : 'Carga primero el DXF de tu perfil (arriba, «Perfil de marco») para ver el distanciador en 3D.';
+    $('simInfo').hidden = false; $('simInfo').textContent = t;
+  };
   $('toggleFrame').addEventListener('click', (e) => {
-    if (!three) return;
+    if (!three || !section || !S.place) return aviso3D();
     const oculto = three.toggleFrame();
     e.target.classList.toggle('on', oculto);
     e.target.textContent = oculto ? 'Mostrar marco' : 'Ocultar marco';
   });
   // Simulación: gira el husillo (paso 2 mm por vuelta) de 0 a la carrera máxima y vuelve
   $('simReg').addEventListener('click', (e) => {
-    if (!three || !S.place) return;
+    if (!three || !section || !S.place) return aviso3D();
     const on = !e.target.classList.contains('on');
     e.target.classList.toggle('on', on);
     e.target.textContent = on ? 'Parar simulación' : 'Simular regulación';

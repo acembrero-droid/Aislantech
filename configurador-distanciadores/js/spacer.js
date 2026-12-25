@@ -15,7 +15,7 @@
 //   husillo    s ∈ [plateT + reg − husL, plateT + reg]
 //   acceso     desde el lado interior hasta el husillo (llave y tornillo)
 
-import { volumenDistCm3, limitarParamsDist, taladroTornilloDist } from './precio.js';
+import { volumenDistCm3, limitarParamsDist, taladroTornilloDist } from './precio.js?v=20261225b';
 
 // Paso de la rosca casquillo–husillo (STEP: picos cada 2 mm). Una vuelta = 2 mm de regulación.
 export const PASO = 2;

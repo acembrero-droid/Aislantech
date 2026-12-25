@@ -18,6 +18,10 @@ python3 -m http.server 8000
 
 En local (o dentro de Claude) el Worker no responde por CORS: se ven precios orientativos y el botón de pago queda desactivado. El ejemplo COR-60 no se publica (es un dibujo de catálogo de Cortizo): si falta `examples/cor60-ejemplo.txt`, el botón «Cargar perfil de ejemplo» no aparece.
 
+## Publicar una versión nueva
+
+aislantech.es deja que el navegador guarde los archivos hasta 4 horas. Para que nadie se quede con código viejo mezclado con el nuevo, todos los `.js` y el `.css` se piden con `?v=AAAAMMDDx`: en `index.html` y en cada `import` de `js/`. **Al publicar cambios, sube ese número en todos los sitios a la vez** (un buscar y reemplazar de `?v=` vale).
+
 ## Pago (Redsys)
 
 1. La web lee la tarifa de `GET /api/precios-distanciadores`. Se edita en `/admin/distanciadores` del Worker (contraseña `ADMIN_PASSWORD_DISTANCIADORES`, o `ADMIN_PASSWORD` si no existe).
