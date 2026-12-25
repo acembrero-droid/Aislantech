@@ -1,5 +1,5 @@
 // Plano de mecanizado: DXF (R12, compatible con cualquier CAD/CAM) y SVG imprimible.
-import { sectionOutlines } from './spacer.js?v=20261225b';
+import { sectionOutlines } from './spacer.js?v=20261226a';
 
 const f3 = (v) => (Math.round(v * 1000) / 1000).toString();
 const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',');

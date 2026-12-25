@@ -4,7 +4,7 @@ Web app para que el cliente:
 
 1. Suba el **DXF de la sección** de su perfil. La app descarta lo superfluo (vidrio, juntas, cotas, auxiliares…) y propone el **marco**.
 2. Configure el **distanciador paramétrico**: casquillo (Ø y altura), placa (largo, ancho y grosor), husillo (Ø, largo, regulación y carrera), tornillo a obra, holgura y taladro de acceso.
-3. Lo **coloque y gire** en la sección. Lo ve en 2D y en 3D con el **corte booleano** real sobre un tramo de perfil. En 3D puede **ocultar el marco** y **simular la regulación**: el husillo gira con la llave y avanza 2 mm por vuelta hasta la carrera máxima.
+3. Lo **coloque y gire** en la sección. Lo ve en 2D y en 3D con el **corte booleano** real sobre un tramo de perfil. En 3D puede **ocultar el marco** y **simular la regulación**: el husillo gira con la llave a derechas y avanza 4 mm por vuelta hasta la carrera máxima.
 4. Descargue el **plano de mecanizado** (DXF R12 + SVG): sección con taladros, detalle de las dos caras del perfil con un distanciador, y tabla de taladros.
 5. Elija **pack** (ventana 8 uds, balconera 12, 25, 50, 100 o 200) y número de packs, añada al **carrito** y pague con tarjeta por **Redsys**, con el mismo Worker que el presupuestador de EPS (`aislantech-payment`).
 
@@ -40,6 +40,7 @@ La fórmula está en `js/precio.js` entre las marcas `BLOQUE DISTANCIADORES` y c
 | `js/geom.js` | Limpieza: filtra capas, une extremos, parte líneas en uniones en T, quita tramos abiertos, reconstruye las zonas cerradas, decide qué es material y agrupa piezas. |
 | `js/spacer.js` | Parámetros del distanciador, cálculo de mecanizado (paredes cortadas por cada tramo y avisos de roce o choque) y apoyo en cara. |
 | `js/export.js` | Plano DXF y SVG. |
+| `js/stl.js` | STL binario de las dos piezas para imprimir, con la rosca real (a derechas, 2 entradas, avance 4 mm), el hexágono, el avellanado y los agujeros de la placa. Mallas cerradas, sin booleanas. Se genera al pagar y va al pedido, para el taller: el cliente no lo descarga. |
 | `js/view3d.js` | Vista 3D con three.js y booleanos con three-bvh-csg (incluidos en `vendor/`). |
 | `js/precio.js` | Fórmula del precio (idéntica en el Worker) y totales con IVA. |
 | `js/config.js` | URL del Worker, versión de las condiciones y tarifa orientativa (solo para mostrar si no se puede leer la real). |
@@ -51,12 +52,12 @@ La fórmula está en `js/precio.js` entre las marcas `BLOQUE DISTANCIADORES` y c
 Sale del modelo de Onshape (STEP «Part Studio 2»). Son dos piezas roscadas:
 
 - **Casquillo:** Ø21,8 × 19,5 mm con rosca interior. Lleva en un extremo una **placa** de 40 × 15,4 × 7,5 mm que va a lo largo de la barra y apoya en la cara exterior del marco (lado de la obra). Se fija con 2 autorroscantes Ø4,8 a 29 mm entre ejes, que **no se mecanizan**.
-- **Husillo:** Ø16,3 (rosca de paso 2), con hexágono interior de 5 mm de fondo por el lado interior para la llave Allen. La llave la calcula la app: es la mayor de la serie (…8, 10, 12…) que deja 1 mm de pared hasta el fondo de la rosca. Con Ø16,3 sale la 10 y con Ø18,5 la 12. Lo atraviesa el tornillo a obra de Ø5,5, con taladro de Ø6 y avellanado de hasta el tamaño de la llave, porque la cabeza tiene que pasar por el hexágono. Al regular sale hacia la obra.
+- **Husillo:** Ø16,3 (rosca métrica a derechas de 2 entradas: 2 mm entre crestas y 4 mm de avance por vuelta, medida en el STEP), con hexágono interior de 5 mm de fondo por el lado interior para la llave Allen. La llave la calcula la app: es la mayor de la serie (…8, 10, 12…) que deja 1 mm de pared hasta el fondo de la rosca. Con Ø16,3 sale la 10 y con Ø18,5 la 12. Lo atraviesa el tornillo a obra de Ø5,5, con taladro de Ø6 y avellanado de hasta el tamaño de la llave, porque la cabeza tiene que pasar por el hexágono. Al regular sale hacia la obra.
 
 Los valores de arriba son los de por defecto, y se pueden cambiar todos salvo dos, que calcula la app:
 
 - **Largo del husillo:** el máximo que cabe en el perfil donde está colocado. Va desde la cara de la placa hasta la cara interior del perfil, menos 0,5 mm. La profundidad se mide en el eje y a ±0,45·Ø del husillo, y se toma la menor.
-- **Carrera máxima:** el largo del husillo menos 4 mm, que es la rosca que siempre queda dentro del casquillo (2 hilos de paso 2).
+- **Carrera máxima:** el largo del husillo menos 4 mm, que es la rosca que siempre queda dentro del casquillo (2 crestas de cada entrada).
 
 El precio cambia con el perfil, porque el husillo es más o menos largo. El Worker sólo limita la carrera a `largo del husillo − 4`.
 
@@ -73,7 +74,8 @@ El precio cambia con el perfil, porque el husillo es más o menos largo. El Work
 - **DXF con piezas abiertas.** Si una pieza no está dibujada como contorno cerrado, la app no puede saber sola que es material. Pasa con las poliamidas del ejemplo COR-60: solo están sus dos líneas largas, en la capa 0. El cliente las marca con un clic en el modo «Marcar marco».
 - **Elegir el marco.** Si el DXF no tiene capa de vidrio, se propone la pieza más grande. El cliente puede corregirlo con clics.
 - **Precisión.** Los arcos se discretizan con un error de cuerda de 0,004 mm, y los extremos de líneas a menos de 0,02 mm se consideran unidos.
-- **Pieza simplificada.** El casquillo, la placa y el husillo se dibujan sin rosca, hexágono, chaflanes ni texto grabado. Para el corte no influye; para la imagen, sí.
+- **Pieza simplificada en 3D.** En la vista 3D la rosca es una hélice dibujada encima. El STL del pedido sí lleva la rosca real; no lleva el texto grabado del modelo de Onshape.
+- **Rosca del STL:** perfil trapecial de 60° con las medidas del STEP (macho Ø16,3 a Ø13,94; hembra Ø15,2 a Ø17,44). Queda ~0,35 mm de holgura radial y ±0,2 mm de juego axial, como en Onshape. Si con tu impresora queda floja o dura, hay que ajustar `F_HEMBRA_CRESTA`/`FONDO_HEMBRA` en `js/stl.js` y `js/spacer.js`.
 - El plano es 1:1 en mm. Revísalo antes de mecanizar.
 - **El plano lo genera el navegador.** El Worker comprueba el precio (parámetros + pack), pero no puede comprobar que el DXF enviado corresponda a esos parámetros. El email del taller incluye todos los parámetros y la colocación para cotejarlo.
 - **Volumen aproximado.** El precio usa el volumen de casquillo + placa + husillo sin roscas, chaflanes ni taladros de la placa. Con las medidas del STEP da 8,62 cm³, frente a 8,30 cm³ reales (+4 %). El peso se calcula como pieza maciza: si se imprime con relleno parcial, la pieza real pesa menos que lo que se cobra; se ajusta bajando la densidad en el panel.

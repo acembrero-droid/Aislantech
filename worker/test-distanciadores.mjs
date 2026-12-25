@@ -26,7 +26,7 @@ const env = {
   ORDERS: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => kv.set(k, v), delete: async (k) => kv.delete(k) },
   BUCKET: {
     put: async (k, v, o) => r2.set(k, { buf: Buffer.from(v), httpMetadata: o?.httpMetadata }),
-    get: async (k) => { const o = r2.get(k); return o ? { arrayBuffer: async () => o.buf, httpMetadata: o.httpMetadata, body: o.buf } : null; },
+    get: async (k) => { const o = r2.get(k); return o ? { arrayBuffer: async () => o.buf, httpMetadata: o.httpMetadata, body: o.buf, size: o.buf.byteLength } : null; },
     delete: async (k) => r2.delete(k),
   },
   REDSYS_MERCHANT_CODE: '999008881', REDSYS_SECRET_KEY: randomBytes(24).toString('base64'), REDSYS_TERMINAL: '1',
@@ -48,7 +48,8 @@ const lineas = [
   { id: 'La1', params: S.defaults(), pack: { pack: 'balconera', packs: 3 }, place: { x: 82.3, y: 94.6, ang: 90 } },
   { id: 'Lb2', params: { ...S.defaults(), tubeD: 26, tubeL: 30, husL: 34, regMax: 60, reg: 50 }, pack: { pack: 'p25', packs: 2 }, place: { x: 10, y: 5, ang: 0 } },
 ];
-function pedido({ entrega = 'envio', tocar = {}, sinPlano = false } = {}) {
+const stlBin = (n = 1, extra = 0) => { const b = new Uint8Array(84 + 50 * n + extra); new DataView(b.buffer).setUint32(80, n, true); return b; };
+function pedido({ entrega = 'envio', tocar = {}, sinPlano = false, stl = 'ok' } = {}) {
   const calc = P.pedidoDist(lineas.map((x) => ({ params: x.params, pack: x.pack })), tar);
   const ls = lineas.map((x, i) => ({ x, l: calc.lineas[i] }));
   const t = P.totalesDist(ls.map(({ l }) => l.subtotal));
@@ -58,6 +59,7 @@ function pedido({ entrega = 'envio', tocar = {}, sinPlano = false } = {}) {
   fd.append('entrega', entrega);
   for (const k of ['subtotal', 'portes', 'baseImponible', 'iva', 'total']) fd.append(k, (tocar[k] ?? t[k]).toFixed(2));
   for (const x of lineas.slice(0, sinPlano ? 1 : 2)) fd.append('plano', new Blob(['0\nSECTION\n0\nEOF\n']), `${x.id}_mecanizado_cor60.dxf`);
+  if (stl !== 'no') for (const x of lineas.slice(0, stl === 'uno' ? 1 : 2)) fd.append('stl', new Blob([stlBin(2, stl === 'roto' ? 7 : 0)]), `${x.id}_piezas_cor60.stl`);
   return { fd, t, ls };
 }
 const { fd, t, ls } = pedido();
@@ -79,6 +81,7 @@ const orderId = mp.Ds_Merchant_Order;
 const ord = JSON.parse(kv.get(orderId));
 ok(ord.tipo === 'distanciadores' && ord.items.length === 2 && ord.status === 'pending' && ord.items[0].params.plateL === 40, 'pedido guardado en KV');
 ok(r2.has(`pendientes/${orderId}/La1_mecanizado_cor60.dxf`) && r2.has(`pendientes/${orderId}/Lb2_mecanizado_cor60.dxf`), 'planos en R2 pendientes/');
+ok(r2.get(`pendientes/${orderId}/La1_piezas_cor60.stl`)?.httpMetadata.contentType === 'model/stl' && ord.fileNames.length === 4 && ord.items[1].stl === 'Lb2_piezas_cor60.stl', 'STL de cada línea en R2 y en el pedido');
 
 // 5) Rechazos
 const st = async (o) => (await call('/api/order-distanciadores', { method: 'POST', body: pedido(o).fd })).status;
@@ -86,6 +89,9 @@ ok(await st({ tocar: { La1: { subtotal: '1.00' } } }) === 409, 'subtotal de lín
 ok(await st({ tocar: { La1: { cantidad: 999 } } }) === 409, 'cantidad manipulada → 409');
 ok(await st({ tocar: { total: 1 } }) === 409, 'total manipulado → 409');
 ok(await st({ sinPlano: true }) === 400, 'falta un plano → 400');
+ok(await st({ stl: 'uno' }) === 400, 'falta el STL de una línea → 400');
+ok(await st({ stl: 'roto' }) === 400, 'STL con tamaño que no cuadra → 400');
+ok(await st({ stl: 'no' }) === 200, 'sin ningún STL (página antigua en caché) se acepta');
 ok(await st({ entrega: 'envio2m' }) === 400, 'entrega de EPS → 400');
 ok(await st({ entrega: 'taller' }) === 400, 'recogida en taller ya no existe → 400');
 
@@ -108,7 +114,10 @@ ok(pag.status === 'paid' && pag.emails.cliente === 'enviado' && pag.emails.inter
 ok(r2.has(`pedidos/${orderId}/La1_mecanizado_cor60.dxf`) && !r2.has(`pendientes/${orderId}/La1_mecanizado_cor60.dxf`), 'planos movidos a pedidos/');
 const [mc, mi] = mails;
 ok(mc.to[0] === 'cliente@example.com' && mc.html.includes('Distanciadores') && !mc.html.includes('EPS grafitado') && mc.html.includes('placa 40 × 15,4 × 7,5') && mc.html.includes('Pack balconera (12 uds) × 3') && !mc.html.includes('preparación') && mc.html.includes('incluido') && !mc.html.includes('8,50'), 'email al cliente de distanciadores');
-ok(mi.subject.includes('DISTANCIADORES') && mi.attachments.length === 2 && mi.html.includes('Planos de mecanizado') && mi.html.includes('8,50 € (no se muestra al cliente)'), 'email interno con los 2 planos adjuntos y la gestión de 8,50 €');
+ok(r2.has(`pedidos/${orderId}/Lb2_piezas_cor60.stl`), 'STL movidos a pedidos/');
+ok(!mc.attachments.some((a) => /\.stl$/.test(a.filename)) && !mc.html.includes('.stl'), 'el cliente no recibe los STL');
+ok(mi.attachments.filter((a) => /\.stl$/.test(a.filename)).length === 2 && mi.html.includes('piezas: La1_piezas_cor60.stl'), 'email interno con los 2 STL adjuntos');
+ok(mi.subject.includes('DISTANCIADORES') && mi.attachments.length === 4 && mi.html.includes('Planos de mecanizado') && mi.html.includes('8,50 € (no se muestra al cliente)'), 'email interno con planos y STL adjuntos (4) y la gestión de 8,50 €');
 
 console.log = log; console.error = err;
 console.log(`test-distanciadores: ${n} comprobaciones OK`);
