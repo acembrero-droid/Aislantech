@@ -32,7 +32,7 @@ import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:cr
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-26b';
+const VERSION_WORKER = '2026-12-26c';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -1414,14 +1414,19 @@ const esFundas = (order) => order.tipo === 'fundas';
 async function leerFundas(env) {
   try { const a = JSON.parse((await env.ORDERS.get(CLAVE_FUNDAS)) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; }
 }
-function preciosFunda(fu, f) {
+// f: precios del panel del EPS · d: precios de los distanciadores (porGramo, densidad), para las piezas impresas:
+// escuadra y fijación = gramos × €/g (precio de venta, como los distanciadores) + sus tornillos (coste ÷ divisor).
+function preciosFunda(fu, f, d) {
   const m = fu.medidas, a = fu.accesorios, k = 1 / f.divisor;
   const costeBarra = m.volPieza * f.precioFigura + m.volRetal * f.precioRetal + m.corte * f.corteMetro;
+  const impresa = (cm3) => redondear2(cm3 * d.densidad * d.porGramo);
   return {
     barra: redondear2(costeBarra * k),
-    escuadra: redondear2((a.escuadra_ud + 2 * a.tornillo_ud) * k),
-    fijacion: redondear2((a.fijacion_ud + a.tornillo_ud) * k),
+    escuadra: redondear2(impresa(a.escuadraCm3) + 2 * a.tornillo_ud * k),
+    fijacion: redondear2(impresa(a.fijacionCm3) + a.tornillo_ud * k),
     manipulacion: redondear2(f.manipulacionLinea * k),
+    gramosEscuadra: Math.round(a.escuadraCm3 * d.densidad * 10) / 10,
+    gramosFijacion: Math.round(a.fijacionCm3 * d.densidad * 10) / 10,
   };
 }
 // ===================== INICIO BLOQUE FUNDAS (idéntico en fundas-premarco/js/precio.js)
@@ -1442,22 +1447,22 @@ function totalesFundas(subtotales, ent, entrega) {
   return { subtotal, preparacion, portes, baseImponible, iva, total: redondearFunda(baseImponible + iva) };
 }
 // ===================== FIN BLOQUE FUNDAS
-function lineaFunda(fu, it, f) {
+function lineaFunda(fu, it, f, d) {
   const barras = Number(it.barras), escuadras = Number(it.escuadras || 0), fijaciones = Number(it.fijaciones || 0);
-  const p = preciosFunda(fu, f);
+  const p = preciosFunda(fu, f, d);
   const subtotal = subtotalFunda(p, barras, escuadras, fijaciones);
   if (subtotal === null) return { error: 'cantidades no válidas' };
   return { barras, escuadras, fijaciones, precios: p, subtotal };
 }
 // Lo que ve el público (sin costes ni medidas internas)
-function fundaPublica(fu, f) {
+function fundaPublica(fu, f, d) {
   const { medidas, accesorios, dxf, ...pub } = fu;
-  return { ...pub, ancho: medidas.ancho, alto: medidas.alto, precios: preciosFunda(fu, f), imagenes: (fu.imagenes || []).map((k) => `/fundas/img/${k}`) };
+  return { ...pub, ancho: medidas.ancho, alto: medidas.alto, precios: preciosFunda(fu, f, d), imagenes: (fu.imagenes || []).map((k) => `/fundas/img/${k}`) };
 }
 
 async function handleFundasPublicas(env, corsHeaders) {
-  const f = await leerPrecios(env);
-  const fundas = (await leerFundas(env)).map((fu) => fundaPublica(fu, f));
+  const f = await leerPrecios(env), d = await leerPrecios(env, CONJUNTOS.distanciadores);
+  const fundas = (await leerFundas(env)).map((fu) => fundaPublica(fu, f, d));
   const cuerpo = { fundas, entrega: { preparacionPedido: f.preparacionPedido, portes2m: f.portes2m, portes1m: f.portes1m }, iva: IVA, actualizado: f.actualizado || null };
   return new Response(JSON.stringify(cuerpo), { headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
@@ -1483,7 +1488,7 @@ function validarFunda(x) {
   const m = x.medidas || {}, a = x.accesorios || {};
   const medidas = { volPieza: num(m.volPieza, 1e-7, 0.05), volRetal: num(m.volRetal, 0, 0.05), corte: num(m.corte, 0.001, 10),
     areaSeccion: num(m.areaSeccion, 1, 50000), ancho: num(m.ancho, 1, 400), alto: num(m.alto, 1, 400) };
-  const accesorios = { escuadra_ud: num(a.escuadra_ud, 0, 100), fijacion_ud: num(a.fijacion_ud, 0, 100), tornillo_ud: num(a.tornillo_ud, 0, 10) };
+  const accesorios = { escuadraCm3: num(a.escuadraCm3, 0.1, 500), fijacionCm3: num(a.fijacionCm3, 0.1, 500), tornillo_ud: num(a.tornillo_ud, 0, 10) };
   if (![...Object.values(medidas), ...Object.values(accesorios)].every(Number.isFinite)) return { error: 'Medidas o costes de accesorios fuera de rango.' };
   // Datos técnicos: hasta 30 pares etiqueta → valor (texto)
   const datos = [];
@@ -1539,8 +1544,8 @@ async function handlePublicarFunda(request, env, corsHeaders) {
     if (anterior.dxf) await env.BUCKET.delete(anterior.dxf);
   }
   console.log(`Funda ${ref} ${anterior ? 'actualizada' : 'publicada'} en el catálogo`);
-  const f = await leerPrecios(env);
-  return jsonCors({ ok: true, nueva: !anterior, funda: fundaPublica(funda, f) }, 200, corsHeaders);
+  const f = await leerPrecios(env), d = await leerPrecios(env, CONJUNTOS.distanciadores);
+  return jsonCors({ ok: true, nueva: !anterior, funda: fundaPublica(funda, f, d) }, 200, corsHeaders);
 }
 
 async function handleRetirarFunda(request, env, corsHeaders) {
@@ -1581,7 +1586,7 @@ async function handleOrderFundas(request, env, corsHeaders) {
     if (!c.aceptaCondiciones) return textoError('Debes aceptar las condiciones de contratación.', 400, corsHeaders);
     if (!Array.isArray(items) || items.length === 0 || items.length > MAX_LINEAS) return textoError('Pedido vacío o con demasiadas líneas.', 400, corsHeaders);
 
-    const f = await leerPrecios(env);
+    const f = await leerPrecios(env), d = await leerPrecios(env, CONJUNTOS.distanciadores);
     const catalogo = await leerFundas(env);
     const lineas = [], usadas = new Set();
     for (const it of items) {
@@ -1589,7 +1594,7 @@ async function handleOrderFundas(request, env, corsHeaders) {
       if (!fu) return textoError('Alguna referencia ya no está a la venta. Recarga la página.', 409, corsHeaders);
       if (usadas.has(fu.ref)) return textoError('Referencia repetida en el pedido.', 400, corsHeaders);
       usadas.add(fu.ref);
-      const r = lineaFunda(fu, it, f);
+      const r = lineaFunda(fu, it, f, d);
       if (r.error) return textoError(`Referencia ${fu.ref}: ${r.error}.`, 422, corsHeaders);
       if (Math.abs(Number(it.subtotal) - r.subtotal) > 0.005) {
         console.error(`Fundas, ${fu.ref}: cliente ${it.subtotal} € – servidor ${r.subtotal} €`);
@@ -1625,8 +1630,8 @@ async function handleOrderFundas(request, env, corsHeaders) {
       };
       const sec = `sección ${Math.round(fu.medidas.ancho)} × ${Math.round(fu.medidas.alto)} mm${fu.perfil ? ` · premarco ${fu.perfil}` : ''}`;
       fila(`${fu.ref} · ${fu.nombre} – barra de 2 m`, `Funda de EPS grafitado, ${sec}`, r.barras, r.precios.barra);
-      fila(`${fu.ref} · escuadras impresas en 3D`, 'Con 2 tornillos autotaladrantes cada una', r.escuadras, r.precios.escuadra);
-      fila(`${fu.ref} · fijaciones impresas en 3D`, 'Con 1 tornillo autotaladrante cada una', r.fijaciones, r.precios.fijacion);
+      fila(`${fu.ref} · escuadras impresas en 3D`, `${String(r.precios.gramosEscuadra).replace('.', ',')} g cada una, con 2 tornillos autotaladrantes`, r.escuadras, r.precios.escuadra);
+      fila(`${fu.ref} · fijaciones impresas en 3D`, `${String(r.precios.gramosFijacion).replace('.', ',')} g cada una, con 1 tornillo autotaladrante`, r.fijaciones, r.precios.fijacion);
       fila(`${fu.ref} · manipulación de la referencia`, 'Una vez por referencia', 1, r.precios.manipulacion);
     }
     const order = {

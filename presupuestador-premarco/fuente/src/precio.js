@@ -4,6 +4,7 @@ import { areaMulti, piezaPrincipal } from './geometria.js';
 
 export function material(tar, id) { return (tar.materiales || []).find(m => m.id === id) || (tar.materiales || [])[0]; }
 export const redondear = v => Math.round(v * 100) / 100;
+const num1 = v => String(Math.round(v * 10) / 10).replace('.', ',');
 
 // Venta por barras de 2 m (no por ventana). cfg: { barras, escuadras, fijaciones, material }
 // fijaciones vacío (no numérico) = sugeridas: una cada «separacion» mm de barra (4 por barra de 2 m con 500 mm).
@@ -37,23 +38,27 @@ export function medir(sec, cfg, tar) {
 //         + metros de contorno cortado × corteMetro
 //   línea = (barra × nº de barras + manipulacionLinea) ÷ divisor;  preparacionPedido y portes, una vez por pedido (sin margen).
 // Los precios vienen del mismo panel (/admin del Worker); tar.precios es la copia local por si no responde.
-// Escuadras, fijaciones y tornillos: coste unitario ÷ divisor.
-export function presupuesto(sec, cfg, tar, { perfilCatalogo = true } = {}) {
+// Tornillos: coste unitario ÷ divisor. Escuadras y fijaciones: gramos × €/g de los distanciadores (precio de venta).
+// Escuadras y fijaciones: precio de venta por gramo (como los distanciadores), sin el divisor: gramos = cm³ × densidad.
+// cm3: { escuadra, fijacion } volumen de cada pieza impresa (cm³), calculado con el STL.
+export const precioImpresion = (cm3, tar) => redondear(cm3 * (tar.impresion || {}).densidad * (tar.impresion || {}).porGramo);
+export function presupuesto(sec, cfg, tar, { perfilCatalogo = true, cm3 = null } = {}) {
   const m = medir(sec, cfg, tar), mat = material(tar, cfg.material), f = tar.precios;
   const lineas = [];
-  const add = (concepto, cant, ud, precio) => { if (cant > 0) lineas.push({ concepto, cant, ud, precio, importe: cant * precio }); };
+  const add = (concepto, cant, ud, precio, sinMargen = false) => { if (cant > 0) lineas.push({ concepto, cant, ud, precio, importe: cant * precio, sinMargen }); };
   const pieza = m.volPieza * f.precioFigura, retal = m.volRetal * f.precioRetal, corte = m.corte * f.corteMetro;
   const costeBarra = pieza + retal + corte;
   add(`Barras de funda ${mat.nombre} · ${m.barra} mm (sección ${Math.round(m.areaSeccion)} mm²)`, m.barras, 'barra', costeBarra);
-  add('Escuadras impresas en 3D', m.escuadras, 'ud', tar.escuadra_ud ?? 0);
-  add('Fijaciones impresas en 3D', m.fijaciones, 'ud', tar.fijacion_ud ?? 0);
+  const cmE = cm3 ? cm3.escuadra : 0, cmF = cm3 ? cm3.fijacion : 0, g = x => num1(x * ((tar.impresion || {}).densidad || 0));
+  add(`Escuadras impresas en 3D (${g(cmE)} g)`, m.escuadras, 'ud', precioImpresion(cmE, tar), true);
+  add(`Fijaciones impresas en 3D (${g(cmF)} g)`, m.fijaciones, 'ud', precioImpresion(cmF, tar), true);
   add(`Tornillos autotaladrantes${m.largoTornillo ? ` Ø${(tar.accesorios || {}).tornilloDiam ?? 4.2} × ${m.largoTornillo} mm` : ''}`, m.tornillos, 'ud', tar.tornillo_ud ?? 0);
   add('Manipulación de la línea', 1, 'ud', f.manipulacionLinea);
   const coste = lineas.reduce((s, l) => s + l.importe, 0);
   const recargo = !perfilCatalogo && tar.recargoPerfilDXF > 0 ? tar.recargoPerfilDXF : 0;
   const k = (1 + recargo) / f.divisor;
-  const lv = lineas.map(l => ({ ...l, pvp: redondear(l.precio * k) }));
-  const base = redondear(lineas.reduce((s, l) => s + l.importe, 0) * k);
+  const lv = lineas.map(l => ({ ...l, pvp: l.sinMargen ? l.precio : redondear(l.precio * k) }));
+  const base = redondear(lineas.reduce((s, l) => s + (l.sinMargen ? l.importe : l.importe * k), 0));
   return { medidas: m, lineas: lv, coste, recargo, desgloseBarra: { pieza, retal, corte },
     precioBarra: redondear(costeBarra * k), unidad: redondear(costeBarra * k), cantidad: m.barras, base, moneda: tar.moneda };
 }

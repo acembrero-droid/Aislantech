@@ -35,7 +35,7 @@ const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2
 const funda = {
   ref: 'FP-1710-56', nombre: 'Funda COR-1710 · P 56 · e 20', descripcion: 'Funda de prueba', perfil: 'COR-1710', material: 'EPS grafitado EPS200',
   medidas: { volPieza: 0.0028, volRetal: 0.0018, corte: 0.32, areaSeccion: 1400, ancho: 56, alto: 38.4 },
-  accesorios: { escuadra_ud: 2.2, fijacion_ud: 0.6, tornillo_ud: 0.05 }, datos: [['Ψ con funda', '0,036 W/(m·K)']], fijacionesPorBarra: 4,
+  accesorios: { escuadraCm3: 9.1, fijacionCm3: 2.77, tornillo_ud: 0.05 }, datos: [['Ψ con funda', '0,036 W/(m·K)']], fijacionesPorBarra: 4,
 };
 const publicar = (password, x = funda, imgs = [png, png]) => {
   const fd = new FormData();
@@ -56,7 +56,7 @@ ok(j.funda.imagenes.length === 2 && !('medidas' in j.funda) && !('accesorios' in
 const f = (await (await call('/api/precios')).json());
 const k = 1 / f.divisor, r2c = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 const pb = r2c((0.0028 * f.precioFigura + 0.0018 * f.precioRetal + 0.32 * f.corteMetro) * k);
-ok(j.funda.precios.barra === pb && j.funda.precios.escuadra === r2c(2.3 * k) && j.funda.precios.fijacion === r2c(0.65 * k) && j.funda.precios.manipulacion === r2c(f.manipulacionLinea * k), `precio de la barra con los criterios del EPS (${pb} €)`);
+ok(j.funda.precios.barra === pb && j.funda.precios.escuadra === r2c(r2c(9.1 * 1.25 * 0.12) + 0.1 * k) && j.funda.precios.fijacion === r2c(r2c(2.77 * 1.25 * 0.12) + 0.05 * k) && j.funda.precios.gramosEscuadra === 11.4 && j.funda.precios.manipulacion === r2c(f.manipulacionLinea * k), `barra con los criterios del EPS (${pb} €); escuadra y fijación por gramo como los distanciadores`);
 const img = await call(j.funda.imagenes[0]);
 ok(img.status === 200 && img.headers.get('content-type') === 'image/png', 'imagen servida por el Worker');
 ok((await call('/fundas/img/../../pedidos/x.png')).status === 404, 'ruta de imagen fuera del catálogo → 404');

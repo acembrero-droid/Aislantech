@@ -35,8 +35,11 @@ window.AISLANTECH_TARIFAS = {
   ],
 
   barra: 2000,                      // mm de cada barra de funda
-  escuadra_ud: 2.2,                 // € de coste por escuadra impresa en 3D (PVP = ÷ divisor)
-  fijacion_ud: 0.6,                 // € de coste por fijación lateral impresa en 3D
+  // Escuadras y fijaciones impresas en 3D: precio de venta (sin IVA, sin margen añadido) = gramos de la pieza × porGramo,
+  // con el MISMO €/g y densidad que los distanciadores (panel /admin/distanciadores del Worker). Los gramos salen del
+  // volumen real de cada pieza (depende de la ranura). «impresion» es la copia local por si el servidor no responde.
+  servidorPreciosImpresion: 'https://aislantech-payment.a-cembrero.workers.dev/api/precios-distanciadores',
+  impresion: { porGramo: 0.12, densidad: 1.25 },
   tornillo_ud: 0.05,                // € de coste por tornillo autotaladrante (1 por fijación, 2 por escuadra)
   recargoPerfilDXF: 0,              // fracción sobre el PVP de líneas con un perfil subido por el cliente (ej. 0.10)
   iva: 0.21,
