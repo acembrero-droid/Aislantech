@@ -32,7 +32,7 @@ import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:cr
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-26c';
+const VERSION_WORKER = '2026-12-26d';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -661,6 +661,12 @@ const PRECIOS_DIST_POR_DEFECTO = { porGramo: 0.12, densidad: 1.25, gestionPedido
 
 // Conjuntos de precios con panel propio. Todos usan el secreto ADMIN_PASSWORD; el del cajón usa
 // ADMIN_PASSWORD_CAJON y el de distanciadores ADMIN_PASSWORD_DISTANCIADORES si existen.
+const CAMPOS_PRECIOS_FUNDAS = [
+  ['fijoBarra', 'Coste fijo por barra', '€ por barra', 0, 1000, 'Tiempo de máquina, manipulación y embalaje de cada barra de 2 m (no depende de la sección). Se le aplica el divisor del panel del EPS.'],
+  ['tornilloUd', 'Tornillo autotaladrante', '€ de coste por unidad', 0, 10, '2 por escuadra y 1 por fijación. Se le aplica el divisor del panel del EPS.'],
+];
+const PRECIOS_FUNDAS_POR_DEFECTO = { fijoBarra: 3, tornilloUd: 0.12 };
+
 const CONJUNTOS = {
   eps: {
     clave: CLAVE_PRECIOS, historial: CLAVE_HISTORIAL, campos: CAMPOS_PRECIOS, defecto: PRECIOS_POR_DEFECTO,
@@ -680,6 +686,14 @@ const CONJUNTOS = {
     ejemplo: `const coste = 0.0241173 * f.eps_g_m3 + 1.16 * f.osbInserto_ml + 2.29 * f.perfilT_ml + 1.62 * f.angulo_ml + 0.1049658 * f.testero15_m2 + 1.16 * f.manoObra_ml + f.fijoUnidad;
   const pvp = coste * f.coeficienteVenta;
   return isFinite(pvp) ? 'Ejemplo: cajón 250 × 230 de 1,16 m (hueco 1000 + apoyos 80/80), EPS grafitado, testeros 15 mm → coste ' + fmt(coste.toFixed(2)) + ' €, PVP ' + fmt(pvp.toFixed(2)) + ' € por cajón (sin IVA; ' + fmt((pvp * (1 + f.recargoPersonalizada)).toFixed(2)) + ' € si es de medidas personalizadas).' : '';`,
+  },
+  fundas: {
+    clave: 'config:precios-fundas', historial: 'config:precios-fundas:historial', campos: CAMPOS_PRECIOS_FUNDAS, defecto: PRECIOS_FUNDAS_POR_DEFECTO,
+    secreto: 'ADMIN_PASSWORD_FUNDAS', panel: '/admin/fundas', api: '/api/precios-fundas', apiGuardar: '/api/admin/precios-fundas', apiHistorial: '/api/admin/historial-fundas',
+    titulo: 'Precios de las fundas para premarco', sub: 'Se suman a los del EPS a medida (/admin): barra = (pieza + retal + corte + coste fijo por barra) ÷ divisor. Tienda aislantech.es/fundas-premarco y herramienta interna. Precios sin IVA.',
+    // Ejemplo: funda COR-1710, P 56 × e 20 con los precios por defecto del EPS a medida del panel (coste de sección 2,20 €)
+    ejemplo: `const barra = (2.20 + f.fijoBarra) / 0.7;
+  return isFinite(barra) ? 'Ejemplo: funda COR-1710 P 56 × e 20 (2,20 € de coste de sección con 220 €/m³, 260 €/m³ y 3,25 €/m) con divisor 0,7 → ' + fmt(barra.toFixed(2)) + ' € la barra de 2 m; tornillo ' + fmt((f.tornilloUd / 0.7).toFixed(2)) + ' €.' : '';`,
   },
   distanciadores: {
     clave: 'config:precios-distanciadores', historial: 'config:precios-distanciadores:historial', campos: CAMPOS_PRECIOS_DIST, defecto: PRECIOS_DIST_POR_DEFECTO,
@@ -901,6 +915,10 @@ export default {
     if (path === '/api/admin/historial-distanciadores' && request.method === 'POST') return handleHistorial(request, env, CONJUNTOS.distanciadores);
 
     // Fundas de EPS para premarco (catálogo publicado desde la herramienta interna)
+    if (path === '/api/precios-fundas' && request.method === 'GET') return handlePreciosPublicos(env, corsHeaders, CONJUNTOS.fundas);
+    if ((path === '/admin/fundas' || path === '/admin/fundas/') && request.method === 'GET') return paginaAdmin(CONJUNTOS.fundas);
+    if (path === '/api/admin/precios-fundas' && request.method === 'POST') return handleGuardarPrecios(request, env, CONJUNTOS.fundas);
+    if (path === '/api/admin/historial-fundas' && request.method === 'POST') return handleHistorial(request, env, CONJUNTOS.fundas);
     if (path === '/api/fundas' && request.method === 'GET') return handleFundasPublicas(env, corsHeaders);
     if (path.startsWith('/fundas/img/') && request.method === 'GET') return handleImagenFunda(path, env, corsHeaders);
     if (path === '/api/admin/fundas' && request.method === 'POST') return handlePublicarFunda(request, env, corsHeaders);
@@ -1414,16 +1432,17 @@ const esFundas = (order) => order.tipo === 'fundas';
 async function leerFundas(env) {
   try { const a = JSON.parse((await env.ORDERS.get(CLAVE_FUNDAS)) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; }
 }
-// f: precios del panel del EPS · d: precios de los distanciadores (porGramo, densidad), para las piezas impresas:
+// f: precios del panel del EPS · d: precios de los distanciadores (porGramo, densidad), para las piezas impresas ·
 // escuadra y fijación = gramos × €/g (precio de venta, como los distanciadores) + sus tornillos (coste ÷ divisor).
-function preciosFunda(fu, f, d) {
+// q: precios propios de las fundas (/admin/fundas): coste fijo por barra y coste del tornillo.
+function preciosFunda(fu, f, d, q) {
   const m = fu.medidas, a = fu.accesorios, k = 1 / f.divisor;
-  const costeBarra = m.volPieza * f.precioFigura + m.volRetal * f.precioRetal + m.corte * f.corteMetro;
+  const costeBarra = m.volPieza * f.precioFigura + m.volRetal * f.precioRetal + m.corte * f.corteMetro + q.fijoBarra;
   const impresa = (cm3) => redondear2(cm3 * d.densidad * d.porGramo);
   return {
     barra: redondear2(costeBarra * k),
-    escuadra: redondear2(impresa(a.escuadraCm3) + 2 * a.tornillo_ud * k),
-    fijacion: redondear2(impresa(a.fijacionCm3) + a.tornillo_ud * k),
+    escuadra: redondear2(impresa(a.escuadraCm3) + 2 * q.tornilloUd * k),
+    fijacion: redondear2(impresa(a.fijacionCm3) + q.tornilloUd * k),
     manipulacion: redondear2(f.manipulacionLinea * k),
     gramosEscuadra: Math.round(a.escuadraCm3 * d.densidad * 10) / 10,
     gramosFijacion: Math.round(a.fijacionCm3 * d.densidad * 10) / 10,
@@ -1447,22 +1466,22 @@ function totalesFundas(subtotales, ent, entrega) {
   return { subtotal, preparacion, portes, baseImponible, iva, total: redondearFunda(baseImponible + iva) };
 }
 // ===================== FIN BLOQUE FUNDAS
-function lineaFunda(fu, it, f, d) {
+function lineaFunda(fu, it, f, d, q) {
   const barras = Number(it.barras), escuadras = Number(it.escuadras || 0), fijaciones = Number(it.fijaciones || 0);
-  const p = preciosFunda(fu, f, d);
+  const p = preciosFunda(fu, f, d, q);
   const subtotal = subtotalFunda(p, barras, escuadras, fijaciones);
   if (subtotal === null) return { error: 'cantidades no válidas' };
   return { barras, escuadras, fijaciones, precios: p, subtotal };
 }
 // Lo que ve el público (sin costes ni medidas internas)
-function fundaPublica(fu, f, d) {
+function fundaPublica(fu, f, d, q) {
   const { medidas, accesorios, dxf, ...pub } = fu;
-  return { ...pub, ancho: medidas.ancho, alto: medidas.alto, precios: preciosFunda(fu, f, d), imagenes: (fu.imagenes || []).map((k) => `/fundas/img/${k}`) };
+  return { ...pub, ancho: medidas.ancho, alto: medidas.alto, precios: preciosFunda(fu, f, d, q), imagenes: (fu.imagenes || []).map((k) => `/fundas/img/${k}`) };
 }
 
 async function handleFundasPublicas(env, corsHeaders) {
-  const f = await leerPrecios(env), d = await leerPrecios(env, CONJUNTOS.distanciadores);
-  const fundas = (await leerFundas(env)).map((fu) => fundaPublica(fu, f, d));
+  const f = await leerPrecios(env), d = await leerPrecios(env, CONJUNTOS.distanciadores), q = await leerPrecios(env, CONJUNTOS.fundas);
+  const fundas = (await leerFundas(env)).map((fu) => fundaPublica(fu, f, d, q));
   const cuerpo = { fundas, entrega: { preparacionPedido: f.preparacionPedido, portes2m: f.portes2m, portes1m: f.portes1m }, iva: IVA, actualizado: f.actualizado || null };
   return new Response(JSON.stringify(cuerpo), { headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
@@ -1488,7 +1507,7 @@ function validarFunda(x) {
   const m = x.medidas || {}, a = x.accesorios || {};
   const medidas = { volPieza: num(m.volPieza, 1e-7, 0.05), volRetal: num(m.volRetal, 0, 0.05), corte: num(m.corte, 0.001, 10),
     areaSeccion: num(m.areaSeccion, 1, 50000), ancho: num(m.ancho, 1, 400), alto: num(m.alto, 1, 400) };
-  const accesorios = { escuadraCm3: num(a.escuadraCm3, 0.1, 500), fijacionCm3: num(a.fijacionCm3, 0.1, 500), tornillo_ud: num(a.tornillo_ud, 0, 10) };
+  const accesorios = { escuadraCm3: num(a.escuadraCm3, 0.1, 500), fijacionCm3: num(a.fijacionCm3, 0.1, 500) };
   if (![...Object.values(medidas), ...Object.values(accesorios)].every(Number.isFinite)) return { error: 'Medidas o costes de accesorios fuera de rango.' };
   // Datos técnicos: hasta 30 pares etiqueta → valor (texto)
   const datos = [];
@@ -1544,8 +1563,8 @@ async function handlePublicarFunda(request, env, corsHeaders) {
     if (anterior.dxf) await env.BUCKET.delete(anterior.dxf);
   }
   console.log(`Funda ${ref} ${anterior ? 'actualizada' : 'publicada'} en el catálogo`);
-  const f = await leerPrecios(env), d = await leerPrecios(env, CONJUNTOS.distanciadores);
-  return jsonCors({ ok: true, nueva: !anterior, funda: fundaPublica(funda, f, d) }, 200, corsHeaders);
+  const f = await leerPrecios(env), d = await leerPrecios(env, CONJUNTOS.distanciadores), q = await leerPrecios(env, CONJUNTOS.fundas);
+  return jsonCors({ ok: true, nueva: !anterior, funda: fundaPublica(funda, f, d, q) }, 200, corsHeaders);
 }
 
 async function handleRetirarFunda(request, env, corsHeaders) {
@@ -1586,7 +1605,7 @@ async function handleOrderFundas(request, env, corsHeaders) {
     if (!c.aceptaCondiciones) return textoError('Debes aceptar las condiciones de contratación.', 400, corsHeaders);
     if (!Array.isArray(items) || items.length === 0 || items.length > MAX_LINEAS) return textoError('Pedido vacío o con demasiadas líneas.', 400, corsHeaders);
 
-    const f = await leerPrecios(env), d = await leerPrecios(env, CONJUNTOS.distanciadores);
+    const f = await leerPrecios(env), d = await leerPrecios(env, CONJUNTOS.distanciadores), q = await leerPrecios(env, CONJUNTOS.fundas);
     const catalogo = await leerFundas(env);
     const lineas = [], usadas = new Set();
     for (const it of items) {
@@ -1594,7 +1613,7 @@ async function handleOrderFundas(request, env, corsHeaders) {
       if (!fu) return textoError('Alguna referencia ya no está a la venta. Recarga la página.', 409, corsHeaders);
       if (usadas.has(fu.ref)) return textoError('Referencia repetida en el pedido.', 400, corsHeaders);
       usadas.add(fu.ref);
-      const r = lineaFunda(fu, it, f, d);
+      const r = lineaFunda(fu, it, f, d, q);
       if (r.error) return textoError(`Referencia ${fu.ref}: ${r.error}.`, 422, corsHeaders);
       if (Math.abs(Number(it.subtotal) - r.subtotal) > 0.005) {
         console.error(`Fundas, ${fu.ref}: cliente ${it.subtotal} € – servidor ${r.subtotal} €`);

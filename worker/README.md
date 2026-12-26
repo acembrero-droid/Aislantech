@@ -70,11 +70,14 @@ La herramienta interna `presupuestador-premarco/` publica referencias con el bot
 - `POST /api/order-fundas`: pedido; el servidor recalcula cada línea y los totales (409 si no coinciden) y copia el DXF
   de la sección de cada referencia al pedido, que llega adjunto en el email interno.
 
+Panel propio `/admin/fundas` (secreto `ADMIN_PASSWORD_FUNDAS`, si no existe usa `ADMIN_PASSWORD`): coste fijo por
+barra y coste del tornillo.
+
 Precio (bloque `INICIO/FIN BLOQUE FUNDAS`, idéntico en `fundas-premarco/js/precio.js`): barra = (pieza × precioFigura +
-retal × precioRetal + contorno × corteMetro) ÷ divisor; escuadra (con 2 tornillos), fijación (con 1) y manipulación de
+retal × precioRetal + contorno × corteMetro + coste fijo por barra) ÷ divisor; escuadra (con 2 tornillos), fijación (con 1) y manipulación de
 la referencia ÷ divisor; preparación de pedido y portes como el EPS a medida. Escuadra y fijación: gramos de la pieza
 (volumen guardado al publicar × densidad) × €/g del panel de distanciadores, como precio de venta, más sus tornillos
-(coste de `presupuestador-premarco/config/tarifas.js` ÷ divisor). Prueba: `node worker/test-fundas.mjs`.
+(coste del panel de fundas ÷ divisor). Prueba: `node worker/test-fundas.mjs`.
 
 ## Modos de entrega
 
