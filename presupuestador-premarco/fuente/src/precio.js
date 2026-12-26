@@ -28,7 +28,7 @@ export function medir(sec, cfg, tar) {
     volBarras: area * barra * barras / 1e9,
     metros: barras * barra / 1000,
     escuadras, fijaciones,
-    tornillos: escuadras * 2 + fijaciones,                                                        // 1 por fijación, 2 por escuadra
+    tornillos: escuadras * 4 + fijaciones * 2,                                                    // 2 por fijación, 4 por escuadra
     largoTornillo: sec.ranura ? sec.ranura.tornillo : 0,
   };
 }

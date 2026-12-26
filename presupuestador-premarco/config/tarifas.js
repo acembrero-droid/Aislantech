@@ -41,7 +41,7 @@ window.AISLANTECH_TARIFAS = {
   servidorPreciosImpresion: 'https://aislantech-payment.a-cembrero.workers.dev/api/precios-distanciadores',
   impresion: { porGramo: 0.12, densidad: 1.25 },
   // Precios propios de las fundas (panel /admin/fundas del Worker): coste fijo por barra (máquina, manipulación y
-  // embalaje; se suma al coste de la sección) y coste del tornillo autotaladrante (1 por fijación, 2 por escuadra).
+  // embalaje; se suma al coste de la sección) y coste del tornillo autotaladrante (2 por fijación, 4 por escuadra).
   // A los dos se les aplica el divisor. Copia local por si el servidor no responde.
   servidorPreciosFundas: 'https://aislantech-payment.a-cembrero.workers.dev/api/precios-fundas',
   fundas: { fijoBarra: 3, tornilloUd: 0.12 },
@@ -57,7 +57,7 @@ window.AISLANTECH_TARIFAS = {
   //   brazo: de cada brazo de la escuadra · ancho: largo de la fijación · separacion / aExtremo: reparto de fijaciones
   //   densidad: g/cm³ del filamento (PETG 1,27; ASA 1,07) para el peso estimado
   accesorios: { llave: 5, llaveAncho: 8, colaFondo: 11, ranuraHolgura: 0.3, ligamentoMin: 6, taladro: 4.5, sigma10: 200, tornilloDiam: 4.2,
-    brazo: 70, ancho: 60, separacion: 500, aExtremo: 150, densidad: 1.27 },
+    brazo: 60, ancho: 60, separacion: 500, aExtremo: 150, densidad: 1.27 },
 
   // Límites de fabricación (PROVISIONALES: confirmar con producción)
   limites: { barrasMax: 2000 },

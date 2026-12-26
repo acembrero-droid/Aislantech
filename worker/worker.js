@@ -34,7 +34,7 @@ import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON 
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-26e';
+const VERSION_WORKER = '2026-12-26f';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -667,7 +667,7 @@ const PRECIOS_DIST_POR_DEFECTO = { porGramo: 0.12, densidad: 1.25, gestionPedido
 // ADMIN_PASSWORD_CAJON y el de distanciadores ADMIN_PASSWORD_DISTANCIADORES si existen.
 const CAMPOS_PRECIOS_FUNDAS = [
   ['fijoBarra', 'Coste fijo por barra', '€ por barra', 0, 1000, 'Tiempo de máquina, manipulación y embalaje de cada barra de 2 m (no depende de la sección). Se le aplica el divisor del panel del EPS.'],
-  ['tornilloUd', 'Tornillo autotaladrante', '€ de coste por unidad', 0, 10, '2 por escuadra y 1 por fijación. Se le aplica el divisor del panel del EPS.'],
+  ['tornilloUd', 'Tornillo autotaladrante', '€ de coste por unidad', 0, 10, '4 por escuadra y 2 por fijación. Se le aplica el divisor del panel del EPS.'],
 ];
 const PRECIOS_FUNDAS_POR_DEFECTO = { fijoBarra: 3, tornilloUd: 0.12 };
 
@@ -1448,8 +1448,8 @@ function preciosFunda(fu, f, d, q) {
   const impresa = (cm3) => redondear2(cm3 * d.densidad * d.porGramo);
   return {
     barra: redondear2(costeBarra * k),
-    escuadra: redondear2(impresa(a.escuadraCm3) + 2 * q.tornilloUd * k),
-    fijacion: redondear2(impresa(a.fijacionCm3) + q.tornilloUd * k),
+    escuadra: redondear2(impresa(a.escuadraCm3) + 4 * q.tornilloUd * k),
+    fijacion: redondear2(impresa(a.fijacionCm3) + 2 * q.tornilloUd * k),
     manipulacion: redondear2(f.manipulacionLinea * k),
     gramosEscuadra: Math.round(a.escuadraCm3 * d.densidad * 10) / 10,
     gramosFijacion: Math.round(a.fijacionCm3 * d.densidad * 10) / 10,
@@ -1656,8 +1656,8 @@ async function handleOrderFundas(request, env, corsHeaders) {
       };
       const sec = `sección ${Math.round(fu.medidas.ancho)} × ${Math.round(fu.medidas.alto)} mm${fu.perfil ? ` · premarco ${fu.perfil}` : ''}`;
       fila(`${fu.ref} · ${fu.nombre} – barra de 2 m`, `Funda de EPS grafitado, ${sec}`, r.barras, r.precios.barra);
-      fila(`${fu.ref} · escuadras impresas en 3D`, `${String(r.precios.gramosEscuadra).replace('.', ',')} g cada una, con 2 tornillos autotaladrantes`, r.escuadras, r.precios.escuadra);
-      fila(`${fu.ref} · fijaciones impresas en 3D`, `${String(r.precios.gramosFijacion).replace('.', ',')} g cada una, con 1 tornillo autotaladrante`, r.fijaciones, r.precios.fijacion);
+      fila(`${fu.ref} · escuadras impresas en 3D`, `${String(r.precios.gramosEscuadra).replace('.', ',')} g cada una, con 4 tornillos autotaladrantes`, r.escuadras, r.precios.escuadra);
+      fila(`${fu.ref} · fijaciones impresas en 3D`, `${String(r.precios.gramosFijacion).replace('.', ',')} g cada una, con 2 tornillos autotaladrantes`, r.fijaciones, r.precios.fijacion);
       fila(`${fu.ref} · manipulación de la referencia`, 'Una vez por referencia', 1, r.precios.manipulacion);
     }
     const order = {
