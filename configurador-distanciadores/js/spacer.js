@@ -15,7 +15,7 @@
 //   husillo    s ∈ [plateT + reg − husL, plateT + reg]
 //   acceso     desde el lado interior hasta el husillo (llave y tornillo)
 
-import { volumenDistCm3, limitarParamsDist, taladroTornilloDist } from './precio.js?v=20261226b';
+import { volumenDistCm3, limitarParamsDist, taladroTornilloDist } from './precio.js?v=20261226c';
 
 // Rosca casquillo–husillo (medida en el STEP): a derechas, 2 entradas, 2 mm entre crestas y 4 mm de
 // avance por vuelta de llave.

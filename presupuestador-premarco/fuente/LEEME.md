@@ -36,12 +36,12 @@ node pruebas/e2e.cjs [perfil.dxf]   # Playwright; antes: python3 -m http.server 
   - El tornillo (Ø 4,2) atraviesa la llave y el EPS y entra en la pared del tubo. Al apretarlo, la llave comprime el EPS contra el premarco con su superficie de apoyo: fondo de la cola × largo, menos el taladro.
   - **A tracción**: la cola de milano retiene el EPS y el tornillo retiene la llave.
   - **A compresión**: el EPS apoya directamente en el acero.
-  - **Apriete**: no hay tope, así que el límite lo pone el par. La app da la fuerza que admite cada llave antes de deformar el EPS un 10 % (σ10, `sigma10` en la tarifa, 100 kPa por defecto). Con 11 × 60 mm son ≈ 64 N por fijación y ≈ 75 N por brazo de escuadra. Un autotaladrante apretado a fondo da bastante más: hay que usar atornillador con limitador de par y apretar solo hasta asentar la llave.
+  - **Apriete**: no hay tope, así que el límite lo pone el par. La app da la fuerza que admite cada llave antes de deformar el EPS un 10 % (σ10, `sigma10` en la tarifa, 100 kPa por defecto). Con σ10 = 100 kPa y 11 × 60 mm son ≈ 64 N por fijación y por brazo de escuadra. Un autotaladrante apretado a fondo da bastante más: hay que usar atornillador con limitador de par y apretar solo hasta asentar la llave.
   - En dirección longitudinal la sujeción es geométrica: es un cerco cerrado a inglete. Se recomienda adhesivo en los ingletes.
-  - Escuadra: dos brazos de llave a inglete, con un tornillo por brazo. Una por esquina a inglete; se piden por unidades.
+  - Escuadra: dos brazos de llave a inglete de 60 mm, con dos tornillos por brazo (a 15 mm de la esquina y a 10 mm del extremo; 4 por escuadra). Una por esquina a inglete; se piden por unidades.
     - Ranura exterior: la escuadra es una L plana que se mete desde fuera con el cerco ya montado.
     - Ranura en obra: la escuadra es un ángulo que dobla la arista de obra y se monta antes de colocar el premarco.
-  - Fijación: una llave de 60 mm con un tornillo en el centro. Va a 150 mm de los extremos y cada ≤ 500 mm.
+  - Fijación: una llave de 60 mm con dos tornillos, a 15 mm de cada extremo. Va a 150 mm de los extremos y cada ≤ 500 mm.
   - Largo del tornillo = llave + EPS + chapa + 6 mm. Sale en la sección, en el presupuesto y en el DXF (capa EJE_TORNILLO).
   - Se descargan como STL binario en su orientación de impresión. La escuadra de la ranura en obra se imprime de canto.
   - **El diseño es una propuesta y hay que validarlo con producción**: el arranque del tornillo en chapa de 1 mm y el par de apriete que asienta la llave sin aplastar el EPS.

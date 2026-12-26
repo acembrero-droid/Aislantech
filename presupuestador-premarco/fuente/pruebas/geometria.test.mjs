@@ -66,7 +66,7 @@ if (ruta) {
   const p10 = presupuesto(sb, { barras: 10, escuadras: 0, fijaciones: 0, material: 'eps_g' }, TARIFAS);
   ok(p1.precioBarra > 0 && Math.abs((p10.base - p1.base) - 9 * p1.precioBarra) < 0.06, `precio por barra ${p1.precioBarra} €: 10 barras = 1 + 9 × barra`);
   const ps = presupuesto(sb, { barras: 3, escuadras: 2, material: 'eps_g' }, TARIFAS);
-  ok(ps.medidas.fijaciones === 12 && ps.medidas.tornillos === 16, 'fijaciones sugeridas 4 por barra; tornillos = 2 × escuadras + fijaciones');
+  ok(ps.medidas.fijaciones === 12 && ps.medidas.tornillos === 32, 'fijaciones sugeridas 4 por barra; tornillos = 4 × escuadras + 2 × fijaciones');
   ok(validar({ barras: 0 }, {}).length === 1 && validar({ barras: 5, escuadras: 4, fijaciones: 20 }, {}).length === 0, 'validación de barras y accesorios');
 }
 

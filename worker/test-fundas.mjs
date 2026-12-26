@@ -58,7 +58,7 @@ const k = 1 / f.divisor, r2c = (x) => Math.round((x + Number.EPSILON) * 100) / 1
 const q = await (await call('/api/precios-fundas')).json();
 ok(q.fijoBarra === 3 && q.tornilloUd === 0.12 && (await (await call('/admin/fundas')).text()).includes('Precios de las fundas'), 'panel /admin/fundas con coste fijo por barra y tornillo');
 const pb = r2c((0.0028 * f.precioFigura + 0.0018 * f.precioRetal + 0.32 * f.corteMetro + q.fijoBarra) * k);
-ok(j.funda.precios.barra === pb && j.funda.precios.escuadra === r2c(r2c(9.1 * 1.25 * 0.12) + 2 * 0.12 * k) && j.funda.precios.fijacion === r2c(r2c(2.77 * 1.25 * 0.12) + 0.12 * k) && j.funda.precios.gramosEscuadra === 11.4 && j.funda.precios.manipulacion === r2c(f.manipulacionLinea * k), `barra con los criterios del EPS (${pb} €); escuadra y fijación por gramo como los distanciadores`);
+ok(j.funda.precios.barra === pb && j.funda.precios.escuadra === r2c(r2c(9.1 * 1.25 * 0.12) + 4 * 0.12 * k) && j.funda.precios.fijacion === r2c(r2c(2.77 * 1.25 * 0.12) + 2 * 0.12 * k) && j.funda.precios.gramosEscuadra === 11.4 && j.funda.precios.manipulacion === r2c(f.manipulacionLinea * k), `barra con los criterios del EPS (${pb} €); escuadra y fijación por gramo como los distanciadores`);
 const img = await call(j.funda.imagenes[0]);
 ok(img.status === 200 && img.headers.get('content-type') === 'image/png', 'imagen servida por el Worker');
 ok((await call('/fundas/img/../../pedidos/x.png')).status === 404, 'ruta de imagen fuera del catálogo → 404');

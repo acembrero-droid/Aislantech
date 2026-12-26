@@ -82,18 +82,19 @@ function lineaDist(params, pedido, t) {
   return { params: p, pack: k, cantidad, volumen, gramos: gramosDist(volumen, t) };
 }
 
-// Pedido completo. La manipulación y el envío (t.gestionPedido, € por pedido) no se muestran aparte:
-// se reparten por igual entre todas las piezas del pedido y van dentro del precio unitario.
-// precio unitario = gramos × €/g + gestión / piezas del pedido (a céntimos); línea = unitario × piezas.
+// Pedido completo. La manipulación y el envío (t.gestionPedido: € por LÍNEA, es decir, por cada
+// configuración del carrito; la clave conserva su nombre antiguo) no se muestran aparte: se reparten
+// entre las piezas de esa línea y van dentro de su precio unitario. Así el precio de una línea no cambia
+// al añadir o quitar otras.
+// precio unitario = gramos × €/g + gestión / piezas de la línea (a céntimos); línea = unitario × piezas.
 // Importes sin IVA.
 function pedidoDist(items, t) {
   const ls = items.map((it) => lineaDist(it && it.params, it && it.pack, t));
   const bad = ls.find((l) => l.error);
   if (bad) return { error: bad.error };
   const piezas = ls.reduce((a, l) => a + l.cantidad, 0);
-  const fijo = piezas ? t.gestionPedido / piezas : 0;
   const lineas = ls.map((l) => {
-    const precioUnitario = red2Dist(l.gramos * t.porGramo + fijo);
+    const precioUnitario = red2Dist(l.gramos * t.porGramo + t.gestionPedido / l.cantidad);
     return { ...l, precioUnitario, subtotal: red2Dist(precioUnitario * l.cantidad) };
   });
   return { lineas, piezas };
