@@ -28,11 +28,13 @@
 // ============================================================================
 
 import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:crypto';
+// Cálculo del cajón túnel: el mismo código que la web, empaquetado (node worker/cajon/empaquetar.mjs)
+import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON } from './cajon-precio.mjs';
 
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-26d';
+const VERSION_WORKER = '2026-12-26e';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -642,10 +644,12 @@ const CAMPOS_PRECIOS_CAJON = [
   ['lamina5_m2', 'Lámina acústica alta densidad 5 mm', '€/m²', 0, 1000, 'Ídem, lámina de 5 mm.'],
   ['coeficienteVenta', 'Coeficiente de venta', '(1 – 5)', 1, 5, 'PVP = coste × coeficiente. 1,6 = +60 %; 1 = sin margen.'],
   ['recargoPersonalizada', 'Recargo por medidas personalizadas', '(0 – 1)', 0, 1, 'Fracción sobre el PVP de las líneas a medida. 0,10 = +10 %; 0 = sin recargo.'],
+  ['portesPedido', 'Portes por pedido (envío a España peninsular)', '€ por pedido, sin IVA', 0, 10000, 'Se cobra una vez por pedido pagado online si el cliente elige envío. Recogida en taller: sin portes.'],
 ];
 const PRECIOS_CAJON_POR_DEFECTO = {
   eps_g_m3: 110, eps_m3: 95, osbInserto_ml: 1.2, perfilT_ml: 2.5, angulo_ml: 3, testero15_m2: 18, testero9_m2: 12,
   manoObra_ml: 14, fijoUnidad: 25, recrecido_ml: 3, lamina3_m2: 9, lamina4_m2: 11, lamina5_m2: 13, coeficienteVenta: 1.6, recargoPersonalizada: 0,
+  portesPedido: 69,
 };
 
 // --- Configurador de distanciadores (/admin/distanciadores) ---
@@ -717,8 +721,10 @@ const ENTREGAS_DIST = {
   envio: { texto: 'Envío a España peninsular', portes: () => 0 }, // incluido en el precio de las piezas
 };
 const esDist = (order) => order.tipo === 'distanciadores';
+const esCajon = (order) => order.tipo === 'cajon';
 const textoEntrega = (order) => esDist(order)
   ? (ENTREGAS_DIST[order.entrega] || ENTREGAS_DIST.envio).texto
+  : esCajon(order) ? (order.entrega === 'taller' ? 'Recogida en taller (sin portes)' : ENTREGAS_CAJON.envio)
   : (ENTREGAS[order.entrega] || ENTREGAS.envio2m).texto;
 const etiquetaPortes = (order) => esDist(order) ? 'Envío (España peninsular)' : order.entrega === 'taller' ? 'Portes (recogida en taller)' : 'Portes (España peninsular)';
 // En distanciadores el envío va dentro del precio de las piezas: al cliente no se le da importe
@@ -924,6 +930,7 @@ export default {
     if (path === '/api/admin/fundas' && request.method === 'POST') return handlePublicarFunda(request, env, corsHeaders);
     if (path === '/api/admin/fundas/retirar' && request.method === 'POST') return handleRetirarFunda(request, env, corsHeaders);
     if (path === '/api/order-fundas' && request.method === 'POST') return handleOrderFundas(request, env, corsHeaders);
+    if (path === '/api/order-cajon' && request.method === 'POST') return handleOrderCajon(request, env, corsHeaders);
 
     return new Response('Not Found', { status: 404, headers: corsHeaders });
   }
@@ -1671,6 +1678,99 @@ async function handleOrderFundas(request, env, corsHeaders) {
 }
 
 // ============================================================================
+//  PEDIDO DE CAJÓN TÚNEL (presupuestador-cajon): el servidor recalcula cada línea con el mismo código que la web
+// ============================================================================
+const MAX_PREMARCOS_JSON = 200 * 1024;
+async function handleOrderCajon(request, env, corsHeaders) {
+  const noCoincide = () => textoError('El precio ha cambiado o no coincide. Recarga la página y vuelve a hacer el pedido.', 409, corsHeaders);
+  try {
+    const formData = await request.formData();
+    let items, cliente, premarcos;
+    const premarcosTxt = String(formData.get('premarcos') || '{}');
+    if (premarcosTxt.length > MAX_PREMARCOS_JSON) return textoError('Perfiles de premarco demasiado grandes.', 413, corsHeaders);
+    try {
+      items = JSON.parse(formData.get('items') || '[]'); cliente = JSON.parse(formData.get('cliente') || '{}'); premarcos = JSON.parse(premarcosTxt);
+    } catch { return textoError('Pedido mal formado.', 400, corsHeaders); }
+    if (!premarcos || typeof premarcos !== 'object' || Array.isArray(premarcos)) premarcos = {};
+    const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+    const c = {
+      nombre: str(cliente.nombre, 120), email: str(cliente.email, 200), telefono: str(cliente.telefono, 40),
+      direccion: str(cliente.direccion, 300), codigoPostal: str(cliente.codigoPostal, 5), facturacion: str(cliente.facturacion, 200),
+      aceptaCondiciones: cliente.aceptaCondiciones === true,
+      versionCondiciones: str(cliente.versionCondiciones, 20), fechaAceptacion: str(cliente.fechaAceptacion, 40),
+    };
+    const entrega = String(formData.get('entrega') || '');
+    if (!ENTREGAS_CAJON[entrega]) return textoError('Modo de entrega no válido.', 400, corsHeaders);
+    const recogida = entrega === 'taller';
+    if (!c.nombre || !c.telefono || (!recogida && !c.direccion)) return textoError('Faltan datos obligatorios del cliente.', 400, corsHeaders);
+    if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(c.email)) return textoError('El email no es válido.', 400, corsHeaders);
+    if (!recogida && !esCPPeninsular(c.codigoPostal)) return textoError('Solo realizamos envíos a España peninsular.', 400, corsHeaders);
+    if (!c.aceptaCondiciones) return textoError('Debes aceptar las condiciones de contratación.', 400, corsHeaders);
+    if (!Array.isArray(items) || items.length === 0 || items.length > MAX_LINEAS) return textoError('Pedido vacío o con demasiadas líneas.', 400, corsHeaders);
+
+    const panel = await leerPrecios(env, CONJUNTOS.cajon);
+    const tar = tarifaCajon(panel);
+    const lineas = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i] || {};
+      const r = lineaCajon(it.cfg, tar, premarcos);
+      if (r.error) return textoError(`Línea ${i + 1}: ${r.error}.`, 422, corsHeaders);
+      const cli = Number(it.base);
+      if (!Number.isFinite(cli) || Math.abs(cli - r.base) > MARGEN_PRECIO(r.base)) {
+        console.error(`Cajón, línea ${i + 1}: cliente ${it.base} € – servidor ${r.base} €`);
+        return noCoincide();
+      }
+      lineas.push(r);
+    }
+    const t = totalesCajon(lineas.map((l) => l.base), tar, entrega);
+    const cliTotal = parseFloat(formData.get('total'));
+    if (!Number.isFinite(cliTotal) || Math.abs(cliTotal - t.total) > MARGEN_PRECIO(t.total)) {
+      console.error(`Cajón: total cliente ${cliTotal} – servidor ${t.total}`);
+      return noCoincide();
+    }
+
+    const timestamp = Date.now().toString().slice(-8);
+    const random = Math.floor(Math.random() * 10000).toString().padStart(4, '0');
+    const orderId = `${random}${timestamp}`;
+
+    // DXF de la sección de cada línea, para producción
+    const archivos = [];
+    for (let i = 0; i < lineas.length; i++) {
+      const l = lineas[i];
+      if (!l.dxf) continue;
+      const nombre = `linea${i + 1}_cajon_P${l.sec.P}_L${l.sec.L}_H${l.sec.H}_${l.longitud}mm.dxf`;
+      await env.BUCKET.put(`pendientes/${orderId}/${nombre}`, l.dxf, { httpMetadata: { contentType: 'application/dxf' } });
+      archivos.push(nombre);
+    }
+    const n1 = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+    const filas = lineas.map((l, i) => {
+      const g = l.cfg, rec = [g.recSup && `sup. ${g.recSup}`, g.recInt && `int. ${g.recInt}`, g.recExt && `ext. ${g.recExt}`].filter(Boolean).join(' · ');
+      return {
+        ref: g.referencia || `L${i + 1}`,
+        descripcion: `Cajón túnel${g.referencia ? ` «${g.referencia}»` : ''} – P ${n1(l.sec.P)} × H ${n1(l.sec.H)} · pared int. ${n1(l.sec.L)} mm · L ${l.longitud} mm`,
+        detalle: [`hueco ${g.ancho} mm + apoyos ${g.apoyoIzq}/${g.apoyoDer}`, l.material, `testeros OSB ${g.testero} mm`, rec && `recrecidos ${rec} mm`, g.lamina && `lámina acústica ${g.lamina} mm`, g.premarco && `sobre premarco ${g.premarco}`, g.personalizada && 'medidas personalizadas'].filter(Boolean).join(' · '),
+        cantidad: l.cantidad, precioUnitario: l.unidad, subtotal: l.base,
+      };
+    });
+    const order = {
+      tipo: 'cajon',
+      cliente: c,
+      items: filas,
+      lineasCfg: lineas.map((l) => l.cfg),
+      entrega, subtotal: t.subtotal, preparacion: 0, portes: t.portes, baseImponible: t.base, ivaPorcentaje: IVA * 100, iva: t.iva, total: t.total, totalServidor: t.total,
+      tarifa: { ...panel },
+      status: 'pending', createdAt: Date.now(),
+      fileCount: archivos.length, fileNames: archivos,
+    };
+    await env.ORDERS.put(orderId, JSON.stringify(order), { expirationTtl: TTL_PENDIENTE_S });
+    return new Response(generateRedsysForm(orderId, t.total, env), { headers: { ...corsHeaders, 'Content-Type': 'text/html; charset=utf-8' } });
+  } catch (error) {
+    console.error('Error en /api/order-cajon:', error);
+    return textoError('Error interno del servidor', 500, corsHeaders);
+  }
+}
+
+// ============================================================================
 //  FORMULARIO Y FIRMA REDSYS
 // ============================================================================
 // Redsys necesita URLs completas: añade https:// si falta y quita la barra final.
@@ -1911,12 +2011,14 @@ function construirEmailCliente(orderId, order) {
     ${h2('Detalle del pedido')}
     <p style="margin:0 0 8px;">${dist
       ? '<strong>Distanciadores</strong> fabricados a medida según la configuración que hiciste en el configurador. El plano de mecanizado de cada línea es el que descargaste al hacer el pedido.'
+      : esCajon(order)
+        ? '<strong>Cajones túnel</strong> fabricados a medida según la configuración que hiciste en el presupuestador (sección, longitud, testeros y opciones de cada línea). Tolerancia de fabricación: ±1 mm sobre las cotas de la sección.'
       : esFundas(order)
         ? '<strong>Fundas de EPS grafitado para premarco</strong> del catálogo, en barras de 2.000 mm, con sus accesorios impresos en 3D. Tolerancia de fabricación: ±1 mm sobre las cotas de la ficha.'
         : 'Perfiles de <strong>EPS grafitado</strong> fabricados a medida según tus archivos DXF. Longitud por pieza: 2.000 mm. Tolerancia de fabricación: ±1 mm sobre las cotas mostradas en el visor.'}</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px;">
-      <tr style="background:#FFF8DC;color:#3E3E3E;"><th style="padding:8px;text-align:left;">${dist ? 'Distanciador' : 'Perfil'}</th><th style="padding:8px;">Cant.</th><th style="padding:8px;text-align:right;">Precio unit. (sin IVA)</th><th style="padding:8px;text-align:right;">Subtotal (sin IVA)</th></tr>${filasItems}
-      ${dist ? '' : filaTotal('Preparación de pedido', eur(order.preparacion))}
+      <tr style="background:#FFF8DC;color:#3E3E3E;"><th style="padding:8px;text-align:left;">${dist ? 'Distanciador' : esCajon(order) ? 'Cajón' : 'Perfil'}</th><th style="padding:8px;">Cant.</th><th style="padding:8px;text-align:right;">Precio unit. (sin IVA)</th><th style="padding:8px;text-align:right;">Subtotal (sin IVA)</th></tr>${filasItems}
+      ${dist || esCajon(order) ? '' : filaTotal('Preparación de pedido', eur(order.preparacion))}
       ${filaTotal(etiquetaPortes(order), importePortes(order))}
       ${filaTotal('Base imponible', eur(order.baseImponible))}
       ${filaTotal(`IVA (${order.ivaPorcentaje} %)`, eur(order.iva))}
@@ -2021,7 +2123,7 @@ async function enviarEmailInterno(orderId, order, env) {
     `<li><a href="${esc(urlDescarga(env, orderId, f))}">${esc(f)}</a></li>`
   ).join('');
   const html = `
-    <h1>Nuevo pedido pagado #${esc(orderId)}${dist ? ' – DISTANCIADORES' : esFundas(order) ? ' – FUNDAS PREMARCO' : ''}</h1>
+    <h1>Nuevo pedido pagado #${esc(orderId)}${dist ? ' – DISTANCIADORES' : esFundas(order) ? ' – FUNDAS PREMARCO' : esCajon(order) ? ' – CAJÓN TÚNEL' : ''}</h1>
     <p><strong>Cliente:</strong> ${esc(c.nombre)}<br>
     <strong>Email:</strong> ${esc(c.email)}<br>
     <strong>Teléfono:</strong> ${esc(c.telefono)}<br>
@@ -2034,7 +2136,7 @@ async function enviarEmailInterno(orderId, order, env) {
     <p>${dist ? `Manipulación y envío dentro del precio de las piezas: ${eur(order.tarifa ? order.tarifa.gestionPedido : 0)} (no se muestra al cliente)` : `Preparación: ${eur(order.preparacion)} · Portes: ${eur(order.portes)}`}<br>
     Base imponible: ${eur(order.baseImponible)} · IVA ${order.ivaPorcentaje} %: ${eur(order.iva)}<br>
     <strong>Total cobrado: ${eur(order.total)}</strong></p>
-    <h2>${dist ? 'Planos de mecanizado y piezas (STL)' : esFundas(order) ? 'DXF de la sección de cada referencia' : 'Archivos DXF'} (${order.fileCount})</h2>
+    <h2>${dist ? 'Planos de mecanizado y piezas (STL)' : esFundas(order) ? 'DXF de la sección de cada referencia' : esCajon(order) ? 'DXF de la sección de cada línea' : 'Archivos DXF'} (${order.fileCount})</h2>
     <p>Van adjuntos a este email${dist ? ' (si pasan de 30 MB en total, los últimos van solo con enlace)' : ''}. Enlaces de descarga de respaldo:</p><ul>${links}</ul>
     <p style="font-size:12px;color:#888;">Los enlaces de descarga son privados: no reenvíes este email.</p>`;
 
@@ -2056,7 +2158,7 @@ async function enviarEmailInterno(orderId, order, env) {
     from: FROM,
     to: [env.EMAIL_TO],
     reply_to: c.email,
-    subject: `Nuevo pedido pagado #${orderId}${dist ? ' – DISTANCIADORES' : esFundas(order) ? ' – FUNDAS PREMARCO' : ''} – ${eur(order.total)}${order.entrega === 'taller' ? ' – RECOGIDA EN TALLER' : order.entrega === 'envio1m' ? ' – CORTAR A 1 m' : ''}`,
+    subject: `Nuevo pedido pagado #${orderId}${dist ? ' – DISTANCIADORES' : esFundas(order) ? ' – FUNDAS PREMARCO' : esCajon(order) ? ' – CAJÓN TÚNEL' : ''} – ${eur(order.total)}${order.entrega === 'taller' ? ' – RECOGIDA EN TALLER' : order.entrega === 'envio1m' ? ' – CORTAR A 1 m' : ''}`,
     html,
     attachments,
   });
