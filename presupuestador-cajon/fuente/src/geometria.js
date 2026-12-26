@@ -103,8 +103,8 @@ export function esCatalogo({ P, L, H = H0 }) { return OPCIONES.P.includes(P) && 
 
 // Límites de las medidas personalizadas y comprobación de que las reglas del boceto siguen
 // produciendo una sección coherente (no sustituye a la revisión técnica en CAD).
-// Máximo 300 mm de profundidad y de altura: para más, recrecidos de EPS grafitado (ver RECRECIDO).
-export const LIMITES_PERSONALIZADA = { P: [180, 300], L: [20, 100], H: [200, 300] };
+// Máximo 280 mm de profundidad y de altura: para más, recrecidos de EPS grafitado (ver RECRECIDO).
+export const LIMITES_PERSONALIZADA = { P: [180, 280], L: [20, 100], H: [200, 280] };
 // Junto al pie del perfil T (x = 24) debe quedar EPS entre el perfil y la lámina.
 export const EPS_MIN_PIE_LAMINA = 2;
 export function validarGeometria({ P, L, H = H0, lamina = 0 }) {

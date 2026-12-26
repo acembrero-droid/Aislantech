@@ -30,11 +30,11 @@ for (const P of OPCIONES.P) for (const L of OPCIONES.L) {
   if (!ok) fallos++;
   console.log(`${ok ? 'OK ' : 'FALLO'} P${P} L${L} Ø ${q.rollo.D}`);
 }
-// Límite de 300 mm en profundidad y altura (medidas personalizadas)
+// Límite de 280 mm en profundidad y altura (medidas personalizadas)
 const chk = (ok, txt) => { if (!ok) fallos++; console.log(`${ok ? 'OK ' : 'FALLO'} ${txt}`); };
-chk(!validarGeometria({ P: 300, L: 45, H: 300 }).length, 'P 300 × H 300 admitido');
-chk(validarGeometria({ P: 301, L: 45, H: 230 }).some(e => e.startsWith('Profundidad')), 'P 301 rechazado');
-chk(validarGeometria({ P: 250, L: 45, H: 301 }).some(e => e.startsWith('Altura')), 'H 301 rechazado');
+chk(!validarGeometria({ P: 280, L: 45, H: 280 }).length, 'P 280 × H 280 admitido');
+chk(validarGeometria({ P: 281, L: 45, H: 230 }).some(e => e.startsWith('Profundidad')), 'P 281 rechazado');
+chk(validarGeometria({ P: 250, L: 45, H: 281 }).some(e => e.startsWith('Altura')), 'H 281 rechazado');
 // Recrecidos: superior de ancho P; interior y exterior de toda la altura (incluido el superior)
 {
   const r = seccion({ P: 250, L: 45, recSup: 60, recInt: 40, recExt: 30 }), A = id => areaPieza(r.piezas.find(p => p.id === id));

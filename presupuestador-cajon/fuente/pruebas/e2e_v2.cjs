@@ -11,7 +11,7 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   const ctx = await b.newContext({ viewport: { width: 1500, height: 1300 }, acceptDownloads: true });
   const p = await ctx.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
-  await ctx.route(/fonts\.(googleapis|gstatic)|cdnjs|cloudflareinsights/, r => r.abort());
+  await ctx.route(/fonts\.(googleapis|gstatic)|cdnjs|cloudflareinsights|workers\.dev/, r => r.abort());   // el Worker solo admite el origen aislantech.es
   await p.goto(url); await p.waitForTimeout(1200);
   const lineas = () => p.evaluate(() => PRESUPUESTADOR.lineas());
   ok(await p.isVisible('#lineas >> text=Todavía no hay líneas'), 'presupuesto vacío al empezar');
@@ -45,14 +45,14 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   await p.click('#optP label:has-text("270")'); await p.click('#optL label:has-text("25")');
   await p.fill('#ancho', '1800'); await p.fill('#referencia', 'V-02 dormitorio'); await p.fill('#cantidad', '2');
   await p.click('#btnAnadir'); await p.waitForTimeout(300);
-  // Línea 3: personalizada 300/60/280
+  // Línea 3: personalizada 280/60/280
   await p.click('.seg label:has-text("personalizadas")'); await p.waitForTimeout(200);
   ok(await p.isVisible('#secPersonal') && !(await p.isVisible('#secCatalogo')), 'cambio a medidas personalizadas');
   ok(await p.inputValue('#Pp') === '270', 'personalizada parte de la sección actual (P=270)');
-  await p.fill('#Pp', '300'); await p.fill('#Lp', '60'); await p.fill('#Hp', '280'); await p.fill('#referencia', 'V-03 a medida'); await p.fill('#cantidad', '1');
+  await p.fill('#Pp', '280'); await p.fill('#Lp', '60'); await p.fill('#Hp', '280'); await p.fill('#referencia', 'V-03 a medida'); await p.fill('#cantidad', '1');
   await p.waitForTimeout(400);
   const e3 = await p.evaluate(() => { const e = PRESUPUESTADOR.estado(); return { P: e.sec.P, L: e.sec.L, H: e.sec.H, D: e.sec.rollo.D, cat: e.sec.catalogo }; });
-  ok(e3.P === 300 && e3.L === 60 && e3.H === 280 && e3.D === 225 && e3.cat === false, 'geometría personalizada ' + JSON.stringify(e3));
+  ok(e3.P === 280 && e3.L === 60 && e3.H === 280 && e3.D === 205 && e3.cat === false, 'geometría personalizada ' + JSON.stringify(e3));
   await p.screenshot({ path: out + '/personalizada.png', fullPage: true });
   // validación: H fuera de límites
   await p.fill('#Hp', '500'); await p.waitForTimeout(200);
@@ -196,8 +196,8 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   ok(pj2.persiana && pj2.persiana.on && await p.isChecked('#vientoOn') && await p.inputValue('#vientoZona') === 'C', 'el .json guarda y recupera la persiana y el viento del presupuesto');
   await p.screenshot({ path: out + '/final.png', fullPage: true });
 
-  // Recrecidos (superior; después interior y exterior) y límite de 300 mm
-  ok(/altura 200–300 mm/.test(await p.textContent('#limitesPer')) && /Profundidad 180–300/.test(await p.textContent('#limitesPer')), 'límites personalizados: profundidad y altura hasta 300 mm');
+  // Recrecidos (superior; después interior y exterior) y límite de 280 mm
+  ok(/altura 200–280 mm/.test(await p.textContent('#limitesPer')) && /Profundidad 180–280/.test(await p.textContent('#limitesPer')), 'límites personalizados: profundidad y altura hasta 280 mm');
   await p.fill('#recSup', '60'); await p.fill('#recInt', '40'); await p.fill('#recExt', '30'); await p.waitForTimeout(400);
   const er = await p.evaluate(() => { const e = PRESUPUESTADOR.estado(); return { env: e.sec.envolvente, P: e.sec.P, H: e.sec.H, rec: e.pre.lineas.filter(l => /ecrecido/.test(l.concepto)).map(l => [l.concepto, +l.cant.toFixed(5)]), n: e.sec.piezas.filter(x => x.recrecido).length }; });
   ok(er.n === 3 && er.env.ancho === er.P + 70 && er.env.alto === er.H + 60 && er.rec.length === 2, 'recrecidos 60/40/30: 3 piezas, sección total ' + er.env.ancho + ' × ' + er.env.alto + ' · ' + JSON.stringify(er.rec));

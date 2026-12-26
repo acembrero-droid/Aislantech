@@ -65,7 +65,7 @@ window.AISLANTECH_TARIFAS = {
   iva: 0.21,
 
   // Límites de fabricación (PROVISIONALES: confirmar con producción)
-  // recrecidoMin / recrecidoMax: espesor de cada recrecido (0 = sin recrecido). Profundidad y altura del cajón: máx. 300 mm (src/geometria.js).
+  // recrecidoMin / recrecidoMax: espesor de cada recrecido (0 = sin recrecido). Profundidad y altura del cajón: máx. 280 mm (src/geometria.js).
   limites: { anchoMin: 400, anchoMax: 4000, apoyoMin: 30, apoyoMax: 300, longitudMax: 4500, cantidadMax: 200, recrecidoMin: 10, recrecidoMax: 200 },
 
   // Cálculo térmico (Aislantherm v2): condiciones del informe
