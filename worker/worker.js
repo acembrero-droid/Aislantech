@@ -34,7 +34,7 @@ import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON,
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-26k';
+const VERSION_WORKER = '2026-12-26l';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -1544,9 +1544,9 @@ function validarFunda(x) {
   const k = x.co2;
   if (k && typeof k === 'object') {
     const o = { aceroKgM: num(k.aceroKgM, 0, 50), epsKgM: num(k.epsKgM, 0, 10), escuadraG: num(k.escuadraG, 0, 1000), fijacionG: num(k.fijacionG, 0, 1000), fijacionesPorM: num(k.fijacionesPorM, 0, 20) };
-    if (Object.values(o).every(Number.isFinite)) co2 = { ...o, perfil: str(k.perfil, 60) || str(x.perfil, 60) };
+    if (Object.values(o).every(Number.isFinite)) co2 = { ...o, metal: k.metal === 'aluminio' ? 'aluminio' : 'acero', perfil: str(k.perfil, 60) || str(x.perfil, 60) };
   }
-  return { funda: { ref, nombre, descripcion: str(x.descripcion, 1500), perfil: str(x.perfil, 80), material: str(x.material, 80), medidas, accesorios, datos, termico, co2,
+  return { funda: { ref, nombre, descripcion: str(x.descripcion, 1500), perfil: str(x.perfil, 80), material: str(x.material, 80), materialPremarco: x.materialPremarco === 'aluminio' ? 'aluminio' : (x.materialPremarco === 'acero' ? 'acero' : ''), medidas, accesorios, datos, termico, co2,
     fijacionesPorBarra: Number.isInteger(x.fijacionesPorBarra) && x.fijacionesPorBarra >= 0 && x.fijacionesPorBarra <= 20 ? x.fijacionesPorBarra : 4 } };
 }
 

@@ -110,3 +110,11 @@ El punto crítico es la esquina entre la aleta del premarco y la cara interior d
 - IFC/BIM, que el cajón sí tiene.
 - Validar con producción las escuadras y las fijaciones.
 - Confirmar la orientación de montaje del COR-1710.
+
+## Material del premarco (acero al carbono / aluminio)
+
+Selector «Material del premarco» en el paso 1 (`config/tarifas.js` → `materialesPremarco`). Cambia:
+- el cálculo térmico: λ del metal (acero 50, aluminio 160 W/(m·K), valores de diseño de EN ISO 10456);
+- el peso por metro del perfil (densidad 7850 / 2700 kg/m³) y la Calculadora de CO₂ (perfil de acero o de aluminio 6063);
+- la fila «Premarco» de los datos, la insignia de la tienda y el subtítulo de la ficha técnica (`materialPremarco` de la funda).
+Cada perfil de catálogo puede traer su material por defecto (`materialPremarco` en `perfil.js`); el COR-1710 es de acero.
