@@ -183,7 +183,9 @@ export function posicionMuro(muro, S) {
   const tp = (Number(muro.pylCapas) || 0) * (Number(muro.pylEspesor) || 0);
   const cam = tp > 0 ? Math.max(0, Number(muro.pylSeparacion) || 0) : 0;
   const xw = -(Number(muro.retranqueo) || 0), xc = xw - cam, xi = xc - tp;
-  const vP = tp > 0 ? Math.max(-100, S + (Number(muro.pylBorde) || 0)) : S;   // puede pasar de la cara de la carpintería
+  // borde de la placa: referido al hueco (v = 0) si el muro tiene el encaje (xw ≤ 0); si el premarco sobresale del muro,
+  // a la cara de obra de la funda (v = S). Puede pasar de la cara de la carpintería.
+  const vP = tp > 0 ? Math.max(-100, (xw <= 0 ? 0 : S) + (Number(muro.pylBorde) || 0)) : S;
   return { tp, cam, xw, xc, xi, vP };
 }
 // Contorno de la funda con el muro: rellena el espacio entre la cara acabada (la placa) y el premarco.
@@ -192,12 +194,23 @@ export function posicionMuro(muro, S) {
 export function contornoFunda(muro, S, P) {
   if (!muro) return { uInt: 0, sube: null, recortes: [] };
   const m = posicionMuro(muro, S), r1 = x => Math.round(x * 10) / 10;
-  const uInt = Math.min(0, r1(m.xi));
-  const sube = m.vP > S + 1e-6 && Math.min(m.xw, P) > m.xi + 1e-6 ? [r1(m.xi), S, r1(Math.min(m.xw, P)), r1(m.vP)] : null;
+  // El muro baja hasta la cara de la carpintería (v = 0) y tiene el encaje del premarco con la funda: si su cara
+  // interior queda por dentro del premarco (xw ≤ 0), el propio muro cierra la funda por el interior (sin relleno).
+  const encaja = m.xw <= 0;
+  const uInt = encaja ? 0 : Math.min(0, r1(m.xi));
+  const sube = !encaja && m.vP > S + 1e-6 && Math.min(m.xw, P) > m.xi + 1e-6 ? [r1(m.xi), S, r1(Math.min(m.xw, P)), r1(m.vP)] : null;
   const recortes = m.tp > 0 && m.vP < S - 1e-6 ? [[r1(m.xi), r1(m.vP), r1(m.xc), S + 1]] : [];
   return { uInt, sube, recortes, ...m };
 }
 const rectPoly = ([a, b, c, d]) => [[[a, b], [c, b], [c, d], [a, d], [a, b]]];
+// Muro con el encaje: banda [xw, xe] desde la cara de la carpintería (v = 0) hasta vTop, menos el encaje
+// [uInt, P] × [0, S] (premarco + funda; sin funda, solo el premarco) y lo que sube la funda bajo la placa.
+export function muroEncaje({ xw, xe, uInt, P, S, sube = null, vTop }) {
+  if (!(xe > xw)) return [];
+  const quitar = [rectPoly([uInt, 0, P, S])];
+  if (sube) quitar.push(rectPoly(sube));
+  return pc.difference(rectPoly([xw, 0, xe, vTop]), ...quitar).filter(poly => area(abrir(poly[0])) > 0.01);
+}
 
 // ------------------------------------------------------------------------------------------------
 // Sección de la funda. po: perfil orientado; P: profundidad total; e: grosor en la cara de obra; holgura: de montaje.

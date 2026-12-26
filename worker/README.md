@@ -57,6 +57,24 @@
 - Entrega: solo `envio` (España peninsular), incluido en el precio.
 - Prueba: `node worker/test-distanciadores.mjs` (bloque idéntico, rangos, pedido, manipulaciones, notificación firmada, paso a `pedidos/` y emails).
 
+## Fundas de EPS para premarco (tienda `fundas-premarco/`)
+
+La herramienta interna `presupuestador-premarco/` publica referencias con el botón **Poner a la venta**
+(contraseña `ADMIN_PASSWORD`, la del panel de precios del EPS).
+
+- `POST /api/admin/fundas` (multipart: `password`, `funda` JSON, `imagen` PNG/JPEG ×1–6, `dxf`): publica o actualiza una
+  referencia. Catálogo en KV (`fundas:catalogo`); imágenes y DXF de la sección en R2 (`catalogo-fundas/<ref>/…`).
+- `POST /api/admin/fundas/retirar` (`{ password, ref }`): la quita de la tienda y borra sus archivos.
+- `GET /api/fundas`: catálogo público, con los precios calculados con el panel vigente (sin costes ni medidas internas).
+- `GET /fundas/img/<ref>/<archivo>`: imágenes del catálogo.
+- `POST /api/order-fundas`: pedido; el servidor recalcula cada línea y los totales (409 si no coinciden) y copia el DXF
+  de la sección de cada referencia al pedido, que llega adjunto en el email interno.
+
+Precio (bloque `INICIO/FIN BLOQUE FUNDAS`, idéntico en `fundas-premarco/js/precio.js`): barra = (pieza × precioFigura +
+retal × precioRetal + contorno × corteMetro) ÷ divisor; escuadra (con 2 tornillos), fijación (con 1) y manipulación de
+la referencia ÷ divisor; preparación de pedido y portes como el EPS a medida. Los costes de escuadra, fijación y tornillo
+son los de `presupuestador-premarco/config/tarifas.js` en el momento de publicar. Prueba: `node worker/test-fundas.mjs`.
+
 ## Modos de entrega
 
 - **Envío – piezas enteras de 2 m** (portes «piezas de 2 m» del panel).

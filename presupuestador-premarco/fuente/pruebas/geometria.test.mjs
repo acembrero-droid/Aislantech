@@ -1,7 +1,7 @@
 // Pruebas de geometría, plan de corte, precio y accesorios (sin navegador). npm test
 import { readFileSync } from 'node:fs';
 import { perfilCatalogo, perfilDeDXF } from '../src/perfil.js';
-import { perfilOrientado, seccion, validarSeccion, piezasHueco, planCorte, fijacionesPieza, escuadrasHueco, ACCESORIOS_POR_DEFECTO } from '../src/geometria.js';
+import { perfilOrientado, seccion, validarSeccion, piezasHueco, planCorte, fijacionesPieza, escuadrasHueco, ACCESORIOS_POR_DEFECTO, muroEncaje, areaMulti } from '../src/geometria.js';
 import { escuadraImpresion, fijacionImpresion, volumen, aristasAbiertas, caja3, stlBinario } from '../src/accesorios.js';
 const ok = (c, m) => { if (!c) { console.error('✘ ' + m); process.exitCode = 1; } else console.log('✔ ' + m); };
 const casi = (a, b, t) => Math.abs(a - b) <= t;
@@ -70,18 +70,29 @@ if (ruta) {
   ok(validar({ barras: 0 }, {}).length === 1 && validar({ barras: 5, escuadras: 4, fijaciones: 20 }, {}).length === 0, 'validación de barras y accesorios');
 }
 
-// Relleno interior: la funda llega hasta la cara acabada cuando el premarco está retranqueado
+// Relleno interior: la funda llega hasta la cara acabada cuando el premarco sobresale del muro y la placa queda
+// por dentro del premarco (con el muro por dentro del premarco, el encaje del muro cierra la funda: sin relleno)
 {
   const { uInteriorFunda } = await import('../src/termico.js');
-  const u = uInteriorFunda({ retranqueo: 20, pylCapas: 1, pylEspesor: 12.5, pylSeparacion: 20 });
+  ok(uInteriorFunda({ retranqueo: 20, pylCapas: 1, pylEspesor: 12.5, pylSeparacion: 20 }) === 0, 'muro por dentro del premarco: sin relleno (encaje)');
+  const u = uInteriorFunda({ retranqueo: -10, pylCapas: 1, pylEspesor: 12.5, pylSeparacion: 20 });
   const s0 = seccion(po, { P: 56, e: 20, holgura: 0.3 }), s1 = seccion(po, { P: 56, e: 20, holgura: 0.3, uInt: u });
-  ok(u === -52.5 && casi(s1.area - s0.area, 52.5 * s0.S + s0.areaAire, 2) && s1.areaAire < 0.5, `relleno interior ${-u} mm: +${Math.round(s1.area - s0.area)} mm² de EPS (el hueco bajo la aleta se une a la pieza)`);
+  ok(u === -22.5 && casi(s1.area - s0.area, 22.5 * s0.S + s0.areaAire, 2) && s1.areaAire < 0.5, `relleno interior ${-u} mm: +${Math.round(s1.area - s0.area)} mm² de EPS (el hueco bajo la aleta se une a la pieza)`);
   ok(uInteriorFunda({ retranqueo: -30, pylCapas: 1, pylEspesor: 15 }) === 0, 'premarco que sobresale: sin relleno');
+}
+
+// Encaje en el muro: si la cara interior del muro queda por dentro del premarco, el muro cierra la funda (sin relleno)
+{
+  const s1 = seccion(po, { P: 56, e: 20, holgura: 0.3, muro: { retranqueo: 30, pylCapas: 1, pylEspesor: 15 } });
+  ok(s1.uInt === 0 && !s1.sube, `muro con encaje: la funda empieza en la cara interior del premarco (uInt ${s1.uInt})`);
+  const m = muroEncaje({ xw: -30, xe: 220, uInt: 0, P: 56, S: s1.S, vTop: 200 });
+  ok(m.length === 1 && casi(areaMulti(m), 250 * 200 - 56 * s1.S, 1), 'muro hasta la carpintería con el encaje de premarco + funda');
 }
 
 // Placa de yeso en el eje v: bajando por delante de la funda la recorta; quedándose corta, la funda sube a rellenar
 {
-  const base = { retranqueo: 30, pylCapas: 1, pylEspesor: 15 };
+  // premarco 5 mm por dentro de la cara del muro: la placa queda 10 mm por dentro del premarco (relleno de EPS)
+  const base = { retranqueo: -5, pylCapas: 1, pylEspesor: 15 };
   const s0 = seccion(po, { P: 56, e: 20, holgura: 0.3, muro: base });
   const sb = seccion(po, { P: 56, e: 20, holgura: 0.3, muro: { ...base, pylBorde: -10 } });
   const sa = seccion(po, { P: 56, e: 20, holgura: 0.3, muro: { ...base, pylBorde: 10 } });

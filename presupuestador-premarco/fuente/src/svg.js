@@ -1,5 +1,5 @@
 // Vistas 2D (SVG): sección de la funda con cotas y vista previa del perfil del DXF con la orientación elegida.
-import { seccionLlave, piezaPrincipal as principal, posicionMuro } from './geometria.js';
+import { seccionLlave, piezaPrincipal as principal, posicionMuro, muroEncaje } from './geometria.js';
 import { anillo } from './perfil.js';
 
 const n = v => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1).replace('.', ','));
@@ -29,9 +29,11 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
   // obra y carpintería
   if (muro) {
     const x1 = Math.min(xe, xmax - 2 * k);
-    s += `<g ${editable ? 'data-drag="muro" class="arrastre"' : ''}><rect x="${xw}" y="${Y(S + hObra)}" width="${x1 - xw}" height="${hObra}" fill="url(#tramaObra)" stroke="#a38b6d" stroke-width="${0.2 * k}"><title>Muro (${muro.espesor} mm)${editable ? ' · arrastra para mover el premarco respecto al muro' : ''}</title></rect>`;
+    // muro hasta la cara de la carpintería, con el encaje del premarco y la funda
+    const mp = muroEncaje({ xw, xe: x1, uInt: sec.uInt || 0, P, S, sube: sec.sube, vTop: S + hObra });
+    s += `<g ${editable ? 'data-drag="muro" class="arrastre"' : ''}><path d="${mp.map(poly => poly.map(r => camino(r.slice(0, -1), Y)).join('')).join('')}" fill="url(#tramaObra)" fill-rule="evenodd" stroke="#a38b6d" stroke-width="${0.2 * k}"><title>Muro (${muro.espesor} mm) con el encaje del premarco${editable ? ' · arrastra para mover el premarco respecto al muro' : ''}</title></path>`;
     s += '</g>';
-    const vC = Math.min(Math.max(S, vP), S + hObra);
+    const vC = Math.min(xw <= 0 ? Math.max(0, vP) : Math.max(S, vP), S + hObra);
     if (cam > 0) s += `<rect x="${xc}" y="${Y(S + hObra)}" width="${cam}" height="${S + hObra - vC}" fill="#fafafa" stroke="#bdbdbd" stroke-dasharray="${k} ${0.6 * k}" stroke-width="${0.15 * k}"><title>Cámara del trasdosado ${n(cam)} mm (aire)</title></rect>`;
     if (tp > 0) s += `<g ${editable ? 'data-drag="pyl" class="arrastre"' : ''}><rect x="${xi}" y="${Y(S + hObra)}" width="${tp}" height="${Math.max(0.5 * k, S + hObra - Math.min(vP, S + hObra - 0.5 * k))}" fill="#eadfc6" stroke="#7d7462" stroke-width="${0.25 * k}"><title>Placa de yeso ${muro.pylCapas} × ${String(muro.pylEspesor).replace('.', ',')} mm${editable ? ' · arrastra: ←→ separación al muro, ↑↓ borde de la placa' : ''}</title></rect>`
       + (muro.pylCapas > 1 ? `<line x1="${xi + tp / 2}" y1="${Y(S + hObra)}" x2="${xi + tp / 2}" y2="${Y(Math.min(vP, S + hObra))}" stroke="#9e9e9e" stroke-width="${0.12 * k}"/>` : '') + '</g>';

@@ -242,7 +242,11 @@ function actualizar({ reencuadrar = false } = {}) {
   const m = muroActual();
   { const tp = m.pylCapas * m.pylEspesor || 0, cam = camaraPyl(m), uI = uInteriorFunda(m);
     $('pylSeparacion').disabled = $('pylBorde').disabled = !m.pylCapas;
-    $('muroNota').innerHTML = `Premarco ${textoPosicion(m)} · cara acabada ${m.pylCapas ? `con placa ${textoPyl(m)}${cam ? ` a ${num(cam, 1)} mm del muro (cámara de aire)` : ' pegada al muro'}${m.pylBorde < 0 ? `, bajando ${num(-m.pylBorde, 1)} mm por delante de la funda` : m.pylBorde > 0 ? `, quedándose ${num(m.pylBorde, 1)} mm antes de la funda (lo rellena el EPS)` : ''}` : 'sin placa'}.`
+    $('muroNota').innerHTML = `Premarco ${textoPosicion(m)} · cara acabada ${m.pylCapas ? `con placa ${textoPyl(m)}${cam ? ` a ${num(cam, 1)} mm del muro (cámara de aire)` : ' pegada al muro'}${m.retranqueo >= 0
+        ? (m.pylBorde < 0 ? `, sobresaliendo ${num(-m.pylBorde, 1)} mm del hueco` : m.pylBorde > 0 ? `, quedándose ${num(m.pylBorde, 1)} mm antes del hueco` : ', hasta el hueco')
+        : (m.pylBorde < 0 ? `, bajando ${num(-m.pylBorde, 1)} mm por delante de la funda` : m.pylBorde > 0 ? `, quedándose ${num(m.pylBorde, 1)} mm antes de la funda (lo rellena el EPS)` : '')}` : 'sin placa'}.`
+      + ' El muro llega hasta la cara de la carpintería, enrasado con el premarco, con el encaje del premarco y la funda.'
+      + (m.retranqueo >= 0 ? ` ${m.retranqueo > 0 ? `El muro rodea el premarco con ${num(m.retranqueo, 1)} mm por el interior` : 'La cara interior del muro coincide con la del premarco'}: la funda no lleva relleno.` : '')
       + (uI < 0 ? ` <b>La funda rellena ${num(-uI, 1)} mm de EPS</b> entre la cara acabada y el premarco.` : (m.retranqueo + cam + tp < 0 ? ` El premarco sobresale ${num(-(m.retranqueo + cam + tp), 1)} mm de la cara acabada.` : ' Premarco enrasado con la cara acabada.'))
       + ` En la sección puedes arrastrar el premarco, el muro y la placa.<br>λ equivalente ${num(m.lambda, 2)} W/(m·K), U<sub>muro</sub> ${dec(uMuro(m), 3)} W/(m²K). Muro homogéneo de referencia para comparar con y sin funda; no es el muro real de la obra.`; }
   $('errores').hidden = !L.err.length;
@@ -260,6 +264,7 @@ function actualizar({ reencuadrar = false } = {}) {
   }
   ultimo = { ...L, cfg: { ...cfg } };
   dibujo = { sec: L.sec, po: L.po, cfg: ultimo.cfg };
+  sugerenciasVenta();
   const clave = `${cfg.perfil}|${cfg.ladoInt}|${cfg.ladoCarp}`;
   if (clave !== actualizar.clave) { reencuadrar = true; actualizar.clave = clave; }
   pintar3D(reencuadrar);
@@ -600,6 +605,125 @@ $('btnEnlace').addEventListener('click', async () => {
   catch { aviso('No se pudo copiar; copia la dirección de la barra del navegador'); }
 });
 
+// =========================== PONER A LA VENTA (tienda de la web) ===========================
+// Publica la línea en edición en el catálogo del Worker (KV + R2): referencia, imágenes PNG (sección, 3D y campo de
+// temperaturas), datos técnicos, medidas de la sección (el precio lo calcula el servidor con los precios del panel)
+// y el DXF de la sección para producción. Protegido con la contraseña del panel de precios.
+const URL_WORKER = String(TAR.servidorPrecios || '').replace(/\/api\/precios\/?$/, '');
+const ESTILO_SVG = '<style>.cota line{stroke:#1976d2;stroke-width:.6}.cota text,.t-diam{font:600 9px Arial,sans-serif;fill:#1976d2}.t-lado{font:800 10px Arial,sans-serif}.t-lado.int{fill:#d32f2f}.t-lado.ext{fill:#1976d2}</style>';
+const aBlob = cv => new Promise((ok, ko) => cv.toBlob(b => (b ? ok(b) : ko(new Error('imagen vacía'))), 'image/png'));
+function svgAPng(svg, ancho = 1400) {
+  const vb = (svg.match(/viewBox="([^"]+)"/) || [])[1], [, , w, h] = vb ? vb.split(/\s+/).map(Number) : [0, 0, 4, 3];
+  const alto = Math.round(ancho * h / w);
+  const fuente = svg.replace(/<svg /, `<svg width="${ancho}" height="${alto}" `).replace(/(<svg[^>]*>)/, `$1${ESTILO_SVG}`);
+  return new Promise((ok, ko) => {
+    const img = new Image();
+    img.onload = () => { const cv = document.createElement('canvas'); cv.width = ancho; cv.height = alto; const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, ancho, alto); ctx.drawImage(img, 0, 0, ancho, alto); aBlob(cv).then(ok, ko); };
+    img.onerror = () => ko(new Error('no se pudo convertir la sección a imagen'));
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(fuente);
+  });
+}
+const refSugerida = c => `FP-${String(c.perfil || 'perfil').replace(/^dxf[-_]?/i, '').replace(/[^A-Za-z0-9]+/g, '').toUpperCase().slice(0, 12)}-${Math.round(c.P)}-${Math.round(c.e)}`;
+function sugerenciasVenta() {
+  if (!ultimo) return;
+  $('ventaRef').placeholder = refSugerida(ultimo.cfg);
+  $('ventaNombre').placeholder = `Funda para premarco ${ultimo.perfil.nombre.split(' · ')[0]} · P ${num(ultimo.cfg.P, 1)} · e ${num(ultimo.cfg.e, 1)} mm`;
+}
+async function datosVenta(c, g, t) {
+  const sec = g.sec, mat = material(TAR, c.material), m = muroActual(), pre = presupuesto(sec, c, TAR, { perfilCatalogo: g.perfil.origen === 'catalogo' });
+  let a = Infinity, b = -Infinity, cc = Infinity, d = -Infinity;
+  for (const poly of sec.funda) for (const [u, v] of poly[0]) { a = Math.min(a, u); b = Math.max(b, u); cc = Math.min(cc, v); d = Math.max(d, v); }
+  const s = { con: t.con.resumen, sin: t.sin.resumen }, mj = mejora(s), barra = TAR.barra || 2000;
+  const fpb = Math.ceil(barra / ((TAR.accesorios || {}).separacion || 500));
+  const datos = [
+    ['Premarco', /×/.test(g.perfil.nombre) ? g.perfil.nombre : `${g.perfil.nombre} (${num(g.po.D, 1)} × ${num(g.po.H, 1)} mm)`],
+    ['Profundidad de la funda (P)', `${num(c.P, 1)} mm`],
+    ['Grosor en la cara de obra (e)', `${num(c.e, 1)} mm`],
+    ['Sección envolvente', `${num(b - a, 1)} × ${num(d - cc, 1)} mm`],
+    ['Sección de EPS', `${num(sec.area, 0)} mm²`],
+    ['Material', `${mat.nombre} · λ ${num(mat.lambda, 3)} W/(m·K)`],
+    ['Barra', `${num(barra, 0)} mm · ${num(sec.area * barra / 1e6 * (mat.densidad || 30), 0)} g aprox.`],
+    ...(sec.ranura ? [['Encaje', `ranura en cola de milano en la cara ${sec.ranura.cara === 'exterior' ? 'exterior' : 'de obra'}, para escuadras y fijaciones impresas en 3D`]] : []),
+    ['Fijaciones recomendadas', `${fpb} por barra (una cada ${(TAR.accesorios || {}).separacion || 500} mm) · escuadras: una por esquina`],
+    ['Ψ con funda', `${dec(s.con.psi, 3)} W/(m·K)`],
+    ['Ψ sin funda', `${dec(s.sin.psi, 3)} W/(m·K)`],
+    ...(mj !== null ? [['Reducción del puente térmico', `${dec(mj * 100, 0)} %`]] : []),
+    ['fRsi con funda', `${dec(s.con.fRsi, 3)}${s.con.cumpleFRsi ? ' (cumple ≥ ' + dec(s.con.fRsiMin, 2) + ')' : ''} · sin funda ${dec(s.sin.fRsi, 3)}`],
+    ['Cálculo térmico', `Aislantherm v2 (2D), ${TERM.ti} / ${TERM.te} °C, muro de referencia de ${m.espesor} mm (λ ${num(m.lambda, 2)})${m.pylCapas ? `, placa ${textoPyl(m)}` : ''}. Valores comparativos.`],
+  ];
+  return {
+    ref: $('ventaRef').value.trim() || refSugerida(c),
+    nombre: $('ventaNombre').value.trim() || $('ventaNombre').placeholder,
+    descripcion: $('ventaDesc').value.trim(),
+    perfil: g.perfil.nombre, material: mat.nombre,
+    medidas: { volPieza: pre.medidas.volPieza, volRetal: pre.medidas.volRetal, corte: pre.medidas.corte, areaSeccion: sec.area, ancho: b - a, alto: d - cc },
+    accesorios: { escuadra_ud: TAR.escuadra_ud ?? 0, fijacion_ud: TAR.fijacion_ud ?? 0, tornillo_ud: TAR.tornillo_ud ?? 0 },
+    datos, fijacionesPorBarra: fpb,
+  };
+}
+async function ponerALaVenta() {
+  const est = $('ventaEstado');
+  if (!ultimo) { est.innerHTML = '<span class="ko">Corrige la línea en edición antes de ponerla a la venta.</span>'; return; }
+  if (!URL_WORKER) { est.innerHTML = '<span class="ko">Falta servidorPrecios en config/tarifas.js.</span>'; return; }
+  const clave = $('ventaClave').value;
+  if (!clave) { est.innerHTML = '<span class="ko">Escribe la contraseña del panel de precios.</span>'; $('ventaClave').focus(); return; }
+  const c = { ...ultimo.cfg }, g = calcLinea(c);
+  $('btnVender').disabled = true;
+  try {
+    est.textContent = 'Calculando con Aislantherm v2 (con y sin funda)…';
+    const t = await termica(c, p => { est.textContent = progresoTxt(p); });
+    est.textContent = 'Preparando imágenes y datos…';
+    const funda = await datosVenta(c, g, t);
+    const imgs = [await svgAPng(svgSeccion(g.sec, { accesorios: g.sec.ac, muro: muroActual(), editable: false }))];
+    // Vista 3D para la tienda: esquina del cerco, sin muro, con los accesorios, encuadrada; luego se deja como estaba
+    visor.construir(g.sec, { ...c, ...CERCO_3D }, { vista: 'esquina', ac: g.sec.ac, muro: muroActual(), verMuro: false, transparente: false, grafitado: c.material === 'eps_g', accesorios: true, reencuadrar: true });
+    await new Promise(r => requestAnimationFrame(r));
+    try { visor.renderer.render(visor.scene, visor.camera); imgs.push(await aBlob(visor.renderer.domElement)); } catch { /* sin vista 3D */ }
+    try {   // y desde la cara de obra: ranura en cola de milano con las escuadras y fijaciones
+      const V = visor.camera.position.constructor; visor.encuadrar(new V(-0.85, 0.95, 0.55));
+      visor.renderer.render(visor.scene, visor.camera); imgs.push(await aBlob(visor.renderer.domElement));
+    } catch { /* sin vista 3D */ }
+    pintar3D(true);
+    const cv = document.createElement('canvas'); cv.width = 1000; cv.height = 860; pintarCampo(cv, t.con.r, t.con.modelo, TERM); imgs.push(await aBlob(cv));
+    const dxf = dxfSecciones([{ sec: g.sec, llave: seccionLlave(g.sec), lineas: [`AISLANTECH - Funda de EPS para premarco - Ref. ${funda.ref}`, `${funda.nombre} · ${g.perfil.nombre} · P ${num(c.P, 1)} · e ${num(c.e, 1)} · holgura ${num(c.holgura, 1)} mm`, `Barra de ${(TAR.barra || 2000) / 1000} m · Unidades: mm · ${fechaHoy()}`] }]);
+    const fd = new FormData();
+    fd.append('password', clave);
+    fd.append('funda', JSON.stringify(funda));
+    imgs.forEach((b, i) => fd.append('imagen', b, `${funda.ref}_${i}.png`));
+    fd.append('dxf', new Blob([aBytes(dxf)], { type: 'application/dxf' }), `${funda.ref}.dxf`);
+    est.textContent = 'Publicando…';
+    const r = await fetch(URL_WORKER + '/api/admin/fundas', { method: 'POST', body: fd });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || `error del servidor (${r.status})`);
+    est.innerHTML = `<span class="ok">✔ ${j.nueva ? 'Puesta a la venta' : 'Actualizada'}: ${esc(j.funda.ref)} · ${eur(j.funda.precios.barra)} la barra de 2 m + IVA.</span> <a href="../fundas-premarco/#${encodeURIComponent(j.funda.ref)}" target="_blank" rel="noopener">Ver en la tienda</a>`;
+    listaVenta();
+  } catch (e) {
+    est.innerHTML = `<span class="ko">No se ha publicado: ${esc(e.message)}</span>`;
+  } finally { $('btnVender').disabled = false; }
+}
+async function listaVenta() {
+  if (!URL_WORKER) return;
+  try {
+    const r = await fetch(URL_WORKER + '/api/fundas', { cache: 'no-store' });
+    const j = await r.json();
+    $('ventaLista').innerHTML = j.fundas.length ? `<table class="t mt-s"><tr><th>Referencia</th><th>Nombre</th><th class="r">Barra 2 m</th><th></th></tr>${j.fundas.map(f => `<tr><td>${esc(f.ref)}</td><td>${esc(f.nombre)}</td><td class="r">${eur(f.precios.barra)}</td><td class="r"><button class="btn btn-out btn-sm" type="button" data-retirar="${esc(f.ref)}">Retirar</button></td></tr>`).join('')}</table>` : '<p class="note">No hay fundas a la venta.</p>';
+  } catch { $('ventaLista').innerHTML = '<p class="note">No se ha podido leer el catálogo de la tienda.</p>'; }
+}
+$('btnVender').addEventListener('click', ponerALaVenta);
+$('ventaLista').addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-retirar]'); if (!b) return;
+  const ref = b.dataset.retirar, clave = $('ventaClave').value;
+  if (!clave) { $('ventaEstado').innerHTML = '<span class="ko">Escribe la contraseña del panel para retirar una referencia.</span>'; return; }
+  if (!confirm(`¿Retirar ${ref} de la tienda?`)) return;
+  try {
+    const r = await fetch(URL_WORKER + '/api/admin/fundas/retirar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: clave, ref }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `error ${r.status}`);
+    $('ventaEstado').innerHTML = `<span class="ok">✔ ${esc(ref)} retirada de la tienda.</span>`;
+  } catch (e) { $('ventaEstado').innerHTML = `<span class="ko">No se ha retirado: ${esc(e.message)}</span>`; }
+  listaVenta();
+});
+
 // --- Precios del panel (Worker), si config/tarifas.js tiene servidorPrecios ---
 async function cargarPreciosServidor() {
   if (!TAR.servidorPrecios) return;
@@ -622,6 +746,7 @@ async function cargarPreciosServidor() {
 if (MODO_INTERNO) document.body.classList.add('interno');
 const listo = (async () => {
   await cargarPreciosServidor();
+  listaVenta();
   { const e = ls.leer(CLAVE_LS, {}).entrega; if (TEXTO_ENTREGA[e]) $('entrega').value = e; }
   $('entrega').addEventListener('change', () => { guardar(); pintarLineas(); });
   const opcionesEntrega = () => { const f = TAR.precios; [['envio2m', f.portes2m], ['envio1m', f.portes1m], ['taller', 0]].forEach(([v, x]) => { $('entrega').querySelector(`option[value="${v}"]`).textContent = `${TEXTO_ENTREGA[v]} – ${eur(x)}`; }); };

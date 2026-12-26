@@ -11,7 +11,7 @@
 // Sin funda (comparación): el muro empieza en v = H y el perfil queda al aire exterior por su cara u = D.
 import { parametrosSolver as parametrosCajon, calcular, resumen as resumenCajon, proyectoAislantherm as proyectoCajon, VERSION_NUCLEO } from '../../../presupuestador-cajon/fuente/src/termico.js';
 import pc from 'polygon-clipping';
-import { seccion, piezaPrincipal, posicionMuro } from './geometria.js';
+import { seccion, piezaPrincipal, posicionMuro, muroEncaje } from './geometria.js';
 
 export { calcular, VERSION_NUCLEO };
 export const LAMBDA_ACERO = 50;
@@ -36,7 +36,8 @@ export const camaraPyl = muro => (espesorPyl(muro) > 0 ? Math.max(0, Number(muro
 // Cara acabada interior respecto al premarco (u): muro − cámara − placa
 export const caraAcabada = muro => -(Number(muro.retranqueo) || 0) - camaraPyl(muro) - espesorPyl(muro);
 // Cara interior de la funda: rellena hasta la cara acabada si el premarco queda retranqueado
-export const uInteriorFunda = muro => Math.min(0, Math.round(caraAcabada(muro) * 10) / 10);
+// Con el muro por dentro del premarco (retranqueo ≥ 0) el encaje del muro cierra la funda: sin relleno.
+export const uInteriorFunda = muro => ((Number(muro.retranqueo) || 0) >= 0 ? 0 : Math.min(0, Math.round(caraAcabada(muro) * 10) / 10));
 // R de una cámara de aire no ventilada, flujo horizontal (UNE-EN ISO 6946, tabla 8; interpolada)
 export function rCamara(d) {
   const t = [[0, 0], [5, 0.11], [7, 0.13], [10, 0.15], [15, 0.17], [25, 0.18]];
@@ -51,11 +52,20 @@ export function modeloTermico(po, f, { mat, muro, conFunda = true, lambdaAcero =
   // borde de la placa: sin funda no puede atravesar el premarco
   const vP = !conFunda && xc > 0 && xi < D ? Math.max(pm.vP, H) : xc > 0 ? Math.max(pm.vP, 0) : pm.vP;
   const polys = [];
-  polys.push({ pts: rect(xw, S, xe, Vc), comp: 'muro', nombre: muro.nombre || 'Muro' });
-  if (cam > 0) polys.push({ pts: rect(xc, Math.max(S, vP), xw, Vc), comp: 'camara', nombre: `Cámara del trasdosado ${String(cam).replace('.', ',')} mm` });
+  // Muro hasta la cara de la carpintería (v = 0), con el encaje del premarco (y de la funda)
+  const sec = conFunda ? seccion(po, { ...f, muro }) : null;
+  const encaja = xw <= 0;
+  const muroP = muroEncaje({ xw, xe, uInt: sec ? sec.uInt : 0, P, S, sube: sec ? sec.sube : null, vTop: Vc });
+  for (const poly of muroP) polys.push({ pts: pts(poly[0]), comp: 'muro', nombre: muro.nombre || 'Muro' });
+  const vCam = encaja ? Math.max(0, vP) : Math.max(S, vP);
+  if (cam > 0 && Vc > vCam) polys.push({ pts: rect(xc, vCam, xw, Vc), comp: 'camara', nombre: `Cámara del trasdosado ${String(cam).replace('.', ',')} mm` });
   if (tp > 0) polys.push({ pts: rect(xi, vP, xc, Vc), comp: 'pyl', nombre: `Placa de yeso ${muro.pylCapas} × ${String(muro.pylEspesor).replace('.', ',')} mm` });
+  if (!conFunda && encaja) {   // sin funda, los huecos del perfil dentro del encaje quedan cerrados: aire
+    let hueco = [];
+    try { hueco = pc.difference([[[0, 0], [D, 0], [D, H], [0, H], [0, 0]]], [[...po.exterior.map(q => [q[0], q[1]]), [po.exterior[0][0], po.exterior[0][1]]]]); } catch { hueco = []; }
+    for (const poly of hueco) if (Math.abs(poly[0].reduce((a, q, i, r) => a + (i ? r[i - 1][0] * q[1] - q[0] * r[i - 1][1] : 0), 0)) / 2 > 0.5) polys.push({ pts: pts(poly[0]), comp: 'aire', nombre: 'Hueco del perfil dentro del encaje · aire' });
+  }
   if (conFunda) {
-    const sec = seccion(po, { ...f, muro });
     for (const poly of sec.funda) polys.push({ pts: pts(poly[0]), comp: 'eps', nombre: 'Funda de EPS' });
     for (const poly of sec.aire) polys.push({ pts: pts(poly[0]), comp: 'aire', nombre: `Hueco de aire (< ${String(sec.eMin).replace('.', ',')} mm o fuera de la pieza)` });
     for (const poly of sec.holguraZona) polys.push({ pts: pts(poly[0]), comp: 'holgura', nombre: 'Holgura de montaje' });
@@ -77,9 +87,9 @@ export function modeloTermico(po, f, { mat, muro, conFunda = true, lambdaAcero =
   const bordes = [
     E(0, 0, P, 0, 3),                                   // carpintería (adiabático)
     ...interiores,                                      // cara interior (premarco, funda y relleno, mochetas, placa)
-    E(P, 0, P, S, 1),                                   // cara exterior de la funda (o del perfil, sin funda)
-    ...seg(P, xe, S, 1),                                // mocheta exterior (o cara de obra de la funda que sobresale)
-    E(xe, S, xe, Vc, 1),                                // cara exterior del muro
+    ...(xe > P + 1e-6
+      ? [...seg(P, xe, 0, 1), E(xe, 0, xe, Vc, 1)]      // mocheta exterior del muro (enrasada con el premarco) y cara exterior
+      : [E(P, 0, P, S, 1), ...seg(P, xe, S, 1), E(xe, S, xe, Vc, 1)]),   // muro más delgado que la funda
     E(uTop, Vc, xe, Vc, 3),                             // corte del muro (adiabático)
   ];
   const materiales = {
