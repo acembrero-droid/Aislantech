@@ -32,7 +32,9 @@ const env = {
   REDSYS_MERCHANT_CODE: '999008881', REDSYS_SECRET_KEY: randomBytes(24).toString('base64'), REDSYS_TERMINAL: '1',
   WORKER_URL: 'pagos.aislantech.es', FRONTEND_URL: 'https://www.aislantech.es', EMAIL_TO: 'taller@example.com', RESEND_API_KEY: 're_test',
 };
+const pedidosPdf = [];
 globalThis.fetch = async (url, o) => {
+  if (/\.pdf$/.test(String(url))) { pedidosPdf.push(String(url)); return new Response(new Uint8Array([37, 80, 68, 70])); }
   if (String(url).includes('api.resend.com')) { mails.push(JSON.parse(o.body)); return new Response('{}', { status: 200 }); }
   return new Response('pdf', { status: 200 });
 };
@@ -117,6 +119,7 @@ const [mc, mi] = mails;
 ok(mc.to[0] === 'cliente@example.com' && mc.html.includes('Distanciadores') && !mc.html.includes('EPS grafitado') && mc.html.includes('placa 40 × 15,4 × 7,5') && mc.html.includes('Pack balconera (12 uds) × 3') && !mc.html.includes('preparación') && mc.html.includes('incluido') && !mc.html.includes('8,50'), 'email al cliente de distanciadores');
 ok(r2.has(`pedidos/${orderId}/Lb2_piezas_cor60.stl`), 'STL movidos a pedidos/');
 ok(!mc.attachments.some((a) => /\.stl$/.test(a.filename)) && !mc.html.includes('.stl'), 'el cliente no recibe los STL');
+ok(pedidosPdf.includes('https://www.aislantech.es/condiciones-distanciadores.pdf') && mc.attachments.some((a) => a.filename.startsWith('Condiciones-contratacion-distanciadores-')) && mc.html.includes('condiciones-distanciadores.html') && !mc.html.includes('condiciones-contratacion.html'), 'el cliente recibe las condiciones de los distanciadores');
 ok(mi.attachments.filter((a) => /\.stl$/.test(a.filename)).length === 2 && mi.html.includes('piezas: La1_piezas_cor60.stl'), 'email interno con los 2 STL adjuntos');
 ok(mi.subject.includes('DISTANCIADORES') && mi.attachments.length === 4 && mi.html.includes('Planos de mecanizado') && mi.html.includes('17,00 € (8,50 € × 2 líneas; no se muestra al cliente)'), 'email interno con planos y STL adjuntos (4) y la gestión por línea');
 

@@ -34,7 +34,7 @@ import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON,
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-26h';
+const VERSION_WORKER = '2026-12-26i';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -64,6 +64,9 @@ const EMPRESA = {
 const FROM = 'Aislantech <pedidos@aislantech.es>';
 const URL_CONDICIONES_PDF = 'https://www.aislantech.es/condiciones-contratacion.pdf';
 const URL_CONDICIONES = 'https://www.aislantech.es/condiciones-contratacion.html';
+// Variante de las condiciones para los distanciadores (impresos en 3D en PETG-CF)
+const URL_CONDICIONES_DIST_PDF = 'https://www.aislantech.es/condiciones-distanciadores.pdf';
+const URL_CONDICIONES_DIST = 'https://www.aislantech.es/condiciones-distanciadores.html';
 const URL_PRIVACIDAD = 'https://www.aislantech.es/politica-privacidad.html';
 const PLAZO_ENTREGA = 'de 3 a 5 días laborables desde la confirmación del pago (máximo 2 semanas) para material en stock';
 
@@ -721,6 +724,8 @@ const ENTREGAS_DIST = {
   envio: { texto: 'Envío a España peninsular', portes: () => 0 }, // incluido en el precio de las piezas
 };
 const esDist = (order) => order.tipo === 'distanciadores';
+const urlCondiciones = (order) => (esDist(order) ? URL_CONDICIONES_DIST : URL_CONDICIONES);
+const urlCondicionesPdf = (order) => (esDist(order) ? URL_CONDICIONES_DIST_PDF : URL_CONDICIONES_PDF);
 const esCajon = (order) => order.tipo === 'cajon';
 const textoEntrega = (order) => esDist(order)
   ? (ENTREGAS_DIST[order.entrega] || ENTREGAS_DIST.envio).texto
@@ -2047,7 +2052,7 @@ function construirEmailCliente(orderId, order) {
     <p style="margin:0;">Si eres consumidor, dispones de la <strong>garantía legal de conformidad de 3 años</strong> desde la entrega. Para cualquier incidencia, queja o reclamación escríbenos a <a href="mailto:${EMPRESA.email}" style="color:#B8860B;">${EMPRESA.email}</a> o llama al ${EMPRESA.telefono}. Tienes a tu disposición hojas oficiales de queja/reclamación; solicítalas y te las enviaremos. Aislantech no está adherida a ningún sistema de arbitraje de consumo; puedes acudir a la Agència Catalana del Consum (consum.cat).</p>
 
     ${h2('Condiciones de contratación')}
-    <p style="margin:0;">Adjuntamos en PDF las <strong>Condiciones Generales de Contratación</strong>${c.versionCondiciones ? ` (versión ${esc(c.versionCondiciones)})` : ''} que aceptaste al hacer el pedido. Consérvalas. También están en <a href="${URL_CONDICIONES}" style="color:#B8860B;">${URL_CONDICIONES}</a>.</p>
+    <p style="margin:0;">Adjuntamos en PDF las <strong>Condiciones Generales de Contratación</strong>${c.versionCondiciones ? ` (versión ${esc(c.versionCondiciones)})` : ''} que aceptaste al hacer el pedido. Consérvalas. También están en <a href="${urlCondiciones(order)}" style="color:#B8860B;">${urlCondiciones(order)}</a>.</p>
   </td></tr>
   <tr><td style="background:#333;color:rgba(255,255,255,0.75);padding:20px 28px;font-size:11px;line-height:1.5;">
     <strong style="color:#fff;">${EMPRESA.nombre}</strong> · NIF ${EMPRESA.nif}<br>${EMPRESA.domicilio}<br>${EMPRESA.registro}<br>
@@ -2079,7 +2084,7 @@ function construirEmailCliente(orderId, order) {
     '',
     'DESISTIMIENTO: no aplicable a productos fabricados según las especificaciones del cliente (art. 103.c RDL 1/2007).',
     `GARANTÍA: garantía legal de conformidad de 3 años (consumidores). Reclamaciones: ${EMPRESA.email} / ${EMPRESA.telefono}. Hojas oficiales de reclamación disponibles a petición.`,
-    `CONDICIONES: adjuntas en PDF${c.versionCondiciones ? ` (versión ${c.versionCondiciones})` : ''}. También en ${URL_CONDICIONES}`,
+    `CONDICIONES: adjuntas en PDF${c.versionCondiciones ? ` (versión ${c.versionCondiciones})` : ''}. También en ${urlCondiciones(order)}`,
     '',
     `${EMPRESA.nombre} · NIF ${EMPRESA.nif} · ${EMPRESA.domicilio} · ${EMPRESA.registro}`,
     `Protección de datos: ${URL_PRIVACIDAD}`,
@@ -2093,10 +2098,10 @@ async function enviarEmailCliente(orderId, order, env) {
   // El Worker descarga el PDF y lo adjunta él mismo (no depende de que Resend lo descargue)
   const attachments = [];
   try {
-    const pdf = await fetch(URL_CONDICIONES_PDF);
+    const pdf = await fetch(urlCondicionesPdf(order));
     if (!pdf.ok) throw new Error(`HTTP ${pdf.status}`);
     attachments.push({
-      filename: `Condiciones-contratacion-Aislantech-${order.cliente.versionCondiciones || 'vigente'}.pdf`,
+      filename: `Condiciones-contratacion-${esDist(order) ? 'distanciadores-' : ''}Aislantech-${order.cliente.versionCondiciones || 'vigente'}.pdf`,
       content: Buffer.from(await pdf.arrayBuffer()).toString('base64'),
     });
   } catch (e) {

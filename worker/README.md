@@ -69,6 +69,7 @@
 - Precio: gramos = cm³ × densidad; unitario = gramos × €/g + (manipulación y envío) / piezas de la línea, redondeado a céntimos (así el precio de una línea no depende de las demás); línea = unitario × uds del pack × packs; IVA 21 %. La manipulación y el envío no se enseñan al cliente: van dentro del precio unitario, y los emails al cliente dicen «Envío: incluido». El email interno sí indica el importe (8,50 € × líneas). Por el redondeo a céntimos se recupera ese importe ± medio céntimo por pieza. La fórmula está repetida en `configurador-distanciadores/js/precio.js` y en `worker.js` entre las marcas `INICIO/FIN BLOQUE DISTANCIADORES`.
 - Packs: ventana (8 uds), balconera (12), 25, 50, 100 y 200; de 1 a 999 packs por línea.
 - Entrega: solo `envio` (España peninsular), incluido en el precio.
+- **Condiciones:** variante propia, `condiciones-distanciadores.html` y `.pdf` (versión `D-2026-12a`, en `configurador-distanciadores/js/config.js`). El email al cliente de un pedido de distanciadores enlaza y adjunta esa variante; el resto de pedidos, las condiciones de EPS.
 - Prueba: `node worker/test-distanciadores.mjs` (bloque idéntico, rangos, pedido, manipulaciones, notificación firmada, paso a `pedidos/` y emails).
 
 ## Fundas de EPS para premarco (tienda `fundas-premarco/`)
