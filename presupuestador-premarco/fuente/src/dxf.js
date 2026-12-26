@@ -58,9 +58,9 @@ export function dxfSecciones(items) {
   for (const it of items) { w.ox = x; dibujar(w, it); x += it.sec.P + 160; }
   return w.documento();
 }
-function dibujar(w, { sec, llave, lineas = [], relleno = true }) {
+function dibujar(w, { sec, llave, lineas = [] }) {
   const po = sec.perfil;
-  const piezas = relleno ? sec.funda : piezaPrincipal(sec.funda);
+  const piezas = sec.funda;
   for (const poly of piezas) for (const r of poly) w.polilinea('FUNDA_EPS', r.slice(0, -1));
   w.polilinea('PERFIL_ACERO', po.exterior); po.huecos.forEach(h => w.polilinea('PERFIL_ACERO', h));
   if (llave) { w.polilinea('ACCESORIO_LLAVE', llave.llave); w.linea('EJE_TORNILLO', ...llave.eje[0], ...llave.eje[1]); }

@@ -10,7 +10,7 @@ const po = perfilOrientado(perfilCatalogo('cor1710'), {});
 ok(casi(po.D, 35.7, 1e-6) && casi(po.H, 18.4, 1e-6), `COR-1710 orientado ${po.D} × ${po.H}`);
 ok(po.huecos.length === 1, 'cámara interior del tubo detectada');
 const s0 = seccion(po, { P: 56, e: 20, holgura: 0.3, ranura: false });
-ok(casi(s0.area, 1630.4, 1), `área de la funda sin ranura ${s0.area.toFixed(1)} mm² (≈ 1630)`);
+ok(casi(s0.area + s0.areaAire, 1630.4, 1) && s0.funda.length === 1, `funda sin ranura: una pieza de ${s0.area.toFixed(1)} mm² + ${s0.areaAire.toFixed(1)} mm² de aire bajo la aleta (≈ 1630 en total)`);
 const s = seccion(po, { P: 56, e: 20, holgura: 0.3 });
 const rz = s.ranura;
 ok(rz && rz.cara === 'exterior' && !rz.errores.length, `ranura automática en la cara exterior (eje ${rz.centro.toFixed(1)}, EPS bajo la llave ${rz.lig.toFixed(1)} mm)`);
@@ -21,7 +21,7 @@ ok(so.ranura.cara === 'obra' && !so.ranura.errores.length && so.ranura.lig > 14,
 ok(validarSeccion(po, { P: 36, e: 20, holgura: 0.3, caraRanura: 'exterior' }).length > 0, 'ranura exterior sin recubrimiento rechazada');
 ok(seccion(po, { P: 35.7, e: 20, holgura: 0.3 }).ranura.cara === 'obra', 'sin recubrimiento exterior la ranura automática va a la cara de obra');
 ok(validarSeccion(po, { P: 56, e: 11, holgura: 0.3, caraRanura: 'obra' }).length === 0 && validarSeccion(po, { P: 56, e: 10, holgura: 0.3, caraRanura: 'obra' }).length > 0, 'cara de obra: e 11 admitido (6 mm de EPS bajo la llave), e 10 rechazado');
-ok(s.funda.length === 2, 'funda principal + relleno bajo la aleta');
+ok(s.funda.length === 1 && s.aire.length >= 1, 'una sola pieza: el hueco bajo la aleta queda de aire');
 ok(validarSeccion(po, { P: 56, e: 20, holgura: 0.3 }).length === 0, 'sección por defecto válida');
 ok(validarSeccion(po, { P: 40, e: 20, holgura: 0.3 }).length === 1, 'recubrimiento exterior < 10 mm rechazado');
 ok(validarSeccion(po, { P: 30, e: 20, holgura: 0.3 }).length === 1, 'profundidad menor que el perfil rechazada');
@@ -75,7 +75,7 @@ if (ruta) {
   const { uInteriorFunda } = await import('../src/termico.js');
   const u = uInteriorFunda({ retranqueo: 20, pylCapas: 1, pylEspesor: 12.5, pylSeparacion: 20 });
   const s0 = seccion(po, { P: 56, e: 20, holgura: 0.3 }), s1 = seccion(po, { P: 56, e: 20, holgura: 0.3, uInt: u });
-  ok(u === -52.5 && casi(s1.area - s0.area, 52.5 * s0.S, 1), `relleno interior ${-u} mm: +${Math.round(s1.area - s0.area)} mm² de EPS`);
+  ok(u === -52.5 && casi(s1.area - s0.area, 52.5 * s0.S + s0.areaAire, 2) && s1.areaAire < 0.5, `relleno interior ${-u} mm: +${Math.round(s1.area - s0.area)} mm² de EPS (el hueco bajo la aleta se une a la pieza)`);
   ok(uInteriorFunda({ retranqueo: -30, pylCapas: 1, pylEspesor: 15 }) === 0, 'premarco que sobresale: sin relleno');
 }
 
@@ -87,5 +87,17 @@ if (ruta) {
   const sa = seccion(po, { P: 56, e: 20, holgura: 0.3, muro: { ...base, pylBorde: 10 } });
   ok(casi(s0.area - sb.area, 15 * 10, 1), `placa 10 mm por delante: la funda pierde ${Math.round(s0.area - sb.area)} mm² (15 × 10)`);
   ok(casi(sa.area - s0.area, 15 * 10, 1), `placa 10 mm corta: la funda sube bajo la placa y gana ${Math.round(sa.area - s0.area)} mm² (15 × 10)`);
-  ok(validarSeccion(po, { P: 56, e: 20, holgura: 0.3, muro: { retranqueo: -30, pylCapas: 1, pylEspesor: 15, pylBorde: -30 } }).some(t => /choca/.test(t)), 'la placa no puede atravesar el premarco');
+  ok(validarSeccion(po, { P: 56, e: 20, holgura: 0.3, muro: { retranqueo: -30, pylCapas: 1, pylEspesor: 15, pylBorde: -30 } }).some(t => /atraviesa/.test(t)), 'la placa no puede atravesar el acero');
+}
+
+// La placa puede entrar en el hueco del premarco; los huecos estrechos quedan de aire y la funda es una sola pieza
+{
+  const muro = { retranqueo: 0, pylCapas: 1, pylEspesor: 12.5, pylBorde: -16 };
+  const err = validarSeccion(po, { P: 56, e: 20, holgura: 0.3, muro });
+  const s5 = seccion(po, { P: 56, e: 20, holgura: 0.3, muro, eMin: 5 }), s0b = seccion(po, { P: 56, e: 20, holgura: 0.3, muro, eMin: 0 });
+  ok(!err.some(t => /atraviesa/.test(t)), 'placa bajando 16 mm por delante del premarco: admitida');
+  ok(s5.funda.length === 1 && s0b.funda.length === 1, `una sola pieza siempre (aire con eMin 5: ${s5.areaAire.toFixed(0)} mm², con eMin 0: ${s0b.areaAire.toFixed(0)} mm²)`);
+  const sAp = seccion(po, { P: 56, e: 20, holgura: 0.3, eMin: 5 });
+  const xs = sAp.funda[0][0].map(p => p[0]), ys = sAp.funda[0][0].map(p => p[1]);
+  ok(Math.min(...xs) === 0 && Math.max(...xs) === 56 && Math.max(...ys) === 38.4, 'la apertura no redondea las esquinas de la funda');
 }

@@ -5,9 +5,7 @@
 //  ¡ATENCIÓN! TODOS LOS PRECIOS SON DE EJEMPLO. No son precios reales.
 //  Cuando metas la tarifa real, pon  ejemplo: false  para ocultar el aviso.
 //
-//  En producción esta tarifa NO debe vivir en el navegador: el servidor
-//  recalcula el importe con la misma función (src/precio.js) y es ese
-//  importe, no el que muestra la página, el que se envía a Redsys.
+//  Herramienta interna de presupuestos: no hay pago en línea.
 // =====================================================================
 window.AISLANTECH_TARIFAS = {
   ejemplo: true,
@@ -66,7 +64,7 @@ window.AISLANTECH_TARIFAS = {
   ],
 
   // Valores con los que se abre la página
-  porDefecto: { perfil: 'cor1710', ladoInt: 'L', ladoCarp: 'B', unidades: 'auto', P: 56, e: 20, holgura: 0.3, relleno: true, caraRanura: 'obra',
+  porDefecto: { perfil: 'cor1710', ladoInt: 'L', ladoCarp: 'B', unidades: 'auto', P: 56, e: 20, holgura: 0.3, eMin: 5, caraRanura: 'obra',
     material: 'eps_g', barras: 10, escuadras: 0 },
   muroPorDefecto: { muro: 'eq015', retranqueo: 0, pylCapas: 0, pylEspesor: 12.5, pylSeparacion: 0 },   // retranqueo: + hacia el exterior, − sobresale (mm)
 };

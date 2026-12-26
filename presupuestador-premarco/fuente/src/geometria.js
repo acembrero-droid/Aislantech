@@ -57,6 +57,38 @@ export function engordar(ring, d) {
   catch { let acc = partes[0]; for (const q of partes.slice(1)) { try { acc = pc.union(acc, q); } catch { /* se omite la astilla */ } } return acc; }
 }
 
+// Franjas de radio r alrededor de todas las aristas de unos anillos (para erosionar o dilatar polígonos)
+function franjas(anillos, r) {
+  const partes = [], N = 8, rd = r / Math.cos(Math.PI / N);
+  for (const ring0 of anillos) {
+    const ring = abrir(ring0);
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+      if (L < 1e-9) continue;
+      const nx = -dy / L * r, ny = dx / L * r;
+      partes.push([cerrar([[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]].map(p => [r4(p[0]), r4(p[1])]))]);
+      const c = []; for (let k = 0; k < N; k++) { const t = 2 * Math.PI * (k + 0.5) / N; c.push([r4(a[0] + rd * Math.cos(t)), r4(a[1] + rd * Math.sin(t))]); }
+      partes.push([cerrar(c)]);
+    }
+  }
+  return partes;
+}
+// Apertura morfológica de radio r: quita las partes más estrechas que 2r. Las esquinas convexas que la apertura
+// redondea (recortes pequeños, < 0,6 r²) se devuelven, para no redondear la funda.
+export function apertura(mp, r) {
+  if (!(r > 0) || !mp.length) return mp;
+  // Redondeo a 0,01 mm y uniones de una en una: polygon-clipping falla con muchas franjas casi coincidentes
+  const q = x => Math.round(x * 100) / 100;
+  const red = m => m.map(poly => poly.map(ring => ring.map(([x, y]) => [q(x), q(y)])));
+  const unir = partes => { let acc = []; for (const p of partes) { try { acc = acc.length ? pc.union(acc, red([p])) : red([p]); } catch { /* se omite */ } } return acc; };
+  const base = red(mp), sim = rings => rings.map(rg => cerrar(simplificar(abrir(rg), 0.05)));
+  const er = pc.difference(base, unir(franjas(sim(base.flat()), r)));
+  if (!er.length) return [];
+  const ab = pc.intersection(pc.union(er, unir(franjas(sim(er.flat()), r))), base);
+  const quitado = pc.difference(base, ab).filter(poly => areaMulti([poly]) < 0.6 * r * r);
+  return quitado.length ? pc.union(ab, ...quitado.map(x => [x])) : ab;
+}
+
 // ------------------------------------------------------------------------------------------------
 // Perfil orientado: { exterior: [[u,v]], huecos: [[[u,v]]], D, H, avisos }
 // ladoInt: lado del boceto que da al interior (L, R, T, B); ladoCarp: lado sobre el que apoya la carpintería (perpendicular).
@@ -151,7 +183,7 @@ export function posicionMuro(muro, S) {
   const tp = (Number(muro.pylCapas) || 0) * (Number(muro.pylEspesor) || 0);
   const cam = tp > 0 ? Math.max(0, Number(muro.pylSeparacion) || 0) : 0;
   const xw = -(Number(muro.retranqueo) || 0), xc = xw - cam, xi = xc - tp;
-  const vP = tp > 0 ? Math.max(0, S + (Number(muro.pylBorde) || 0)) : S;
+  const vP = tp > 0 ? Math.max(-100, S + (Number(muro.pylBorde) || 0)) : S;   // puede pasar de la cara de la carpintería
   return { tp, cam, xw, xc, xi, vP };
 }
 // Contorno de la funda con el muro: rellena el espacio entre la cara acabada (la placa) y el premarco.
@@ -178,19 +210,26 @@ export function seccion(po, f) {
   const cf = f.muro ? contornoFunda(f.muro, po.H + e, P) : { uInt: Math.min(0, Number(f.uInt) || 0), sube: null, recortes: [] };
   const uInt = cf.uInt;
   const rz = f.ranura === false ? null : ranuraDe(po, { ...f, uInt }, ac);
-  const k = `${po.D}|${po.H}|${po.exterior.length}|${JSON.stringify(po.exterior[1] || '')}|${P}|${e}|${holgura}|${uInt}|${JSON.stringify(cf.sube)}|${JSON.stringify(cf.recortes)}|${rz ? rz.rect.flat().join(',') : '-'}`;
+  const k = `${po.D}|${po.H}|${po.exterior.length}|${JSON.stringify(po.exterior[1] || '')}|${P}|${e}|${holgura}|${uInt}|${Number(f.eMin) || 0}|${JSON.stringify(cf.sube)}|${JSON.stringify(cf.recortes)}|${rz ? rz.rect.flat().join(',') : '-'}`;
   if (cacheSeccion.has(k)) return cacheSeccion.get(k);
-  const { D, H } = po, S = H + e;
+  const { D, H } = po, S = H + e, eMin = Math.max(0, Number(f.eMin) || 0);
   let rect = [[[uInt, 0], [P, 0], [P, S], [uInt, S], [uInt, 0]]];
   if (cf.sube) rect = pc.union(rect, rectPoly(cf.sube))[0];
   const gordo = engordar(po.exterior, holgura);
-  let funda = [], holguraZona = [];
-  try { funda = pc.difference(rect, gordo, ...(rz ? [[[cerrar(rz.rect)]]] : []), ...cf.recortes.map(rectPoly)); } catch (err) { throw new Error('no se pudo construir la funda: ' + err.message); }
-  try { holguraZona = holgura > 0 ? pc.intersection([[[0, 0], [P, 0], [P, S], [0, S], [0, 0]]], gordo) : []; } catch { holguraZona = []; }
-  // Se descartan astillas (< 0,5 mm²) que deja el recorte en esquinas tangentes
+  const ranuraP = rz ? [[[cerrar(rz.rect)]]] : [], placa = cf.recortes.map(rectPoly);
+  let bruto = [], holguraZona = [];
+  try { bruto = pc.difference(rect, gordo, ...ranuraP, ...placa); } catch (err) { throw new Error('no se pudo construir la funda: ' + err.message); }
+  try { holguraZona = holgura > 0 ? pc.difference(pc.intersection(rect, gordo), ...placa) : []; } catch { holguraZona = []; }
+  // Los huecos más estrechos que eMin quedan de aire (no se rellenan de EPS) y la funda es SIEMPRE una sola pieza:
+  // la mayor; lo demás también queda de aire.
+  let funda = bruto.filter(poly => area(abrir(poly[0])) > 0.5);
+  if (eMin > 0 && funda.length) { try { funda = apertura(funda, eMin / 2); } catch { /* sin apertura si falla el recorte */ } }
   funda = funda.filter(poly => area(abrir(poly[0])) > 0.5);
+  if (funda.length > 1) funda = [funda.reduce((a, b) => (areaMulti([b]) > areaMulti([a]) ? b : a))];
+  let aire = [];
+  try { aire = pc.difference(rect, gordo, ...ranuraP, ...placa, ...(funda.length ? [funda] : [])).filter(poly => area(abrir(poly[0])) > 0.5); } catch { aire = []; }
   const A = areaMulti(funda);
-  const res = { D, H, P, e, S, ext: P - D, uInt, relleno: -uInt, sube: cf.sube, recortes: cf.recortes, holgura, funda, holguraZona, area: A, perfil: po, piezas: funda.length, ranura: rz, ac };
+  const res = { D, H, P, e, S, ext: P - D, uInt, relleno: -uInt, sube: cf.sube, recortes: cf.recortes, eMin, holgura, funda, aire, holguraZona, area: A, areaAire: areaMulti(aire), perfil: po, piezas: funda.length, ranura: rz, ac };
   cacheSeccion.set(k, res);
   while (cacheSeccion.size > 20) cacheSeccion.delete(cacheSeccion.keys().next().value);
   return res;
@@ -204,9 +243,15 @@ export function validarSeccion(po, f) {
   else if (P - po.D > 1e-6 && P - po.D < L.recExt) er.push(`Recubrimiento exterior de ${(P - po.D).toFixed(1).replace('.', ',')} mm: pieza frágil. Usa 0 (sin recubrimiento) o ≥ ${L.recExt} mm.`);
   if (!(P <= L.Pmax)) er.push(`Profundidad máxima ${L.Pmax} mm.`);
   if (!(holgura >= L.holgura[0] && holgura <= L.holgura[1])) er.push(`Holgura de montaje entre ${L.holgura[0]} y ${L.holgura[1]} mm.`);
-  if (f.muro && e > 0) {   // la placa no puede atravesar el premarco
+  if (f.eMin !== undefined && !(Number(f.eMin) >= 0 && Number(f.eMin) <= 20)) er.push('Espacio mínimo para rellenar de EPS entre 0 y 20 mm.');
+  if (f.muro && e > 0) {   // la placa puede entrar en el hueco del premarco, pero no atravesar el acero
     const m = posicionMuro(f.muro, po.H + e);
-    if (m.tp > 0 && m.vP < po.H - 1e-6 && m.xc > 1e-6 && m.xi < po.D) er.push('La placa de yeso choca con el premarco: súbela o llévala hacia el interior.');
+    if (m.tp > 0 && m.vP < po.H + e) {
+      let choque = 0;
+      try { choque = areaMulti(pc.intersection([[cerrar(po.exterior)]], rectPoly([m.xi, m.vP, m.xc, po.H + e + 1]))); } catch { choque = 0; }
+      if (choque > 0.01) er.push('La placa de yeso atraviesa el acero del premarco: súbela o llévala hacia el interior.');
+      else if (m.vP < -1e-6 && m.xc > 1e-6) er.push('La placa de yeso solo puede pasar de la cara de la carpintería por delante del premarco (hacia el interior).');
+    }
   }
   if (!er.length && f.ranura !== false) {
     const ac = { ...ACCESORIOS_POR_DEFECTO, ...(f.ac || {}) }, C = LIMITES_COLA;
