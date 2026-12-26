@@ -1,10 +1,10 @@
-import { parseDXF } from './dxf.js?v=20261226b';
-import { buildSection, LAYER_DROP, inPoly } from './geom.js?v=20261226b';
-import { PARAMS, defaults, clampParams, machining, snapToFace, sectionOutlines, autoPlace, ajustePerfil } from './spacer.js?v=20261226b';
-import { buildPlan, toDXF, toSVG } from './export.js?v=20261226b';
-import { saveFiles } from './files.js?v=20261226b';
-import { CONFIG, cargarTarifa } from './config.js?v=20261226b';
-import { pedidoDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.js?v=20261226b';
+import { parseDXF } from './dxf.js?v=20261226c';
+import { buildSection, LAYER_DROP, inPoly } from './geom.js?v=20261226c';
+import { PARAMS, defaults, clampParams, machining, snapToFace, sectionOutlines, autoPlace, ajustePerfil } from './spacer.js?v=20261226c';
+import { buildPlan, toDXF, toSVG } from './export.js?v=20261226c';
+import { saveFiles } from './files.js?v=20261226c';
+import { CONFIG, cargarTarifa } from './config.js?v=20261226c';
+import { pedidoDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.js?v=20261226c';
 
 {
   const $ = (id) => document.getElementById(id);
@@ -36,7 +36,7 @@ import { pedidoDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.j
   window.claude?.hot?.snapshot?.(() => ({ ...S, dxfText: S.dxfText.length < 1.5e6 ? S.dxfText : '' }));
 
   // ---------------- 3D (carga diferida: la página funciona aunque falle WebGL) ----------------
-  import('./view3d.js?v=20261226b')
+  import('./view3d.js?v=20261226c')
     .then((m) => {
       three = m.create3D($('three'), (t) => ($('csgInfo').textContent = t));
       refresh3D(true);
@@ -357,8 +357,9 @@ import { pedidoDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.j
   // Precio de la configuración actual tal como quedaría al añadirla al carrito (la manipulación y el
   // envío del pedido se reparten entre todas las piezas, así que depende de lo que ya haya en él).
   function renderPrice() {
-    const r = pedidoDist([...itemsCarrito(), { params: S.params, pack: S.pedido }], tarifa);
-    const l = r.error ? r : r.lineas[r.lineas.length - 1];
+    // el precio de una línea no depende de las demás: se calcula sola
+    const r = pedidoDist([{ params: S.params, pack: S.pedido }], tarifa);
+    const l = r.error ? r : r.lineas[0];
     $('unitPrice').textContent = l.error ? '–' : eur(l.precioUnitario);
     $('unitInfo').innerHTML = l.error ? 'por distanciador' : `por distanciador <span class="nocaps">(${fmt(l.gramos)} g)</span>`;
     $('qty').textContent = l.error ? '–' : l.cantidad;
@@ -439,7 +440,7 @@ import { pedidoDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.j
     msg('Preparando las piezas y el pago seguro…');
     try {
       // plano de mecanizado (DXF) y piezas para imprimir con la rosca (STL) de cada línea, para el taller
-      const { piezasSTL } = await import('./stl.js?v=20261226b');
+      const { piezasSTL } = await import('./stl.js?v=20261226c');
       for (const { c: x } of ls) {
         const base = String(x.config.perfil || 'perfil').replace(/\.dxf$/i, '').replace(/[^\w\-]+/g, '_').slice(0, 60);
         fd.append('plano', new Blob([x.dxf], { type: 'application/dxf' }), `${x.id}_mecanizado_${base}.dxf`);

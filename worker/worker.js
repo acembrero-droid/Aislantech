@@ -34,7 +34,7 @@ import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON 
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-26f';
+const VERSION_WORKER = '2026-12-26g';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -659,7 +659,7 @@ const PRECIOS_CAJON_POR_DEFECTO = {
 const CAMPOS_PRECIOS_DIST = [
   ['porGramo', 'Precio por gramo', '€/g', 0, 100, 'Se multiplica por el peso calculado de cada distanciador.'],
   ['densidad', 'Densidad del material', 'g/cm³', 0.1, 20, 'Pasa el volumen calculado a gramos. PLA/PETG impreso macizo ≈ 1,25.'],
-  ['gestionPedido', 'Manipulación y envío', '€ por pedido', 0, 10000, 'Fijo por pedido. No se muestra al cliente: se reparte entre las piezas del pedido.'],
+  ['gestionPedido', 'Manipulación y envío', '€ por configuración', 0, 10000, 'Fijo por cada configuración (línea) del pedido. No se muestra al cliente: se reparte entre las piezas de esa línea.'],
 ];
 const PRECIOS_DIST_POR_DEFECTO = { porGramo: 0.12, densidad: 1.25, gestionPedido: 8.5 };
 
@@ -809,18 +809,19 @@ function lineaDist(params, pedido, t) {
   return { params: p, pack: k, cantidad, volumen, gramos: gramosDist(volumen, t) };
 }
 
-// Pedido completo. La manipulación y el envío (t.gestionPedido, € por pedido) no se muestran aparte:
-// se reparten por igual entre todas las piezas del pedido y van dentro del precio unitario.
-// precio unitario = gramos × €/g + gestión / piezas del pedido (a céntimos); línea = unitario × piezas.
+// Pedido completo. La manipulación y el envío (t.gestionPedido: € por LÍNEA, es decir, por cada
+// configuración del carrito; la clave conserva su nombre antiguo) no se muestran aparte: se reparten
+// entre las piezas de esa línea y van dentro de su precio unitario. Así el precio de una línea no cambia
+// al añadir o quitar otras.
+// precio unitario = gramos × €/g + gestión / piezas de la línea (a céntimos); línea = unitario × piezas.
 // Importes sin IVA.
 function pedidoDist(items, t) {
   const ls = items.map((it) => lineaDist(it && it.params, it && it.pack, t));
   const bad = ls.find((l) => l.error);
   if (bad) return { error: bad.error };
   const piezas = ls.reduce((a, l) => a + l.cantidad, 0);
-  const fijo = piezas ? t.gestionPedido / piezas : 0;
   const lineas = ls.map((l) => {
-    const precioUnitario = red2Dist(l.gramos * t.porGramo + fijo);
+    const precioUnitario = red2Dist(l.gramos * t.porGramo + t.gestionPedido / l.cantidad);
     return { ...l, precioUnitario, subtotal: red2Dist(precioUnitario * l.cantidad) };
   });
   return { lineas, piezas };
@@ -2133,7 +2134,7 @@ async function enviarEmailInterno(orderId, order, env) {
     <strong>Condiciones aceptadas:</strong> versión ${esc(c.versionCondiciones)} el ${esc(c.fechaAceptacion)}<br>
     <strong>Autorización Redsys:</strong> ${esc(order.autorizacion || '-')}</p>
     <h2>Productos</h2><ul>${itemsList}</ul>
-    <p>${dist ? `Manipulación y envío dentro del precio de las piezas: ${eur(order.tarifa ? order.tarifa.gestionPedido : 0)} (no se muestra al cliente)` : `Preparación: ${eur(order.preparacion)} · Portes: ${eur(order.portes)}`}<br>
+    <p>${dist ? `Manipulación y envío dentro del precio de las piezas: ${eur((order.tarifa ? order.tarifa.gestionPedido : 0) * order.items.length)} (${eur(order.tarifa ? order.tarifa.gestionPedido : 0)} × ${order.items.length} línea${order.items.length === 1 ? '' : 's'}; no se muestra al cliente)` : `Preparación: ${eur(order.preparacion)} · Portes: ${eur(order.portes)}`}<br>
     Base imponible: ${eur(order.baseImponible)} · IVA ${order.ivaPorcentaje} %: ${eur(order.iva)}<br>
     <strong>Total cobrado: ${eur(order.total)}</strong></p>
     <h2>${dist ? 'Planos de mecanizado y piezas (STL)' : esFundas(order) ? 'DXF de la sección de cada referencia' : esCajon(order) ? 'DXF de la sección de cada línea' : 'Archivos DXF'} (${order.fileCount})</h2>
