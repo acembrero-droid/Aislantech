@@ -25,7 +25,7 @@ aislantech.es deja que el navegador guarde los archivos hasta 4 horas. Para que 
 ## Pago (Redsys)
 
 1. La web lee la tarifa de `GET /api/precios-distanciadores`. Se edita en `/admin/distanciadores` del Worker (contraseña `ADMIN_PASSWORD_DISTANCIADORES`, o `ADMIN_PASSWORD` si no existe).
-   Precio: gramos = volumen × densidad (1,25 g/cm³, PLA/PETG impreso macizo); por pieza = gramos × 0,12 €/g + 8,50 € de manipulación y envío repartidos entre todas las piezas del pedido; IVA 21 % encima. El cliente no ve los 8,50 € aparte (ve «Envío: incluido»), así que el precio por pieza de una línea baja si añade más piezas al pedido.
+   Precio: gramos = volumen × densidad (1,25 g/cm³, PLA/PETG impreso macizo); por pieza = gramos × 0,12 €/g + 8,50 € de manipulación y envío por cada configuración (línea del carrito), repartidos entre las piezas de esa línea; IVA 21 % encima. El cliente no ve los 8,50 € aparte (ve «Envío: incluido»). El precio de una línea no cambia al añadir o quitar otras: un pedido con 2 configuraciones paga 2 × 8,50 €.
 2. Al pagar envía a `POST /api/order-distanciadores`: líneas (parámetros, pack, colocación), datos del cliente, entrega (siempre `envio`), totales y **un plano DXF por línea** (el que se fabricará).
 3. El Worker **recalcula** cantidades e importes solo con los parámetros y la tarifa guardada, rechaza con 409 cualquier diferencia de más de medio céntimo, guarda el pedido en KV y los planos en R2 (`pendientes/`) y devuelve el formulario firmado de Redsys, que la web envía.
 4. Redsys avisa a `/api/notify`: el pedido pasa a pagado, los planos van a `pedidos/` y salen los dos emails (cliente con condiciones en PDF; taller con los planos adjuntos y todos los parámetros).

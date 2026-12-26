@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Brush, Evaluator, SUBTRACTION } from 'three-bvh-csg';
-import { cutSegments, AVANCE } from './spacer.js?v=20261226b';
-import { casquilloGeo, husilloGeo, enVista } from './stl.js?v=20261226b';
+import { cutSegments, AVANCE } from './spacer.js?v=20261226c';
+import { casquilloGeo, husilloGeo, enVista } from './stl.js?v=20261226c';
 
 // Normales suavizadas solo entre caras que forman menos de 35° (la rosca y los cilindros se ven lisos;
 // las aristas de la placa, del hexágono y de los chaflanes siguen vivas)
