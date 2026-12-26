@@ -9,7 +9,7 @@ const SAL = path.join(__dirname, 'salida');
   const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
   const errores = [];
   p.on('pageerror', e => errores.push('pageerror: ' + e.message));
-  p.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_|Failed to load resource|api\/precios/.test(m.text())) errores.push('console: ' + m.text()); });
+  p.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_|Failed to load resource|api\/(precios|fundas)/.test(m.text())) errores.push('console: ' + m.text()); });
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await p.goto(URL); await p.evaluate(() => localStorage.clear()); await p.goto(URL);
   await p.evaluate(() => window.PRESUPUESTADOR.listo);

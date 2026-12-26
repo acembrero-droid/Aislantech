@@ -210,6 +210,22 @@
         <h2>Datos técnicos de la línea en edición</h2>
         <table class="t" id="datos"></table>
       </section>
+
+      <section class="card" id="ventaCard">
+        <h2>Poner a la venta <span class="h-note">apartado «Fundas para premarco» de la web</span></h2>
+        <div class="g2">
+          <div><label class="l" for="ventaRef">Referencia</label><input id="ventaRef" maxlength="31" autocomplete="off" spellcheck="false"></div>
+          <div><label class="l" for="ventaNombre">Nombre en la tienda</label><input id="ventaNombre" maxlength="120" autocomplete="off"></div>
+        </div>
+        <label class="l mt-s" for="ventaDesc">Descripción <span class="h-note">opcional</span></label>
+        <textarea id="ventaDesc" rows="3" maxlength="1500"></textarea>
+        <div class="g2 mt-s">
+          <div><label class="l" for="ventaClave">Contraseña del panel de precios</label><input id="ventaClave" type="password" autocomplete="current-password"></div>
+          <div class="visor-btns" style="align-items:flex-end"><button class="btn btn-go" id="btnVender" type="button">Poner a la venta</button><a class="btn btn-out btn-sm" href="../fundas-premarco/" target="_blank" rel="noopener">Ver la tienda</a></div>
+        </div>
+        <p class="note" id="ventaEstado">Publica la línea en edición con su referencia, imágenes (sección, vista 3D y campo de temperaturas), datos técnicos y precio por barra. El precio de la tienda se calcula en el servidor con los precios vigentes del panel. Si la referencia ya existe, se actualiza.</p>
+        <div id="ventaLista"></div>
+      </section>
     </div>
   </div>
 </div>
@@ -219,6 +235,6 @@
 <div id="toast" class="toast"></div>
 
 <script src="config/tarifas.js?v=d34d04685a"></script>
-<script src="js/app.js?v=63d6f6eecc"></script>
+<script src="js/app.js?v=fb8b5f469e"></script>
 </body>
 </html>

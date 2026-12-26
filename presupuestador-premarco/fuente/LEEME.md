@@ -73,6 +73,18 @@ node pruebas/e2e.cjs [perfil.dxf]   # Playwright; antes: python3 -m http.server 
   - fRsi con Rsi 0,25 en todas las caras interiores.
 - **Presupuesto.** Multilínea, con IVA, impresión, JSON, DXF de las secciones y envío a Aislantherm v2 (con y sin funda, con la referencia Ψ cargada). Herramienta interna: sin pago en línea, con el desglose de costes siempre visible y la página fuera de los buscadores (noindex).
 
+- **Muro con encaje.** El muro llega hasta la cara de la carpintería, enrasado con el premarco, y tiene el encaje del
+  premarco con la funda (en el cálculo «sin funda», solo del premarco). Si la cara interior del muro queda por dentro
+  del premarco (posición ≥ 0), el muro cierra la funda por el interior y no hay relleno; el relleno de EPS solo aparece
+  si el premarco sobresale del muro. El borde de la placa se mide desde el hueco (o desde la cara de obra de la funda
+  si el premarco sobresale). En el modelo térmico, la mocheta exterior del muro va a Rse y los huecos del perfil que
+  cierra el muro son aire.
+- **Poner a la venta.** Publica la línea en edición en la tienda `aislantech.es/fundas-premarco/` con su referencia,
+  nombre y descripción, cuatro imágenes PNG (sección, vista 3D, vista 3D desde la cara de obra con los accesorios,
+  campo de temperaturas), datos técnicos (incluido Ψ y fRsi, que se calculan antes si faltan), las medidas de la
+  sección para el precio y el DXF para producción. Pide la contraseña del panel de precios. La lista de abajo permite
+  retirar referencias. El precio lo calcula el Worker con el panel vigente (ver `worker/README.md`).
+
 ## Malla
 El acero mide 1 mm y la comprobación de malla del núcleo (res/2, celda > 1 mm) rompe su continuidad: da diferencias falsas del 27 %, así que está desactivada. Estudio con el COR-1710: entre res 400 y 1200, L2D varía ±1 % y fRsi ±0,01. Se usa res 450 (≈ 6 s por caso).
 
