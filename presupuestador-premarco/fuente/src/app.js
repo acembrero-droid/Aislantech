@@ -242,7 +242,11 @@ function actualizar({ reencuadrar = false } = {}) {
   const m = muroActual();
   { const tp = m.pylCapas * m.pylEspesor || 0, cam = camaraPyl(m), uI = uInteriorFunda(m);
     $('pylSeparacion').disabled = $('pylBorde').disabled = !m.pylCapas;
-    $('muroNota').innerHTML = `Premarco ${textoPosicion(m)} · cara acabada ${m.pylCapas ? `con placa ${textoPyl(m)}${cam ? ` a ${num(cam, 1)} mm del muro (cámara de aire)` : ' pegada al muro'}${m.pylBorde < 0 ? `, bajando ${num(-m.pylBorde, 1)} mm por delante de la funda` : m.pylBorde > 0 ? `, quedándose ${num(m.pylBorde, 1)} mm antes de la funda (lo rellena el EPS)` : ''}` : 'sin placa'}.`
+    $('muroNota').innerHTML = `Premarco ${textoPosicion(m)} · cara acabada ${m.pylCapas ? `con placa ${textoPyl(m)}${cam ? ` a ${num(cam, 1)} mm del muro (cámara de aire)` : ' pegada al muro'}${m.retranqueo >= 0
+        ? (m.pylBorde < 0 ? `, sobresaliendo ${num(-m.pylBorde, 1)} mm del hueco` : m.pylBorde > 0 ? `, quedándose ${num(m.pylBorde, 1)} mm antes del hueco` : ', hasta el hueco')
+        : (m.pylBorde < 0 ? `, bajando ${num(-m.pylBorde, 1)} mm por delante de la funda` : m.pylBorde > 0 ? `, quedándose ${num(m.pylBorde, 1)} mm antes de la funda (lo rellena el EPS)` : '')}` : 'sin placa'}.`
+      + ' El muro llega hasta la cara de la carpintería, enrasado con el premarco, con el encaje del premarco y la funda.'
+      + (m.retranqueo >= 0 ? ` ${m.retranqueo > 0 ? `El muro rodea el premarco con ${num(m.retranqueo, 1)} mm por el interior` : 'La cara interior del muro coincide con la del premarco'}: la funda no lleva relleno.` : '')
       + (uI < 0 ? ` <b>La funda rellena ${num(-uI, 1)} mm de EPS</b> entre la cara acabada y el premarco.` : (m.retranqueo + cam + tp < 0 ? ` El premarco sobresale ${num(-(m.retranqueo + cam + tp), 1)} mm de la cara acabada.` : ' Premarco enrasado con la cara acabada.'))
       + ` En la sección puedes arrastrar el premarco, el muro y la placa.<br>λ equivalente ${num(m.lambda, 2)} W/(m·K), U<sub>muro</sub> ${dec(uMuro(m), 3)} W/(m²K). Muro homogéneo de referencia para comparar con y sin funda; no es el muro real de la obra.`; }
   $('errores').hidden = !L.err.length;

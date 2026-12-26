@@ -144,7 +144,7 @@ export class Visor3D {
       const x0 = -e, x1 = W + e, y0 = Number(cfg.lados) === 3 ? 0 : -e, y1 = Hh + e;
       const tp = (Number(muro.pylCapas) || 0) * (Number(muro.pylEspesor) || 0), cam = tp > 0 ? Math.max(0, Number(muro.pylSeparacion) || 0) : 0;
       // borde de la placa: d > 0 entra en el hueco por delante de la funda (baja hacia la carpintería), d < 0 se queda corta
-      const dB = tp > 0 ? -(Number(muro.pylBorde) || 0) : 0;
+      const dB = tp > 0 ? (off >= 0 ? sec.S : 0) - (Number(muro.pylBorde) || 0) : 0;   // con encaje, referido al hueco
       const caja = (a, b, c, d, info, lado) => {
         const g = new BoxGeometry(c - a, d - b, Wt); g.translate((a + c) / 2, (b + d) / 2, Wt / 2 - off); this.malla(g, 'MURO', info);
         if (lado === 'arriba') b -= dB; else if (lado === 'izq') c += dB; else if (lado === 'der') a -= dB; else if (lado === 'abajo') d += dB;
@@ -152,6 +152,19 @@ export class Visor3D {
         if (tp > 0) { const p = new BoxGeometry(c - a, d - b, tp); p.translate((a + c) / 2, (b + d) / 2, -off - cam - tp / 2); this.malla(p, 'PYL', `Placa de yeso ${muro.pylCapas} × ${muro.pylEspesor} mm`); }
       };
       const vb = vista === 'esquina' ? [x0 - m, Math.max(y0, y1 - brazo - 60), Math.min(x1, x0 + brazo + 60), y1 + m] : [x0 - m, y0 - m, x1 + m, y1 + m];
+      // Encaje: el muro baja hasta la cara de la carpintería (borde interior del premarco); en esa franja deja libre
+      // el premarco con la funda (z de uInt a P) y queda muro por el interior (z < uInt) y por el exterior (z > P).
+      const zw = -off, ze = Wt - off, zi = Number(sec.uInt) || 0, zp = sec.P;
+      const labio = (a, b, c, d) => {
+        if (!(c - a > 1e-6 && d - b > 1e-6)) return;
+        for (const [z0, z1] of [[zw, Math.min(zi, ze)], [Math.max(zp, zw), ze]]) if (z1 - z0 > 1e-6) {
+          const g = new BoxGeometry(c - a, d - b, z1 - z0); g.translate((a + c) / 2, (b + d) / 2, (z0 + z1) / 2); this.malla(g, 'MURO', 'Muro · encaje del premarco');
+        }
+      };
+      const Hp = sec.H, tres = Number(cfg.lados) === 3, yb = tres ? vb[1] : Hp;
+      labio(Math.max(x0, vb[0]), Hh - Hp, Math.min(x1, vb[2]), y1);                 // dintel
+      labio(x0, yb, Hp, Hh - Hp);                                                     // jamba izquierda
+      if (vista !== 'esquina') { labio(W - Hp, yb, x1, Hh - Hp); if (!tres) labio(x0, y0, x1, Hp); }
       caja(vb[0], y1, vb[2], vb[3], `Muro de referencia · ${Wt} mm (solo visual)`, 'arriba');
       caja(vb[0], vb[1], x0, y1, `Muro de referencia · ${Wt} mm (solo visual)`, 'izq');
       if (vista !== 'esquina') { caja(x1, vb[1], vb[2], y1, 'Muro de referencia', 'der'); if (Number(cfg.lados) !== 3) caja(x0, vb[1], x1, y0, 'Muro de referencia', 'abajo'); }
