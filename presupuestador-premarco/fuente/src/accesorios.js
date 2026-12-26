@@ -59,18 +59,19 @@ function llave(sec, ac, L, bs, mitre, map, cola = true) {
   }, sl)];
   return geos;
 }
-// Escuadra: dos brazos a inglete que se encuentran en la esquina; un tornillo por brazo.
+// Escuadra: dos brazos a inglete que se encuentran en la esquina; dos tornillos por brazo (4 por escuadra):
+// uno a 15 mm del inicio del brazo (cerca de la esquina) y otro a 10 mm del extremo.
 // mapas: { a: brazo que sale de la esquina, b: el otro (invertido) }.
 // En un cerco cerrado la cuarta esquina no se puede cerrar deslizando dos colas de milano. Por eso el brazo «a» es de cola de
 // milano (entra deslizando por el extremo a inglete de su pieza antes de colocarla) y el brazo «b» es liso, de la anchura
 // de la boca: la pieza siguiente se coloca de frente sobre él. La retención a tracción la dan las fijaciones en cola de
 // milano de cada pieza; la escuadra alinea la esquina y la ata al acero.
 export function escuadra(sec, ac, mapas) {
-  const L = ac.brazo, bs = [L - 12];
+  const L = ac.brazo, bs = [Math.min(15, L / 3), L - 10];
   return [...llave(sec, ac, L, bs, true, mapas.a, true), ...llave(sec, ac, L, bs, true, mapas.b, false)];
 }
-// Fijación: llave recta de largo «ancho» con un tornillo en el centro.
-export function fijacion(sec, ac, map) { return llave(sec, ac, ac.ancho, [ac.ancho / 2], false, map); }
+// Fijación: llave recta de largo «ancho» con dos tornillos, a un cuarto del largo de cada extremo.
+export function fijacion(sec, ac, map) { return llave(sec, ac, ac.ancho, [ac.ancho / 4, ac.ancho * 3 / 4], false, map); }
 
 // Orientaciones de impresión (cama en z = 0).
 // · Ranura exterior: la escuadra es una L plana; se imprime con la cara vista sobre la cama.

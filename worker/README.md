@@ -83,7 +83,7 @@ Panel propio `/admin/fundas` (secreto `ADMIN_PASSWORD_FUNDAS`, si no existe usa 
 barra y coste del tornillo.
 
 Precio (bloque `INICIO/FIN BLOQUE FUNDAS`, idéntico en `fundas-premarco/js/precio.js`): barra = (pieza × precioFigura +
-retal × precioRetal + contorno × corteMetro + coste fijo por barra) ÷ divisor; escuadra (con 2 tornillos), fijación (con 1) y manipulación de
+retal × precioRetal + contorno × corteMetro + coste fijo por barra) ÷ divisor; escuadra (con 4 tornillos), fijación (con 2) y manipulación de
 la referencia ÷ divisor; preparación de pedido y portes como el EPS a medida. Escuadra y fijación: gramos de la pieza
 (volumen guardado al publicar × densidad) × €/g del panel de distanciadores, como precio de venta, más sus tornillos
 (coste del panel de fundas ÷ divisor). Prueba: `node worker/test-fundas.mjs`.
