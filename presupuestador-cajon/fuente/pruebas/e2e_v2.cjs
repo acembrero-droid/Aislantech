@@ -241,6 +241,21 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   ok((await lineas()).length === nL + 1 && /Gran formato/.test(await p.textContent('#lineas')), 'línea de gran formato añadida con su distintivo');
   await p.click('input[name=tipoSec][value=cat] + span'); await p.waitForTimeout(300);
 
+  // Entrega: envío gratuito a la provincia de Barcelona desde 2.000 € (sin IVA); si no, taller o consultar transporte
+  await p.selectOption('#entrega', 'barcelona'); await p.waitForTimeout(200);
+  const optB = await p.textContent('#entrega option[value=barcelona]');
+  const notaB = await p.textContent('#entregaNota'), filasB = (await p.textContent('#totalesPedido')).replace(/\s+/g, ' ');
+  ok(/^Envío gratis/.test(optB) && /desde 2\.?000\s€ sin IVA/.test(notaB) && /Portes \(provincia de Barcelona\)\s*0,00/.test(filasB) && (/Te faltan/.test(notaB) || /08xxx/.test(notaB)), 'entrega Barcelona: «' + optB + '» · ' + notaB.slice(0, 60));
+  await p.selectOption('#entrega', 'consultar'); await p.waitForTimeout(200);
+  const filasC = (await p.textContent('#totalesPedido')).replace(/\s+/g, ' ');
+  ok(/Transporte\s*a consultar/.test(filasC) && /Total sin transporte/.test(filasC) && (await p.textContent('#btnPedido')) === 'Consultar transporte por email' && !(await p.isDisabled('#btnPedido')), 'consultar transporte: sin precio de transporte y botón de consulta por email activo');
+  await p.fill('#c_nombre', 'Prueba'); await p.fill('#c_email', 'prueba@example.com'); await p.fill('#c_telefono', '600000000'); await p.fill('#c_direccion', 'Calle 1'); await p.fill('#c_cp', '28001');
+  await p.click('#btnPedido'); await p.waitForTimeout(300);
+  const mailto = (await p.getAttribute('#enlaceConsulta', 'href')) || '';
+  ok(/^mailto:info@aislantech\.es\?subject=/.test(mailto) && /CP%2028001/.test(mailto) && /sin%20IVA/.test(mailto), 'consulta de transporte por email con el resumen: ' + decodeURIComponent(mailto).slice(0, 70));
+  await p.selectOption('#entrega', 'taller'); await p.waitForTimeout(200);
+  ok(/Portes \(recogida en taller\)\s*0,00/.test((await p.textContent('#totalesPedido')).replace(/\s+/g, ' ')) && (await p.textContent('#btnPedido')) === 'Pagar con tarjeta', 'recogida en taller sin portes');
+
   // Móvil
   const m = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   await m.route(/fonts\.(googleapis|gstatic)|cloudflareinsights/, r => r.abort());

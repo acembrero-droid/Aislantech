@@ -4,7 +4,7 @@ import { dxfSeccion, dxfVarias, aBytes } from './dxf.js';
 import { ifcCajones } from './ifc.js';
 import { atenuacion, AVISO_ACUSTICA } from './acustica.js';
 import { placaDe, PLACAS_POR_DEFECTO, PLACA_ESPESORES, PLACA_CAPAS } from './placa.js';
-import { presupuesto, totalPresupuesto, validar, material, materialRecrecido } from './precio.js';
+import { presupuesto, totalPresupuesto, validar, material, materialRecrecido, aplicarPreciosPanel, totalesPedido, ENTREGAS_CAJON, minimoEnvioBarcelona, problemaEntrega, esCPBarcelona } from './precio.js';
 import { svgSeccion } from './svg.js';
 import { Visor3D } from './vista3d.js';
 import { VENTANA_POR_DEFECTO, enrollado } from './ventana.js';
@@ -396,7 +396,7 @@ function calcLinea(l) {
 function pintarLineas() {
   $('nLineas').textContent = lineas.length ? `${lineas.length} línea${lineas.length > 1 ? 's' : ''}` : '';
   ['btnTermTodas', 'btnDxfTodas', 'btnIfcTodas', 'btnAislanthermTodas', 'btnImprimir', 'btnExportar', 'btnVaciar'].forEach(b => { $(b).disabled = !lineas.length; });
-  if (!lineas.length) { $('lineas').innerHTML = '<p class="note">Todavía no hay líneas. Configura un cajón y pulsa «Añadir al presupuesto». Puedes añadir tantas como ventanas tenga la obra.</p>'; return; }
+  if (!lineas.length) { $('lineas').innerHTML = '<p class="note">Todavía no hay líneas. Configura un cajón y pulsa «Añadir al presupuesto». Puedes añadir tantas como ventanas tenga la obra.</p>'; pintarPedido(); return; }
   const bases = [];
   let h = `<div class="tabla-scroll"><table class="t lineas"><tr><th>#</th><th>Referencia</th><th>Configuración</th><th>Térmica</th><th class="r">Cant.</th><th class="r">Precio ud.</th><th class="r">Importe</th><th></th></tr>`;
   lineas.forEach((l, i) => {
@@ -413,6 +413,7 @@ function pintarLineas() {
         <tr class="subt"><td colspan="6">IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(T.iva)}</td><td></td></tr>
         <tr class="total"><td colspan="6">TOTAL</td><td class="r">${eur(T.total)}</td><td></td></tr></table></div>`;
   $('lineas').innerHTML = h;
+  pintarPedido();
 }
 
 // =========================== LÍNEAS ===========================
@@ -643,6 +644,114 @@ $('pyl').addEventListener('change', marcarPlaca);
 const marcarObra = () => $('obraFila').classList.toggle('off', !$('muro').checked);
 $('muro').addEventListener('change', marcarObra);
 
+// =========================== PEDIDO CON PAGO (Redsys, vía el Worker) ===========================
+// El servidor (POST /api/order-cajon) recalcula cada línea con este mismo código (worker/cajon-precio.mjs) y
+// rechaza el pedido si el importe no coincide. Los premarcos subidos por el cliente viajan con el pedido.
+const URL_PEDIDO = (TAR.servidorPrecios || '').replace(/\/api\/precios-cajon$/, '/api/order-cajon');
+const CONDICIONES_VERSION = '2026-12b';
+const CLAVE_CLIENTE = 'aislantech.presupuestador.cajon.cliente';
+const CAMPOS_CLIENTE = ['nombre', 'email', 'telefono', 'direccion', 'cp', 'facturacion'];
+const clienteGuardado = (() => { try { return JSON.parse(localStorage.getItem(CLAVE_CLIENTE)) || {}; } catch { return {}; } })();
+for (const k of CAMPOS_CLIENTE) {
+  $('c_' + k).value = clienteGuardado[k] || '';
+  $('c_' + k).addEventListener('input', () => { clienteGuardado[k] = $('c_' + k).value; try { localStorage.setItem(CLAVE_CLIENTE, JSON.stringify(clienteGuardado)); } catch { /* cuota */ } pintarPedido(); });
+}
+$('entrega').value = ENTREGAS_CAJON[clienteGuardado.entrega] ? clienteGuardado.entrega : 'barcelona';
+$('acepto').addEventListener('change', () => pintarPedido());
+$('entrega').addEventListener('change', () => { clienteGuardado.entrega = $('entrega').value; try { localStorage.setItem(CLAVE_CLIENTE, JSON.stringify(clienteGuardado)); } catch { /* cuota */ } pintarPedido(); });
+function estadoPedido() {
+  const calc = lineas.map(calcLinea);
+  const validas = calc.every(x => x.pre && !x.err.length);
+  const t = totalesPedido(calc.filter(x => x.pre).map(x => x.pre.base), TAR, $('entrega').value);
+  return { calc, validas, t };
+}
+// Entrega: envío gratuito a la provincia de Barcelona desde el mínimo (cajones, sin IVA); si no, recogida en taller
+// o transporte a consultar, que no se paga online: se envía la consulta por email con el resumen del pedido.
+function pintarPedido() {
+  const { validas, t } = estadoPedido(), entrega = $('entrega').value, taller = entrega === 'taller', consultar = entrega === 'consultar';
+  const min = minimoEnvioBarcelona(TAR), falta = Math.max(0, min - t.subtotal), minTxt = eur(min).replace(/,00(?=\s*€)/, '');
+  document.querySelectorAll('.pedido .envio').forEach(e => e.classList.toggle('off', taller));
+  $('entregaNota').textContent = entrega === 'barcelona' ? `Envío gratuito a la provincia de Barcelona (CP 08xxx) en pedidos desde ${minTxt} sin IVA.` + (falta > 0 && lineas.length ? ` Te faltan ${eur(falta)}.` : '')
+    : taller ? "Sin portes. Taller: Riera, 3 · 08393 Caldes d'Estrac (Barcelona). Te avisamos cuando esté listo."
+    : `Fuera de la provincia de Barcelona, o en pedidos por debajo de ${minTxt}: te enviamos el precio del transporte y el pedido se paga cuando lo confirmes.`;
+  $('totalesPedido').innerHTML = `<tr><td>Cajones (${lineas.length} línea${lineas.length === 1 ? '' : 's'})</td><td class="r">${eur(t.subtotal)}</td></tr>
+    <tr><td>${taller ? 'Portes (recogida en taller)' : consultar ? 'Transporte' : 'Portes (provincia de Barcelona)'}</td><td class="r">${consultar ? 'a consultar' : eur(t.portes)}</td></tr>
+    <tr><td>Base imponible${consultar ? ' (sin transporte)' : ''}</td><td class="r">${eur(t.base)}</td></tr><tr><td>IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(t.iva)}</td></tr>
+    <tr class="total"><td>Total${consultar ? ' sin transporte' : ''}</td><td class="r">${eur(t.total)}</td></tr>`;
+  const pe = lineas.length && validas ? problemaEntrega(entrega, t.subtotal, undefined, TAR) : '';
+  const motivo = !lineas.length ? 'Añade al menos un cajón al presupuesto.' : !validas ? 'Corrige las líneas marcadas en rojo.' : pe ? pe + ' Elige recogida en taller o consulta el transporte.'
+    : !consultar && !TAR.preciosServidor ? 'No se han podido cargar los precios vigentes: recarga la página.' : '';
+  $('btnPedido').textContent = consultar ? 'Consultar transporte por email' : 'Pagar con tarjeta';
+  $('btnPedido').disabled = !!motivo || enviandoPedido;
+  if (!enviandoPedido) {
+    $('msgPedido').className = 'note' + (motivo && lineas.length ? ' ko' : '');
+    $('msgPedido').textContent = motivo || (consultar ? 'Se abre tu correo con el resumen del pedido para info@aislantech.es. Te respondemos con el precio del transporte.' : 'Pago seguro con tarjeta a través de Redsys. Te enviamos la confirmación por email.');
+  }
+}
+// Consulta de transporte: email a Aislantech con el resumen del pedido (no se paga online)
+function consultaTransporte(c, calc, t) {
+  const n1 = v => num(v, Number.isInteger(v) ? 0 : 1);
+  const filas = lineas.map((l, i) => {
+    const g = l.cfg, lon = g.ancho + g.apoyoIzq + g.apoyoDer;
+    return `${i + 1}. ${g.referencia ? `«${g.referencia}» ` : ''}${g.grande ? 'Gran formato · ' : g.personalizada ? 'Personalizada · ' : ''}P ${n1(g.P)} × H ${n1(g.H)} · pared int. ${n1(g.L)} mm · longitud ${lon} mm · ${g.cantidad} ud · ${eur(calc[i].pre.base)} sin IVA`;
+  });
+  const cuerpo = ['Hola, quiero el precio del transporte para este pedido de cajones túnel:', '', ...filas, '',
+    `Cajones: ${eur(t.subtotal)} sin IVA (${eur(t.total)} con IVA, sin transporte)`, '',
+    `Entrega en: ${c.direccion}, ${c.cp}`, `Nombre o empresa: ${c.nombre}`, `Teléfono: ${c.telefono}`, `Email: ${c.email}`, c.facturacion ? `Facturación: ${c.facturacion}` : '',
+    '', 'Configuración completa: adjunto el presupuesto guardado (.json) si lo necesitáis.'].filter((x, i, a) => x !== '' || a[i - 1] !== '');
+  return `mailto:info@aislantech.es?subject=${encodeURIComponent(`Consulta de transporte · cajón túnel · CP ${c.cp}`)}&body=${encodeURIComponent(cuerpo.join('\n'))}`;
+}
+let enviandoPedido = false;
+$('btnPedido').addEventListener('click', async () => {
+  if (enviandoPedido) return;
+  const msg = (t, ko = true) => { $('msgPedido').className = 'note' + (ko ? ' ko' : ''); $('msgPedido').textContent = t; };
+  if (editando !== null) return msg('Guarda o cancela la línea que estás editando antes de pagar.');
+  const c = Object.fromEntries(CAMPOS_CLIENTE.map(k => [k, String($('c_' + k).value || '').trim()]));
+  const entrega = $('entrega').value, recogida = entrega === 'taller';
+  if (!c.nombre || !c.telefono || (!recogida && !c.direccion)) return msg(recogida ? 'Completa nombre, email y teléfono.' : 'Completa nombre, email, teléfono y dirección de entrega.');
+  if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(c.email)) return msg('El email no es válido.');
+  if (!recogida && !/^\d{5}$/.test(c.cp)) return msg('Revisa el código postal (5 cifras).');
+  const { calc, validas, t } = estadoPedido();
+  if (!lineas.length || !validas) return msg('Revisa las líneas del presupuesto.');
+  if (entrega === 'consultar') {
+    const url = consultaTransporte(c, calc, t);
+    $('msgPedido').className = 'note';
+    $('msgPedido').innerHTML = `Se abre tu correo con la consulta. Si no se abre, <a id="enlaceConsulta" href="${esc(url)}">pulsa aquí</a> o escríbenos a info@aislantech.es.`;
+    location.href = url; return;
+  }
+  if (entrega === 'barcelona' && !esCPBarcelona(c.cp)) return msg('El envío gratuito es solo para la provincia de Barcelona (códigos postales 08xxx). Para otras provincias, elige «consultar transporte».');
+  const pe = problemaEntrega(entrega, t.subtotal, c.cp, TAR);
+  if (pe) return msg(pe);
+  if (!$('acepto').checked) return msg('Debes aceptar las condiciones de contratación.');
+  const subidos = premarcosSubidos(), premarcos = {};
+  for (const l of lineas) if (l.cfg.premarco && subidos[l.cfg.premarco]) premarcos[l.cfg.premarco] = subidos[l.cfg.premarco];
+  const fd = new FormData();
+  fd.append('items', JSON.stringify(lineas.map((l, i) => ({ cfg: l.cfg, base: calc[i].pre.base }))));
+  fd.append('premarcos', JSON.stringify(premarcos));
+  fd.append('cliente', JSON.stringify({
+    nombre: c.nombre, email: c.email, telefono: c.telefono,
+    direccion: recogida ? '' : `${c.direccion}, ${c.cp}`, codigoPostal: recogida ? '' : c.cp,
+    facturacion: c.facturacion, aceptaCondiciones: true, versionCondiciones: CONDICIONES_VERSION, fechaAceptacion: new Date().toISOString(),
+  }));
+  fd.append('entrega', entrega);
+  fd.append('total', t.total.toFixed(2));
+  enviandoPedido = true; $('btnPedido').disabled = true; msg('Preparando el pago seguro…', false);
+  try {
+    const r = await fetch(URL_PEDIDO, { method: 'POST', body: fd });
+    const html = await r.text();
+    if (!r.ok) throw new Error(html || `Error del servidor (${r.status})`);
+    const box = document.createElement('div'); box.hidden = true; box.innerHTML = html; document.body.appendChild(box);
+    const form = box.querySelector('form');
+    if (!form) { box.remove(); throw new Error('respuesta sin formulario de pago'); }
+    msg('Redirigiendo a la pasarela de pago…', false);
+    form.submit();
+  } catch (e) {
+    enviandoPedido = false;
+    msg('No se ha podido iniciar el pago: ' + e.message + ' Si el problema continúa, escríbenos a info@aislantech.es.');
+    $('btnPedido').disabled = false;
+  }
+});
+
 // --- Precios del panel /admin/cajon (Worker). Si no responde, se usan los de config/tarifas.js ---
 async function cargarPreciosServidor() {
   if (!TAR.servidorPrecios) return;
@@ -651,15 +760,8 @@ async function cargarPreciosServidor() {
     const r = await fetch(TAR.servidorPrecios, { cache: 'no-store', signal: ctl.signal });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const p = await r.json();
+    aplicarPreciosPanel(TAR, p); TAR.preciosServidor = true;     // también con los precios por defecto del servidor: son los que cobra
     if (p.origen !== 'panel') return;                            // el panel aún no tiene tarifa guardada
-    const n = v => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-    const mats = { eps_g: n(p.eps_g_m3), eps: n(p.eps_m3) };
-    for (const m of TAR.materiales || []) if (mats[m.id] !== undefined) m.precio_m3 = mats[m.id];
-    for (const k of ['osbInserto_ml', 'perfilT_ml', 'angulo_ml', 'manoObra_ml', 'fijoUnidad', 'recrecido_ml', 'coeficienteVenta', 'recargoPersonalizada'])
-      if (n(p[k]) !== undefined) TAR[k] = p[k];
-    TAR.testero_m2 = { ...TAR.testero_m2, ...(n(p.testero15_m2) !== undefined ? { 15: p.testero15_m2 } : {}), ...(n(p.testero9_m2) !== undefined ? { 9: p.testero9_m2 } : {}) };
-    const pl = {}; for (const e of LAMINA_ESPESORES) if (n(p[`lamina${e}_m2`]) !== undefined) pl[e] = p[`lamina${e}_m2`];
-    LAMINA.precio_m2 = { ...LAMINA.precio_m2, ...pl };
     TAR.ejemplo = false;
     TAR.origenPrecios = 'Tarifa vigente' + (p.actualizado ? ` (actualizada el ${new Date(p.actualizado).toLocaleDateString('es-ES')}).` : '.');
   } catch (e) { console.warn('Precios del servidor no disponibles; se usa config/tarifas.js:', e.message); }

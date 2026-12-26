@@ -64,6 +64,10 @@ window.AISLANTECH_TARIFAS = {
   recargoPersonalizada: 0,          // fracción sobre el PVP de las líneas con medidas personalizadas (ej. 0.10 = 10 %)
   iva: 0.21,
 
+  // Pedido: envío gratuito a la provincia de Barcelona desde este importe de cajones (sin IVA). Resto: recogida
+  // en taller o transporte a consultar. Se puede cambiar en el panel /admin/cajon.
+  envioBarcelonaMinimo: 2000,
+
   // Límites de fabricación (PROVISIONALES: confirmar con producción)
   // recrecidoMin / recrecidoMax: espesor de cada recrecido (0 = sin recrecido). Profundidad y altura del cajón: máx. 280 mm (src/geometria.js).
   limites: { anchoMin: 400, anchoMax: 4000, apoyoMin: 30, apoyoMax: 300, longitudMax: 4500, cantidadMax: 200, recrecidoMin: 10, recrecidoMax: 200 },

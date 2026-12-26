@@ -5,7 +5,11 @@
 ## Despliegue
 
 1. **Orden:** despliega primero el Worker y después publica la web (rama `main`). La web lee los precios del Worker (`/api/precios`); si se publica antes, no podrá mostrar precios.
-2. En Cloudflare → Workers → `aislantech-payment` → *Edit code*: sustituye todo el código por el contenido de `worker.js` y pulsa *Deploy*.
+2. El Worker son **dos módulos**: `worker.js` (principal) y `cajon-precio.mjs` (cálculo del cajón túnel, generado con
+   `node worker/cajon/empaquetar.mjs` a partir de `presupuestador-cajon/fuente/src`). Hay que subir los dos. Con la API de
+   Cloudflare: `PUT …/workers/scripts/aislantech-payment/content` con `metadata={"main_module":"worker.js"}` y los dos archivos
+   como `application/javascript+module` (conserva bindings y secretos). En el editor del panel: crea también el archivo
+   `cajon-precio.mjs` con su contenido.
 3. Comprueba que siguen configurados los mismos bindings y variables que ya tenías: `BUCKET` (R2), `ORDERS` (KV), `REDSYS_MERCHANT_CODE`, `REDSYS_SECRET_KEY`, `REDSYS_TERMINAL`, `REDSYS_URL`, `WORKER_URL`, `FRONTEND_URL`, `EMAIL_TO` y `RESEND_API_KEY`. Además, la opción de compatibilidad **`nodejs_compat`** debe seguir activada, como ahora.
 4. Añade el secreto `ADMIN_PASSWORD` (contraseña del panel de precios, mínimo 12 caracteres). Sin él, el panel `/admin` está desactivado.
 5. Recomendado: añade un secreto `DOWNLOAD_SECRET` (una cadena aleatoria larga) para firmar los enlaces de descarga de los DXF. Si no existe, se usa una derivación de `REDSYS_SECRET_KEY`.
@@ -43,8 +47,18 @@
 - Mientras no se guarde nada en el panel, la web usa los precios de `config/tarifas.js` y muestra el aviso «Tarifa de ejemplo». En cuanto se guarda, el aviso desaparece y el pie del presupuesto dice «Tarifa vigente (actualizada el …)».
 - Si el Worker no responde (caído o sin desplegar), la web usa `config/tarifas.js`. No hace falta desplegar en un orden concreto.
 - El ejemplo del panel (cajón 250 × 230 de 1,16 m) usa las mediciones de `presupuestador-cajon/fuente/src/precio.js` y da el mismo PVP que la web. Si cambia la fórmula o la geometría, hay que actualizar las mediciones del ejemplo en `CONJUNTOS.cajon.ejemplo`.
-- Pendiente: el Worker todavía no recalcula ni cobra pedidos de cajón (el botón de pago sigue desactivado).
-- Prueba: `node worker/test-precios.mjs` (los dos paneles, contraseñas, rangos, historial, bloqueo y conjuntos independientes).
+- **Entrega** (sin portes en ningún caso): `barcelona`, envío gratuito a la provincia de Barcelona (CP 08xxx) en pedidos de
+  cajones desde el **mínimo del panel** (campo «Envío gratuito a la provincia de Barcelona: pedido mínimo», 2.000 € sin IVA por
+  defecto); `taller`, recogida en taller; `consultar`, otras provincias o pedidos por debajo del mínimo: **no se paga online**,
+  la web abre un email a info@aislantech.es con el resumen del pedido y el Worker rechaza (400) un pedido con esa entrega.
+  El Worker comprueba el código postal y el mínimo con el subtotal que él mismo recalcula. La antigua entrega `envio`
+  (España peninsular con portes por pedido) ya no se admite.
+- **Pedidos con pago** (`POST /api/order-cajon`): la página envía la configuración de cada línea, su importe y el total; el
+  Worker recalcula cada línea con el mismo código de la web (`cajon-precio.mjs`: `geometria.js`, `precio.js`, `dxf.js` y
+  `config/tarifas.js` empaquetados) y rechaza el pedido (409) si no coincide. Genera el DXF de la sección de cada línea para
+  producción. Los premarcos subidos por el cliente viajan con el pedido (máx. 200 KB). Tras cambiar el cálculo, la geometría o
+  `config/tarifas.js` del cajón hay que volver a empaquetar (`node worker/cajon/empaquetar.mjs`) y desplegar el Worker.
+- Pruebas: `node worker/test-cajon.mjs` (pedido, entregas, gran formato, rechazos, DXF, notificación y emails) y `node worker/test-precios.mjs` (los dos paneles, contraseñas, rangos, historial, bloqueo y conjuntos independientes).
 
 ## Distanciadores (configurador-distanciadores)
 
@@ -70,11 +84,14 @@ La herramienta interna `presupuestador-premarco/` publica referencias con el bot
 - `POST /api/order-fundas`: pedido; el servidor recalcula cada línea y los totales (409 si no coinciden) y copia el DXF
   de la sección de cada referencia al pedido, que llega adjunto en el email interno.
 
+Panel propio `/admin/fundas` (secreto `ADMIN_PASSWORD_FUNDAS`, si no existe usa `ADMIN_PASSWORD`): coste fijo por
+barra y coste del tornillo.
+
 Precio (bloque `INICIO/FIN BLOQUE FUNDAS`, idéntico en `fundas-premarco/js/precio.js`): barra = (pieza × precioFigura +
-retal × precioRetal + contorno × corteMetro) ÷ divisor; escuadra (con 2 tornillos), fijación (con 1) y manipulación de
+retal × precioRetal + contorno × corteMetro + coste fijo por barra) ÷ divisor; escuadra (con 2 tornillos), fijación (con 1) y manipulación de
 la referencia ÷ divisor; preparación de pedido y portes como el EPS a medida. Escuadra y fijación: gramos de la pieza
 (volumen guardado al publicar × densidad) × €/g del panel de distanciadores, como precio de venta, más sus tornillos
-(coste de `presupuestador-premarco/config/tarifas.js` ÷ divisor). Prueba: `node worker/test-fundas.mjs`.
+(coste del panel de fundas ÷ divisor). Prueba: `node worker/test-fundas.mjs`.
 
 ## Modos de entrega
 

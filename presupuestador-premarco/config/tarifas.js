@@ -40,7 +40,11 @@ window.AISLANTECH_TARIFAS = {
   // volumen real de cada pieza (depende de la ranura). «impresion» es la copia local por si el servidor no responde.
   servidorPreciosImpresion: 'https://aislantech-payment.a-cembrero.workers.dev/api/precios-distanciadores',
   impresion: { porGramo: 0.12, densidad: 1.25 },
-  tornillo_ud: 0.05,                // € de coste por tornillo autotaladrante (1 por fijación, 2 por escuadra)
+  // Precios propios de las fundas (panel /admin/fundas del Worker): coste fijo por barra (máquina, manipulación y
+  // embalaje; se suma al coste de la sección) y coste del tornillo autotaladrante (1 por fijación, 2 por escuadra).
+  // A los dos se les aplica el divisor. Copia local por si el servidor no responde.
+  servidorPreciosFundas: 'https://aislantech-payment.a-cembrero.workers.dev/api/precios-fundas',
+  fundas: { fijoBarra: 3, tornilloUd: 0.12 },
   recargoPerfilDXF: 0,              // fracción sobre el PVP de líneas con un perfil subido por el cliente (ej. 0.10)
   iva: 0.21,
 

@@ -158,3 +158,12 @@ select, input { max-width:100%; min-width:0; }
 .per-chip.ok::before { content:'✓ '; color:#2e7d32; font-weight:700; }
 .per-chip.aviso { color:#8a6d00; } .per-chip.aviso::before { content:'⚠ '; }
 .per-chip.ko { color:#c62828; font-weight:600; } .per-chip.ko::before { content:'✗ '; }
+/* Pedido con pago */
+.pedido-g { display:grid; grid-template-columns:minmax(220px,1fr) 2fr; gap:18px; align-items:start; }
+.pedido select { width:100%; padding:8px 9px; border:1px solid #ddd; border-radius:6px; font-family:inherit; font-size:.9rem; background:#fdfdfd; margin-bottom:10px; }
+.pedido .cliente { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.pedido .cliente .envio.off { display:none; }
+.pedido .chk { margin-top:12px; }
+#msgPedido.ko { color:var(--red); font-weight:600; }
+@media (max-width:760px) { .pedido-g, .pedido .cliente { grid-template-columns:1fr; } }
+@media print { .pedido { display:none !important; } }
