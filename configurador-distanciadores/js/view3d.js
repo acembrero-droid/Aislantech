@@ -2,7 +2,48 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Brush, Evaluator, SUBTRACTION } from 'three-bvh-csg';
-import { spacerParts, cutSegments, AVANCE } from './spacer.js?v=20261226a';
+import { cutSegments, AVANCE } from './spacer.js?v=20261226b';
+import { casquilloGeo, husilloGeo, enVista } from './stl.js?v=20261226b';
+
+// Normales suavizadas solo entre caras que forman menos de 35° (la rosca y los cilindros se ven lisos;
+// las aristas de la placa, del hexágono y de los chaflanes siguen vivas)
+function normalesSuaves(g, grados = 35) {
+  const pos = g.attributes.position.array, n = pos.length / 9, lim = Math.cos((grados * Math.PI) / 180);
+  const fn = new Float32Array(n * 3);
+  for (let t = 0; t < n; t++) {
+    const i = t * 9;
+    const ux = pos[i + 3] - pos[i], uy = pos[i + 4] - pos[i + 1], uz = pos[i + 5] - pos[i + 2];
+    const vx = pos[i + 6] - pos[i], vy = pos[i + 7] - pos[i + 1], vz = pos[i + 8] - pos[i + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1;
+    fn[t * 3] = x / l; fn[t * 3 + 1] = y / l; fn[t * 3 + 2] = z / l;
+  }
+  // vértices iguales por posición (redondeada a 0,01 mm, clave numérica exacta) y sus triángulos
+  const nv = n * 3, id = new Int32Array(nv), mapa = new Map();
+  for (let v = 0; v < nv; v++) {
+    const i = v * 3;
+    const k = (Math.round(pos[i] * 100) + 50000) + 1e5 * ((Math.round(pos[i + 1] * 100) + 50000) + 1e5 * (Math.round(pos[i + 2] * 100) + 50000));
+    let j = mapa.get(k);
+    if (j === undefined) { j = mapa.size; mapa.set(k, j); }
+    id[v] = j;
+  }
+  const cuenta = new Int32Array(mapa.size + 1);
+  for (let v = 0; v < nv; v++) cuenta[id[v] + 1]++;
+  for (let j = 0; j < mapa.size; j++) cuenta[j + 1] += cuenta[j];
+  const lleno = cuenta.slice(0, mapa.size), tris = new Int32Array(nv);
+  for (let v = 0; v < nv; v++) tris[lleno[id[v]]++] = (v / 3) | 0;
+  const nor = new Float32Array(n * 9);
+  for (let v = 0; v < nv; v++) {
+    const t = (v / 3) | 0, j = id[v]; let x = 0, y = 0, z = 0;
+    for (let q = cuenta[j]; q < cuenta[j + 1]; q++) {
+      const u = tris[q];
+      if (fn[t * 3] * fn[u * 3] + fn[t * 3 + 1] * fn[u * 3 + 1] + fn[t * 3 + 2] * fn[u * 3 + 2] >= lim) { x += fn[u * 3]; y += fn[u * 3 + 1]; z += fn[u * 3 + 2]; }
+    }
+    const l = Math.hypot(x, y, z) || 1;
+    nor[v * 3] = x / l; nor[v * 3 + 1] = y / l; nor[v * 3 + 2] = z / l;
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  return g;
+}
 
 export function create3D(host, onInfo) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -20,7 +61,6 @@ export function create3D(host, onInfo) {
   const cutMat = new THREE.MeshStandardMaterial({ color: 0xEDD00E, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
   const spMat = new THREE.MeshStandardMaterial({ color: 0x4a4a4a, metalness: 0.2, roughness: 0.4, side: THREE.DoubleSide });
   const spMat2 = new THREE.MeshStandardMaterial({ color: 0x8a8a8a, metalness: 0.3, roughness: 0.4, side: THREE.DoubleSide });
-  const threadMat = new THREE.MeshStandardMaterial({ color: 0xEDD00E, metalness: 0.2, roughness: 0.5 });
   const profileGroup = new THREE.Group();
   const spacerGroup = new THREE.Group();
   scene.add(profileGroup, spacerGroup);
@@ -71,7 +111,7 @@ export function create3D(host, onInfo) {
     renderer.render(scene, cam);
   });
 
-  const clear = (g) => { while (g.children.length) { const c = g.children[g.children.length - 1]; g.remove(c); if (c !== husGroup) c.geometry?.dispose(); } };
+  const clear = (g) => { while (g.children.length) { const c = g.children[g.children.length - 1]; g.remove(c); if (c !== husGroup && !c.userData.cache) c.geometry?.dispose(); } };
 
   function shapeOf(f) {
     const toV = (P) => P.map(([x, y]) => new THREE.Vector2(x - center[0], y - center[1]));
@@ -96,61 +136,39 @@ export function create3D(host, onInfo) {
   }
 
   // El centro (origen de la vista) sale de los límites del perfil: hay que fijarlo antes de colocar nada.
+  // Mallas de las piezas, guardadas por parámetros: al mover el distanciador no se recalculan
+  let cachePiezas = { clave: '', cas: null, hus: null };
+  const piezas = (p) => {
+    const clave = JSON.stringify(p, Object.keys(p).sort());
+    if (clave !== cachePiezas.clave) {
+      cachePiezas.cas?.dispose(); cachePiezas.hus?.dispose();
+      cachePiezas = enVista(() => ({ clave, cas: normalesSuaves(casquilloGeo(p)), hus: normalesSuaves(husilloGeo(p)) }));
+    }
+    return cachePiezas;
+  };
   const setCenter = (bounds) => { if (bounds) center = [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2]; };
 
   function updateSpacer(place, p, bounds) {
     setCenter(bounds);
     clear(spacerGroup);
     if (!place) return;
-    const k = spacerParts(p);
     const M = axisMatrix(place, LEN / 2);
-    const lathe = (pts, m) => {
-      // anillo (r interior → exterior) entre s0 y s1; el eje local Y es el del distanciador
-      const g = new THREE.LatheGeometry(pts.map(([r, s]) => new THREE.Vector2(Math.max(0.01, r), s)), 64);
-      const mesh = new THREE.Mesh(g, m);
-      mesh.applyMatrix4(M);
-      spacerGroup.add(mesh);
-    };
-    const ring = (ri, ro, s0, s1) => [[ri, s0], [ro, s0], [ro, s1], [ri, s1], [ri, s0]];
-    // casquillo (agujero = Ø husillo)
-    lathe(ring(k.screw.r, k.tube.r, k.tube.s0, k.tube.s1), spMat);
-    // placa: ancho en la sección, largo a lo largo de la barra (eje Z de la vista)
-    const pg = new THREE.BoxGeometry(2 * k.plate.w, k.plate.s1 - k.plate.s0, k.plate.l);
-    pg.translate(0, (k.plate.s0 + k.plate.s1) / 2, 0);
-    const pm = new THREE.Mesh(pg, spMat);
-    pm.applyMatrix4(M);
-    spacerGroup.add(pm);
-    // husillo: hexágono de la llave en el extremo interior, avellanado, taladro del tornillo y la rosca
-    // (hélice amarilla) para que se vea el giro. Se construye con regulación 0 y se mueve con placeHus.
+    // Piezas reales (las mismas mallas que el STL del pedido: rosca, hexágono, avellanados, chaflanes).
+    // El STL tiene la cara de la obra en z = 0 y el eje en z; aquí el eje es Y local con s = plateT − z,
+    // así que (x, y, z) del STL → (y, plateT − z, −x): un giro (no una simetría), la rosca sigue a derechas.
+    const P = piezas(p);
+    const T = p.plateT;
+    const aLocal = new THREE.Matrix4().set(0, 1, 0, 0, 0, 0, -1, T, -1, 0, 0, 0, 0, 0, 0, 1);
+    const cas = new THREE.Mesh(P.cas, spMat);
+    cas.userData.cache = true;
+    cas.applyMatrix4(new THREE.Matrix4().multiplyMatrices(M, aLocal));
+    spacerGroup.add(cas);
+    // husillo con regulación 0 en coordenadas locales; placeHus lo gira y lo desplaza
     clear(husGroup);
-    const S0 = p.plateT - p.husL, S1 = p.plateT, rO = k.screw.r;
-    const hexF = Math.min(k.hex.fondo, p.husL - 2);
-    const sh = new THREE.Shape();
-    sh.absarc(0, 0, rO, 0, Math.PI * 2, false);
-    const hx = new THREE.Path();
-    for (let i = 0; i < 6; i++) {
-      const a = (i * Math.PI) / 3, R = k.hex.af / Math.sqrt(3); // radio a vértices
-      i ? hx.lineTo(R * Math.cos(a), R * Math.sin(a)) : hx.moveTo(R * Math.cos(a), R * Math.sin(a));
-    }
-    hx.closePath();
-    sh.holes.push(hx);
-    const hg = new THREE.ExtrudeGeometry(sh, { depth: hexF, bevelEnabled: false, curveSegments: 48 });
-    hg.rotateX(-Math.PI / 2); // z de la extrusión → eje del distanciador
-    hg.translate(0, S0, 0);
-    husGroup.add(new THREE.Mesh(hg, spMat2));
-    const sc = S0 + hexF, rc = Math.min(k.csink, k.hex.af / 2), rb = k.bore;
-    const prof = [[rc, sc], [rO, sc], [rO, S1], [rb, S1], [rb, sc + Math.max(0, rc - rb)], [rc, sc]];
-    husGroup.add(new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(Math.max(0.01, r), y)), 64), spMat2));
-    // dos hélices a derechas (rosca de 2 entradas): x = r·sen φ, z = r·cos φ con φ creciendo hacia +s
-    const vueltas = Math.max(1, (S1 - S0) / AVANCE);
-    for (const f0 of [0, Math.PI]) {
-      const helix = new THREE.Curve();
-      helix.getPoint = (t, v = new THREE.Vector3()) => {
-        const f = f0 + t * vueltas * Math.PI * 2;
-        return v.set((rO + 0.05) * Math.sin(f), S0 + t * (S1 - S0), (rO + 0.05) * Math.cos(f));
-      };
-      husGroup.add(new THREE.Mesh(new THREE.TubeGeometry(helix, Math.ceil(vueltas * 48), 0.35, 6, false), threadMat));
-    }
+    const hus = new THREE.Mesh(P.hus, spMat2);
+    hus.userData.cache = true;
+    hus.applyMatrix4(aLocal);
+    husGroup.add(hus);
     husBase = M.clone();
     placeHus(sim.on ? 0 : p.reg);
     sim.regMax = p.regMax;

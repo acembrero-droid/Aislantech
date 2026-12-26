@@ -74,7 +74,7 @@ El precio cambia con el perfil, porque el husillo es más o menos largo. El Work
 - **DXF con piezas abiertas.** Si una pieza no está dibujada como contorno cerrado, la app no puede saber sola que es material. Pasa con las poliamidas del ejemplo COR-60: solo están sus dos líneas largas, en la capa 0. El cliente las marca con un clic en el modo «Marcar marco».
 - **Elegir el marco.** Si el DXF no tiene capa de vidrio, se propone la pieza más grande. El cliente puede corregirlo con clics.
 - **Precisión.** Los arcos se discretizan con un error de cuerda de 0,004 mm, y los extremos de líneas a menos de 0,02 mm se consideran unidos.
-- **Pieza simplificada en 3D.** En la vista 3D la rosca es una hélice dibujada encima. El STL del pedido sí lleva la rosca real; no lleva el texto grabado del modelo de Onshape.
+- **Vista 3D:** muestra las mismas piezas que el STL del pedido (rosca, hexágono, avellanados, chaflanes), con una malla más ligera para que vaya fluido en el móvil. No lleva el texto grabado del modelo de Onshape. El corte del perfil se hace con cilindros de los diámetros de mecanizado, no con la rosca.
 - **Rosca del STL:** perfil trapecial de 60° con las medidas del STEP (macho Ø16,3 a Ø13,94; hembra Ø15,2 a Ø17,44). Queda ~0,35 mm de holgura radial y ±0,2 mm de juego axial, como en Onshape. Si con tu impresora queda floja o dura, hay que ajustar `F_HEMBRA_CRESTA`/`FONDO_HEMBRA` en `js/stl.js` y `js/spacer.js`.
 - El plano es 1:1 en mm. Revísalo antes de mecanizar.
 - **El plano lo genera el navegador.** El Worker comprueba el precio (parámetros + pack), pero no puede comprobar que el DXF enviado corresponda a esos parámetros. El email del taller incluye todos los parámetros y la colocación para cotejarlo.
