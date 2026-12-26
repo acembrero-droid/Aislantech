@@ -3,14 +3,14 @@
 import './ventana-shim.mjs';
 import '../../presupuestador-cajon/config/tarifas.js';
 import { seccion, registrarPremarcos } from '../../presupuestador-cajon/fuente/src/geometria.js';
-import { presupuesto, validar, aplicarPreciosPanel, totalesPedido, material, ENTREGAS_CAJON } from '../../presupuestador-cajon/fuente/src/precio.js';
+import { presupuesto, validar, aplicarPreciosPanel, totalesPedido, material, ENTREGAS_CAJON, ENTREGAS_PAGO_ONLINE, problemaEntrega } from '../../presupuestador-cajon/fuente/src/precio.js';
 import { dxfSeccion, aBytes } from '../../presupuestador-cajon/fuente/src/dxf.js';
 import { CATALOGO } from '../../presupuestador-premarco/fuente/src/perfil.js';
 
 const BASE = JSON.parse(JSON.stringify(globalThis.window.AISLANTECH_TARIFAS));
 if (globalThis.window && !globalThis.window.document) delete globalThis.window;
 
-export { ENTREGAS_CAJON };
+export { ENTREGAS_CAJON, ENTREGAS_PAGO_ONLINE, problemaEntrega };
 export const tarifaCajon = (panel) => aplicarPreciosPanel(JSON.parse(JSON.stringify(BASE)), panel);
 
 const NUM = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'P', 'L', 'H', 'testero', 'cantidad', 'lamina', 'recSup', 'recInt', 'recExt', 'pylCapas', 'pylEspesor'];
@@ -20,7 +20,7 @@ export function limpiarCfg(c) {
   const o = {};
   for (const k of NUM) if (c[k] !== undefined && c[k] !== null && c[k] !== '') o[k] = Number(c[k]);
   for (const k of TXT) if (typeof c[k] === 'string') o[k] = c[k].slice(0, k === 'referencia' ? 60 : 80);
-  o.personalizada = c.personalizada === true; o.pyl = c.pyl === true;
+  o.personalizada = c.personalizada === true; o.grande = c.grande === true; o.pyl = c.pyl === true;
   o.premarco = o.premarco || ''; o.lamina = o.lamina || 0;
   for (const k of ['recSup', 'recInt', 'recExt']) o[k] = o[k] || 0;
   return o;
@@ -42,7 +42,7 @@ export function lineaCajon(cfgCliente, tar, premarcos = {}) {
     let dxf = null;
     try { dxf = aBytes(dxfSeccion(sec, { ...cfg, catalogoPlacas: tar.placasYeso || {}, fecha: new Date().toLocaleDateString('es-ES') })); } catch (e) { dxf = null; }
     const mat = material(tar, cfg.material);
-    return { cfg, sec: { P: sec.P, L: sec.L, H: sec.H }, unidad: pre.unidad, base: pre.base, cantidad: pre.cantidad, longitud: pre.medidas.longitud, material: mat.nombre, dxf };
+    return { cfg, sec: { P: sec.P, L: sec.L, H: sec.H, grande: sec.grande }, unidad: pre.unidad, base: pre.base, cantidad: pre.cantidad, longitud: pre.medidas.longitud, material: mat.nombre, dxf };
   } catch (e) {
     return { error: e.message || 'configuración no válida' };
   } finally { registrarPremarcos(() => null); }

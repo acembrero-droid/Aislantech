@@ -30,6 +30,9 @@ const casos = [
   { P: 250, L: 45, lambda: 0.031, pyl: true, recInt: 40, ref: { U: 0.312, fRsi: 0.922 } },
   { P: 250, L: 45, lambda: 0.031, pyl: true, recExt: 40, ref: { U: 0.529, fRsi: 0.833 } },
   { P: 250, L: 45, lambda: 0.031, pyl: true, recSup: 60, recInt: 40, recExt: 30, ref: { U: 0.287, fRsi: 0.919 } },
+  // gran formato (tapa y pared exterior × 1,5): a igual tamaño, U baja poco (P280/H280 estándar: 0,529); manda la pared interior
+  { P: 280, L: 45, H: 280, grande: true, lambda: 0.031, pyl: true, ref: { U: 0.512, fRsi: 0.832 } },
+  { P: 340, L: 45, H: 340, grande: true, lambda: 0.031, pyl: true, ref: { U: 0.510, fRsi: 0.833 } },
 ];
 for (const c of casos) {
   const m = modeloTermico(seccion(c), { mat: { nombre: 'EPS', lambda: c.lambda }, pyl: c.pyl, placa: c.pylCapas ? placaDe(c) : undefined, lamina: { lambda: 0.25 } });
@@ -37,6 +40,6 @@ for (const c of casos) {
   const t0 = Date.now(), r = core.AT_analyze(parametrosSolver(m, { res: 600, mallado: true }));
   const dU = Math.abs(r.U - c.ref.U) / c.ref.U, dF = Math.abs(r.fRsi - c.ref.fRsi);
   const ok = dU < 0.01 && dF < 0.01 && r.conv.U.ok && r.conv.F.ok && r.mesh.change < 0.01; if (!ok) fallos++;
-  console.log(`${ok ? 'OK ' : 'FALLO'} P${c.P}/L${c.L}${c.recSup || c.recInt || c.recExt ? ` rec ${c.recSup || 0}/${c.recInt || 0}/${c.recExt || 0}` : ''} λ ${c.lambda} T ${c.kT ? 'λ ' + c.kT : 'acero'} PYL ${c.pyl ? (c.pylCapas ? placaDe(c).texto : 'sí') : 'no'}${c.lamina ? ' lámina ' + c.lamina : ''}: U ${r.U.toFixed(3)} (ref ${c.ref.U}, Δ ${(dU * 100).toFixed(2)} %) · fRsi ${r.fRsi.toFixed(3)} (ref ${c.ref.fRsi}) · malla ${(r.mesh.change * 100).toFixed(2)} % · ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  console.log(`${ok ? 'OK ' : 'FALLO'} ${c.grande ? 'GRAN ' : ''}P${c.P}/L${c.L}${c.H ? '/H' + c.H : ''}${c.recSup || c.recInt || c.recExt ? ` rec ${c.recSup || 0}/${c.recInt || 0}/${c.recExt || 0}` : ''} λ ${c.lambda} T ${c.kT ? 'λ ' + c.kT : 'acero'} PYL ${c.pyl ? (c.pylCapas ? placaDe(c).texto : 'sí') : 'no'}${c.lamina ? ' lámina ' + c.lamina : ''}: U ${r.U.toFixed(3)} (ref ${c.ref.U}, Δ ${(dU * 100).toFixed(2)} %) · fRsi ${r.fRsi.toFixed(3)} (ref ${c.ref.fRsi}) · malla ${(r.mesh.change * 100).toFixed(2)} % · ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
 console.log(fallos ? `${fallos} FALLOS` : 'TODO OK'); process.exit(fallos ? 1 : 0);

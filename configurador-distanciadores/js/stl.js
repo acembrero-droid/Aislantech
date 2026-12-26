@@ -9,7 +9,7 @@
 // Casquillo: placa apoyada en la cama (cara de la obra abajo, con los avellanados de los autorroscantes)
 // y tubo hacia arriba; rosca de arriba abajo. Husillo: extremo de la obra en la cama y hexágono de la llave arriba.
 import * as THREE from 'three';
-import { spacerParts, PASO, AVANCE, FONDO_HEMBRA, TORN_PLACA, cabenAgujerosPlaca } from './spacer.js?v=20261226b';
+import { spacerParts, PASO, AVANCE, FONDO_HEMBRA, TORN_PLACA, cabenAgujerosPlaca } from './spacer.js?v=20261226c';
 
 let N = 72; // divisiones por vuelta (múltiplo de 6: las esquinas del hexágono caen en la malla)
 let DZ = 0.1; // paso axial de la malla en las zonas roscadas

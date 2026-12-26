@@ -47,21 +47,26 @@
 - Mientras no se guarde nada en el panel, la web usa los precios de `config/tarifas.js` y muestra el aviso «Tarifa de ejemplo». En cuanto se guarda, el aviso desaparece y el pie del presupuesto dice «Tarifa vigente (actualizada el …)».
 - Si el Worker no responde (caído o sin desplegar), la web usa `config/tarifas.js`. No hace falta desplegar en un orden concreto.
 - El ejemplo del panel (cajón 250 × 230 de 1,16 m) usa las mediciones de `presupuestador-cajon/fuente/src/precio.js` y da el mismo PVP que la web. Si cambia la fórmula o la geometría, hay que actualizar las mediciones del ejemplo en `CONJUNTOS.cajon.ejemplo`.
-- Campo **portes por pedido** (envío a España peninsular; 69 € por defecto hasta que se guarde en el panel). Recogida en taller: sin portes.
+- **Entrega** (sin portes en ningún caso): `barcelona`, envío gratuito a la provincia de Barcelona (CP 08xxx) en pedidos de
+  cajones desde el **mínimo del panel** (campo «Envío gratuito a la provincia de Barcelona: pedido mínimo», 2.000 € sin IVA por
+  defecto); `taller`, recogida en taller; `consultar`, otras provincias o pedidos por debajo del mínimo: **no se paga online**,
+  la web abre un email a info@aislantech.es con el resumen del pedido y el Worker rechaza (400) un pedido con esa entrega.
+  El Worker comprueba el código postal y el mínimo con el subtotal que él mismo recalcula. La antigua entrega `envio`
+  (España peninsular con portes por pedido) ya no se admite.
 - **Pedidos con pago** (`POST /api/order-cajon`): la página envía la configuración de cada línea, su importe y el total; el
   Worker recalcula cada línea con el mismo código de la web (`cajon-precio.mjs`: `geometria.js`, `precio.js`, `dxf.js` y
   `config/tarifas.js` empaquetados) y rechaza el pedido (409) si no coincide. Genera el DXF de la sección de cada línea para
   producción. Los premarcos subidos por el cliente viajan con el pedido (máx. 200 KB). Tras cambiar el cálculo, la geometría o
   `config/tarifas.js` del cajón hay que volver a empaquetar (`node worker/cajon/empaquetar.mjs`) y desplegar el Worker.
-- Pruebas: `node worker/test-cajon.mjs` (pedido, rechazos, DXF, notificación y emails) y `node worker/test-precios.mjs` (los dos paneles, contraseñas, rangos, historial, bloqueo y conjuntos independientes).
+- Pruebas: `node worker/test-cajon.mjs` (pedido, entregas, gran formato, rechazos, DXF, notificación y emails) y `node worker/test-precios.mjs` (los dos paneles, contraseñas, rangos, historial, bloqueo y conjuntos independientes).
 
 ## Distanciadores (configurador-distanciadores)
 
 - Web: `aislantech.es/configurador-distanciadores/`. Pago por Redsys con este mismo Worker, misma notificación (`/api/notify`), mismas páginas `success`/`error` y mismos emails (con textos de distanciadores).
 - **Pedido:** `POST /api/order-distanciadores`. El Worker recalcula cantidad (uds del pack × packs) e importes **solo** con los parámetros y la tarifa guardada; si la web envía otra cosa responde 409. Se cobra el importe recalculado. El pedido se guarda en KV con `tipo: 'distanciadores'`, los parámetros, el pack y la colocación de cada línea.
 - **Planos y piezas:** por línea, un DXF de mecanizado (máximo 1 MB) y un STL binario de las dos piezas con la rosca (campo `stl`, máximo 20 MB; ~3 MB el normal), los dos generados en el navegador. El Worker comprueba que el STL sea binario (84 + 50 × triángulos bytes). El STL es opcional para no rechazar páginas antiguas en caché, pero si viene tiene que venir el de todas las líneas. Van a `pendientes/` y, al pagar, a `pedidos/`; el email interno los adjunta hasta 30 MB en total (lo que pase va solo con enlace firmado). El cliente no recibe los STL. La regla de ciclo de vida de `pendientes/` también los limpia.
-- **Tarifa:** panel **https://pagos.aislantech.es/admin/distanciadores** (secreto `ADMIN_PASSWORD_DISTANCIADORES`, o `ADMIN_PASSWORD` si no existe), clave KV `config:precios-distanciadores`, lectura pública en `/api/precios-distanciadores`. Campos: €/g, densidad (g/cm³) y manipulación y envío por pedido. Valores iniciales: 0,12 €/g, 1,25 g/cm³ (PLA/PETG impreso macizo) y 8,50 €, todo sin IVA.
-- Precio: gramos = cm³ × densidad; unitario = gramos × €/g + (manipulación y envío) / piezas del pedido, redondeado a céntimos; línea = unitario × uds del pack × packs; IVA 21 %. La manipulación y el envío no se enseñan al cliente: van dentro del precio unitario, y los emails al cliente dicen «Envío: incluido». El email interno sí indica el importe. Por el redondeo a céntimos se recupera ese importe ± medio céntimo por pieza. La fórmula está repetida en `configurador-distanciadores/js/precio.js` y en `worker.js` entre las marcas `INICIO/FIN BLOQUE DISTANCIADORES`.
+- **Tarifa:** panel **https://pagos.aislantech.es/admin/distanciadores** (secreto `ADMIN_PASSWORD_DISTANCIADORES`, o `ADMIN_PASSWORD` si no existe), clave KV `config:precios-distanciadores`, lectura pública en `/api/precios-distanciadores`. Campos: €/g, densidad (g/cm³) y manipulación y envío por configuración (línea; la clave sigue llamándose `gestionPedido`). Valores iniciales: 0,12 €/g, 1,25 g/cm³ (PLA/PETG impreso macizo) y 8,50 €, todo sin IVA.
+- Precio: gramos = cm³ × densidad; unitario = gramos × €/g + (manipulación y envío) / piezas de la línea, redondeado a céntimos (así el precio de una línea no depende de las demás); línea = unitario × uds del pack × packs; IVA 21 %. La manipulación y el envío no se enseñan al cliente: van dentro del precio unitario, y los emails al cliente dicen «Envío: incluido». El email interno sí indica el importe (8,50 € × líneas). Por el redondeo a céntimos se recupera ese importe ± medio céntimo por pieza. La fórmula está repetida en `configurador-distanciadores/js/precio.js` y en `worker.js` entre las marcas `INICIO/FIN BLOQUE DISTANCIADORES`.
 - Packs: ventana (8 uds), balconera (12), 25, 50, 100 y 200; de 1 a 999 packs por línea.
 - Entrega: solo `envio` (España peninsular), incluido en el precio.
 - Prueba: `node worker/test-distanciadores.mjs` (bloque idéntico, rangos, pedido, manipulaciones, notificación firmada, paso a `pedidos/` y emails).

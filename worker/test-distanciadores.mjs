@@ -64,10 +64,11 @@ function pedido({ entrega = 'envio', tocar = {}, sinPlano = false, stl = 'ok' } 
 }
 const { fd, t, ls } = pedido();
 ok(ls[0].l.cantidad === 36 && ls[1].l.cantidad === 50, 'cantidades: balconera (12) × 3 y pack 25 × 2');
-ok(Math.abs(ls[0].l.gramos - P.volumenDistCm3(ls[0].l.params) * 1.25) < 1e-9 && ls[0].l.precioUnitario === Math.round((ls[0].l.gramos * 0.12 + 8.5 / 86) * 100) / 100, 'unitario = gramos × 0,12 €/g + 8,50 € / 86 piezas del pedido');
+ok(Math.abs(ls[0].l.gramos - P.volumenDistCm3(ls[0].l.params) * 1.25) < 1e-9 && ls[0].l.precioUnitario === Math.round((ls[0].l.gramos * 0.12 + 8.5 / 36) * 100) / 100 && ls[1].l.precioUnitario === Math.round((ls[1].l.gramos * 0.12 + 8.5 / 50) * 100) / 100, 'unitario = gramos × 0,12 €/g + 8,50 € / piezas de su línea');
+ok(P.pedidoDist([lineas[0]], tar).lineas[0].subtotal === ls[0].l.subtotal, 'el precio de una línea no cambia al añadir otra');
 ok(t.portes === 0 && t.baseImponible === t.subtotal && ls[0].l.subtotal === Math.round(ls[0].l.precioUnitario * 36 * 100) / 100, 'sin línea de portes; línea = unitario × piezas');
 const gest = ls.reduce((a, { l }) => a + l.subtotal, 0) - ls.reduce((a, { l }) => a + l.gramos * 0.12 * l.cantidad, 0);
-ok(Math.abs(gest - 8.5) <= 0.005 * 86, `la gestión se recupera (${gest.toFixed(2)} € ≈ 8,50 €)`);
+ok(Math.abs(gest - 17) <= 0.005 * 86, `la gestión se recupera por línea (${gest.toFixed(2)} € ≈ 2 × 8,50 €)`);
 ok(P.lineaDist(S.defaults(), { pack: 'xx', packs: 0 }, tar).cantidad === 8, 'pack desconocido → ventana (8 uds), mínimo 1 pack');
 ok(ls[0].l.params.hexAF === 10 && P.limitarParamsDist({ ...S.defaults(), husD: 18.5, hexAF: 2 }).hexAF === 12, 'llave Allen: la mayor que cabe (10 con Ø16,3; 12 con Ø18,5), no la que mande el cliente');
 ok(P.limitarParamsDist({ ...S.defaults(), csinkD: 14 }).csinkD === 10, 'la cabeza del tornillo no puede ser mayor que la llave');
@@ -117,7 +118,7 @@ ok(mc.to[0] === 'cliente@example.com' && mc.html.includes('Distanciadores') && !
 ok(r2.has(`pedidos/${orderId}/Lb2_piezas_cor60.stl`), 'STL movidos a pedidos/');
 ok(!mc.attachments.some((a) => /\.stl$/.test(a.filename)) && !mc.html.includes('.stl'), 'el cliente no recibe los STL');
 ok(mi.attachments.filter((a) => /\.stl$/.test(a.filename)).length === 2 && mi.html.includes('piezas: La1_piezas_cor60.stl'), 'email interno con los 2 STL adjuntos');
-ok(mi.subject.includes('DISTANCIADORES') && mi.attachments.length === 4 && mi.html.includes('Planos de mecanizado') && mi.html.includes('8,50 € (no se muestra al cliente)'), 'email interno con planos y STL adjuntos (4) y la gestión de 8,50 €');
+ok(mi.subject.includes('DISTANCIADORES') && mi.attachments.length === 4 && mi.html.includes('Planos de mecanizado') && mi.html.includes('17,00 € (8,50 € × 2 líneas; no se muestra al cliente)'), 'email interno con planos y STL adjuntos (4) y la gestión por línea');
 
 console.log = log; console.error = err;
 console.log(`test-distanciadores: ${n} comprobaciones OK`);

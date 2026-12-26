@@ -59,8 +59,11 @@ window.AISLANTECH_TARIFAS = {
   recargoPersonalizada: 0,
   // fracción sobre el PVP de las líneas con medidas personalizadas (ej. 0.10 = 10 %)
   iva: 0.21,
+  // Pedido: envío gratuito a la provincia de Barcelona desde este importe de cajones (sin IVA). Resto: recogida
+  // en taller o transporte a consultar. Se puede cambiar en el panel /admin/cajon.
+  envioBarcelonaMinimo: 2e3,
   // Límites de fabricación (PROVISIONALES: confirmar con producción)
-  // recrecidoMin / recrecidoMax: espesor de cada recrecido (0 = sin recrecido). Profundidad y altura del cajón: máx. 300 mm (src/geometria.js).
+  // recrecidoMin / recrecidoMax: espesor de cada recrecido (0 = sin recrecido). Profundidad y altura del cajón: máx. 280 mm (src/geometria.js).
   limites: { anchoMin: 400, anchoMax: 4e3, apoyoMin: 30, apoyoMax: 300, longitudMax: 4500, cantidadMax: 200, recrecidoMin: 10, recrecidoMax: 200 },
   // Cálculo térmico (Aislantherm v2): condiciones del informe
   termico: { ti: 20, te: 0, fRsiMin: 0.7, resolucion: 600 },
@@ -2102,20 +2105,26 @@ function espejo(segs, m, invertir) {
 function rect(x0, y0, x1, y1) {
   return new Trazo(x0, y0).L(x1, y0).L(x1, y1).L(x0, y1).cerrar();
 }
+var FORMATOS = {
+  estandar: { nombre: "Est\xE1ndar", ext: 15, sup: 22, tapa: 40 },
+  grande: { nombre: "Gran formato", ext: 22.5, sup: 33, tapa: 60 }
+};
+var formatoDe = (grande) => grande ? FORMATOS.grande : FORMATOS.estandar;
 function combinacionValida(P, L) {
   return !NO_VALIDAS.some((c2) => c2.P === P && c2.L === L);
 }
 function esCatalogo({ P, L, H = H0 }) {
   return OPCIONES.P.includes(P) && OPCIONES.L.includes(L) && H === H0 && combinacionValida(P, L);
 }
-var LIMITES_PERSONALIZADA = { P: [180, 300], L: [20, 100], H: [200, 300] };
+var LIMITES_PERSONALIZADA = { P: [180, 280], L: [20, 100], H: [200, 280] };
+var LIMITES_GRANDE = { P: [280, 380], L: [20, 100], H: [280, 380] };
 var EPS_MIN_PIE_LAMINA = 2;
-function validarGeometria({ P, L, H = H0, lamina = 0 }) {
-  const e2 = [], LIM = LIMITES_PERSONALIZADA;
+function validarGeometria({ P, L, H = H0, lamina = 0, grande = false }) {
+  const e2 = [], LIM = grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA, F = formatoDe(grande);
   for (const [k, v2, n2] of [["P", P, "Profundidad"], ["L", L, "Pared interior"], ["H", H, "Altura"]])
     if (!Number.isFinite(v2) || v2 < LIM[k][0] || v2 > LIM[k][1]) e2.push(`${n2}: entre ${LIM[k][0]} y ${LIM[k][1]} mm`);
   if (e2.length) return e2;
-  const r2 = (P - L - 15) / 2, a2 = L + 9, cx = L + r2, cy = H - 22 - r2;
+  const r2 = (P - L - F.ext) / 2, a2 = L + 9, cx = L + r2, cy = H - F.sup - r2;
   if (r2 < 50) e2.push(`C\xE1mara del rollo demasiado peque\xF1a: \xD8 ${2 * r2} mm (m\xEDnimo 100 mm). Aumenta la profundidad o reduce la pared interior.`);
   else {
     const d2 = Math.hypot(a2 - cx, 20 - cy);
@@ -2134,14 +2143,16 @@ var LAMINA_ESPESORES = [3, 4, 5];
 var LAMINA_SOLAPE = 4;
 var RECRECIDO = { claves: ["recSup", "recInt", "recExt"], min: 10, max: 200 };
 var espesorRec = (v2) => Number.isFinite(Number(v2)) && Number(v2) > 0 ? Number(v2) : 0;
-function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, recExt = 0, premarco = "" }) {
-  const err = [...validarGeometria({ P, L, H, lamina: espLamina }), ...validarPremarco({ premarco, L, lamina: espLamina })];
+function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, recExt = 0, premarco = "", grande = false }) {
+  grande = !!grande;
+  const F = formatoDe(grande);
+  const err = [...validarGeometria({ P, L, H, lamina: espLamina, grande }), ...validarPremarco({ premarco, L, lamina: espLamina })];
   const e2 = LAMINA_ESPESORES.includes(Number(espLamina)) ? Number(espLamina) : 0;
   if (err.length) throw new Error(err.join(" \xB7 "));
-  const a2 = L + 9, b = P - 24;
-  const r2 = (P - L - 15) / 2, cx = L + r2, cy = H - 22 - r2;
-  const Hg = H - 20;
-  const yTapa = H - 40;
+  const a2 = L + 9, b = P - F.ext - 9;
+  const r2 = (P - L - F.ext) / 2, cx = L + r2, cy = H - F.sup - r2;
+  const Hg = H - F.tapa / 2;
+  const yTapa = H - F.tapa;
   const pm = premarco ? premarcoDe(premarco) : null, xP = pm ? pm.xP : 0, yP = pm ? pm.yP : 0;
   const qx = a2, qy = 20, dx = qx - cx, dy = qy - cy, d2 = Math.hypot(dx, dy);
   const thT = Math.atan2(dy, dx) - Math.acos(r2 / d2);
@@ -2202,7 +2213,9 @@ function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, 
   pi.L(a2, H).L(9.5, H).L(9.5, H - 40.5);
   const paredInt = pi.cerrar();
   const caraExtBajando = espejo(caraInt, cx, true);
-  const pe = new Trazo(P, 1).L(P, H - 30).L(P - 1, H - 30).L(P - 1, H - 1).L(b, H - 1).L(b, Hg + RAN.y1).S(caraExtBajando).L(b, 1);
+  const pe = new Trazo(P, 1).L(P, H - 30).L(P - 1, H - 30).L(P - 1, H - 1).L(b, H - 1).L(b, Hg + RAN.y1).S(caraExtBajando);
+  if (b < P - 24 - 1e-9) pe.L(b, 0).L(P - 24, 0).L(P - 24, 1);
+  else pe.L(b, 1);
   ranuraClip((x) => P - x).reverse().forEach((p2) => pe.L(...p2));
   const paredExt = pe.cerrar();
   const ex = Math.sqrt(r2 * r2 - (yTapa - cy) ** 2);
@@ -2326,7 +2339,11 @@ function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, 
     lamina: { espesor: e2, desarrollo, yMax: e2 ? yLam : 0 },
     rec,
     envolvente,
-    catalogo: esCatalogo({ P, L, H }),
+    grande,
+    formato: F,
+    ext: F.ext,
+    yTapa,
+    catalogo: !grande && esCatalogo({ P, L, H }),
     premarco: pm ? { id: pm.id, nombre: pm.nombre, D: pm.po.D, H: pm.po.H, xP, yP } : null
   };
 }
@@ -2422,7 +2439,7 @@ function aplicarPreciosPanel(tar, p2) {
   const n2 = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? v2 : void 0;
   const mats = { eps_g: n2(p2.eps_g_m3), eps: n2(p2.eps_m3) };
   tar.materiales = (tar.materiales || []).map((m) => mats[m.id] !== void 0 ? { ...m, precio_m3: mats[m.id] } : m);
-  for (const k of ["osbInserto_ml", "perfilT_ml", "angulo_ml", "manoObra_ml", "fijoUnidad", "recrecido_ml", "coeficienteVenta", "recargoPersonalizada", "portesPedido"])
+  for (const k of ["osbInserto_ml", "perfilT_ml", "angulo_ml", "manoObra_ml", "fijoUnidad", "recrecido_ml", "coeficienteVenta", "recargoPersonalizada", "envioBarcelonaMinimo"])
     if (n2(p2[k]) !== void 0) tar[k] = p2[k];
   tar.testero_m2 = { ...tar.testero_m2, ...n2(p2.testero15_m2) !== void 0 ? { 15: p2.testero15_m2 } : {}, ...n2(p2.testero9_m2) !== void 0 ? { 9: p2.testero9_m2 } : {} };
   const la = tar.laminaAcustica || (tar.laminaAcustica = { precio_m2: {} });
@@ -2431,9 +2448,25 @@ function aplicarPreciosPanel(tar, p2) {
   la.precio_m2 = { ...la.precio_m2 || {}, ...pl };
   return tar;
 }
-var ENTREGAS_CAJON = { envio: "Env\xEDo a Espa\xF1a peninsular", taller: "Recogida en taller" };
+var ENTREGAS_CAJON = {
+  barcelona: "Env\xEDo gratuito a la provincia de Barcelona",
+  taller: "Recogida en taller (Caldes d'Estrac)",
+  consultar: "Transporte a consultar"
+};
+var ENTREGAS_PAGO_ONLINE = ["barcelona", "taller"];
+var ENVIO_BARCELONA_MINIMO = 2e3;
+var minimoEnvioBarcelona = (tar) => tar.envioBarcelonaMinimo ?? ENVIO_BARCELONA_MINIMO;
+var esCPBarcelona = (cp) => /^08\d{3}$/.test(String(cp ?? "").trim());
+function problemaEntrega(entrega, subtotal, cp, tar) {
+  if (!ENTREGAS_CAJON[entrega]) return "Modo de entrega no v\xE1lido.";
+  if (entrega !== "barcelona") return "";
+  const min = minimoEnvioBarcelona(tar);
+  if (subtotal < min) return `El env\xEDo gratuito a la provincia de Barcelona es para pedidos desde ${min.toLocaleString("es-ES")} \u20AC sin IVA.`;
+  if (cp !== void 0 && !esCPBarcelona(cp)) return "El env\xEDo gratuito es solo para la provincia de Barcelona (c\xF3digos postales 08xxx).";
+  return "";
+}
 function totalesPedido(bases, tar, entrega) {
-  const portes = !bases.length || entrega === "taller" ? 0 : tar.portesPedido ?? 0;
+  const portes = 0;
   const subtotal = redondear(bases.reduce((s2, b) => s2 + b, 0));
   return { subtotal, portes, ...totalPresupuesto([subtotal, portes], tar) };
 }
@@ -2784,7 +2817,8 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = "" } = {}) {
       if (rec.sup) w.cota([E.x1, H], [E.x1, Ht], E.x1 + 22, `${fmt2(rec.sup)}`, "v", 3);
     }
     w.cota([0, cy], [L, cy], cy + 16, `${fmt2(L)}`, "h", 3);
-    w.cota([P - 15, cy], [P, cy], cy + 16, "15", "h", 3);
+    const eE = sec.ext ?? 15;
+    w.cota([P - eE, cy], [P, cy], cy + 16, fmt2(eE), "h", 3);
     w.cota([sec.a, 0], [sec.b, 0], -10, `abertura ${fmt2(sec.b - sec.a)}`, "h", 3);
   }
   w.texto("TEXTO", E.x0 + 2, Ht + 10, 5, "INTERIOR");
@@ -2798,6 +2832,7 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = "" } = {}) {
   ];
   if (rec.sup || rec.int || rec.ext) lineas.splice(3, 0, `Recrecidos EPS grafitado: superior ${rec.sup || 0} \xB7 interior ${rec.int || 0} \xB7 exterior ${rec.ext || 0} mm \xB7 secci\xF3n total ${fmt2(E.x1 - E.x0)} \xD7 ${fmt2(Ht)} mm`);
   if (sec.lamina && sec.lamina.espesor) lineas.splice(3, 0, `L\xE1mina ac\xFAstica de alta densidad ${sec.lamina.espesor} mm en la cara de la pared interior (lado del rollo)`);
+  if (sec.grande) lineas.push(`GRAN FORMATO - tapa ${fmt2(sec.formato.tapa)} mm (m\xEDn. ${fmt2(sec.formato.sup)} sobre el rollo) y pared exterior m\xEDn. ${fmt2(sec.ext)} mm`);
   if (!sec.catalogo) lineas.push("CONFIGURACI\xD3N PERSONALIZADA - pendiente de revisi\xF3n t\xE9cnica");
   const yT = rec.sup || rec.int || rec.ext ? -46 : -40;
   lineas.forEach((t2, i2) => w.texto("TEXTO", E.x0, yT - i2 * 7, 4, t2));
@@ -2817,6 +2852,7 @@ function limpiarCfg(c2) {
   for (const k of NUM) if (c2[k] !== void 0 && c2[k] !== null && c2[k] !== "") o2[k] = Number(c2[k]);
   for (const k of TXT) if (typeof c2[k] === "string") o2[k] = c2[k].slice(0, k === "referencia" ? 60 : 80);
   o2.personalizada = c2.personalizada === true;
+  o2.grande = c2.grande === true;
   o2.pyl = c2.pyl === true;
   o2.premarco = o2.premarco || "";
   o2.lamina = o2.lamina || 0;
@@ -2842,7 +2878,7 @@ function lineaCajon(cfgCliente, tar, premarcos = {}) {
       dxf = null;
     }
     const mat = material(tar, cfg.material);
-    return { cfg, sec: { P: sec.P, L: sec.L, H: sec.H }, unidad: pre.unidad, base: pre.base, cantidad: pre.cantidad, longitud: pre.medidas.longitud, material: mat.nombre, dxf };
+    return { cfg, sec: { P: sec.P, L: sec.L, H: sec.H, grande: sec.grande }, unidad: pre.unidad, base: pre.base, cantidad: pre.cantidad, longitud: pre.medidas.longitud, material: mat.nombre, dxf };
   } catch (e2) {
     return { error: e2.message || "configuraci\xF3n no v\xE1lida" };
   } finally {
@@ -2851,8 +2887,10 @@ function lineaCajon(cfgCliente, tar, premarcos = {}) {
 }
 export {
   ENTREGAS_CAJON,
+  ENTREGAS_PAGO_ONLINE,
   limpiarCfg,
   lineaCajon,
+  problemaEntrega,
   tarifaCajon,
   totalesPedido
 };

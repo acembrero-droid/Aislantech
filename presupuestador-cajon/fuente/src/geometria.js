@@ -98,21 +98,34 @@ function espejo(segs, m, invertir) {
 }
 function rect(x0, y0, x1, y1) { return new Trazo(x0, y0).L(x1, y0).L(x1, y1).L(x0, y1).cerrar(); }
 
+// Series del cajón. «Gran formato» es el mismo cajón con la tapa y la pared exterior 1,5 veces más gruesas:
+//   ext:  pared exterior mínima frente al rollo (15 → 22,5 mm)  → Ø = P − L − ext, cara interior b = P − ext − 9
+//   sup:  tapa mínima sobre el rollo (22 → 33 mm)              → centro del rollo a H − sup − r
+//   tapa: espesor de la tapa (40 → 60 mm), con la cola de milano en su eje (H − tapa / 2)
+// La cola de milano, el inserto OSB 9 × 40, los perfiles T, el ángulo y sus rebajes no cambian.
+// Gran formato: siempre a medida, profundidad y altura de 280 a 380 mm (revisión técnica antes de fabricar).
+export const FORMATOS = {
+  estandar: { nombre: 'Estándar', ext: 15, sup: 22, tapa: 40 },
+  grande: { nombre: 'Gran formato', ext: 22.5, sup: 33, tapa: 60 },
+};
+export const formatoDe = grande => (grande ? FORMATOS.grande : FORMATOS.estandar);
+
 export function combinacionValida(P, L) { return !NO_VALIDAS.some(c => c.P === P && c.L === L); }
 export function esCatalogo({ P, L, H = H0 }) { return OPCIONES.P.includes(P) && OPCIONES.L.includes(L) && H === H0 && combinacionValida(P, L); }
 
 // Límites de las medidas personalizadas y comprobación de que las reglas del boceto siguen
 // produciendo una sección coherente (no sustituye a la revisión técnica en CAD).
-// Máximo 300 mm de profundidad y de altura: para más, recrecidos de EPS grafitado (ver RECRECIDO).
-export const LIMITES_PERSONALIZADA = { P: [180, 300], L: [20, 100], H: [200, 300] };
+// Máximo 280 mm de profundidad y de altura: para más, recrecidos de EPS grafitado (ver RECRECIDO).
+export const LIMITES_PERSONALIZADA = { P: [180, 280], L: [20, 100], H: [200, 280] };
+export const LIMITES_GRANDE = { P: [280, 380], L: [20, 100], H: [280, 380] };
 // Junto al pie del perfil T (x = 24) debe quedar EPS entre el perfil y la lámina.
 export const EPS_MIN_PIE_LAMINA = 2;
-export function validarGeometria({ P, L, H = H0, lamina = 0 }) {
-  const e = [], LIM = LIMITES_PERSONALIZADA;
+export function validarGeometria({ P, L, H = H0, lamina = 0, grande = false }) {
+  const e = [], LIM = grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA, F = formatoDe(grande);
   for (const [k, v, n] of [['P', P, 'Profundidad'], ['L', L, 'Pared interior'], ['H', H, 'Altura']])
     if (!Number.isFinite(v) || v < LIM[k][0] || v > LIM[k][1]) e.push(`${n}: entre ${LIM[k][0]} y ${LIM[k][1]} mm`);
   if (e.length) return e;
-  const r = (P - L - 15) / 2, a = L + 9, cx = L + r, cy = H - 22 - r;
+  const r = (P - L - F.ext) / 2, a = L + 9, cx = L + r, cy = H - F.sup - r;
   if (r < 50) e.push(`Cámara del rollo demasiado pequeña: Ø ${2 * r} mm (mínimo 100 mm). Aumenta la profundidad o reduce la pared interior.`);
   else {
     const d = Math.hypot(a - cx, 20 - cy);
@@ -144,14 +157,16 @@ export const ENTRE_TESTEROS = ['paredInt', 'tapa', 'perfilTInt', 'laminaAcustica
 export const RECRECIDO = { claves: ['recSup', 'recInt', 'recExt'], min: 10, max: 200 };
 export const espesorRec = v => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
 
-export function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, recExt = 0, premarco = '' }) {
-  const err = [...validarGeometria({ P, L, H, lamina: espLamina }), ...validarPremarco({ premarco, L, lamina: espLamina })];
+export function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, recExt = 0, premarco = '', grande = false }) {
+  grande = !!grande;
+  const F = formatoDe(grande);
+  const err = [...validarGeometria({ P, L, H, lamina: espLamina, grande }), ...validarPremarco({ premarco, L, lamina: espLamina })];
   const e = LAMINA_ESPESORES.includes(Number(espLamina)) ? Number(espLamina) : 0;
   if (err.length) throw new Error(err.join(' · '));
-  const a = L + 9, b = P - 24;                 // caras interiores de las paredes
-  const r = (P - L - 15) / 2, cx = L + r, cy = H - 22 - r;
-  const Hg = H - 20;                            // eje de las ranuras de la tapa
-  const yTapa = H - 40;                         // cara inferior de la tapa
+  const a = L + 9, b = P - F.ext - 9;          // caras interiores de las paredes (estándar: b = P − 24)
+  const r = (P - L - F.ext) / 2, cx = L + r, cy = H - F.sup - r;
+  const Hg = H - F.tapa / 2;                    // eje de las ranuras de la tapa
+  const yTapa = H - F.tapa;                     // cara inferior de la tapa
   const pm = premarco ? premarcoDe(premarco) : null, xP = pm ? pm.xP : 0, yP = pm ? pm.yP : 0;
 
   // --- Cara interior de la pared interior, de (a,20) a (a, Hg + y1), subiendo ---
@@ -228,7 +243,9 @@ export function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recIn
   // --- Pared exterior (EPS): simétrica de la cara interior respecto al eje del rollo ---
   const caraExtBajando = espejo(caraInt, cx, true);              // (b, Hg+y1) -> (b, 20)
   const pe = new Trazo(P, 1).L(P, H - 30).L(P - 1, H - 30).L(P - 1, H - 1).L(b, H - 1).L(b, Hg + RAN.y1)
-    .S(caraExtBajando).L(b, 1);
+    .S(caraExtBajando);
+  if (b < P - 24 - 1e-9) pe.L(b, 0).L(P - 24, 0).L(P - 24, 1);   // gran formato: la pared exterior es más ancha que la base del perfil T
+  else pe.L(b, 1);
   ranuraClip(x => P - x).reverse().forEach(p => pe.L(...p));
   const paredExt = pe.cerrar();
 
@@ -318,7 +335,7 @@ export function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recIn
   }
   const envolvente = { x0: rec.int ? -rec.int : 0, x1: P + rec.ext, y0: 0, y1: Ht, ancho: P + rec.int + rec.ext, alto: Ht };
   return { P, L, H, a, b, rollo: { cx, cy, r, D: 2 * r }, piezas, testero, abertura: { x0: a, x1: b }, aire: { camara, holguras }, lamina: { espesor: e, desarrollo, yMax: e ? yLam : 0 },
-    rec, envolvente, catalogo: esCatalogo({ P, L, H }), premarco: pm ? { id: pm.id, nombre: pm.nombre, D: pm.po.D, H: pm.po.H, xP, yP } : null };
+    rec, envolvente, grande, formato: F, ext: F.ext, yTapa, catalogo: !grande && esCatalogo({ P, L, H }), premarco: pm ? { id: pm.id, nombre: pm.nombre, D: pm.po.D, H: pm.po.H, xP, yP } : null };
 }
 
 // Polilínea de un contorno (para áreas, 3D y SVG). tol = longitud máx. de cuerda en mm.

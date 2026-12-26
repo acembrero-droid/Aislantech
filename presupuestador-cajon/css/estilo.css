@@ -96,7 +96,7 @@ code { background:#f3f3f3; padding:0 4px; border-radius:3px; }
 .badge { display:inline-block; background:#fff3e0; color:#e65100; border:1px solid #ffcc80; font-size:.66rem; font-weight:700; padding:0 6px; border-radius:10px; text-transform:uppercase; letter-spacing:.02em; vertical-align:1px; }
 .btn-xs { padding:3px 7px; font-size:.7rem; } .btn-xs.del { color:var(--red); }
 .btn-go-sm { background:var(--green); color:#fff; }
-.seg { display:inline-flex; border:1px solid #ccc; border-radius:6px; overflow:hidden; }
+.seg { display:inline-flex; flex-wrap:wrap; max-width:100%; border:1px solid #ccc; border-radius:6px; overflow:hidden; }
 .seg label { cursor:pointer; } .seg input { position:absolute; opacity:0; }
 .seg span { display:block; padding:6px 12px; font-size:.78rem; font-weight:600; color:#555; background:#fff; }
 .seg input:checked + span { background:var(--primary-light); color:var(--dark); box-shadow:0 -3px 0 var(--primary) inset; }

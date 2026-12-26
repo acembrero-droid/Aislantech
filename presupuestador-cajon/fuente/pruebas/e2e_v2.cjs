@@ -11,7 +11,7 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   const ctx = await b.newContext({ viewport: { width: 1500, height: 1300 }, acceptDownloads: true });
   const p = await ctx.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
-  await ctx.route(/fonts\.(googleapis|gstatic)|cdnjs|cloudflareinsights/, r => r.abort());
+  await ctx.route(/fonts\.(googleapis|gstatic)|cdnjs|cloudflareinsights|workers\.dev/, r => r.abort());   // el Worker solo admite el origen aislantech.es
   await p.goto(url); await p.waitForTimeout(1200);
   const lineas = () => p.evaluate(() => PRESUPUESTADOR.lineas());
   ok(await p.isVisible('#lineas >> text=Todavía no hay líneas'), 'presupuesto vacío al empezar');
@@ -45,14 +45,14 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   await p.click('#optP label:has-text("270")'); await p.click('#optL label:has-text("25")');
   await p.fill('#ancho', '1800'); await p.fill('#referencia', 'V-02 dormitorio'); await p.fill('#cantidad', '2');
   await p.click('#btnAnadir'); await p.waitForTimeout(300);
-  // Línea 3: personalizada 300/60/280
+  // Línea 3: personalizada 280/60/280
   await p.click('.seg label:has-text("personalizadas")'); await p.waitForTimeout(200);
   ok(await p.isVisible('#secPersonal') && !(await p.isVisible('#secCatalogo')), 'cambio a medidas personalizadas');
   ok(await p.inputValue('#Pp') === '270', 'personalizada parte de la sección actual (P=270)');
-  await p.fill('#Pp', '300'); await p.fill('#Lp', '60'); await p.fill('#Hp', '280'); await p.fill('#referencia', 'V-03 a medida'); await p.fill('#cantidad', '1');
+  await p.fill('#Pp', '280'); await p.fill('#Lp', '60'); await p.fill('#Hp', '280'); await p.fill('#referencia', 'V-03 a medida'); await p.fill('#cantidad', '1');
   await p.waitForTimeout(400);
   const e3 = await p.evaluate(() => { const e = PRESUPUESTADOR.estado(); return { P: e.sec.P, L: e.sec.L, H: e.sec.H, D: e.sec.rollo.D, cat: e.sec.catalogo }; });
-  ok(e3.P === 300 && e3.L === 60 && e3.H === 280 && e3.D === 225 && e3.cat === false, 'geometría personalizada ' + JSON.stringify(e3));
+  ok(e3.P === 280 && e3.L === 60 && e3.H === 280 && e3.D === 205 && e3.cat === false, 'geometría personalizada ' + JSON.stringify(e3));
   await p.screenshot({ path: out + '/personalizada.png', fullPage: true });
   // validación: H fuera de límites
   await p.fill('#Hp', '500'); await p.waitForTimeout(200);
@@ -196,8 +196,8 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   ok(pj2.persiana && pj2.persiana.on && await p.isChecked('#vientoOn') && await p.inputValue('#vientoZona') === 'C', 'el .json guarda y recupera la persiana y el viento del presupuesto');
   await p.screenshot({ path: out + '/final.png', fullPage: true });
 
-  // Recrecidos (superior; después interior y exterior) y límite de 300 mm
-  ok(/altura 200–300 mm/.test(await p.textContent('#limitesPer')) && /Profundidad 180–300/.test(await p.textContent('#limitesPer')), 'límites personalizados: profundidad y altura hasta 300 mm');
+  // Recrecidos (superior; después interior y exterior) y límite de 280 mm
+  ok(/altura 200–280 mm/.test(await p.textContent('#limitesPer')) && /Profundidad 180–280/.test(await p.textContent('#limitesPer')), 'límites personalizados: profundidad y altura hasta 280 mm');
   await p.fill('#recSup', '60'); await p.fill('#recInt', '40'); await p.fill('#recExt', '30'); await p.waitForTimeout(400);
   const er = await p.evaluate(() => { const e = PRESUPUESTADOR.estado(); return { env: e.sec.envolvente, P: e.sec.P, H: e.sec.H, rec: e.pre.lineas.filter(l => /ecrecido/.test(l.concepto)).map(l => [l.concepto, +l.cant.toFixed(5)]), n: e.sec.piezas.filter(x => x.recrecido).length }; });
   ok(er.n === 3 && er.env.ancho === er.P + 70 && er.env.alto === er.H + 60 && er.rec.length === 2, 'recrecidos 60/40/30: 3 piezas, sección total ' + er.env.ancho + ' × ' + er.env.alto + ' · ' + JSON.stringify(er.rec));
@@ -218,6 +218,43 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   for (const id of ['#recSup', '#recInt', '#recExt']) await p.fill(id, '');
   await p.waitForTimeout(250);
   ok(await p.evaluate(() => !PRESUPUESTADOR.estado().sec.piezas.some(x => x.recrecido)), 'campos vacíos = sin recrecidos');
+
+  // Gran formato: tapa y pared exterior × 1,5, profundidad y altura de 280 a 380 mm
+  await p.click('input[name=tipoSec][value=gran] + span'); await p.waitForTimeout(300);
+  const pg = [await p.inputValue('#Pp'), await p.inputValue('#Hp')].map(Number);
+  ok(pg.every(v => v >= 280 && v <= 380) && /Gran formato: tapa de 60 mm/.test(await p.textContent('#limitesPer')) && /280–380/.test(await p.textContent('#limitesPer')), 'gran formato: parte de medidas dentro de 280–380 (' + pg.join(' × ') + ') y explica tapa 60 / pared exterior 22,5');
+  await p.fill('#Pp', '340'); await p.fill('#Lp', '45'); await p.fill('#Hp', '340'); await p.waitForTimeout(400);
+  const eg = await p.evaluate(() => { const e = PRESUPUESTADOR.estado(); return { grande: e.sec.grande, D: e.sec.rollo.D, b: e.sec.b, cat: e.sec.catalogo, per: e.cfg.personalizada }; });
+  ok(eg.grande && eg.D === 272.5 && eg.b === 308.5 && !eg.cat && eg.per && /Gran formato/.test(await p.textContent('#precioLinea')) && /60 mm · 33 mm/.test(await p.textContent('#datos')) && /22,5 mm/.test(await p.textContent('#datos')), 'gran formato 340/45/340: Ø 272,5, pared exterior 22,5, tapa 60 ' + JSON.stringify(eg));
+  await p.fill('#Pp', '279'); await p.waitForTimeout(250);
+  ok(await p.isDisabled('#btnAnadir') && /Profundidad: entre 280 y 380/.test(await p.textContent('#errores')), 'gran formato: 279 mm rechazado');
+  await p.fill('#Pp', '340'); await p.waitForTimeout(250);
+  const [dg] = await Promise.all([p.waitForEvent('download'), p.click('#btnDxf')]);
+  const fdg = out + '/' + dg.suggestedFilename(); await dg.saveAs(fdg);
+  ok(/GRAN FORMATO/.test(fs.readFileSync(fdg, 'latin1')) && /^cajon_tunel_GF_P340/.test(dg.suggestedFilename()), 'DXF de gran formato marcado: ' + dg.suggestedFilename());
+  await p.click('#btnTermico');
+  await p.waitForFunction(() => !document.getElementById('btnTermico').disabled && document.querySelector('#termKpis .kpi'), null, { timeout: 180000 });
+  ok(await p.evaluate(() => [...PRESUPUESTADOR.cache.keys()].some(k => /\|G\|/.test(k))) && !/Malla/.test(await p.textContent('#termKpis')), 'térmica de gran formato (malla < 1 %): ' + (await p.textContent('#termKpis')).replace(/\s+/g, ' ').slice(0, 50));
+  await p.locator('#seccion').screenshot({ path: out + '/gran_formato_seccion.png' });
+  await p.locator('#visor').screenshot({ path: out + '/gran_formato_3d.png' });
+  const nL = (await lineas()).length; await p.click('#btnAnadir'); await p.waitForTimeout(300);
+  ok((await lineas()).length === nL + 1 && /Gran formato/.test(await p.textContent('#lineas')), 'línea de gran formato añadida con su distintivo');
+  await p.click('input[name=tipoSec][value=cat] + span'); await p.waitForTimeout(300);
+
+  // Entrega: envío gratuito a la provincia de Barcelona desde 2.000 € (sin IVA); si no, taller o consultar transporte
+  await p.selectOption('#entrega', 'barcelona'); await p.waitForTimeout(200);
+  const optB = await p.textContent('#entrega option[value=barcelona]');
+  const notaB = await p.textContent('#entregaNota'), filasB = (await p.textContent('#totalesPedido')).replace(/\s+/g, ' ');
+  ok(/^Envío gratis/.test(optB) && /desde 2\.?000\s€ sin IVA/.test(notaB) && /Portes \(provincia de Barcelona\)\s*0,00/.test(filasB) && (/Te faltan/.test(notaB) || /08xxx/.test(notaB)), 'entrega Barcelona: «' + optB + '» · ' + notaB.slice(0, 60));
+  await p.selectOption('#entrega', 'consultar'); await p.waitForTimeout(200);
+  const filasC = (await p.textContent('#totalesPedido')).replace(/\s+/g, ' ');
+  ok(/Transporte\s*a consultar/.test(filasC) && /Total sin transporte/.test(filasC) && (await p.textContent('#btnPedido')) === 'Consultar transporte por email' && !(await p.isDisabled('#btnPedido')), 'consultar transporte: sin precio de transporte y botón de consulta por email activo');
+  await p.fill('#c_nombre', 'Prueba'); await p.fill('#c_email', 'prueba@example.com'); await p.fill('#c_telefono', '600000000'); await p.fill('#c_direccion', 'Calle 1'); await p.fill('#c_cp', '28001');
+  await p.click('#btnPedido'); await p.waitForTimeout(300);
+  const mailto = (await p.getAttribute('#enlaceConsulta', 'href')) || '';
+  ok(/^mailto:info@aislantech\.es\?subject=/.test(mailto) && /CP%2028001/.test(mailto) && /sin%20IVA/.test(mailto), 'consulta de transporte por email con el resumen: ' + decodeURIComponent(mailto).slice(0, 70));
+  await p.selectOption('#entrega', 'taller'); await p.waitForTimeout(200);
+  ok(/Portes \(recogida en taller\)\s*0,00/.test((await p.textContent('#totalesPedido')).replace(/\s+/g, ' ')) && (await p.textContent('#btnPedido')) === 'Pagar con tarjeta', 'recogida en taller sin portes');
 
   // Móvil
   const m = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });

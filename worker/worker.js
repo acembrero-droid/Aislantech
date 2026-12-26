@@ -29,12 +29,12 @@
 
 import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 // Cálculo del cajón túnel: el mismo código que la web, empaquetado (node worker/cajon/empaquetar.mjs)
-import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON } from './cajon-precio.mjs';
+import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON, ENTREGAS_PAGO_ONLINE, problemaEntrega } from './cajon-precio.mjs';
 
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-26g';
+const VERSION_WORKER = '2026-12-26i';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -644,12 +644,12 @@ const CAMPOS_PRECIOS_CAJON = [
   ['lamina5_m2', 'Lámina acústica alta densidad 5 mm', '€/m²', 0, 1000, 'Ídem, lámina de 5 mm.'],
   ['coeficienteVenta', 'Coeficiente de venta', '(1 – 5)', 1, 5, 'PVP = coste × coeficiente. 1,6 = +60 %; 1 = sin margen.'],
   ['recargoPersonalizada', 'Recargo por medidas personalizadas', '(0 – 1)', 0, 1, 'Fracción sobre el PVP de las líneas a medida. 0,10 = +10 %; 0 = sin recargo.'],
-  ['portesPedido', 'Portes por pedido (envío a España peninsular)', '€ por pedido, sin IVA', 0, 10000, 'Se cobra una vez por pedido pagado online si el cliente elige envío. Recogida en taller: sin portes.'],
+  ['envioBarcelonaMinimo', 'Envío gratuito a la provincia de Barcelona: pedido mínimo', '€ de cajones, sin IVA', 0, 100000, 'Desde este importe el envío a la provincia de Barcelona (CP 08xxx) es gratuito. Por debajo, u otras provincias: recogida en taller o transporte a consultar (no se paga online).'],
 ];
 const PRECIOS_CAJON_POR_DEFECTO = {
   eps_g_m3: 110, eps_m3: 95, osbInserto_ml: 1.2, perfilT_ml: 2.5, angulo_ml: 3, testero15_m2: 18, testero9_m2: 12,
   manoObra_ml: 14, fijoUnidad: 25, recrecido_ml: 3, lamina3_m2: 9, lamina4_m2: 11, lamina5_m2: 13, coeficienteVenta: 1.6, recargoPersonalizada: 0,
-  portesPedido: 69,
+  envioBarcelonaMinimo: 2000,
 };
 
 // --- Configurador de distanciadores (/admin/distanciadores) ---
@@ -659,7 +659,7 @@ const PRECIOS_CAJON_POR_DEFECTO = {
 const CAMPOS_PRECIOS_DIST = [
   ['porGramo', 'Precio por gramo', '€/g', 0, 100, 'Se multiplica por el peso calculado de cada distanciador.'],
   ['densidad', 'Densidad del material', 'g/cm³', 0.1, 20, 'Pasa el volumen calculado a gramos. PLA/PETG impreso macizo ≈ 1,25.'],
-  ['gestionPedido', 'Manipulación y envío', '€ por pedido', 0, 10000, 'Fijo por pedido. No se muestra al cliente: se reparte entre las piezas del pedido.'],
+  ['gestionPedido', 'Manipulación y envío', '€ por configuración', 0, 10000, 'Fijo por cada configuración (línea) del pedido. No se muestra al cliente: se reparte entre las piezas de esa línea.'],
 ];
 const PRECIOS_DIST_POR_DEFECTO = { porGramo: 0.12, densidad: 1.25, gestionPedido: 8.5 };
 
@@ -724,9 +724,10 @@ const esDist = (order) => order.tipo === 'distanciadores';
 const esCajon = (order) => order.tipo === 'cajon';
 const textoEntrega = (order) => esDist(order)
   ? (ENTREGAS_DIST[order.entrega] || ENTREGAS_DIST.envio).texto
-  : esCajon(order) ? (order.entrega === 'taller' ? 'Recogida en taller (sin portes)' : ENTREGAS_CAJON.envio)
+  : esCajon(order) ? (ENTREGAS_CAJON[order.entrega] || order.entrega)
   : (ENTREGAS[order.entrega] || ENTREGAS.envio2m).texto;
-const etiquetaPortes = (order) => esDist(order) ? 'Envío (España peninsular)' : order.entrega === 'taller' ? 'Portes (recogida en taller)' : 'Portes (España peninsular)';
+const etiquetaPortes = (order) => esDist(order) ? 'Envío (España peninsular)' : order.entrega === 'taller' ? 'Portes (recogida en taller)'
+  : esCajon(order) && order.entrega === 'barcelona' ? 'Portes (envío gratuito, provincia de Barcelona)' : 'Portes (España peninsular)';
 // En distanciadores el envío va dentro del precio de las piezas: al cliente no se le da importe
 const importePortes = (order) => esDist(order) ? 'incluido' : eur(order.portes);
 
@@ -809,18 +810,19 @@ function lineaDist(params, pedido, t) {
   return { params: p, pack: k, cantidad, volumen, gramos: gramosDist(volumen, t) };
 }
 
-// Pedido completo. La manipulación y el envío (t.gestionPedido, € por pedido) no se muestran aparte:
-// se reparten por igual entre todas las piezas del pedido y van dentro del precio unitario.
-// precio unitario = gramos × €/g + gestión / piezas del pedido (a céntimos); línea = unitario × piezas.
+// Pedido completo. La manipulación y el envío (t.gestionPedido: € por LÍNEA, es decir, por cada
+// configuración del carrito; la clave conserva su nombre antiguo) no se muestran aparte: se reparten
+// entre las piezas de esa línea y van dentro de su precio unitario. Así el precio de una línea no cambia
+// al añadir o quitar otras.
+// precio unitario = gramos × €/g + gestión / piezas de la línea (a céntimos); línea = unitario × piezas.
 // Importes sin IVA.
 function pedidoDist(items, t) {
   const ls = items.map((it) => lineaDist(it && it.params, it && it.pack, t));
   const bad = ls.find((l) => l.error);
   if (bad) return { error: bad.error };
   const piezas = ls.reduce((a, l) => a + l.cantidad, 0);
-  const fijo = piezas ? t.gestionPedido / piezas : 0;
   const lineas = ls.map((l) => {
-    const precioUnitario = red2Dist(l.gramos * t.porGramo + fijo);
+    const precioUnitario = red2Dist(l.gramos * t.porGramo + t.gestionPedido / l.cantidad);
     return { ...l, precioUnitario, subtotal: red2Dist(precioUnitario * l.cantidad) };
   });
   return { lineas, piezas };
@@ -1710,10 +1712,11 @@ async function handleOrderCajon(request, env, corsHeaders) {
     };
     const entrega = String(formData.get('entrega') || '');
     if (!ENTREGAS_CAJON[entrega]) return textoError('Modo de entrega no válido.', 400, corsHeaders);
+    if (!ENTREGAS_PAGO_ONLINE.includes(entrega)) return textoError('El transporte fuera de la provincia de Barcelona, o en pedidos por debajo del mínimo, se presupuesta aparte: escríbenos a info@aislantech.es.', 400, corsHeaders);
     const recogida = entrega === 'taller';
     if (!c.nombre || !c.telefono || (!recogida && !c.direccion)) return textoError('Faltan datos obligatorios del cliente.', 400, corsHeaders);
     if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(c.email)) return textoError('El email no es válido.', 400, corsHeaders);
-    if (!recogida && !esCPPeninsular(c.codigoPostal)) return textoError('Solo realizamos envíos a España peninsular.', 400, corsHeaders);
+    if (!recogida && problemaEntrega(entrega, Infinity, c.codigoPostal, {})) return textoError(problemaEntrega(entrega, Infinity, c.codigoPostal, {}), 400, corsHeaders);
     if (!c.aceptaCondiciones) return textoError('Debes aceptar las condiciones de contratación.', 400, corsHeaders);
     if (!Array.isArray(items) || items.length === 0 || items.length > MAX_LINEAS) return textoError('Pedido vacío o con demasiadas líneas.', 400, corsHeaders);
 
@@ -1732,6 +1735,8 @@ async function handleOrderCajon(request, env, corsHeaders) {
       lineas.push(r);
     }
     const t = totalesCajon(lineas.map((l) => l.base), tar, entrega);
+    const pe = problemaEntrega(entrega, t.subtotal, c.codigoPostal, tar);
+    if (pe) return textoError(pe, 400, corsHeaders);
     const cliTotal = parseFloat(formData.get('total'));
     if (!Number.isFinite(cliTotal) || Math.abs(cliTotal - t.total) > MARGEN_PRECIO(t.total)) {
       console.error(`Cajón: total cliente ${cliTotal} – servidor ${t.total}`);
@@ -1747,7 +1752,7 @@ async function handleOrderCajon(request, env, corsHeaders) {
     for (let i = 0; i < lineas.length; i++) {
       const l = lineas[i];
       if (!l.dxf) continue;
-      const nombre = `linea${i + 1}_cajon_P${l.sec.P}_L${l.sec.L}_H${l.sec.H}_${l.longitud}mm.dxf`;
+      const nombre = `linea${i + 1}_cajon_${l.sec.grande ? 'GF_' : ''}P${l.sec.P}_L${l.sec.L}_H${l.sec.H}_${l.longitud}mm.dxf`;
       await env.BUCKET.put(`pendientes/${orderId}/${nombre}`, l.dxf, { httpMetadata: { contentType: 'application/dxf' } });
       archivos.push(nombre);
     }
@@ -1757,7 +1762,7 @@ async function handleOrderCajon(request, env, corsHeaders) {
       return {
         ref: g.referencia || `L${i + 1}`,
         descripcion: `Cajón túnel${g.referencia ? ` «${g.referencia}»` : ''} – P ${n1(l.sec.P)} × H ${n1(l.sec.H)} · pared int. ${n1(l.sec.L)} mm · L ${l.longitud} mm`,
-        detalle: [`hueco ${g.ancho} mm + apoyos ${g.apoyoIzq}/${g.apoyoDer}`, l.material, `testeros OSB ${g.testero} mm`, rec && `recrecidos ${rec} mm`, g.lamina && `lámina acústica ${g.lamina} mm`, g.premarco && `sobre premarco ${g.premarco}`, g.personalizada && 'medidas personalizadas'].filter(Boolean).join(' · '),
+        detalle: [`hueco ${g.ancho} mm + apoyos ${g.apoyoIzq}/${g.apoyoDer}`, l.material, `testeros OSB ${g.testero} mm`, rec && `recrecidos ${rec} mm`, g.lamina && `lámina acústica ${g.lamina} mm`, g.premarco && `sobre premarco ${g.premarco}`, g.grande ? 'gran formato (tapa y pared exterior × 1,5)' : g.personalizada && 'medidas personalizadas'].filter(Boolean).join(' · '),
         cantidad: l.cantidad, precioUnitario: l.unidad, subtotal: l.base,
       };
     });
@@ -2142,7 +2147,7 @@ async function enviarEmailInterno(orderId, order, env) {
     <strong>Condiciones aceptadas:</strong> versión ${esc(c.versionCondiciones)} el ${esc(c.fechaAceptacion)}<br>
     <strong>Autorización Redsys:</strong> ${esc(order.autorizacion || '-')}</p>
     <h2>Productos</h2><ul>${itemsList}</ul>
-    <p>${dist ? `Manipulación y envío dentro del precio de las piezas: ${eur(order.tarifa ? order.tarifa.gestionPedido : 0)} (no se muestra al cliente)` : `Preparación: ${eur(order.preparacion)} · Portes: ${eur(order.portes)}`}<br>
+    <p>${dist ? `Manipulación y envío dentro del precio de las piezas: ${eur((order.tarifa ? order.tarifa.gestionPedido : 0) * order.items.length)} (${eur(order.tarifa ? order.tarifa.gestionPedido : 0)} × ${order.items.length} línea${order.items.length === 1 ? '' : 's'}; no se muestra al cliente)` : `Preparación: ${eur(order.preparacion)} · Portes: ${eur(order.portes)}`}<br>
     Base imponible: ${eur(order.baseImponible)} · IVA ${order.ivaPorcentaje} %: ${eur(order.iva)}<br>
     <strong>Total cobrado: ${eur(order.total)}</strong></p>
     <h2>${dist ? 'Planos de mecanizado y piezas (STL)' : esFundas(order) ? 'DXF de la sección de cada referencia' : esCajon(order) ? 'DXF de la sección de cada línea' : 'Archivos DXF'} (${order.fileCount})</h2>

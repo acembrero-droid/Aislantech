@@ -66,7 +66,7 @@ export function aplicarPreciosPanel(tar, p) {
   const n = v => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
   const mats = { eps_g: n(p.eps_g_m3), eps: n(p.eps_m3) };
   tar.materiales = (tar.materiales || []).map(m => (mats[m.id] !== undefined ? { ...m, precio_m3: mats[m.id] } : m));
-  for (const k of ['osbInserto_ml', 'perfilT_ml', 'angulo_ml', 'manoObra_ml', 'fijoUnidad', 'recrecido_ml', 'coeficienteVenta', 'recargoPersonalizada', 'portesPedido'])
+  for (const k of ['osbInserto_ml', 'perfilT_ml', 'angulo_ml', 'manoObra_ml', 'fijoUnidad', 'recrecido_ml', 'coeficienteVenta', 'recargoPersonalizada', 'envioBarcelonaMinimo'])
     if (n(p[k]) !== undefined) tar[k] = p[k];
   tar.testero_m2 = { ...tar.testero_m2, ...(n(p.testero15_m2) !== undefined ? { 15: p.testero15_m2 } : {}), ...(n(p.testero9_m2) !== undefined ? { 9: p.testero9_m2 } : {}) };
   const la = tar.laminaAcustica || (tar.laminaAcustica = { precio_m2: {} });
@@ -75,10 +75,30 @@ export function aplicarPreciosPanel(tar, p) {
   return tar;
 }
 
-// Pedido: envío a España peninsular (portes del panel, por pedido) o recogida en taller (sin portes).
-export const ENTREGAS_CAJON = { envio: 'Envío a España peninsular', taller: 'Recogida en taller' };
+// Entrega del pedido (sin portes en ningún caso):
+//   barcelona: envío gratuito a la provincia de Barcelona (CP 08xxx) en pedidos de cajones desde envioBarcelonaMinimo € sin IVA
+//   taller:    recogida en el taller de Caldes d'Estrac
+//   consultar: otras provincias, o pedidos por debajo del mínimo: el transporte se presupuesta aparte y no se paga online
+export const ENTREGAS_CAJON = {
+  barcelona: 'Envío gratuito a la provincia de Barcelona',
+  taller: "Recogida en taller (Caldes d'Estrac)",
+  consultar: 'Transporte a consultar',
+};
+export const ENTREGAS_PAGO_ONLINE = ['barcelona', 'taller'];
+export const ENVIO_BARCELONA_MINIMO = 2000;
+export const minimoEnvioBarcelona = tar => tar.envioBarcelonaMinimo ?? ENVIO_BARCELONA_MINIMO;
+export const esCPBarcelona = cp => /^08\d{3}$/.test(String(cp ?? '').trim());
+// Motivo por el que la entrega no vale para este pedido ('' si vale). subtotal: cajones, sin IVA.
+export function problemaEntrega(entrega, subtotal, cp, tar) {
+  if (!ENTREGAS_CAJON[entrega]) return 'Modo de entrega no válido.';
+  if (entrega !== 'barcelona') return '';
+  const min = minimoEnvioBarcelona(tar);
+  if (subtotal < min) return `El envío gratuito a la provincia de Barcelona es para pedidos desde ${min.toLocaleString('es-ES')} € sin IVA.`;
+  if (cp !== undefined && !esCPBarcelona(cp)) return 'El envío gratuito es solo para la provincia de Barcelona (códigos postales 08xxx).';
+  return '';
+}
 export function totalesPedido(bases, tar, entrega) {
-  const portes = !bases.length || entrega === 'taller' ? 0 : (tar.portesPedido ?? 0);
+  const portes = 0;
   const subtotal = redondear(bases.reduce((s, b) => s + b, 0));
   return { subtotal, portes, ...totalPresupuesto([subtotal, portes], tar) };
 }

@@ -1,10 +1,10 @@
-import { seccion, OPCIONES, combinacionValida, H0, LIMITES_PERSONALIZADA, LAMINA_ESPESORES, RECRECIDO, registrarPremarcos, PREMARCO } from './geometria.js';
+import { seccion, OPCIONES, combinacionValida, H0, LIMITES_PERSONALIZADA, LIMITES_GRANDE, formatoDe, LAMINA_ESPESORES, RECRECIDO, registrarPremarcos, PREMARCO } from './geometria.js';
 import { CATALOGO as CATALOGO_PREMARCO } from '../../../presupuestador-premarco/fuente/src/perfil.js';
 import { dxfSeccion, dxfVarias, aBytes } from './dxf.js';
 import { ifcCajones } from './ifc.js';
 import { atenuacion, AVISO_ACUSTICA } from './acustica.js';
 import { placaDe, PLACAS_POR_DEFECTO, PLACA_ESPESORES, PLACA_CAPAS } from './placa.js';
-import { presupuesto, totalPresupuesto, validar, material, materialRecrecido, aplicarPreciosPanel, totalesPedido } from './precio.js';
+import { presupuesto, totalPresupuesto, validar, material, materialRecrecido, aplicarPreciosPanel, totalesPedido, ENTREGAS_CAJON, minimoEnvioBarcelona, problemaEntrega, esCPBarcelona } from './precio.js';
 import { svgSeccion } from './svg.js';
 import { Visor3D } from './vista3d.js';
 import { VENTANA_POR_DEFECTO, enrollado } from './ventana.js';
@@ -26,8 +26,8 @@ const URL_AISLANTHERM = '../Aislantherm%20v2.html?importar=presupuestador';
 const fechaHoy = () => new Date().toLocaleDateString('es-ES');
 
 // =========================== ESTADO ===========================
-const CLAVES = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'personalizada', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'pylCapas', 'pylEspesor', 'pylTipo', 'lamina', 'premarco', 'recSup', 'recInt', 'recExt', 'referencia'];
-const BOOL = ['personalizada', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo', 'premarco'];
+const CLAVES = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'personalizada', 'grande', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'pylCapas', 'pylEspesor', 'pylTipo', 'lamina', 'premarco', 'recSup', 'recInt', 'recExt', 'referencia'];
+const BOOL = ['personalizada', 'grande', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo', 'premarco'];
 const defecto = () => ({ alto: 1200, lamina: 0, premarco: '', recSup: 0, recInt: 0, recExt: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
 const LAMINA = TAR.laminaAcustica = { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, precio_m2: {}, ...(TAR.laminaAcustica || {}) };
 let cfg = leerHash() || defecto();
@@ -104,8 +104,13 @@ $('pylCapas').innerHTML = PLACA_CAPAS.map(n => `<option value="${n}">${n === 1 ?
 $('pylEspesor').innerHTML = PLACA_ESPESORES.map(e => `<option value="${e}">${String(e).replace('.', ',')} mm</option>`).join('');
 $('pylTipo').innerHTML = Object.keys({ ...PLACAS_POR_DEFECTO, ...PLACAS }).map(k => { const p = placaDe({ pyl: true, pylTipo: k }, PLACAS); const t = (PLACAS[k] || PLACAS_POR_DEFECTO[k] || {}).corto || p.nombre; return `<option value="${k}" title="${esc(p.nombre)}">${esc(t.charAt(0).toUpperCase() + t.slice(1))} · λ ${num(p.lambda, 2)}</option>`; }).join('');
 $('camara').innerHTML = Object.entries(CAMARA).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
-const LIM = LIMITES_PERSONALIZADA;
-$('limitesPer').textContent = `Profundidad ${LIM.P[0]}–${LIM.P[1]} mm · pared interior ${LIM.L[0]}–${LIM.L[1]} mm · altura ${LIM.H[0]}–${LIM.H[1]} mm. Cámara del rollo Ø = profundidad − pared interior − 15 mm (mínimo 100 mm). Para más profundidad o altura, usa los recrecidos.`;
+// Texto de límites según la serie: estándar a medida (hasta 280 mm) o gran formato (280–380 mm, tapa y pared exterior × 1,5)
+function textoLimites(grande) {
+  const LIM = grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA, F = formatoDe(grande), n1 = v => num(v, Number.isInteger(v) ? 0 : 1);
+  return `Profundidad ${LIM.P[0]}–${LIM.P[1]} mm · pared interior ${LIM.L[0]}–${LIM.L[1]} mm · altura ${LIM.H[0]}–${LIM.H[1]} mm. Cámara del rollo Ø = profundidad − pared interior − ${n1(F.ext)} mm (mínimo 100 mm).`
+    + (grande ? ` Gran formato: tapa de ${F.tapa} mm (${F.sup} mm como mínimo sobre el rollo) y pared exterior de ${n1(F.ext)} mm como mínimo frente al rollo, 1,5 veces las del estándar.` : ' Para más profundidad o altura, usa los recrecidos o el gran formato.');
+}
+const textoSerie = c => c.grande ? 'Gran formato' : 'Personalizada';
 const REC_LIM = [TAR.limites.recrecidoMin ?? RECRECIDO.min, TAR.limites.recrecidoMax ?? RECRECIDO.max];
 const MAT_REC = materialRecrecido(TAR);
 const hayRec = c => !!(c.recSup || c.recInt || c.recExt);
@@ -120,23 +125,24 @@ function volcarFormulario() {
   $('lamina').value = String(cfg.lamina || 0);
   opcionesPremarco(); $('premarco').value = cfg.premarco || '';
   for (const k of RECRECIDO.claves) $(k).value = cfg[k] > 0 ? cfg[k] : '';
-  document.querySelector(`input[name="tipoSec"][value="${cfg.personalizada ? 'per' : 'cat'}"]`).checked = true;
+  document.querySelector(`input[name="tipoSec"][value="${cfg.grande ? 'gran' : cfg.personalizada ? 'per' : 'cat'}"]`).checked = true;
   $('Pp').value = cfg.P; $('Lp').value = cfg.L; $('Hp').value = cfg.H;
   for (const n of ['P', 'L', 'testero']) document.querySelectorAll(`input[name="${n}"]`).forEach(r => { r.checked = Number(r.value) === cfg[n]; });
   mostrarTipo();
 }
 function mostrarTipo() {
-  const per = document.querySelector('input[name="tipoSec"]:checked').value === 'per';
+  const t = document.querySelector('input[name="tipoSec"]:checked').value, per = t !== 'cat';
   $('secCatalogo').hidden = per; $('secPersonal').hidden = !per;
+  $('limitesPer').textContent = textoLimites(t === 'gran');
 }
 function leerFormulario() {
   const v = id => { const s = $(id).value.trim(); return s === '' ? NaN : Number(s); };
-  const per = document.querySelector('input[name="tipoSec"]:checked').value === 'per';
+  const tipo = document.querySelector('input[name="tipoSec"]:checked').value, per = tipo !== 'cat';
   const radio = n => Number(document.querySelector(`input[name="${n}"]:checked`)?.value);
   cfg = {
     ancho: v('ancho'), alto: v('alto'), apoyoIzq: v('apoyoIzq'), apoyoDer: v('apoyoDer'), cantidad: v('cantidad'),
     referencia: $('referencia').value.trim(), pyl: $('pyl').checked, pylCapas: Number($('pylCapas').value) || 1, pylEspesor: Number($('pylEspesor').value) || 12.5, pylTipo: $('pylTipo').value || 'estandar', lamina: Number($('lamina').value) || 0, premarco: $('premarco').value || '', material: $('material').value, camara: $('camara').value,
-    personalizada: per, testero: radio('testero'),
+    personalizada: per, grande: tipo === 'gran', testero: radio('testero'),
     P: per ? v('Pp') : radio('P'), L: per ? v('Lp') : radio('L'), H: per ? v('Hp') : H0,
   };
   for (const k of RECRECIDO.claves) { const x = v(k); cfg[k] = Number.isNaN(x) ? 0 : x; }   // vacío = sin recrecido
@@ -144,7 +150,7 @@ function leerFormulario() {
 
 // =========================== CÁLCULO TÉRMICO ===========================
 const lambdaDe = c => material(TAR, c.material).lambda;
-const claveTermica = c => [c.P, c.L, c.H, ...(hayRec(c) ? [`r${c.recSup || 0}/${c.recInt || 0}/${c.recExt || 0}/${MAT_REC.lambda}`] : []), lambdaDe(c), placa(c) ? placa(c).clave : 0, c.lamina || 0, c.lamina ? LAMINA.lambda : '', c.premarco || '', c.camara, TERM.ti, TERM.te, TERM.resolucion].join('|');
+const claveTermica = c => [c.P, c.L, c.H, ...(c.grande ? ['G'] : []), ...(hayRec(c) ? [`r${c.recSup || 0}/${c.recInt || 0}/${c.recExt || 0}/${MAT_REC.lambda}`] : []), lambdaDe(c), placa(c) ? placa(c).clave : 0, c.lamina || 0, c.lamina ? LAMINA.lambda : '', c.premarco || '', c.camara, TERM.ti, TERM.te, TERM.resolucion].join('|');
 function modeloDe(c) { const m = material(TAR, c.material); return modeloTermico(seccion(c), { mat: { nombre: m.nombre, lambda: m.lambda }, pyl: c.pyl, placa: placa(c), camara: c.camara, lamina: LAMINA, recrecido: { nombre: MAT_REC.nombre, lambda: MAT_REC.lambda } }); }
 
 async function termica(c, alProgreso) {
@@ -222,7 +228,7 @@ function actualizar({ reencuadrar = false } = {}) {
   const errores = validar(cfg, TAR.limites);
   const lt = cfg.ancho + cfg.apoyoIzq + cfg.apoyoDer;
   $('longitudTotal').innerHTML = Number.isFinite(lt) ? `Longitud total del cajón: <b>${num(lt)} mm</b> (hueco + apoyos)` : '';
-  $('diamCamara').textContent = Number.isFinite(cfg.P - cfg.L) ? `Ø cámara del rollo: ${num(cfg.P - cfg.L - 15, 1)} mm · altura ${num(cfg.H)} mm` : '';
+  $('diamCamara').textContent = Number.isFinite(cfg.P - cfg.L) ? `Ø cámara del rollo: ${num(cfg.P - cfg.L - formatoDe(cfg.grande).ext, 1)} mm · altura ${num(cfg.H)} mm` : '';
   const Pt = cfg.P + (cfg.recInt || 0) + (cfg.recExt || 0), Ht = cfg.H + (cfg.recSup || 0);
   $('recNota').textContent = `Primero el superior (ancho = profundidad del cajón); después interior y exterior, de la base a la coronación del superior. Espesor de ${REC_LIM[0]} a ${REC_LIM[1]} mm, en ${MAT_REC.nombre} (λ ${num(MAT_REC.lambda, 3)}).`
     + (hayRec(cfg) && Number.isFinite(Pt + Ht) ? ` Sección total: ${num(Pt)} × ${num(Ht)} mm.` : '');
@@ -243,7 +249,7 @@ function actualizar({ reencuadrar = false } = {}) {
   pintarPersiana(sec);
   pintarAcustica(sec);
   $('seccion').innerHTML = svgSeccion(sec, cfg, PLACAS);
-  $('precioLinea').innerHTML = `${sec.catalogo ? '' : '<span class="badge">Personalizada</span> '}Precio de esta línea: <b>${eur(pre.unidad)}</b> /ud × ${pre.cantidad} = <b>${eur(pre.base)}</b> + IVA`;
+  $('precioLinea').innerHTML = `${sec.catalogo ? '' : `<span class="badge">${textoSerie(cfg)}</span> `}Precio de esta línea: <b>${eur(pre.unidad)}</b> /ud × ${pre.cantidad} = <b>${eur(pre.base)}</b> + IVA`;
   pintarDatos(sec, pre);
   pintarTermico();
   escribirHash();
@@ -357,12 +363,13 @@ function pintarAcustica(sec) {
 function pintarDatos(sec, p) {
   const m = p.medidas, c = cfg, mat = material(TAR, c.material);
   const filas = [
-    ['Tipo', sec.catalogo ? 'Catálogo' : 'Personalizada · requiere revisión técnica'],
+    ['Tipo', sec.catalogo ? 'Catálogo' : `${textoSerie(c)} · requiere revisión técnica`],
     ['Dimensiones (P × H × L)', `${num(sec.P, 1)} × ${num(sec.H, 1)} × ${num(m.longitud)} mm`],
     ['Recrecidos', hayRec(c) ? `${esc(MAT_REC.nombre)} λ ${num(MAT_REC.lambda, 3)}: ${textoRec(c)} mm · ${num(m.volRecrecido, 4)} m³ · sección total ${num(sec.envolvente.ancho, 1)} × ${num(sec.envolvente.alto, 1)} mm` : 'sin recrecidos'],
     ['Hueco / apoyos', `${c.ancho} mm · izq. ${c.apoyoIzq} mm · der. ${c.apoyoDer} mm`],
     ['Pared interior (mínimo frente al rollo)', `${num(sec.L, 1)} mm`],
-    ['Pared exterior (mínimo frente al rollo)', '15 mm'],
+    ['Pared exterior (mínimo frente al rollo)', `${num(sec.ext, 1)} mm`],
+    ['Tapa superior', `${num(sec.formato.tapa)} mm · ${num(sec.formato.sup)} mm como mínimo sobre el rollo`],
     ['Ø cámara del rollo', `${num(sec.rollo.D, 1)} mm`],
     ['Abertura inferior entre paredes', `${num(sec.b - sec.a, 1)} mm`],
     ['Material', `${mat.nombre} · λ ${num(mat.lambda, 3)} W/(m·K)`],
@@ -379,7 +386,7 @@ function pintarDatos(sec, p) {
 
 function descripcion(c, per) {
   const mat = material(TAR, c.material);
-  return `${c.personalizada ? '<span class="badge">Personalizada</span> ' : ''}P ${num(c.P, 1)} · H ${num(c.H, 1)} · pared int. ${num(c.L, 1)} mm<br>
+  return `${c.personalizada ? `<span class="badge">${textoSerie(c)}</span> ` : ''}P ${num(c.P, 1)} · H ${num(c.H, 1)} · pared int. ${num(c.L, 1)} mm<br>
     <small>L ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm (hueco ${c.ancho}${altoValido(c.alto) ? ` × ${c.alto}` : ''} + ${c.apoyoIzq}/${c.apoyoDer}) · ${esc(mat.nombre)} · testeros ${c.testero} mm${hayRec(c) ? ` · recrecidos ${textoRec(c)} mm` : ''}${c.lamina ? ` · lámina acústica ${c.lamina} mm` : ''}${c.premarco ? ` · sobre premarco ${esc(nombrePremarco(c.premarco))}` : ''}${placa(c) ? ` · PYL ${placa(c).texto} (cálculo)` : ''}</small>${per === undefined ? '' : chipPersiana(per)}`;
 }
 function calcLinea(l) {
@@ -466,7 +473,7 @@ function descargarDxf(items) {
   if (lista.length === 1) {
     const { sec, cfg: c, titulo } = lista[0];
     txt = lista[0].titulo ? dxfVarias(lista) : dxfSeccion(sec, c);
-    nombre = `cajon_tunel_P${sec.P}_L${sec.L}_H${sec.H}${hayRec(c) ? `_R${c.recSup || 0}-${c.recInt || 0}-${c.recExt || 0}` : ''}_${c.ancho + c.apoyoIzq + c.apoyoDer}mm${c.referencia ? '_' + slug(c.referencia) : ''}${titulo ? '_' + slug(titulo) : ''}.dxf`;
+    nombre = `cajon_tunel_${sec.grande ? 'GF_' : ''}P${sec.P}_L${sec.L}_H${sec.H}${hayRec(c) ? `_R${c.recSup || 0}-${c.recInt || 0}-${c.recExt || 0}` : ''}_${c.ancho + c.apoyoIzq + c.apoyoDer}mm${c.referencia ? '_' + slug(c.referencia) : ''}${titulo ? '_' + slug(titulo) : ''}.dxf`;
   } else { txt = dxfVarias(lista); nombre = `presupuesto_cajon_tunel_${lista.length}_lineas.dxf`; }
   descargar(nombre, aBytes(txt), 'application/dxf');
   aviso(`DXF descargado: ${nombre}`);
@@ -481,7 +488,7 @@ function descargarIfc(items) {
   const sinTermica = lista.filter(x => !x.termico).length;
   const c0 = lista[0].cfg, s0 = lista[0].sec;
   const nombre = lista.length === 1
-    ? `cajon_tunel_P${s0.P}_L${s0.L}_H${s0.H}_${c0.ancho + c0.apoyoIzq + c0.apoyoDer}mm${c0.referencia ? '_' + slug(c0.referencia) : ''}${lista[0].titulo ? '_' + slug(lista[0].titulo) : ''}.ifc`
+    ? `cajon_tunel_${s0.grande ? 'GF_' : ''}P${s0.P}_L${s0.L}_H${s0.H}_${c0.ancho + c0.apoyoIzq + c0.apoyoDer}mm${c0.referencia ? '_' + slug(c0.referencia) : ''}${lista[0].titulo ? '_' + slug(lista[0].titulo) : ''}.ifc`
     : `presupuesto_cajon_tunel_${lista.length}_lineas.ifc`;
   descargar(nombre, ifcCajones(lista, { nombreArchivo: nombre, condiciones: TERM, nucleo: VERSION_NUCLEO }), 'application/x-step');
   aviso(`BIM descargado: ${nombre}${sinTermica ? ` · ${sinTermica === 1 && lista.length === 1 ? 'sin' : sinTermica + ' sin'} resultados térmicos (calcula antes para incluirlos)` : ''}`);
@@ -512,7 +519,7 @@ async function informe(c, titulo = '') {
   const r = ent.r, mats = Object.values(ent.modelo.materiales);
   const html = `${cabecera('Informe térmico · cajón túnel a medida')}
   <h3>${esc(titulo)}${c.referencia ? ' · ' + esc(c.referencia) : ''}</h3>
-  <p>${sec.catalogo ? 'Sección de catálogo' : '<b>Sección personalizada (pendiente de revisión técnica)</b>'}: profundidad ${num(sec.P, 1)} mm, altura ${num(sec.H, 1)} mm, pared interior ${num(sec.L, 1)} mm, Ø cámara del rollo ${num(sec.rollo.D, 1)} mm. Longitud ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm.${hayRec(c) ? ` Recrecidos de ${esc(MAT_REC.nombre)} (λ ${num(MAT_REC.lambda, 3)}): ${textoRec(c)} mm; sección total ${num(sec.envolvente.ancho, 1)} × ${num(sec.envolvente.alto, 1)} mm.` : ''}</p>
+  <p>${sec.catalogo ? 'Sección de catálogo' : `<b>${sec.grande ? 'Sección de gran formato (tapa y pared exterior × 1,5)' : 'Sección personalizada'} (pendiente de revisión técnica)</b>`}: profundidad ${num(sec.P, 1)} mm, altura ${num(sec.H, 1)} mm, pared interior ${num(sec.L, 1)} mm, Ø cámara del rollo ${num(sec.rollo.D, 1)} mm. Longitud ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm.${hayRec(c) ? ` Recrecidos de ${esc(MAT_REC.nombre)} (λ ${num(MAT_REC.lambda, 3)}): ${textoRec(c)} mm; sección total ${num(sec.envolvente.ancho, 1)} × ${num(sec.envolvente.alto, 1)} mm.` : ''}</p>
   <div class="kpis imp">${kpisHtml(s)}<div class="kpi"><div class="kpi-l">L<sup>2D</sup></div><div class="kpi-v">${dec(s.L2D, 4)} <small>W/(m·K)</small></div></div></div>
   <div class="f-g"><img src="${cv.toDataURL('image/png')}" alt="Campo de temperaturas"><div>${svgSeccion(sec, c, PLACAS)}</div></div>
   <h3>Materiales</h3>
@@ -575,6 +582,10 @@ $('form').addEventListener('input', e => { if (e.target.name !== 'tipoSec') actu
 $('form').addEventListener('change', e => {
   if (e.target.name === 'tipoSec') {       // al pasar a personalizada se parte de la sección actual
     if (e.target.value === 'per') { $('Pp').value = cfg.P; $('Lp').value = cfg.L; $('Hp').value = cfg.H || H0; }
+    else if (e.target.value === 'gran') {    // gran formato: se parte de la sección actual llevada al rango 280–380
+      const G = LIMITES_GRANDE, enG = (v, k, d) => (v >= G[k][0] && v <= G[k][1] ? v : d);
+      $('Pp').value = enG(cfg.P, 'P', 320); $('Lp').value = cfg.L; $('Hp').value = enG(cfg.H, 'H', 320);
+    }
     mostrarTipo();
   }
   actualizar();
@@ -637,7 +648,7 @@ $('muro').addEventListener('change', marcarObra);
 // El servidor (POST /api/order-cajon) recalcula cada línea con este mismo código (worker/cajon-precio.mjs) y
 // rechaza el pedido si el importe no coincide. Los premarcos subidos por el cliente viajan con el pedido.
 const URL_PEDIDO = (TAR.servidorPrecios || '').replace(/\/api\/precios-cajon$/, '/api/order-cajon');
-const CONDICIONES_VERSION = '2026-12b';
+const CONDICIONES_VERSION = '2026-12c';
 const CLAVE_CLIENTE = 'aislantech.presupuestador.cajon.cliente';
 const CAMPOS_CLIENTE = ['nombre', 'email', 'telefono', 'direccion', 'cp', 'facturacion'];
 const clienteGuardado = (() => { try { return JSON.parse(localStorage.getItem(CLAVE_CLIENTE)) || {}; } catch { return {}; } })();
@@ -645,7 +656,7 @@ for (const k of CAMPOS_CLIENTE) {
   $('c_' + k).value = clienteGuardado[k] || '';
   $('c_' + k).addEventListener('input', () => { clienteGuardado[k] = $('c_' + k).value; try { localStorage.setItem(CLAVE_CLIENTE, JSON.stringify(clienteGuardado)); } catch { /* cuota */ } pintarPedido(); });
 }
-$('entrega').value = clienteGuardado.entrega === 'taller' ? 'taller' : 'envio';
+$('entrega').value = ENTREGAS_CAJON[clienteGuardado.entrega] ? clienteGuardado.entrega : 'barcelona';
 $('acepto').addEventListener('change', () => pintarPedido());
 $('entrega').addEventListener('change', () => { clienteGuardado.entrega = $('entrega').value; try { localStorage.setItem(CLAVE_CLIENTE, JSON.stringify(clienteGuardado)); } catch { /* cuota */ } pintarPedido(); });
 function estadoPedido() {
@@ -654,18 +665,42 @@ function estadoPedido() {
   const t = totalesPedido(calc.filter(x => x.pre).map(x => x.pre.base), TAR, $('entrega').value);
   return { calc, validas, t };
 }
+// Entrega: envío gratuito a la provincia de Barcelona desde el mínimo (cajones, sin IVA); si no, recogida en taller
+// o transporte a consultar, que no se paga online: se envía la consulta por email con el resumen del pedido.
 function pintarPedido() {
-  const { validas, t } = estadoPedido(), taller = $('entrega').value === 'taller';
+  const { validas, t } = estadoPedido(), entrega = $('entrega').value, taller = entrega === 'taller', consultar = entrega === 'consultar';
+  const min = minimoEnvioBarcelona(TAR), falta = Math.max(0, min - t.subtotal), minTxt = eur(min).replace(/,00(?=\s*€)/, '');
   document.querySelectorAll('.pedido .envio').forEach(e => e.classList.toggle('off', taller));
+  $('entregaNota').textContent = entrega === 'barcelona' ? `Envío gratuito a la provincia de Barcelona (CP 08xxx) en pedidos desde ${minTxt} sin IVA.` + (falta > 0 && lineas.length ? ` Te faltan ${eur(falta)}.` : '')
+    : taller ? "Sin portes. Taller: Riera, 3 · 08393 Caldes d'Estrac (Barcelona). Te avisamos cuando esté listo."
+    : `Fuera de la provincia de Barcelona, o en pedidos por debajo de ${minTxt}: te enviamos el precio del transporte y el pedido se paga cuando lo confirmes.`;
   $('totalesPedido').innerHTML = `<tr><td>Cajones (${lineas.length} línea${lineas.length === 1 ? '' : 's'})</td><td class="r">${eur(t.subtotal)}</td></tr>
-    <tr><td>${taller ? 'Portes (recogida en taller)' : 'Portes a España peninsular'}</td><td class="r">${eur(t.portes)}</td></tr>
-    <tr><td>Base imponible</td><td class="r">${eur(t.base)}</td></tr><tr><td>IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(t.iva)}</td></tr>
-    <tr class="total"><td>Total</td><td class="r">${eur(t.total)}</td></tr>`;
-  const motivo = !lineas.length ? 'Añade al menos un cajón al presupuesto.' : !validas ? 'Corrige las líneas marcadas en rojo.' : !TAR.preciosServidor ? 'No se han podido cargar los precios vigentes: recarga la página.' : '';
+    <tr><td>${taller ? 'Portes (recogida en taller)' : consultar ? 'Transporte' : 'Portes (provincia de Barcelona)'}</td><td class="r">${consultar ? 'a consultar' : eur(t.portes)}</td></tr>
+    <tr><td>Base imponible${consultar ? ' (sin transporte)' : ''}</td><td class="r">${eur(t.base)}</td></tr><tr><td>IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(t.iva)}</td></tr>
+    <tr class="total"><td>Total${consultar ? ' sin transporte' : ''}</td><td class="r">${eur(t.total)}</td></tr>`;
+  const pe = lineas.length && validas ? problemaEntrega(entrega, t.subtotal, undefined, TAR) : '';
+  const motivo = !lineas.length ? 'Añade al menos un cajón al presupuesto.' : !validas ? 'Corrige las líneas marcadas en rojo.' : pe ? pe + ' Elige recogida en taller o consulta el transporte.'
+    : !consultar && !TAR.preciosServidor ? 'No se han podido cargar los precios vigentes: recarga la página.' : '';
+  $('btnPedido').textContent = consultar ? 'Consultar transporte por email' : 'Pagar con tarjeta';
   $('btnPedido').disabled = !!motivo || enviandoPedido;
-  if (!enviandoPedido) { $('msgPedido').className = 'note' + (motivo && lineas.length ? ' ko' : ''); $('msgPedido').textContent = motivo || 'Pago seguro con tarjeta a través de Redsys. Te enviamos la confirmación por email.'; }
+  if (!enviandoPedido) {
+    $('msgPedido').className = 'note' + (motivo && lineas.length ? ' ko' : '');
+    $('msgPedido').textContent = motivo || (consultar ? 'Se abre tu correo con el resumen del pedido para info@aislantech.es. Te respondemos con el precio del transporte.' : 'Pago seguro con tarjeta a través de Redsys. Te enviamos la confirmación por email.');
+  }
 }
-const esCPPeninsular = cp => /^\d{5}$/.test(cp) && +cp.slice(0, 2) >= 1 && +cp.slice(0, 2) <= 50 && ![7, 35, 38].includes(+cp.slice(0, 2));
+// Consulta de transporte: email a Aislantech con el resumen del pedido (no se paga online)
+function consultaTransporte(c, calc, t) {
+  const n1 = v => num(v, Number.isInteger(v) ? 0 : 1);
+  const filas = lineas.map((l, i) => {
+    const g = l.cfg, lon = g.ancho + g.apoyoIzq + g.apoyoDer;
+    return `${i + 1}. ${g.referencia ? `«${g.referencia}» ` : ''}${g.grande ? 'Gran formato · ' : g.personalizada ? 'Personalizada · ' : ''}P ${n1(g.P)} × H ${n1(g.H)} · pared int. ${n1(g.L)} mm · longitud ${lon} mm · ${g.cantidad} ud · ${eur(calc[i].pre.base)} sin IVA`;
+  });
+  const cuerpo = ['Hola, quiero el precio del transporte para este pedido de cajones túnel:', '', ...filas, '',
+    `Cajones: ${eur(t.subtotal)} sin IVA (${eur(t.total)} con IVA, sin transporte)`, '',
+    `Entrega en: ${c.direccion}, ${c.cp}`, `Nombre o empresa: ${c.nombre}`, `Teléfono: ${c.telefono}`, `Email: ${c.email}`, c.facturacion ? `Facturación: ${c.facturacion}` : '',
+    '', 'Configuración completa: adjunto el presupuesto guardado (.json) si lo necesitáis.'].filter((x, i, a) => x !== '' || a[i - 1] !== '');
+  return `mailto:info@aislantech.es?subject=${encodeURIComponent(`Consulta de transporte · cajón túnel · CP ${c.cp}`)}&body=${encodeURIComponent(cuerpo.join('\n'))}`;
+}
 let enviandoPedido = false;
 $('btnPedido').addEventListener('click', async () => {
   if (enviandoPedido) return;
@@ -675,10 +710,19 @@ $('btnPedido').addEventListener('click', async () => {
   const entrega = $('entrega').value, recogida = entrega === 'taller';
   if (!c.nombre || !c.telefono || (!recogida && !c.direccion)) return msg(recogida ? 'Completa nombre, email y teléfono.' : 'Completa nombre, email, teléfono y dirección de entrega.');
   if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(c.email)) return msg('El email no es válido.');
-  if (!recogida && !esCPPeninsular(c.cp)) return msg('Solo enviamos a España peninsular: revisa el código postal (no Baleares, Canarias, Ceuta ni Melilla).');
-  if (!$('acepto').checked) return msg('Debes aceptar las condiciones de contratación.');
+  if (!recogida && !/^\d{5}$/.test(c.cp)) return msg('Revisa el código postal (5 cifras).');
   const { calc, validas, t } = estadoPedido();
   if (!lineas.length || !validas) return msg('Revisa las líneas del presupuesto.');
+  if (entrega === 'consultar') {
+    const url = consultaTransporte(c, calc, t);
+    $('msgPedido').className = 'note';
+    $('msgPedido').innerHTML = `Se abre tu correo con la consulta. Si no se abre, <a id="enlaceConsulta" href="${esc(url)}">pulsa aquí</a> o escríbenos a info@aislantech.es.`;
+    location.href = url; return;
+  }
+  if (entrega === 'barcelona' && !esCPBarcelona(c.cp)) return msg('El envío gratuito es solo para la provincia de Barcelona (códigos postales 08xxx). Para otras provincias, elige «consultar transporte».');
+  const pe = problemaEntrega(entrega, t.subtotal, c.cp, TAR);
+  if (pe) return msg(pe);
+  if (!$('acepto').checked) return msg('Debes aceptar las condiciones de contratación.');
   const subidos = premarcosSubidos(), premarcos = {};
   for (const l of lineas) if (l.cfg.premarco && subidos[l.cfg.premarco]) premarcos[l.cfg.premarco] = subidos[l.cfg.premarco];
   const fd = new FormData();

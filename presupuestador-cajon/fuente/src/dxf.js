@@ -150,7 +150,7 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = '' } = {}) {
       if (rec.sup) w.cota([E.x1, H], [E.x1, Ht], E.x1 + 22, `${fmt(rec.sup)}`, 'v', 3);
     }
     w.cota([0, cy], [L, cy], cy + 16, `${fmt(L)}`, 'h', 3);
-    w.cota([P - 15, cy], [P, cy], cy + 16, '15', 'h', 3);
+    const eE = sec.ext ?? 15; w.cota([P - eE, cy], [P, cy], cy + 16, fmt(eE), 'h', 3);
     w.cota([sec.a, 0], [sec.b, 0], -10, `abertura ${fmt(sec.b - sec.a)}`, 'h', 3);
   }
   w.texto('TEXTO', E.x0 + 2, Ht + 10, 5, 'INTERIOR');
@@ -164,6 +164,7 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = '' } = {}) {
   ];
   if (rec.sup || rec.int || rec.ext) lineas.splice(3, 0, `Recrecidos EPS grafitado: superior ${rec.sup || 0} · interior ${rec.int || 0} · exterior ${rec.ext || 0} mm · sección total ${fmt(E.x1 - E.x0)} × ${fmt(Ht)} mm`);
   if (sec.lamina && sec.lamina.espesor) lineas.splice(3, 0, `Lámina acústica de alta densidad ${sec.lamina.espesor} mm en la cara de la pared interior (lado del rollo)`);
+  if (sec.grande) lineas.push(`GRAN FORMATO - tapa ${fmt(sec.formato.tapa)} mm (mín. ${fmt(sec.formato.sup)} sobre el rollo) y pared exterior mín. ${fmt(sec.ext)} mm`);
   if (!sec.catalogo) lineas.push('CONFIGURACIÓN PERSONALIZADA - pendiente de revisión técnica');
   const yT = rec.sup || rec.int || rec.ext ? -46 : -40;
   lineas.forEach((t, i) => w.texto('TEXTO', E.x0, yT - i * 7, 4, t));

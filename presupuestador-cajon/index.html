@@ -6,7 +6,7 @@
 <title>Cajón túnel a medida · Presupuesto 3D · AISLANTECH</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilo.css?v=3193ee5d91">
+<link rel="stylesheet" href="css/estilo.css?v=967536b681">
 </head>
 <body>
 <div class="wrap">
@@ -42,6 +42,7 @@
         <div class="seg" role="radiogroup" aria-label="Tipo de sección">
           <label><input type="radio" name="tipoSec" value="cat" checked><span>Catálogo</span></label>
           <label><input type="radio" name="tipoSec" value="per"><span>Medidas personalizadas</span></label>
+          <label><input type="radio" name="tipoSec" value="gran"><span>Gran formato</span></label>
         </div>
         <div id="secCatalogo">
           <label class="l mt-s">Profundidad del sistema</label>
@@ -208,7 +209,8 @@
         <div class="pedido-g">
           <div>
             <label class="l" for="entrega">Entrega</label>
-            <select id="entrega"><option value="envio">Envío a España peninsular</option><option value="taller">Recogida en taller (Caldes d'Estrac, Barcelona)</option></select>
+            <select id="entrega"><option value="barcelona">Envío gratis · prov. Barcelona</option><option value="taller">Recogida en taller</option><option value="consultar">Consultar transporte</option></select>
+            <p class="note" id="entregaNota"></p>
             <table class="t precio" id="totalesPedido"></table>
           </div>
           <div class="cliente">
@@ -238,7 +240,7 @@
 <div id="toast" class="toast"></div>
 
 <script src="../datos/persianas-viento.js?v=8b167cd6b4"></script>
-<script src="config/tarifas.js?v=6d3a2bd1bc"></script>
-<script src="js/app.js?v=4b36e4f52e"></script>
+<script src="config/tarifas.js?v=0e894cfa7b"></script>
+<script src="js/app.js?v=889d9503dd"></script>
 </body>
 </html>

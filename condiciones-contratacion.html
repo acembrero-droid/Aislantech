@@ -184,7 +184,7 @@
         
         <div class="container">
             <h1>Condiciones Generales de Contratación</h1>
-            <p class="legal-subtitle">Venta online de perfiles de EPS grafitado fabricados a medida</p>
+            <p class="legal-subtitle">Venta online de perfiles de EPS grafitado y cajones túnel fabricados a medida</p>
         </div>
     </header>
 
@@ -192,14 +192,16 @@
     <main class="legal-content">
         <div class="container">
             <!--
-              Versión 2026-12b. Si cambias este texto: actualiza CONDICIONES_VERSION en presupuesto-eps-grafitado.html
-              y regenera condiciones-contratacion.pdf (se adjunta en el email de confirmación).
+              Versión 2026-12c. Si cambias este texto: actualiza la versión en presupuesto-eps-grafitado.html (CONDICIONES_VERSION),
+              presupuestador-cajon/fuente/src/app.js (CONDICIONES_VERSION), fundas-premarco/js/app.js y
+              configurador-distanciadores/js/config.js, y regenera condiciones-contratacion.pdf (se adjunta en el email de confirmación).
+              El importe mínimo del envío gratuito del apartado 12 se edita también en el panel /admin/cajon (envioBarcelonaMinimo): mantenlos iguales.
             -->
             <style>@media print{body{font-size:11pt;}.legal-logo{position:static!important;transform:none!important;left:auto!important;display:block;text-align:center;margin-bottom:10px;}.legal-logo .logo-aislan{color:#3E3E3E!important;}.legal-header{background:none!important;color:#333!important;padding:10px 0!important;min-height:0!important;}.legal-header h1,.legal-header p{color:#333!important;}.legal-content{padding:0!important;}.legal-section{opacity:1!important;transform:none!important;box-shadow:none!important;margin:0 0 10px!important;padding:12px 16px!important;}.legal-section h2{font-size:14pt!important;margin-bottom:8px!important;}.legal-section h2,.highlight-box{break-after:avoid;break-inside:avoid;}.back-home,.legal-footer .footer-links,.no-print{display:none!important;}}</style>
 
             <section class="legal-section">
                 <h2><i class="fas fa-building"></i> 1. Identificación del vendedor</h2>
-                <p>Estas condiciones regulan la compra de productos a través del <a href="presupuesto-eps-grafitado.html" style="color: var(--color-primary-dark);">presupuestador online de perfiles de EPS grafitado</a> de www.aislantech.es, cuyo titular es:</p>
+                <p>Estas condiciones regulan la compra de productos a través del <a href="presupuesto-eps-grafitado.html" style="color: var(--color-primary-dark);">presupuestador online de perfiles de EPS grafitado</a> de www.aislantech.es y, con las particularidades del apartado 12, del <a href="presupuestador-cajon/" style="color: var(--color-primary-dark);">presupuestador de cajón túnel a medida</a>, cuyo titular es:</p>
                 <div class="highlight-box">
                     <p><strong>Aislantes Técnicos del Mediterraneo S.L.</strong> (en adelante, «Aislantech»)</p>
                     <p>NIF: B27624477</p>
@@ -245,7 +247,7 @@
                             <li><strong>Envío cortado en trozos de 1 metro:</strong> cada pieza de 2 metros se corta y se sirve en dos trozos de 1 metro. La cantidad total de material (metros lineales) no varía.</li>
                             <li><strong>Recogida en taller:</strong> sin portes (0,00 €). Ver apartado 6.</li>
                         </ul>
-                        Ámbito de envío: <strong>solo España peninsular</strong>. No realizamos envíos a Baleares, Canarias, Ceuta, Melilla ni al extranjero; el formulario no admite códigos postales de esas zonas.</li>
+                        Ámbito de envío: <strong>solo España peninsular</strong>. No realizamos envíos a Baleares, Canarias, Ceuta, Melilla ni al extranjero; el formulario no admite códigos postales de esas zonas. Para los cajones túnel, los modos de entrega son los del apartado 12.</li>
                 </ul>
                 <p>Los precios unitarios, el importe de preparación y los portes vigentes son los que muestra el presupuestador en el momento del pedido. Aislantech puede actualizarlos en cualquier momento, pero los cambios no afectan a los pedidos ya confirmados y pagados.</p>
                 <p>El importe total que figura en el resumen antes de pagar es el precio final que se cargará. El precio por metro lineal que se muestra junto al total es solo informativo.</p>
@@ -292,9 +294,29 @@
             <section class="legal-section">
                 <h2><i class="fas fa-balance-scale"></i> 11. Legislación aplicable y jurisdicción</h2>
                 <p>Estas condiciones se rigen por la legislación española. Si eres consumidor, serán competentes los juzgados y tribunales de tu domicilio. Si actúas como empresa o profesional, las partes se someten a los Juzgados y Tribunales de Barcelona.</p>
+            </section>
+
+            <section class="legal-section">
+                <h2><i class="fas fa-box"></i> 12. Cajón túnel a medida: condiciones particulares</h2>
+                <p>Los cajones túnel que se compran en el presupuestador de cajón túnel se rigen por estas condiciones con las particularidades siguientes, que prevalecen en lo que se refiere a este producto:</p>
+                <ul>
+                    <li><strong>Producto:</strong> cajón túnel de EPS fabricado a medida según la configuración de cada línea (sección, longitud, testeros y opciones) que el cliente ve en el presupuestador antes de pagar. <strong>Es responsabilidad del cliente comprobar que la configuración es la deseada</strong>, ya que el cajón se fabricará conforme a ella. Tolerancia de fabricación: ±1 mm sobre las cotas de la sección.</li>
+                    <li><strong>Precio:</strong> el resumen muestra el importe de cada línea sin IVA, la base imponible, el IVA y el total. No se cobra importe de preparación del pedido.</li>
+                    <li><strong>Modos de entrega</strong> (sin portes en ninguno de ellos):
+                        <ul>
+                            <li><strong>Envío gratuito a la provincia de Barcelona</strong> (códigos postales 08xxx) en pedidos de cajones de <strong>2.000 € o más, sin IVA</strong>.</li>
+                            <li><strong>Recogida en taller</strong>, en las condiciones del apartado 6.</li>
+                            <li><strong>Transporte a consultar:</strong> para entregas fuera de la provincia de Barcelona, o en pedidos de menos de 2.000 € sin IVA que no se recojan en taller. Estos pedidos <strong>no se pagan online</strong>: el cliente nos envía la consulta y le comunicamos por escrito el precio del transporte. El pedido se formaliza cuando el cliente acepta ese precio por escrito y realiza el pago por el medio que le indiquemos.</li>
+                        </ul>
+                    </li>
+                    <li><strong>Desistimiento:</strong> los cajones se fabrican conforme a las especificaciones del cliente, por lo que se aplica lo indicado en el apartado 7.</li>
+                </ul>
+            </section>
+
+            <section class="legal-section">
                 <div class="highlight-box">
                     <h3>Información Adicional</h3>
-                    <p><strong>Versión:</strong> 2026-12b · <strong>Fecha de última actualización:</strong> Diciembre de 2026 · <a href="condiciones-contratacion.pdf" style="color: var(--color-primary-dark);">Descargar en PDF</a></p>
+                    <p><strong>Versión:</strong> 2026-12c · <strong>Fecha de última actualización:</strong> 26 de diciembre de 2026 · <a href="condiciones-contratacion.pdf" style="color: var(--color-primary-dark);">Descargar en PDF</a></p>
                 </div>
             </section>
 
