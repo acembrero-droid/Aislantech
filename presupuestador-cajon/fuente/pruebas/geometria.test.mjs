@@ -1,7 +1,7 @@
 // Compara la sección paramétrica con la sección real exportada de Onshape (P = 250, L = 45).
 // Criterio: distancia máxima entre contornos < 0,05 mm y diferencia de área < 0,05 %.
 import { readFileSync } from 'node:fs';
-import { seccion, teselar, area, OPCIONES, combinacionValida, validarGeometria, areaPieza } from '../src/geometria.js';
+import { seccion, teselar, area, OPCIONES, combinacionValida, validarGeometria, areaPieza, FORMATOS } from '../src/geometria.js';
 import { presupuesto, validar } from '../src/precio.js';
 const ref = JSON.parse(readFileSync(new URL('./referencia_onshape_P250_L45.json', import.meta.url)));
 const dSeg = ([px, py], [ax, ay], [bx, by]) => { const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;
@@ -58,5 +58,17 @@ chk(validarGeometria({ P: 250, L: 45, H: 281 }).some(e => e.startsWith('Altura')
   chk(!validar(cfg, lim).length && validar({ ...cfg, recInt: 5 }, lim).length === 1 && validar({ ...cfg, recSup: 201 }, lim).length === 1, 'validación de espesores (0 o 10–200 mm)');
   const sin = seccion({ P: 250, L: 45 });
   chk(!sin.piezas.some(p => p.recrecido) && presupuesto(sin, { ...cfg, recSup: 0, recInt: 0, recExt: 0 }, tar).lineas.every(l => !/ecrecido/.test(l.concepto)), 'sin recrecidos: ni piezas ni líneas de precio');
+}
+// Gran formato: tapa y pared exterior × 1,5, profundidad y altura 280–380 mm, siempre a medida
+{
+  chk(FORMATOS.grande.ext === 1.5 * FORMATOS.estandar.ext && FORMATOS.grande.sup === 1.5 * FORMATOS.estandar.sup && FORMATOS.grande.tapa === 1.5 * FORMATOS.estandar.tapa, 'gran formato = estándar × 1,5 (pared ext. 22,5 · tapa sobre el rollo 33 · tapa 60)');
+  const g = seccion({ P: 340, L: 45, H: 340, grande: true }), bb = id => { const t = teselar(g.piezas.find(p => p.id === id).contorno, 0.2); return [Math.min(...t.map(q => q[0])), Math.max(...t.map(q => q[0])), Math.min(...t.map(q => q[1])), Math.max(...t.map(q => q[1]))]; };
+  const { cx, cy, r } = g.rollo, tapa = bb('tapa');
+  chk(g.rollo.D === 340 - 45 - 22.5 && Math.abs(g.P - (cx + r) - 22.5) < 1e-9 && Math.abs(g.H - (cy + r) - 33) < 1e-9, `rollo Ø ${g.rollo.D}: 22,5 mm hasta la cara exterior y 33 mm hasta la coronación`);
+  chk(Math.abs(tapa[2] - (340 - 60)) < 1e-9 && tapa[3] === 340 && g.b === 340 - 31.5, `tapa de 60 mm (y ${tapa[2]}–${tapa[3]}) y cara interior de la pared exterior en P − 31,5`);
+  chk(!g.catalogo && g.grande, 'gran formato nunca es de catálogo');
+  chk(validarGeometria({ P: 279, L: 45, H: 300, grande: true }).some(e => e.startsWith('Profundidad')) && validarGeometria({ P: 300, L: 45, H: 381, grande: true }).some(e => e.startsWith('Altura')) && !validarGeometria({ P: 380, L: 45, H: 380, grande: true }).length, 'límites del gran formato: 280–380 mm');
+  const est = seccion({ P: 280, L: 45, H: 280 }), gr = seccion({ P: 280, L: 45, H: 280, grande: true });
+  chk(est.rollo.D - gr.rollo.D === 7.5 && areaPieza(gr.piezas.find(p => p.id === 'paredExt')) > areaPieza(est.piezas.find(p => p.id === 'paredExt')) && areaPieza(gr.piezas.find(p => p.id === 'tapa')) > areaPieza(est.piezas.find(p => p.id === 'tapa')), `P280/H280: gran formato con cámara 7,5 mm menor (Ø ${gr.rollo.D}) y más EPS en tapa y pared exterior`);
 }
 console.log(fallos ? `${fallos} FALLOS` : 'TODO OK'); process.exit(fallos ? 1 : 0);

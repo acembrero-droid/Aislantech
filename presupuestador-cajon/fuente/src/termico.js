@@ -59,7 +59,8 @@ export function modeloTermico(sec, { mat, pyl, placa, camara = 'cav_vent', lamin
   // Con recrecidos la sección crece: se sube la resolución para conservar el tamaño de celda del cajón sin recrecidos
   // (con 600 fijo, P270/L25 + 60/40/30 daba 1,1 % en la comprobación de malla; escalado, 0,3 %).
   const t = pl ? pl.espesorTotal : 0, E = sec.envolvente || { ancho: sec.P, alto: sec.H };
-  const escalaMalla = Math.max(E.ancho + t, E.alto) / Math.max(sec.P + t, sec.H);
+  // Lo mismo con cajones de más de 300 mm (gran formato): la celda no pasa de la de un cajón de 300 mm. Hasta 300 mm, escala 1.
+  const escalaMalla = Math.max(E.ancho + t, E.alto) / Math.min(Math.max(sec.P + t, sec.H), 300);
   return { polys, materiales, bordes: bordes(polys), lp: y1, escalaMalla };
 }
 

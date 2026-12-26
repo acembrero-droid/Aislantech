@@ -1,4 +1,4 @@
-import { seccion, OPCIONES, combinacionValida, H0, LIMITES_PERSONALIZADA, LAMINA_ESPESORES, RECRECIDO, registrarPremarcos, PREMARCO } from './geometria.js';
+import { seccion, OPCIONES, combinacionValida, H0, LIMITES_PERSONALIZADA, LIMITES_GRANDE, formatoDe, LAMINA_ESPESORES, RECRECIDO, registrarPremarcos, PREMARCO } from './geometria.js';
 import { CATALOGO as CATALOGO_PREMARCO } from '../../../presupuestador-premarco/fuente/src/perfil.js';
 import { dxfSeccion, dxfVarias, aBytes } from './dxf.js';
 import { ifcCajones } from './ifc.js';
@@ -26,8 +26,8 @@ const URL_AISLANTHERM = '../Aislantherm%20v2.html?importar=presupuestador';
 const fechaHoy = () => new Date().toLocaleDateString('es-ES');
 
 // =========================== ESTADO ===========================
-const CLAVES = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'personalizada', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'pylCapas', 'pylEspesor', 'pylTipo', 'lamina', 'premarco', 'recSup', 'recInt', 'recExt', 'referencia'];
-const BOOL = ['personalizada', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo', 'premarco'];
+const CLAVES = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'personalizada', 'grande', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'pylCapas', 'pylEspesor', 'pylTipo', 'lamina', 'premarco', 'recSup', 'recInt', 'recExt', 'referencia'];
+const BOOL = ['personalizada', 'grande', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo', 'premarco'];
 const defecto = () => ({ alto: 1200, lamina: 0, premarco: '', recSup: 0, recInt: 0, recExt: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
 const LAMINA = TAR.laminaAcustica = { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, precio_m2: {}, ...(TAR.laminaAcustica || {}) };
 let cfg = leerHash() || defecto();
@@ -104,8 +104,13 @@ $('pylCapas').innerHTML = PLACA_CAPAS.map(n => `<option value="${n}">${n === 1 ?
 $('pylEspesor').innerHTML = PLACA_ESPESORES.map(e => `<option value="${e}">${String(e).replace('.', ',')} mm</option>`).join('');
 $('pylTipo').innerHTML = Object.keys({ ...PLACAS_POR_DEFECTO, ...PLACAS }).map(k => { const p = placaDe({ pyl: true, pylTipo: k }, PLACAS); const t = (PLACAS[k] || PLACAS_POR_DEFECTO[k] || {}).corto || p.nombre; return `<option value="${k}" title="${esc(p.nombre)}">${esc(t.charAt(0).toUpperCase() + t.slice(1))} · λ ${num(p.lambda, 2)}</option>`; }).join('');
 $('camara').innerHTML = Object.entries(CAMARA).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
-const LIM = LIMITES_PERSONALIZADA;
-$('limitesPer').textContent = `Profundidad ${LIM.P[0]}–${LIM.P[1]} mm · pared interior ${LIM.L[0]}–${LIM.L[1]} mm · altura ${LIM.H[0]}–${LIM.H[1]} mm. Cámara del rollo Ø = profundidad − pared interior − 15 mm (mínimo 100 mm). Para más profundidad o altura, usa los recrecidos.`;
+// Texto de límites según la serie: estándar a medida (hasta 280 mm) o gran formato (280–380 mm, tapa y pared exterior × 1,5)
+function textoLimites(grande) {
+  const LIM = grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA, F = formatoDe(grande), n1 = v => num(v, Number.isInteger(v) ? 0 : 1);
+  return `Profundidad ${LIM.P[0]}–${LIM.P[1]} mm · pared interior ${LIM.L[0]}–${LIM.L[1]} mm · altura ${LIM.H[0]}–${LIM.H[1]} mm. Cámara del rollo Ø = profundidad − pared interior − ${n1(F.ext)} mm (mínimo 100 mm).`
+    + (grande ? ` Gran formato: tapa de ${F.tapa} mm (${F.sup} mm como mínimo sobre el rollo) y pared exterior de ${n1(F.ext)} mm como mínimo frente al rollo, 1,5 veces las del estándar.` : ' Para más profundidad o altura, usa los recrecidos o el gran formato.');
+}
+const textoSerie = c => c.grande ? 'Gran formato' : 'Personalizada';
 const REC_LIM = [TAR.limites.recrecidoMin ?? RECRECIDO.min, TAR.limites.recrecidoMax ?? RECRECIDO.max];
 const MAT_REC = materialRecrecido(TAR);
 const hayRec = c => !!(c.recSup || c.recInt || c.recExt);
@@ -120,23 +125,24 @@ function volcarFormulario() {
   $('lamina').value = String(cfg.lamina || 0);
   opcionesPremarco(); $('premarco').value = cfg.premarco || '';
   for (const k of RECRECIDO.claves) $(k).value = cfg[k] > 0 ? cfg[k] : '';
-  document.querySelector(`input[name="tipoSec"][value="${cfg.personalizada ? 'per' : 'cat'}"]`).checked = true;
+  document.querySelector(`input[name="tipoSec"][value="${cfg.grande ? 'gran' : cfg.personalizada ? 'per' : 'cat'}"]`).checked = true;
   $('Pp').value = cfg.P; $('Lp').value = cfg.L; $('Hp').value = cfg.H;
   for (const n of ['P', 'L', 'testero']) document.querySelectorAll(`input[name="${n}"]`).forEach(r => { r.checked = Number(r.value) === cfg[n]; });
   mostrarTipo();
 }
 function mostrarTipo() {
-  const per = document.querySelector('input[name="tipoSec"]:checked').value === 'per';
+  const t = document.querySelector('input[name="tipoSec"]:checked').value, per = t !== 'cat';
   $('secCatalogo').hidden = per; $('secPersonal').hidden = !per;
+  $('limitesPer').textContent = textoLimites(t === 'gran');
 }
 function leerFormulario() {
   const v = id => { const s = $(id).value.trim(); return s === '' ? NaN : Number(s); };
-  const per = document.querySelector('input[name="tipoSec"]:checked').value === 'per';
+  const tipo = document.querySelector('input[name="tipoSec"]:checked').value, per = tipo !== 'cat';
   const radio = n => Number(document.querySelector(`input[name="${n}"]:checked`)?.value);
   cfg = {
     ancho: v('ancho'), alto: v('alto'), apoyoIzq: v('apoyoIzq'), apoyoDer: v('apoyoDer'), cantidad: v('cantidad'),
     referencia: $('referencia').value.trim(), pyl: $('pyl').checked, pylCapas: Number($('pylCapas').value) || 1, pylEspesor: Number($('pylEspesor').value) || 12.5, pylTipo: $('pylTipo').value || 'estandar', lamina: Number($('lamina').value) || 0, premarco: $('premarco').value || '', material: $('material').value, camara: $('camara').value,
-    personalizada: per, testero: radio('testero'),
+    personalizada: per, grande: tipo === 'gran', testero: radio('testero'),
     P: per ? v('Pp') : radio('P'), L: per ? v('Lp') : radio('L'), H: per ? v('Hp') : H0,
   };
   for (const k of RECRECIDO.claves) { const x = v(k); cfg[k] = Number.isNaN(x) ? 0 : x; }   // vacío = sin recrecido
@@ -144,7 +150,7 @@ function leerFormulario() {
 
 // =========================== CÁLCULO TÉRMICO ===========================
 const lambdaDe = c => material(TAR, c.material).lambda;
-const claveTermica = c => [c.P, c.L, c.H, ...(hayRec(c) ? [`r${c.recSup || 0}/${c.recInt || 0}/${c.recExt || 0}/${MAT_REC.lambda}`] : []), lambdaDe(c), placa(c) ? placa(c).clave : 0, c.lamina || 0, c.lamina ? LAMINA.lambda : '', c.premarco || '', c.camara, TERM.ti, TERM.te, TERM.resolucion].join('|');
+const claveTermica = c => [c.P, c.L, c.H, ...(c.grande ? ['G'] : []), ...(hayRec(c) ? [`r${c.recSup || 0}/${c.recInt || 0}/${c.recExt || 0}/${MAT_REC.lambda}`] : []), lambdaDe(c), placa(c) ? placa(c).clave : 0, c.lamina || 0, c.lamina ? LAMINA.lambda : '', c.premarco || '', c.camara, TERM.ti, TERM.te, TERM.resolucion].join('|');
 function modeloDe(c) { const m = material(TAR, c.material); return modeloTermico(seccion(c), { mat: { nombre: m.nombre, lambda: m.lambda }, pyl: c.pyl, placa: placa(c), camara: c.camara, lamina: LAMINA, recrecido: { nombre: MAT_REC.nombre, lambda: MAT_REC.lambda } }); }
 
 async function termica(c, alProgreso) {
@@ -222,7 +228,7 @@ function actualizar({ reencuadrar = false } = {}) {
   const errores = validar(cfg, TAR.limites);
   const lt = cfg.ancho + cfg.apoyoIzq + cfg.apoyoDer;
   $('longitudTotal').innerHTML = Number.isFinite(lt) ? `Longitud total del cajón: <b>${num(lt)} mm</b> (hueco + apoyos)` : '';
-  $('diamCamara').textContent = Number.isFinite(cfg.P - cfg.L) ? `Ø cámara del rollo: ${num(cfg.P - cfg.L - 15, 1)} mm · altura ${num(cfg.H)} mm` : '';
+  $('diamCamara').textContent = Number.isFinite(cfg.P - cfg.L) ? `Ø cámara del rollo: ${num(cfg.P - cfg.L - formatoDe(cfg.grande).ext, 1)} mm · altura ${num(cfg.H)} mm` : '';
   const Pt = cfg.P + (cfg.recInt || 0) + (cfg.recExt || 0), Ht = cfg.H + (cfg.recSup || 0);
   $('recNota').textContent = `Primero el superior (ancho = profundidad del cajón); después interior y exterior, de la base a la coronación del superior. Espesor de ${REC_LIM[0]} a ${REC_LIM[1]} mm, en ${MAT_REC.nombre} (λ ${num(MAT_REC.lambda, 3)}).`
     + (hayRec(cfg) && Number.isFinite(Pt + Ht) ? ` Sección total: ${num(Pt)} × ${num(Ht)} mm.` : '');
@@ -243,7 +249,7 @@ function actualizar({ reencuadrar = false } = {}) {
   pintarPersiana(sec);
   pintarAcustica(sec);
   $('seccion').innerHTML = svgSeccion(sec, cfg, PLACAS);
-  $('precioLinea').innerHTML = `${sec.catalogo ? '' : '<span class="badge">Personalizada</span> '}Precio de esta línea: <b>${eur(pre.unidad)}</b> /ud × ${pre.cantidad} = <b>${eur(pre.base)}</b> + IVA`;
+  $('precioLinea').innerHTML = `${sec.catalogo ? '' : `<span class="badge">${textoSerie(cfg)}</span> `}Precio de esta línea: <b>${eur(pre.unidad)}</b> /ud × ${pre.cantidad} = <b>${eur(pre.base)}</b> + IVA`;
   pintarDatos(sec, pre);
   pintarTermico();
   escribirHash();
@@ -357,12 +363,13 @@ function pintarAcustica(sec) {
 function pintarDatos(sec, p) {
   const m = p.medidas, c = cfg, mat = material(TAR, c.material);
   const filas = [
-    ['Tipo', sec.catalogo ? 'Catálogo' : 'Personalizada · requiere revisión técnica'],
+    ['Tipo', sec.catalogo ? 'Catálogo' : `${textoSerie(c)} · requiere revisión técnica`],
     ['Dimensiones (P × H × L)', `${num(sec.P, 1)} × ${num(sec.H, 1)} × ${num(m.longitud)} mm`],
     ['Recrecidos', hayRec(c) ? `${esc(MAT_REC.nombre)} λ ${num(MAT_REC.lambda, 3)}: ${textoRec(c)} mm · ${num(m.volRecrecido, 4)} m³ · sección total ${num(sec.envolvente.ancho, 1)} × ${num(sec.envolvente.alto, 1)} mm` : 'sin recrecidos'],
     ['Hueco / apoyos', `${c.ancho} mm · izq. ${c.apoyoIzq} mm · der. ${c.apoyoDer} mm`],
     ['Pared interior (mínimo frente al rollo)', `${num(sec.L, 1)} mm`],
-    ['Pared exterior (mínimo frente al rollo)', '15 mm'],
+    ['Pared exterior (mínimo frente al rollo)', `${num(sec.ext, 1)} mm`],
+    ['Tapa superior', `${num(sec.formato.tapa)} mm · ${num(sec.formato.sup)} mm como mínimo sobre el rollo`],
     ['Ø cámara del rollo', `${num(sec.rollo.D, 1)} mm`],
     ['Abertura inferior entre paredes', `${num(sec.b - sec.a, 1)} mm`],
     ['Material', `${mat.nombre} · λ ${num(mat.lambda, 3)} W/(m·K)`],
@@ -379,7 +386,7 @@ function pintarDatos(sec, p) {
 
 function descripcion(c, per) {
   const mat = material(TAR, c.material);
-  return `${c.personalizada ? '<span class="badge">Personalizada</span> ' : ''}P ${num(c.P, 1)} · H ${num(c.H, 1)} · pared int. ${num(c.L, 1)} mm<br>
+  return `${c.personalizada ? `<span class="badge">${textoSerie(c)}</span> ` : ''}P ${num(c.P, 1)} · H ${num(c.H, 1)} · pared int. ${num(c.L, 1)} mm<br>
     <small>L ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm (hueco ${c.ancho}${altoValido(c.alto) ? ` × ${c.alto}` : ''} + ${c.apoyoIzq}/${c.apoyoDer}) · ${esc(mat.nombre)} · testeros ${c.testero} mm${hayRec(c) ? ` · recrecidos ${textoRec(c)} mm` : ''}${c.lamina ? ` · lámina acústica ${c.lamina} mm` : ''}${c.premarco ? ` · sobre premarco ${esc(nombrePremarco(c.premarco))}` : ''}${placa(c) ? ` · PYL ${placa(c).texto} (cálculo)` : ''}</small>${per === undefined ? '' : chipPersiana(per)}`;
 }
 function calcLinea(l) {
@@ -465,7 +472,7 @@ function descargarDxf(items) {
   if (lista.length === 1) {
     const { sec, cfg: c, titulo } = lista[0];
     txt = lista[0].titulo ? dxfVarias(lista) : dxfSeccion(sec, c);
-    nombre = `cajon_tunel_P${sec.P}_L${sec.L}_H${sec.H}${hayRec(c) ? `_R${c.recSup || 0}-${c.recInt || 0}-${c.recExt || 0}` : ''}_${c.ancho + c.apoyoIzq + c.apoyoDer}mm${c.referencia ? '_' + slug(c.referencia) : ''}${titulo ? '_' + slug(titulo) : ''}.dxf`;
+    nombre = `cajon_tunel_${sec.grande ? 'GF_' : ''}P${sec.P}_L${sec.L}_H${sec.H}${hayRec(c) ? `_R${c.recSup || 0}-${c.recInt || 0}-${c.recExt || 0}` : ''}_${c.ancho + c.apoyoIzq + c.apoyoDer}mm${c.referencia ? '_' + slug(c.referencia) : ''}${titulo ? '_' + slug(titulo) : ''}.dxf`;
   } else { txt = dxfVarias(lista); nombre = `presupuesto_cajon_tunel_${lista.length}_lineas.dxf`; }
   descargar(nombre, aBytes(txt), 'application/dxf');
   aviso(`DXF descargado: ${nombre}`);
@@ -480,7 +487,7 @@ function descargarIfc(items) {
   const sinTermica = lista.filter(x => !x.termico).length;
   const c0 = lista[0].cfg, s0 = lista[0].sec;
   const nombre = lista.length === 1
-    ? `cajon_tunel_P${s0.P}_L${s0.L}_H${s0.H}_${c0.ancho + c0.apoyoIzq + c0.apoyoDer}mm${c0.referencia ? '_' + slug(c0.referencia) : ''}${lista[0].titulo ? '_' + slug(lista[0].titulo) : ''}.ifc`
+    ? `cajon_tunel_${s0.grande ? 'GF_' : ''}P${s0.P}_L${s0.L}_H${s0.H}_${c0.ancho + c0.apoyoIzq + c0.apoyoDer}mm${c0.referencia ? '_' + slug(c0.referencia) : ''}${lista[0].titulo ? '_' + slug(lista[0].titulo) : ''}.ifc`
     : `presupuesto_cajon_tunel_${lista.length}_lineas.ifc`;
   descargar(nombre, ifcCajones(lista, { nombreArchivo: nombre, condiciones: TERM, nucleo: VERSION_NUCLEO }), 'application/x-step');
   aviso(`BIM descargado: ${nombre}${sinTermica ? ` · ${sinTermica === 1 && lista.length === 1 ? 'sin' : sinTermica + ' sin'} resultados térmicos (calcula antes para incluirlos)` : ''}`);
@@ -511,7 +518,7 @@ async function informe(c, titulo = '') {
   const r = ent.r, mats = Object.values(ent.modelo.materiales);
   const html = `${cabecera('Informe térmico · cajón túnel a medida')}
   <h3>${esc(titulo)}${c.referencia ? ' · ' + esc(c.referencia) : ''}</h3>
-  <p>${sec.catalogo ? 'Sección de catálogo' : '<b>Sección personalizada (pendiente de revisión técnica)</b>'}: profundidad ${num(sec.P, 1)} mm, altura ${num(sec.H, 1)} mm, pared interior ${num(sec.L, 1)} mm, Ø cámara del rollo ${num(sec.rollo.D, 1)} mm. Longitud ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm.${hayRec(c) ? ` Recrecidos de ${esc(MAT_REC.nombre)} (λ ${num(MAT_REC.lambda, 3)}): ${textoRec(c)} mm; sección total ${num(sec.envolvente.ancho, 1)} × ${num(sec.envolvente.alto, 1)} mm.` : ''}</p>
+  <p>${sec.catalogo ? 'Sección de catálogo' : `<b>${sec.grande ? 'Sección de gran formato (tapa y pared exterior × 1,5)' : 'Sección personalizada'} (pendiente de revisión técnica)</b>`}: profundidad ${num(sec.P, 1)} mm, altura ${num(sec.H, 1)} mm, pared interior ${num(sec.L, 1)} mm, Ø cámara del rollo ${num(sec.rollo.D, 1)} mm. Longitud ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm.${hayRec(c) ? ` Recrecidos de ${esc(MAT_REC.nombre)} (λ ${num(MAT_REC.lambda, 3)}): ${textoRec(c)} mm; sección total ${num(sec.envolvente.ancho, 1)} × ${num(sec.envolvente.alto, 1)} mm.` : ''}</p>
   <div class="kpis imp">${kpisHtml(s)}<div class="kpi"><div class="kpi-l">L<sup>2D</sup></div><div class="kpi-v">${dec(s.L2D, 4)} <small>W/(m·K)</small></div></div></div>
   <div class="f-g"><img src="${cv.toDataURL('image/png')}" alt="Campo de temperaturas"><div>${svgSeccion(sec, c, PLACAS)}</div></div>
   <h3>Materiales</h3>
@@ -574,6 +581,10 @@ $('form').addEventListener('input', e => { if (e.target.name !== 'tipoSec') actu
 $('form').addEventListener('change', e => {
   if (e.target.name === 'tipoSec') {       // al pasar a personalizada se parte de la sección actual
     if (e.target.value === 'per') { $('Pp').value = cfg.P; $('Lp').value = cfg.L; $('Hp').value = cfg.H || H0; }
+    else if (e.target.value === 'gran') {    // gran formato: se parte de la sección actual llevada al rango 280–380
+      const G = LIMITES_GRANDE, enG = (v, k, d) => (v >= G[k][0] && v <= G[k][1] ? v : d);
+      $('Pp').value = enG(cfg.P, 'P', 320); $('Lp').value = cfg.L; $('Hp').value = enG(cfg.H, 'H', 320);
+    }
     mostrarTipo();
   }
   actualizar();

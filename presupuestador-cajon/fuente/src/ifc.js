@@ -173,9 +173,10 @@ export function ifcCajones(items, opciones = {}) {
     const L_ = v => `IFCPOSITIVELENGTHMEASURE(${real(v)})`, LB = v => `IFCLABEL(${txt(v)})`, TX = v => `IFCTEXT(${txt(v)})`;
     const props = [
       pv('Fabricante', LB('AISLANTECH')), pv('Producto', LB('Cajón túnel a medida')),
-      pv('Referencia', LB(cfg.referencia || '—')), pv('TipoSeccion', LB(sec.catalogo ? 'Catálogo' : 'Personalizada (requiere revisión técnica)')),
+      pv('Referencia', LB(cfg.referencia || '—')), pv('TipoSeccion', LB(sec.catalogo ? 'Catálogo' : `${sec.grande ? 'Gran formato' : 'Personalizada'} (requiere revisión técnica)`)),
       pv('Profundidad', L_(sec.P)), pv('Altura', L_(sec.H)), pv('ParedInterior', L_(sec.L), 'Espesor mínimo de la pared interior frente al rollo'),
-      pv('ParedExterior', L_(15), 'Espesor mínimo de la pared exterior frente al rollo'),
+      pv('ParedExterior', L_(sec.ext ?? 15), 'Espesor mínimo de la pared exterior frente al rollo'),
+      pv('Serie', LB(sec.grande ? 'Gran formato (tapa y pared exterior × 1,5)' : 'Estándar')), pv('EspesorTapa', L_(sec.formato ? sec.formato.tapa : 40)),
       pv('Longitud', L_(lt)), pv('AnchoHueco', L_(cfg.ancho)), pv('ApoyoIzquierdo', L_(cfg.apoyoIzq)), pv('ApoyoDerecho', L_(cfg.apoyoDer)),
       pv('DiametroCamaraRollo', L_(sec.rollo.D)), pv('AberturaInferior', L_(sec.b - sec.a)),
       pv('Testeros', LB(`2 × OSB ${t} mm`)), pv('MaterialAislante', LB(it.matEPS.nombre)),

@@ -15,7 +15,7 @@ export const raLeyMasa = m => Math.max(0, m <= 150 ? 16.6 * Math.log10(m) + 5 : 
 
 export function atenuacion(sec, cfg, opciones = {}) {
   const o = { ...ACUSTICA_POR_DEFECTO, ...opciones };
-  const H = sec.H, yT = H - 40, pared = sec.piezas.find(p => p.id === 'paredInt');
+  const H = sec.H, yT = sec.yTapa ?? H - 40, pared = sec.piezas.find(p => p.id === 'paredInt');
   const tEPS = areaPieza(pared) / H;                                      // espesor medio de la pared interior (mm)
   // Recrecido interior (EPS grafitado): suma su masa a las dos franjas de la pared interior.
   const rInt = (sec.rec && sec.rec.int) || 0, mRec = (o.densidadRecrecido ?? o.densidadEPS) * rInt / 1000;
