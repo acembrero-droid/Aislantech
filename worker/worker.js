@@ -34,7 +34,7 @@ import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON,
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-26i';
+const VERSION_WORKER = '2026-12-26j';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -66,6 +66,12 @@ const URL_CONDICIONES_PDF = 'https://www.aislantech.es/condiciones-contratacion.
 const URL_CONDICIONES = 'https://www.aislantech.es/condiciones-contratacion.html';
 const URL_PRIVACIDAD = 'https://www.aislantech.es/politica-privacidad.html';
 const PLAZO_ENTREGA = 'de 3 a 5 días laborables desde la confirmación del pago (máximo 2 semanas) para material en stock';
+// Cajón túnel: se fabrica a medida (condiciones de contratación, apartado 12)
+const PLAZO_CAJON = '2 semanas desde la confirmación del pago';
+const plazoDe = (order) => (order.tipo === 'cajon' ? PLAZO_CAJON : PLAZO_ENTREGA);
+const avisoPlazo = (order) => (order.tipo === 'cajon'
+  ? 'Si por algún motivo no pudiéramos cumplirlo, te avisaremos por email del nuevo plazo antes de fabricar.'
+  : 'Si el material no estuviera en stock, te avisaremos por email del plazo antes de fabricar.');
 
 // ============================================================================
 //  CÁLCULO DE PRECIOS (copia de presupuesto-eps-grafitado.html)
@@ -2044,9 +2050,9 @@ function construirEmailCliente(orderId, order) {
     <p style="margin:0 0 8px;"><strong>${esc(textoEntrega(order))}</strong></p>
     ${order.entrega === 'taller'
       ? `<p style="margin:0;"><strong>${esc(c.nombre)}</strong><br>Tel. ${esc(c.telefono)}</p>
-    <p style="margin:8px 0 0;">Te avisaremos por email o por teléfono cuando el pedido esté listo para recoger en nuestro taller: <strong>${esc(TALLER.direccion)}</strong>, de ${esc(TALLER.horario)}. Plazo de fabricación: ${PLAZO_ENTREGA}. Si el material no estuviera en stock, te avisaremos por email del plazo antes de fabricar.</p>`
+    <p style="margin:8px 0 0;">Te avisaremos por email o por teléfono cuando el pedido esté listo para recoger en nuestro taller: <strong>${esc(TALLER.direccion)}</strong>, de ${esc(TALLER.horario)}. Plazo de fabricación: ${plazoDe(order)}. ${avisoPlazo(order)}</p>`
       : `<p style="margin:0;"><strong>${esc(c.nombre)}</strong><br>${esc(c.direccion)}<br>Tel. ${esc(c.telefono)}</p>
-    <p style="margin:8px 0 0;">Plazo de entrega: ${PLAZO_ENTREGA}. Si el material no estuviera en stock, te avisaremos por email del plazo antes de fabricar. Al recibirlo, revisa el embalaje y anota cualquier daño en el albarán del transportista.</p>`}
+    <p style="margin:8px 0 0;">Plazo de entrega: ${plazoDe(order)}. ${avisoPlazo(order)} Al recibirlo, revisa el embalaje y anota cualquier daño en el albarán del transportista.</p>`}
     ${c.facturacion ? `<p style="margin:8px 0 0;"><strong>Datos de facturación:</strong> ${esc(c.facturacion)}</p>` : ''}
 
     ${h2('Derecho de desistimiento')}
@@ -2082,8 +2088,8 @@ function construirEmailCliente(orderId, order) {
     order.autorizacion ? `Código de autorización Redsys: ${order.autorizacion}` : null,
     '',
     order.entrega === 'taller'
-      ? `ENTREGA: ${textoEntrega(order)}. ${c.nombre}, tel. ${c.telefono}. Te avisaremos cuando esté listo para recoger en ${TALLER.direccion}, de ${TALLER.horario}. Plazo de fabricación: ${PLAZO_ENTREGA}.`
-      : `ENTREGA: ${textoEntrega(order)}. ${c.nombre}, ${c.direccion}, tel. ${c.telefono}. Plazo de entrega: ${PLAZO_ENTREGA}.`,
+      ? `ENTREGA: ${textoEntrega(order)}. ${c.nombre}, tel. ${c.telefono}. Te avisaremos cuando esté listo para recoger en ${TALLER.direccion}, de ${TALLER.horario}. Plazo de fabricación: ${plazoDe(order)}.`
+      : `ENTREGA: ${textoEntrega(order)}. ${c.nombre}, ${c.direccion}, tel. ${c.telefono}. Plazo de entrega: ${plazoDe(order)}.`,
     c.facturacion ? `Facturación: ${c.facturacion}` : null,
     '',
     'DESISTIMIENTO: no aplicable a productos fabricados según las especificaciones del cliente (art. 103.c RDL 1/2007).',

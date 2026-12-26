@@ -91,7 +91,7 @@ const pagado = JSON.parse(kv.get(orderId));
 ok(pagado.status === 'paid' && r2.has(`pedidos/${orderId}/${ord.fileNames[0]}`), 'pagado y DXF en pedidos/');
 const interno = mails.find((m) => m.subject.includes('CAJÓN TÚNEL')), cliente = mails.find((m) => m.to[0] === 'c@example.com');
 ok(interno && interno.attachments.length === 2 && interno.html.includes('Dormitorio'), 'email interno con los DXF');
-ok(cliente && cliente.html.includes('Cajones túnel') && !cliente.html.includes('Preparación de pedido') && cliente.html.includes('Portes (envío gratuito, provincia de Barcelona)') && cliente.html.includes('Envío gratuito a la provincia de Barcelona'), 'email al cliente');
+ok(cliente && cliente.html.includes('Cajones túnel') && !cliente.html.includes('Preparación de pedido') && cliente.html.includes('Portes (envío gratuito, provincia de Barcelona)') && cliente.html.includes('Envío gratuito a la provincia de Barcelona') && cliente.html.includes('Plazo de entrega: 2 semanas desde la confirmación del pago') && !cliente.html.includes('material en stock'), 'email al cliente');
 
 console.log = log;
 console.log(`✔ ${n} comprobaciones de cajón correctas`);

@@ -4,7 +4,7 @@ export const CONFIG = {
   worker: 'https://aislantech-payment.a-cembrero.workers.dev',
   moneda: 'EUR',
   // Actualizar al cambiar condiciones-contratacion.html (mismo valor que en presupuesto-eps-grafitado.html)
-  condicionesVersion: '2026-12c',
+  condicionesVersion: '2026-12d',
   condicionesUrl: 'https://www.aislantech.es/condiciones-contratacion.html',
   // Solo para mostrar algo si no se puede leer la tarifa (p. ej. fuera de aislantech.es). Con estos
   // valores NO se puede pagar: el botón se desactiva hasta leer la tarifa real.

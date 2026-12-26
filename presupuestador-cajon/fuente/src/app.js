@@ -648,7 +648,7 @@ $('muro').addEventListener('change', marcarObra);
 // El servidor (POST /api/order-cajon) recalcula cada línea con este mismo código (worker/cajon-precio.mjs) y
 // rechaza el pedido si el importe no coincide. Los premarcos subidos por el cliente viajan con el pedido.
 const URL_PEDIDO = (TAR.servidorPrecios || '').replace(/\/api\/precios-cajon$/, '/api/order-cajon');
-const CONDICIONES_VERSION = '2026-12c';
+const CONDICIONES_VERSION = '2026-12d';
 const CLAVE_CLIENTE = 'aislantech.presupuestador.cajon.cliente';
 const CAMPOS_CLIENTE = ['nombre', 'email', 'telefono', 'direccion', 'cp', 'facturacion'];
 const clienteGuardado = (() => { try { return JSON.parse(localStorage.getItem(CLAVE_CLIENTE)) || {}; } catch { return {}; } })();
@@ -685,7 +685,7 @@ function pintarPedido() {
   $('btnPedido').disabled = !!motivo || enviandoPedido;
   if (!enviandoPedido) {
     $('msgPedido').className = 'note' + (motivo && lineas.length ? ' ko' : '');
-    $('msgPedido').textContent = motivo || (consultar ? 'Se abre tu correo con el resumen del pedido para info@aislantech.es. Te respondemos con el precio del transporte.' : 'Pago seguro con tarjeta a través de Redsys. Te enviamos la confirmación por email.');
+    $('msgPedido').textContent = motivo || (consultar ? 'Se abre tu correo con el resumen del pedido para info@aislantech.es. Te respondemos con el precio del transporte. Plazo de entrega: 2 semanas desde el pago.' : 'Pago seguro con tarjeta a través de Redsys. Plazo de entrega: 2 semanas desde la confirmación del pago. Te enviamos la confirmación por email.');
   }
 }
 // Consulta de transporte: email a Aislantech con el resumen del pedido (no se paga online)

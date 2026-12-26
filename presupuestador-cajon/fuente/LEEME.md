@@ -117,6 +117,8 @@ Además, `pruebas/volcar.mjs P L H` vuelca la geometría a JSON. Las piezas y la
   y los datos del cliente. Entrega sin portes: **envío gratuito a la provincia de Barcelona** (CP 08xxx) en pedidos de cajones
   desde 2.000 € sin IVA (`envioBarcelonaMinimo`, editable en el panel), o **recogida en taller**. Para otras provincias o
   pedidos menores, **consultar transporte**: no se paga online; se abre un email a info@aislantech.es con el resumen del pedido.
+  Plazo de entrega del cajón: **2 semanas** desde la confirmación del pago (página del pedido, emails del Worker
+  `PLAZO_CAJON` y condiciones de contratación, apartado 12).
 - **El precio lo calcula el servidor** con este mismo código (`src/geometria.js`, `src/precio.js`, `src/dxf.js` y
   `config/tarifas.js`, empaquetados en `worker/cajon-precio.mjs`). Si el importe de la web no coincide, el pedido se rechaza.
   Tras cambiar el cálculo, la geometría o `config/tarifas.js` hay que ejecutar `node worker/cajon/empaquetar.mjs` y desplegar el Worker.

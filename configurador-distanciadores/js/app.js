@@ -3,7 +3,7 @@ import { buildSection, LAYER_DROP, inPoly } from './geom.js?v=20261226c';
 import { PARAMS, defaults, clampParams, machining, snapToFace, sectionOutlines, autoPlace, ajustePerfil } from './spacer.js?v=20261226c';
 import { buildPlan, toDXF, toSVG } from './export.js?v=20261226c';
 import { saveFiles } from './files.js?v=20261226c';
-import { CONFIG, cargarTarifa } from './config.js?v=20261226d';
+import { CONFIG, cargarTarifa } from './config.js?v=20261226e';
 import { pedidoDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.js?v=20261226c';
 
 {

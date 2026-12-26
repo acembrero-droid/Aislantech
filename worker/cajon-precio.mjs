@@ -1,9 +1,9 @@
 // GENERADO por worker/cajon/empaquetar.mjs: no editar a mano.
 
-// worker/cajon/ventana-shim.mjs
+// ../../worker/cajon/ventana-shim.mjs
 globalThis.window = globalThis.window || {};
 
-// presupuestador-cajon/config/tarifas.js
+// ../config/tarifas.js
 window.AISLANTECH_TARIFAS = {
   ejemplo: true,
   moneda: "EUR",
@@ -94,7 +94,7 @@ window.AISLANTECH_TARIFAS = {
   obra: { muro: 300, holgura: 20, canto: 250 }
 };
 
-// presupuestador-premarco/fuente/src/perfil.js
+// ../../presupuestador-premarco/fuente/src/perfil.js
 var CATALOGO = [
   {
     id: "cor1710",
@@ -151,7 +151,7 @@ function anillo(loop) {
   return out;
 }
 
-// presupuestador-premarco/fuente/node_modules/splaytree/dist/splaytree.js
+// ../../presupuestador-premarco/fuente/node_modules/splaytree/dist/splaytree.js
 var e = class {
   constructor(e2, t2) {
     this.next = null, this.key = e2, this.data = t2, this.left = null, this.right = null;
@@ -432,7 +432,7 @@ function p(e2, t2, n2, r2, i2) {
   p(e2, t2, n2, s2, i2), p(e2, t2, s2 + 1, r2, i2);
 }
 
-// presupuestador-premarco/fuente/node_modules/robust-predicates/esm/util.js
+// ../../presupuestador-premarco/fuente/node_modules/robust-predicates/esm/util.js
 var epsilon = 11102230246251565e-32;
 var splitter = 134217729;
 var resulterrbound = (3 + 8 * epsilon) * epsilon;
@@ -516,7 +516,7 @@ function vec(n2) {
   return new Float64Array(n2);
 }
 
-// presupuestador-premarco/fuente/node_modules/robust-predicates/esm/orient2d.js
+// ../../presupuestador-premarco/fuente/node_modules/robust-predicates/esm/orient2d.js
 var ccwerrboundA = (3 + 16 * epsilon) * epsilon;
 var ccwerrboundB = (2 + 12 * epsilon) * epsilon;
 var ccwerrboundC = (9 + 64 * epsilon) * epsilon * epsilon;
@@ -681,7 +681,7 @@ function orient2d(ax, ay, bx, by, cx, cy) {
   return -orient2dadapt(ax, ay, bx, by, cx, cy, detsum);
 }
 
-// presupuestador-premarco/fuente/node_modules/robust-predicates/esm/orient3d.js
+// ../../presupuestador-premarco/fuente/node_modules/robust-predicates/esm/orient3d.js
 var o3derrboundA = (7 + 56 * epsilon) * epsilon;
 var o3derrboundB = (3 + 28 * epsilon) * epsilon;
 var o3derrboundC = (26 + 288 * epsilon) * epsilon * epsilon;
@@ -705,7 +705,7 @@ var _12 = vec(12);
 var fin = vec(192);
 var fin2 = vec(192);
 
-// presupuestador-premarco/fuente/node_modules/robust-predicates/esm/incircle.js
+// ../../presupuestador-premarco/fuente/node_modules/robust-predicates/esm/incircle.js
 var iccerrboundA = (10 + 96 * epsilon) * epsilon;
 var iccerrboundB = (4 + 48 * epsilon) * epsilon;
 var iccerrboundC = (44 + 576 * epsilon) * epsilon * epsilon;
@@ -740,7 +740,7 @@ var _64 = vec(64);
 var fin3 = vec(1152);
 var fin22 = vec(1152);
 
-// presupuestador-premarco/fuente/node_modules/robust-predicates/esm/insphere.js
+// ../../presupuestador-premarco/fuente/node_modules/robust-predicates/esm/insphere.js
 var isperrboundA = (16 + 224 * epsilon) * epsilon;
 var isperrboundB = (5 + 72 * epsilon) * epsilon;
 var isperrboundC = (71 + 1408 * epsilon) * epsilon * epsilon;
@@ -791,7 +791,7 @@ var ydet = vec(96);
 var zdet = vec(96);
 var fin4 = vec(1152);
 
-// presupuestador-premarco/fuente/node_modules/polygon-clipping/dist/polygon-clipping.esm.js
+// ../../presupuestador-premarco/fuente/node_modules/polygon-clipping/dist/polygon-clipping.esm.js
 var isInBbox = (bbox, point) => {
   return bbox.ll.x <= point.x && point.x <= bbox.ur.x && bbox.ll.y <= point.y && point.y <= bbox.ur.y;
 };
@@ -1924,7 +1924,7 @@ var Operation = class {
 };
 var operation = new Operation();
 
-// presupuestador-premarco/fuente/src/geometria.js
+// ../../presupuestador-premarco/fuente/src/geometria.js
 var NORMAL = { L: [-1, 0], R: [1, 0], T: [0, 1], B: [0, -1] };
 var areaFirmada = (r2) => {
   let s2 = 0;
@@ -1999,7 +1999,7 @@ function centro(r2) {
   return [x / r2.length, y / r2.length];
 }
 
-// presupuestador-cajon/fuente/src/geometria.js
+// src/geometria.js
 var H0 = 230;
 var OPCIONES = {
   P: [210, 250, 270],
@@ -2374,7 +2374,7 @@ function areaPieza(p2, tol = 0.2) {
   return Math.abs(area2(teselar(p2.contorno, tol)));
 }
 
-// presupuestador-cajon/fuente/src/precio.js
+// src/precio.js
 function material(tar, id) {
   return (tar.materiales || []).find((m) => m.id === id) || (tar.materiales || [])[0];
 }
@@ -2498,7 +2498,7 @@ function validar(cfg, lim) {
   return e2;
 }
 
-// presupuestador-cajon/fuente/src/placa.js
+// src/placa.js
 var PLACA_ESPESORES = [12.5, 15];
 var PLACA_CAPAS = [1, 2];
 var PLACAS_POR_DEFECTO = {
@@ -2528,7 +2528,7 @@ function placaDe(cfg, catalogo = {}) {
   };
 }
 
-// presupuestador-cajon/fuente/src/dxf.js
+// src/dxf.js
 var CAPAS = [
   // nombre, color ACI, tipo de línea
   ["EPS_PARED_INTERIOR", 1, "CONTINUOUS"],
@@ -2841,7 +2841,7 @@ function fmt2(v2) {
   return Number.isInteger(v2) ? String(v2) : v2.toFixed(1).replace(".", ",");
 }
 
-// worker/cajon/entrada.mjs
+// ../../worker/cajon/entrada.mjs
 var BASE = JSON.parse(JSON.stringify(globalThis.window.AISLANTECH_TARIFAS));
 if (globalThis.window && !globalThis.window.document) delete globalThis.window;
 var tarifaCajon = (panel) => aplicarPreciosPanel(JSON.parse(JSON.stringify(BASE)), panel);
