@@ -648,7 +648,7 @@ $('muro').addEventListener('change', marcarObra);
 // El servidor (POST /api/order-cajon) recalcula cada línea con este mismo código (worker/cajon-precio.mjs) y
 // rechaza el pedido si el importe no coincide. Los premarcos subidos por el cliente viajan con el pedido.
 const URL_PEDIDO = (TAR.servidorPrecios || '').replace(/\/api\/precios-cajon$/, '/api/order-cajon');
-const CONDICIONES_VERSION = '2026-12b';
+const CONDICIONES_VERSION = '2026-12c';
 const CLAVE_CLIENTE = 'aislantech.presupuestador.cajon.cliente';
 const CAMPOS_CLIENTE = ['nombre', 'email', 'telefono', 'direccion', 'cp', 'facturacion'];
 const clienteGuardado = (() => { try { return JSON.parse(localStorage.getItem(CLAVE_CLIENTE)) || {}; } catch { return {}; } })();
