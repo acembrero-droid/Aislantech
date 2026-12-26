@@ -40,7 +40,7 @@ let muroCfg = { ...(TAR.muroPorDefecto || { muro: MUROS[0].id, retranqueo: 0 }),
 let cfg = leerHash() || defecto();
 // Las líneas guardadas antes de la venta por barras no tienen «barras»: toman el valor por defecto.
 let lineas = (ls.leer(CLAVE_LS, {}).lineas || []).map(l => ({ ...l, cfg: { ...defecto(), ...l.cfg } }));
-let editando = null, ultimo = null;
+let editando = null, ultimo = null, dibujo = null;   // dibujo: lo que hay en la sección (válido o boceto con errores)
 const cache = new Map();                              // clave térmica → { r, modelo, resumen }
 const guardar = () => ls.escribir(CLAVE_LS, { lineas, entrega: entrega() });
 // Entrega (como en el presupuestador de EPS grafitado): portes una vez por pedido
@@ -82,7 +82,10 @@ function geometria(c) {
   let po;
   try { po = perfilOrientado(perfil, c); } catch (e) { return { perfil, err: ['Perfil no válido: ' + e.message] }; }
   const err = validarSeccion(po, fSec(c));
-  if (err.length) return { perfil, po, err };
+  if (err.length) {   // se dibuja igualmente (boceto) para poder ver y corregir la colisión en la sección
+    let boceto = null; try { boceto = seccion(po, fSec(c)); } catch { boceto = null; }
+    return { perfil, po, err, boceto };
+  }
   try { return { perfil, po, sec: seccion(po, fSec(c)), err: [] }; } catch (e) { return { perfil, po, err: [e.message] }; }
 }
 function calcLinea(c) {
@@ -246,8 +249,17 @@ function actualizar({ reencuadrar = false } = {}) {
   $('errores').innerHTML = L.err.length ? '<b>Revisa:</b><ul>' + L.err.map(e => `<li>${esc(e)}</li>`).join('') + '</ul>' : '';
   document.body.classList.toggle('invalido', L.err.length > 0);
   for (const b of ['btnDxf', 'btnStlEsc', 'btnStlFij', 'btnAnadir']) $(b).disabled = L.err.length > 0 || (b.startsWith('btnStl') && !(L.sec && L.sec.ranura));
-  if (L.err.length) { ultimo = null; $('precioLinea').textContent = ''; if (!arrastre) $('seccion').innerHTML = ''; pintarPlan(null); pintarTermico(); $('datos').innerHTML = ''; return; }
+  if (L.err.length) {
+    ultimo = null; $('precioLinea').textContent = ''; pintarPlan(null); pintarTermico(); $('datos').innerHTML = '';
+    const bs = L.sec || L.boceto;
+    if (bs && L.po) {   // boceto: se sigue viendo y se puede mover; no se puede presupuestar hasta corregirlo
+      dibujo = { sec: bs, po: L.po, cfg: { ...cfg } };
+      $('seccion').innerHTML = `<div class="seccion-aviso">No válido: ${esc(L.err.join(' · '))}</div>` + svgSeccion(bs, { accesorios: bs.ac, muro: muroActual(), editable: true });
+    } else if (!arrastre) { dibujo = null; $('seccion').innerHTML = ''; }
+    return;
+  }
   ultimo = { ...L, cfg: { ...cfg } };
+  dibujo = { sec: L.sec, po: L.po, cfg: ultimo.cfg };
   const clave = `${cfg.perfil}|${cfg.ladoInt}|${cfg.ladoCarp}`;
   if (clave !== actualizar.clave) { reencuadrar = true; actualizar.clave = clave; }
   pintar3D(reencuadrar);
@@ -500,11 +512,11 @@ function aviso(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 // El desplazamiento se mide en píxeles de pantalla con la escala del inicio (el SVG se redibuja y cambia de encuadre).
 const r05 = v => Math.round(v * 2) / 2, r01 = v => Math.round(v * 10) / 10;
 $('seccion').addEventListener('pointerdown', ev => {
-  const el = ev.target.closest('[data-drag]'); if (!el || !ultimo) return;
+  const el = ev.target.closest('[data-drag]'); if (!el || !dibujo) return;
   const svg = el.ownerSVGElement || el.closest('svg'), m = svg.getScreenCTM(); if (!m) return;
-  const rz = ultimo.sec.ranura;
+  const rz = dibujo.sec.ranura;
   arrastre = { tipo: el.dataset.drag, x0: ev.clientX, y0: ev.clientY, mm: 1 / m.a, off0: Number(muroCfg.retranqueo) || 0, sep0: Number(muroCfg.pylSeparacion) || 0, borde0: Number(muroCfg.pylBorde) || 0, P0: cfg.P, e0: cfg.e,
-    c0: rz ? rz.centro : 0, cara: rz ? rz.cara : null, D: ultimo.po.D, H: ultimo.po.H, wr: rz ? rz.ancho : 0 };
+    c0: rz ? rz.centro : 0, cara: rz ? rz.cara : null, D: dibujo.po.D, H: dibujo.po.H, wr: rz ? rz.ancho : 0 };
   document.body.classList.add('arrastrando'); ev.preventDefault();
 });
 window.addEventListener('pointermove', ev => {
@@ -527,17 +539,18 @@ window.addEventListener('pointermove', ev => {
   }
   if (!pendiente) { pendiente = true; requestAnimationFrame(() => { pendiente = false; actualizar(); }); }
 });
-// Botones de ajuste fino (0,1 mm). Premarco: ←→ posición respecto al muro, ↑↓ grosor e (el premarco sube hacia la obra
+// Botones de ajuste (PASO_BOTON mm). Premarco: ←→ posición respecto al muro, ↑↓ grosor e (el premarco sube hacia la obra
 // = menos e). Placa: ←→ separación al muro (← más cámara), ↑↓ borde de la placa.
+const PASO_BOTON = 0.5;
 function moverFino(tipo, dx, dy) {
   const val = id => Number($(id).value) || 0, pon = (id, v, a, b) => { $(id).value = r01(Math.min(b, Math.max(a, v))); };
   if (tipo === 'premarco') {
-    if (dx) pon('retranqueo', val('retranqueo') + 0.1 * dx, -60, 200);
-    if (dy) pon('e', val('e') - 0.1 * dy, LIM.e[0], LIM.e[1]);
+    if (dx) pon('retranqueo', val('retranqueo') + PASO_BOTON * dx, -60, 200);
+    if (dy) pon('e', val('e') - PASO_BOTON * dy, LIM.e[0], LIM.e[1]);
   } else {
     if (!(Number($('pylCapas').value) > 0)) return;
-    if (dx) pon('pylSeparacion', val('pylSeparacion') - 0.1 * dx, 0, 150);
-    if (dy) pon('pylBorde', val('pylBorde') + 0.1 * dy, -400, 150);
+    if (dx) pon('pylSeparacion', val('pylSeparacion') - PASO_BOTON * dx, 0, 150);
+    if (dy) pon('pylBorde', val('pylBorde') + PASO_BOTON * dy, -400, 150);
   }
   actualizar();
 }
