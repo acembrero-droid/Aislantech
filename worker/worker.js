@@ -34,7 +34,7 @@ import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON,
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-26j';
+const VERSION_WORKER = '2026-12-26k';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -1539,7 +1539,14 @@ function validarFunda(x) {
     if (con && sin && Object.values(base).every(Number.isFinite))
       termico = { ...base, con, sin, reduccion: Number.isFinite(num(t.reduccion, -10, 1)) ? t.reduccion : null, Umuro: Number.isFinite(num(t.Umuro, 0, 20)) ? t.Umuro : null, muro: str(t.muro, 200), metodo: str(t.metodo, 200) };
   }
-  return { funda: { ref, nombre, descripcion: str(x.descripcion, 1500), perfil: str(x.perfil, 80), material: str(x.material, 80), medidas, accesorios, datos, termico,
+  // Datos para la Calculadora de CO₂ (opcional)
+  let co2 = null;
+  const k = x.co2;
+  if (k && typeof k === 'object') {
+    const o = { aceroKgM: num(k.aceroKgM, 0, 50), epsKgM: num(k.epsKgM, 0, 10), escuadraG: num(k.escuadraG, 0, 1000), fijacionG: num(k.fijacionG, 0, 1000), fijacionesPorM: num(k.fijacionesPorM, 0, 20) };
+    if (Object.values(o).every(Number.isFinite)) co2 = { ...o, perfil: str(k.perfil, 60) || str(x.perfil, 60) };
+  }
+  return { funda: { ref, nombre, descripcion: str(x.descripcion, 1500), perfil: str(x.perfil, 80), material: str(x.material, 80), medidas, accesorios, datos, termico, co2,
     fijacionesPorBarra: Number.isInteger(x.fijacionesPorBarra) && x.fijacionesPorBarra >= 0 && x.fijacionesPorBarra <= 20 ? x.fijacionesPorBarra : 4 } };
 }
 
