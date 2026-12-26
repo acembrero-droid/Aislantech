@@ -97,7 +97,7 @@ export async function fichaPdf(f, worker) {
   cabecera('FICHA TÉCNICA');
   let y = 27;
   y += txt(f.nombre, M, y, { tam: 15, neg: true, ancho: A4.w - 2 * M }) + 1;
-  y += txt(`Funda de ${f.material || 'EPS'} para premarco metálico${f.perfil ? ` ${f.perfil}` : ''}`, M, y, { tam: 9, color: GRIS, ancho: A4.w - 2 * M }) + 2;
+  y += txt(`Funda de ${f.material || 'EPS'} para premarco ${f.materialPremarco === 'aluminio' ? 'de aluminio' : f.materialPremarco === 'acero' ? 'de acero al carbono' : 'metálico'}${f.perfil ? ` ${f.perfil}` : ''}`, M, y, { tam: 9, color: GRIS, ancho: A4.w - 2 * M }) + 2;
   if (f.descripcion) y += txt(f.descripcion, M, y, { tam: 9, ancho: A4.w - 2 * M }) + 3;
   const wi = (A4.w - 2 * M - 6) / 2, hi = 70;
   encajar(imgSeccion, M, y, wi, hi); encajar(img3d, M + wi + 6, y, wi, hi);

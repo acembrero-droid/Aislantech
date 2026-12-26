@@ -1,7 +1,7 @@
 // Tienda de fundas de EPS para premarco. El catálogo y los precios vienen del Worker de pagos (lo publica la
 // herramienta interna de presupuestos); el pedido se recalcula en el servidor antes de ir a Redsys.
 import { subtotalFunda, totalesFundas } from './precio.js?v=20261226a';
-import { abrirCalculadoraCO2 } from './co2.js?v=20261226a';
+import { abrirCalculadoraCO2 } from './co2.js?v=20261226b';
 
 const WORKER = 'https://aislantech-payment.a-cembrero.workers.dev';
 const CONDICIONES_VERSION = '2026-12d'; // mismo valor que en presupuesto-eps-grafitado.html
@@ -28,7 +28,7 @@ function tarjeta(f) {
       ${f.co2 ? '<button type="button" class="btn out ficha" data-co2>Huella de CO₂ (sin y con funda)</button>' : ''}
     </div>
     <div>
-      <div class="ref">REF. ${esc(f.ref)}</div>
+      <div class="ref">REF. ${esc(f.ref)}${f.materialPremarco ? ` · <span class="metal metal-${esc(f.materialPremarco)}">Premarco de ${f.materialPremarco === 'aluminio' ? 'aluminio' : 'acero al carbono'}</span>` : ''}</div>
       <h2>${esc(f.nombre)}</h2>
       ${f.descripcion ? `<p class="desc">${esc(f.descripcion)}</p>` : ''}
       <table class="datos">${(f.datos || []).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>
@@ -105,7 +105,7 @@ async function cargar() {
 async function descargarFicha(boton) {
   const f = fundaDe(boton.closest('.funda').dataset.ref); if (!f) return;
   const texto = boton.textContent; boton.disabled = true; boton.textContent = 'Preparando la ficha…';
-  try { const { fichaPdf } = await import('./ficha.js?v=20261226a'); await fichaPdf(f, WORKER); }
+  try { const { fichaPdf } = await import('./ficha.js?v=20261226b'); await fichaPdf(f, WORKER); }
   catch (e) { alert('No se ha podido generar la ficha técnica: ' + e.message); }
   finally { boton.disabled = false; boton.textContent = texto; }
 }

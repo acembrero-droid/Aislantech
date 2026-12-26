@@ -6,7 +6,7 @@
 // con pared de 1 mm (cámara interior cerrada) y aleta superior de 9,4 mm con pestaña de 2,5 mm.
 export const CATALOGO = [
   {
-    id: 'cor1710', nombre: 'COR-1710 · 35,7 × 18,4 mm', origen: 'catalogo', insunits: 4,
+    id: 'cor1710', nombre: 'COR-1710 · 35,7 × 18,4 mm', origen: 'catalogo', insunits: 4, materialPremarco: 'acero',
     // Orientación de montaje: cara interior a la izquierda del boceto (pestaña de la aleta) y carpintería abajo.
     orientacion: { ladoInt: 'L', ladoCarp: 'B' },
     loops: [

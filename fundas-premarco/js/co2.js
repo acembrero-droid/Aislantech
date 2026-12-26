@@ -3,7 +3,8 @@
 // Lo usan la tienda de fundas y la herramienta interna (presupuestador-premarco, empaquetado con esbuild).
 //
 // c: { ref, nombre, perfil, aceroKgM, epsKgM, escuadraG, fijacionG, fijacionesPorM }
-//   aceroKgM: kg/m del tubo de acero del premarco (área del perfil × 7850 kg/m³)
+//   metal: 'acero' | 'aluminio' (material del premarco; sin él, acero)
+//   aceroKgM: kg/m del premarco metálico (área del perfil × densidad del metal); el nombre se mantiene por compatibilidad
 //   epsKgM: kg/m de EPS de la funda (sección × densidad del EPS)
 //   escuadraG / fijacionG: gramos de cada pieza impresa en PETG; fijacionesPorM: fijaciones por metro de funda
 // Los tornillos autotaladrantes no se cuentan (unos gramos de acero por metro: menos del 1 % del tubo).
@@ -12,13 +13,14 @@ export const ESCUADRAS_3_LADOS = 2;   // premarco de 3 lados: las dos esquinas s
 
 const r4 = (v) => Math.round(v * 10000) / 10000;
 export function sistemasCO2(c) {
-  const base = String(c.ref || c.perfil || 'funda').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 40);
-  const acero = { materialId: 'acero_perfil', pesoML_Vertical: r4(c.aceroKgM), pesoML_Horizontal: r4(c.aceroKgM), pesoFijo: 0 };
+  const base = String((c.ref || c.perfil || 'funda') + (c.metal === 'aluminio' ? '_alu' : '')).replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 40);
+  const alu = c.metal === 'aluminio', metal = alu ? 'aluminio' : 'acero';
+  const acero = { materialId: alu ? 'aluminio_6063_perfil' : 'acero_perfil', pesoML_Vertical: r4(c.aceroKgM), pesoML_Horizontal: r4(c.aceroKgM), pesoFijo: 0 };
   const petgML = r4((c.fijacionesPorM || 0) * (c.fijacionG || 0) / 1000);
-  const sin = { id: `aislantech_${base}_sin`, nombre: `${c.perfil} · sin funda`, descripcion: 'Premarco de acero sin funda (importado de Aislantech).', imagenVertical: '', imagenHorizontal: '', materiales: [acero] };
+  const sin = { id: `aislantech_${base}_sin`, nombre: `${c.perfil} (${metal}) · sin funda`, descripcion: `Premarco de ${metal} sin funda (importado de Aislantech).`, imagenVertical: '', imagenHorizontal: '', materiales: [acero] };
   const con = {
-    id: `aislantech_${base}_con`, nombre: `${c.perfil} + ${c.nombre || 'funda de EPS'}`,
-    descripcion: `Premarco con funda de EPS grafitado${c.ref ? ` (ref. ${c.ref})` : ''}, fijaciones impresas en PETG (${c.fijacionesPorM} por metro) y ${ESCUADRAS_3_LADOS} escuadras (premarco de 3 lados; con 4 lados, poner el doble de peso fijo de PETG). Tornillos no incluidos.`,
+    id: `aislantech_${base}_con`, nombre: `${c.perfil} (${metal}) + ${c.nombre || 'funda de EPS'}`,
+    descripcion: `Premarco de ${metal} con funda de EPS grafitado${c.ref ? ` (ref. ${c.ref})` : ''}, fijaciones impresas en PETG (${c.fijacionesPorM} por metro) y ${ESCUADRAS_3_LADOS} escuadras (premarco de 3 lados; con 4 lados, poner el doble de peso fijo de PETG). Tornillos no incluidos.`,
     imagenVertical: '', imagenHorizontal: '',
     materiales: [
       acero,

@@ -10,6 +10,7 @@ import { modeloTermico, parametrosSolver, calcular, resumen, pintarCampo, proyec
 
 const TAR = window.AISLANTECH_TARIFAS;
 if (!TAR) throw new Error('Falta config/tarifas.js');
+const MAT_PREMARCO = TAR.materialesPremarco || { acero: { nombre: 'Acero al carbono', lambda: 50, densidad: 7850, co2: 'acero_perfil' } };
 const TERM = Object.assign({ ti: 20, te: 0, fRsiMin: 0.7, resolucion: 450 }, TAR.termico || {});
 const AC = { ...ACCESORIOS_POR_DEFECTO, ...(TAR.accesorios || {}) };
 let arrastre = null, pendiente = false;
@@ -33,8 +34,8 @@ const fechaHoy = () => new Date().toLocaleDateString('es-ES');
 const ls = { leer: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, escribir: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
 
 // =========================== ESTADO ===========================
-const CLAVES = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'eMin', 'caraRanura', 'posRanura', 'colaBoca', 'colaFondo', 'colaProf', 'material', 'barras', 'escuadras', 'fijaciones', 'referencia'];
-const BOOL = [], TEXTO = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'material', 'referencia', 'caraRanura'];
+const CLAVES = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'eMin', 'caraRanura', 'posRanura', 'colaBoca', 'colaFondo', 'colaProf', 'material', 'matPremarco', 'barras', 'escuadras', 'fijaciones', 'referencia'];
+const BOOL = [], TEXTO = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'material', 'matPremarco', 'referencia', 'caraRanura'];
 const defecto = () => ({ ...TAR.porDefecto, referencia: '' });
 let perfiles = ls.leer(CLAVE_PERFILES, {});          // perfiles DXF subidos: { id: perfil }
 let muroCfg = { ...(TAR.muroPorDefecto || { muro: MUROS[0].id, retranqueo: 0 }), ...ls.leer(CLAVE_MURO, {}) };
@@ -107,6 +108,7 @@ function calcLinea(c) {
 }
 
 // =========================== FORMULARIO ===========================
+$('matPremarco').innerHTML = Object.entries(MAT_PREMARCO).map(([k, m]) => `<option value="${esc(k)}">${esc(m.nombre)} · λ ${num(m.lambda, 0)}</option>`).join('');
 $('material').innerHTML = (TAR.materiales || []).map(m => `<option value="${esc(m.id)}">${esc(m.nombre)} · λ ${num(m.lambda, 3)}</option>`).join('');
 $('muro').innerHTML = MUROS.map(m => `<option value="${esc(m.id)}">${esc(m.nombre)} · ${m.espesor} mm</option>`).join('');
 function opcionesPerfil() {
@@ -117,14 +119,15 @@ function opcionesPerfil() {
 function volcarFormulario() {
   opcionesPerfil();
   if (!perfilDe(cfg.perfil)) { aviso('El perfil del enlace no está en este navegador: se usa el de catálogo.'); cfg.perfil = CATALOGO[0].id; }
-  for (const k of ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'eMin', 'caraRanura', 'posRanura', 'colaBoca', 'colaFondo', 'colaProf', 'material', 'barras', 'escuadras', 'fijaciones', 'referencia']) $(k).value = cfg[k] ?? '';
+  if (!MAT_PREMARCO[cfg.matPremarco]) cfg.matPremarco = (perfilDe(cfg.perfil) || {}).materialPremarco || 'acero';
+  for (const k of ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'P', 'e', 'holgura', 'eMin', 'caraRanura', 'posRanura', 'colaBoca', 'colaFondo', 'colaProf', 'material', 'matPremarco', 'barras', 'escuadras', 'fijaciones', 'referencia']) $(k).value = cfg[k] ?? '';
   $('muro').value = muroCfg.muro; $('retranqueo').value = muroCfg.retranqueo; $('pylCapas').value = String(muroCfg.pylCapas || 0); $('pylEspesor').value = String(muroCfg.pylEspesor || 12.5); $('pylSeparacion').value = muroCfg.pylSeparacion || 0; $('pylBorde').value = muroCfg.pylBorde || 0;
 }
 function leerFormulario() {
   const v = id => { const s = $(id).value.trim(); return s === '' ? NaN : Number(s); };
   cfg = {
     perfil: $('perfil').value, ladoInt: $('ladoInt').value, ladoCarp: $('ladoCarp').value, unidades: $('unidades').value,
-    P: v('P'), e: v('e'), holgura: v('holgura'), eMin: v('eMin'), caraRanura: $('caraRanura').value, posRanura: v('posRanura'), colaBoca: v('colaBoca'), colaFondo: v('colaFondo'), colaProf: v('colaProf'), material: $('material').value,
+    P: v('P'), e: v('e'), holgura: v('holgura'), eMin: v('eMin'), caraRanura: $('caraRanura').value, posRanura: v('posRanura'), colaBoca: v('colaBoca'), colaFondo: v('colaFondo'), colaProf: v('colaProf'), material: $('material').value, matPremarco: MAT_PREMARCO[$('matPremarco').value] ? $('matPremarco').value : 'acero',
     barras: v('barras'), escuadras: v('escuadras'), fijaciones: v('fijaciones'),
     referencia: $('referencia').value.trim(),
   };
@@ -139,6 +142,7 @@ function alCambiarPerfil() {
   const p = perfilDe($('perfil').value); if (!p) return;
   const o = p.orientacion || { ladoInt: 'L', ladoCarp: 'B' };
   $('ladoInt').value = o.ladoInt; $('ladoCarp').value = o.ladoCarp; $('unidades').value = 'auto';
+  if (p.materialPremarco && MAT_PREMARCO[p.materialPremarco]) $('matPremarco').value = p.materialPremarco;
   ajustarProfundidad(true);
 }
 function ajustarProfundidad(forzar) {
@@ -151,14 +155,16 @@ function ajustarProfundidad(forzar) {
 
 // =========================== CÁLCULO TÉRMICO ===========================
 const lambdaDe = c => material(TAR, c.material).lambda;
+const metalDe = c => MAT_PREMARCO[c.matPremarco] || MAT_PREMARCO.acero;
 function claveTermica(c, conFunda = true) {
   const m = muroActual();
-  return [c.perfil, c.ladoInt, c.ladoCarp, c.unidades, ...(conFunda ? ['F', c.P, c.e, c.holgura, c.eMin ?? '', c.caraRanura || 'auto', c.posRanura ?? '', c.colaBoca ?? '', c.colaFondo ?? '', c.colaProf ?? '', lambdaDe(c)] : ['S', c.e]),
+  return [c.perfil, c.ladoInt, c.ladoCarp, c.unidades, metalDe(c).lambda, ...(conFunda ? ['F', c.P, c.e, c.holgura, c.eMin ?? '', c.caraRanura || 'auto', c.posRanura ?? '', c.colaBoca ?? '', c.colaFondo ?? '', c.colaProf ?? '', lambdaDe(c)] : ['S', c.e]),
     m.espesor, m.lambda, m.retranqueo, m.pylCapas, m.pylCapas ? m.pylEspesor : 0, camaraPyl(m), m.pylCapas ? m.pylBorde : 0, TERM.ti, TERM.te, TERM.resolucion, VERSION_NUCLEO].join('|');
 }
 function modeloDe(c, conFunda) {
   const { po } = geometria(c), m = material(TAR, c.material);
-  return modeloTermico(po, fSec(c), { mat: { nombre: m.nombre, lambda: m.lambda }, muro: muroActual(), conFunda });
+  const mp = metalDe(c);
+  return modeloTermico(po, fSec(c), { mat: { nombre: m.nombre, lambda: m.lambda }, muro: muroActual(), conFunda, lambdaAcero: mp.lambda, nombreMetal: mp.nombre });
 }
 async function unaTermica(c, conFunda, alProgreso) {
   const k = claveTermica(c, conFunda);
@@ -239,7 +245,7 @@ function actualizar({ reencuadrar = false } = {}) {
   const avisosPerfil = L.po ? [...L.po.avisos] : [];
   if (p && p.ignorado && Object.keys(p.ignorado).length) avisosPerfil.push('Entidades del DXF no usadas: ' + Object.entries(p.ignorado).map(([k, n]) => `${k} × ${n}`).join(', ') + (p.ignorado.INSERT ? ' (descompón los bloques antes de exportar).' : '.'));
   $('perfilAvisos').hidden = !avisosPerfil.length; $('perfilAvisos').innerHTML = avisosPerfil.map(esc).join('<br>');
-  $('perfilInfo').innerHTML = L.po ? `${esc(p.nombre)} · <b>${num(L.po.D, 1)} × ${num(L.po.H, 1)} mm</b> (profundidad × altura de montaje) · sección de acero ${num(L.po.areaAcero, 1)} mm²${L.po.huecos.length ? ` · ${L.po.huecos.length} cámara(s) cerrada(s)` : ''}${p.origen === 'dxf' ? ' · <span class="badge">DXF del cliente</span> requiere revisión técnica' : ''}` : '';
+  $('perfilInfo').innerHTML = L.po ? `${esc(p.nombre)} · <b>${num(L.po.D, 1)} × ${num(L.po.H, 1)} mm</b> (profundidad × altura de montaje) · ${esc(metalDe(cfg).nombre.toLowerCase())}, sección ${num(L.po.areaAcero, 1)} mm² (${num(L.po.areaAcero * metalDe(cfg).densidad / 1e6, 2)} kg/m)${L.po.huecos.length ? ` · ${L.po.huecos.length} cámara(s) cerrada(s)` : ''}${p.origen === 'dxf' ? ' · <span class="badge">DXF del cliente</span> requiere revisión técnica' : ''}` : '';
   $('fundaNota').innerHTML = L.po ? `Recubrimiento exterior = profundidad − perfil = <b>${num(cfg.P - L.po.D, 1)} mm</b> (0 o ≥ ${LIM.recExt} mm). Grosor en obra ${LIM.e[0]}–${LIM.e[1]} mm. ${L.sec ? `Sección de EPS ${num(L.sec.area, 0)} mm², una sola pieza${L.sec.areaAire > 0.5 ? ` · ${num(L.sec.areaAire, 0)} mm² quedan de aire (huecos de menos de ${num(L.sec.eMin, 1)} mm o separados de la pieza)` : ''}.` : ''}` : '';
   const rz = L.sec && L.sec.ranura;
   $('ranuraNota').innerHTML = rz ? `Ranura ${num(rz.ancho, 1)} × ${num(rz.prof, 1)} mm en la cara <b>${rz.cara === 'exterior' ? 'exterior' : 'de obra'}</b>, eje a ${num(rz.centro, 1)} mm `
@@ -648,7 +654,7 @@ function datosCO2(g, c) {
   const sec = g.sec, mat = material(TAR, c.material), separacion = (TAR.accesorios || {}).separacion || 500;
   return {
     ref: $('ventaRef').value.trim() || refSugerida(c), nombre: `funda P ${num(c.P, 1)} · e ${num(c.e, 1)} mm`, perfil: g.perfil.nombre.split(' · ')[0],
-    aceroKgM: (g.po.areaAcero || 0) * 7850 / 1e6, epsKgM: sec.area * (mat.densidad || 30) / 1e6,
+    metal: MAT_PREMARCO.aluminio === metalDe(c) ? 'aluminio' : 'acero', aceroKgM: (g.po.areaAcero || 0) * metalDe(c).densidad / 1e6, epsKgM: sec.area * (mat.densidad || 30) / 1e6,
     escuadraG: pesoAcc(sec, 'esc'), fijacionG: pesoAcc(sec, 'fij'), fijacionesPorM: 1000 / separacion,
   };
 }
@@ -659,7 +665,7 @@ async function datosVenta(c, g, t) {
   const s = { con: t.con.resumen, sin: t.sin.resumen }, mj = mejora(s), barra = TAR.barra || 2000;
   const fpb = Math.ceil(barra / ((TAR.accesorios || {}).separacion || 500));
   const datos = [
-    ['Premarco', /×/.test(g.perfil.nombre) ? g.perfil.nombre : `${g.perfil.nombre} (${num(g.po.D, 1)} × ${num(g.po.H, 1)} mm)`],
+    ['Premarco', `${/×/.test(g.perfil.nombre) ? g.perfil.nombre : `${g.perfil.nombre} (${num(g.po.D, 1)} × ${num(g.po.H, 1)} mm)`} · ${metalDe(c).nombre.toLowerCase()}`],
     ['Profundidad de la funda (P)', `${num(c.P, 1)} mm`],
     ['Grosor en la cara de obra (e)', `${num(c.e, 1)} mm`],
     ['Sección envolvente', `${num(b - a, 1)} × ${num(d - cc, 1)} mm`],
@@ -678,7 +684,7 @@ async function datosVenta(c, g, t) {
     ref: $('ventaRef').value.trim() || refSugerida(c),
     nombre: $('ventaNombre').value.trim() || $('ventaNombre').placeholder,
     descripcion: $('ventaDesc').value.trim(),
-    perfil: g.perfil.nombre, material: mat.nombre,
+    perfil: g.perfil.nombre, material: mat.nombre, materialPremarco: metalDe(c) === MAT_PREMARCO.aluminio ? 'aluminio' : 'acero',
     medidas: { volPieza: pre.medidas.volPieza, volRetal: pre.medidas.volRetal, corte: pre.medidas.corte, areaSeccion: sec.area, ancho: b - a, alto: d - cc },
     accesorios: { escuadraCm3: cm3Accesorios(sec).escuadra, fijacionCm3: cm3Accesorios(sec).fijacion },
     datos, fijacionesPorBarra: fpb,

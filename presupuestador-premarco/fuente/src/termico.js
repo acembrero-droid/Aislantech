@@ -45,7 +45,7 @@ export function rCamara(d) {
   for (let i = 1; i < t.length; i++) if (d <= t[i][0]) return t[i - 1][1] + (t[i][1] - t[i - 1][1]) * (d - t[i - 1][0]) / (t[i][0] - t[i - 1][0]);
   return 0.18;
 }
-export function modeloTermico(po, f, { mat, muro, conFunda = true, lambdaAcero = LAMBDA_ACERO }) {
+export function modeloTermico(po, f, { mat, muro, conFunda = true, lambdaAcero = LAMBDA_ACERO, nombreMetal = 'Acero' }) {
   const { D, H } = po, e = f.e, P = conFunda ? f.P : D, S = conFunda ? H + e : H;
   const Vc = H + e + L_MURO, off = Number(muro.retranqueo) || 0, Wt = muro.espesor, tp = espesorPyl(muro);
   const pm = posicionMuro(muro, S), cam = pm.cam, xw = pm.xw, xc = pm.xc, xi = pm.xi, xe = Wt - off;
@@ -70,7 +70,7 @@ export function modeloTermico(po, f, { mat, muro, conFunda = true, lambdaAcero =
     for (const poly of sec.aire) polys.push({ pts: pts(poly[0]), comp: 'aire', nombre: `Hueco de aire (< ${String(sec.eMin).replace('.', ',')} mm o fuera de la pieza)` });
     for (const poly of sec.holguraZona) polys.push({ pts: pts(poly[0]), comp: 'holgura', nombre: 'Holgura de montaje' });
   }
-  polys.push({ pts: pts(po.exterior), comp: 'acero', nombre: 'Premarco de acero' });
+  polys.push({ pts: pts(po.exterior), comp: 'acero', nombre: `Premarco (${nombreMetal.toLowerCase()})` });   // comp «acero»: el metal del premarco
   po.huecos.forEach(h => polys.push({ pts: pts(h), comp: 'tubo', nombre: 'Cámara del tubo' }));
   const seg = (u0, u1, v, t) => (Math.abs(u1 - u0) > 1e-9 ? [E(Math.min(u0, u1), v, Math.max(u0, u1), v, t)] : []);
   // Cara interior: contorno de la unión de todos los materiales del lado interior (u ≤ max(0, xi)): funda con su
@@ -94,7 +94,7 @@ export function modeloTermico(po, f, { mat, muro, conFunda = true, lambdaAcero =
   ];
   const materiales = {
     eps: { nombre: mat.nombre, k: mat.lambda, kind: 'solid', color: '#e4e7ea' },
-    acero: { nombre: 'Acero (premarco)', k: lambdaAcero, kind: 'solid', color: '#546e7a' },
+    acero: { nombre: `${nombreMetal} (premarco)`, k: lambdaAcero, kind: 'solid', color: '#546e7a' },
     tubo: { nombre: 'Cámara del tubo · aire no ventilado (λeq)', k: 0, kind: 'cav_unvent', color: '#ecf0f1' },
     holgura: { nombre: 'Holgura de montaje · aire no ventilado (λeq)', k: 0, kind: 'cav_unvent', color: '#f5f5f5' },
     muro: { nombre: `${muro.nombre || 'Muro'} (λ equivalente)`, k: muro.lambda, kind: 'solid', color: '#c8b49c' },

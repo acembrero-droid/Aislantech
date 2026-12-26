@@ -42,9 +42,9 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
   const piezas = sec.funda;
   for (const poly of piezas) s += `<path d="${poly.map(r => camino(r.slice(0, -1), Y)).join('')}" fill="#e4e7ea" fill-rule="evenodd" stroke="#333" stroke-width="${0.25 * k}"><title>Funda de EPS (una sola pieza)</title></path>`;
   for (const poly of sec.aire || []) s += `<path d="${poly.map(r => camino(r.slice(0, -1), Y)).join('')}" fill="#e3f2fd" fill-rule="evenodd" stroke="#64b5f6" stroke-dasharray="${0.8 * k} ${0.5 * k}" stroke-width="${0.15 * k}"><title>Aire: hueco sin EPS (más estrecho que ${n(sec.eMin)} mm o separado de la pieza)</title></path>`;
-  s += `<path ${editable ? 'data-drag="premarco" class="arrastre"' : ''} d="${[po.exterior, ...po.huecos].map(r => camino(r, Y)).join('')}" fill="#6f7b86" fill-rule="evenodd" stroke="#222" stroke-width="${0.15 * k}"><title>Premarco de acero${editable ? ' · arrastra para moverlo respecto al muro' : ''}</title></path>`;
+  s += `<path ${editable ? 'data-drag="premarco" class="arrastre"' : ''} d="${[po.exterior, ...po.huecos].map(r => camino(r, Y)).join('')}" fill="#6f7b86" fill-rule="evenodd" stroke="#222" stroke-width="${0.15 * k}"><title>Premarco metálico${editable ? ' · arrastra para moverlo respecto al muro' : ''}</title></path>`;
   // zona de agarre del premarco (también sobre sus cámaras)
-  if (editable) s += `<rect data-drag="premarco" class="arrastre" x="0" y="${Y(H)}" width="${D}" height="${H}" fill="transparent" pointer-events="all"><title>Premarco de acero · arrastra para moverlo respecto al muro</title></rect>`;
+  if (editable) s += `<rect data-drag="premarco" class="arrastre" x="0" y="${Y(H)}" width="${D}" height="${H}" fill="transparent" pointer-events="all"><title>Premarco metálico · arrastra para moverlo respecto al muro</title></rect>`;
   const ll = accesorios ? seccionLlave(sec) : null;
   if (ll) {
     const [p0, p1] = ll.eje;

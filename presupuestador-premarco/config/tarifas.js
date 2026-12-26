@@ -34,6 +34,13 @@ window.AISLANTECH_TARIFAS = {
     { id: 'eps_g', nombre: 'EPS grafitado EPS200', lambda: 0.031, densidad: 30 },
   ],
 
+  // Material del premarco metálico: conductividad para el cálculo térmico, densidad para el peso y material equivalente
+  // de la Calculadora de CO₂. λ de diseño de EN ISO 10456 / EN ISO 10077-2: acero 50, aleaciones de aluminio 160 W/(m·K).
+  materialesPremarco: {
+    acero: { nombre: 'Acero al carbono', lambda: 50, densidad: 7850, co2: 'acero_perfil' },
+    aluminio: { nombre: 'Aluminio (aleación 6063)', lambda: 160, densidad: 2700, co2: 'aluminio_6063_perfil' },
+  },
+
   barra: 2000,                      // mm de cada barra de funda
   // Escuadras y fijaciones impresas en 3D: precio de venta (sin IVA, sin margen añadido) = gramos de la pieza × porGramo,
   // con el MISMO €/g y densidad que los distanciadores (panel /admin/distanciadores del Worker). Los gramos salen del
