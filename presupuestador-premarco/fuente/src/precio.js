@@ -35,7 +35,7 @@ export function medir(sec, cfg, tar) {
 
 // Mismos criterios que el presupuestador de EPS grafitado a medida (presupuesto-eps-grafitado.html):
 //   barra = volumen de la pieza × precioFigura + retal (rectángulo envolvente con 5 mm de margen − pieza) × precioRetal
-//         + metros de contorno cortado × corteMetro
+//         + metros de contorno cortado × corteMetro + coste fijo por barra (panel /admin/fundas)
 //   línea = (barra × nº de barras + manipulacionLinea) ÷ divisor;  preparacionPedido y portes, una vez por pedido (sin margen).
 // Los precios vienen del mismo panel (/admin del Worker); tar.precios es la copia local por si no responde.
 // Tornillos: coste unitario ÷ divisor. Escuadras y fijaciones: gramos × €/g de los distanciadores (precio de venta).
@@ -46,20 +46,21 @@ export function presupuesto(sec, cfg, tar, { perfilCatalogo = true, cm3 = null }
   const m = medir(sec, cfg, tar), mat = material(tar, cfg.material), f = tar.precios;
   const lineas = [];
   const add = (concepto, cant, ud, precio, sinMargen = false) => { if (cant > 0) lineas.push({ concepto, cant, ud, precio, importe: cant * precio, sinMargen }); };
-  const pieza = m.volPieza * f.precioFigura, retal = m.volRetal * f.precioRetal, corte = m.corte * f.corteMetro;
-  const costeBarra = pieza + retal + corte;
+  const fu = tar.fundas || { fijoBarra: 0, tornilloUd: 0 };
+  const pieza = m.volPieza * f.precioFigura, retal = m.volRetal * f.precioRetal, corte = m.corte * f.corteMetro, fijo = fu.fijoBarra || 0;
+  const costeBarra = pieza + retal + corte + fijo;
   add(`Barras de funda ${mat.nombre} · ${m.barra} mm (sección ${Math.round(m.areaSeccion)} mm²)`, m.barras, 'barra', costeBarra);
   const cmE = cm3 ? cm3.escuadra : 0, cmF = cm3 ? cm3.fijacion : 0, g = x => num1(x * ((tar.impresion || {}).densidad || 0));
   add(`Escuadras impresas en 3D (${g(cmE)} g)`, m.escuadras, 'ud', precioImpresion(cmE, tar), true);
   add(`Fijaciones impresas en 3D (${g(cmF)} g)`, m.fijaciones, 'ud', precioImpresion(cmF, tar), true);
-  add(`Tornillos autotaladrantes${m.largoTornillo ? ` Ø${(tar.accesorios || {}).tornilloDiam ?? 4.2} × ${m.largoTornillo} mm` : ''}`, m.tornillos, 'ud', tar.tornillo_ud ?? 0);
+  add(`Tornillos autotaladrantes${m.largoTornillo ? ` Ø${(tar.accesorios || {}).tornilloDiam ?? 4.2} × ${m.largoTornillo} mm` : ''}`, m.tornillos, 'ud', fu.tornilloUd || 0);
   add('Manipulación de la línea', 1, 'ud', f.manipulacionLinea);
   const coste = lineas.reduce((s, l) => s + l.importe, 0);
   const recargo = !perfilCatalogo && tar.recargoPerfilDXF > 0 ? tar.recargoPerfilDXF : 0;
   const k = (1 + recargo) / f.divisor;
   const lv = lineas.map(l => ({ ...l, pvp: l.sinMargen ? l.precio : redondear(l.precio * k) }));
   const base = redondear(lineas.reduce((s, l) => s + (l.sinMargen ? l.importe : l.importe * k), 0));
-  return { medidas: m, lineas: lv, coste, recargo, desgloseBarra: { pieza, retal, corte },
+  return { medidas: m, lineas: lv, coste, recargo, desgloseBarra: { pieza, retal, corte, fijo },
     precioBarra: redondear(costeBarra * k), unidad: redondear(costeBarra * k), cantidad: m.barras, base, moneda: tar.moneda };
 }
 

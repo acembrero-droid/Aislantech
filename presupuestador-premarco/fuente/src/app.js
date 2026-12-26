@@ -312,6 +312,7 @@ function pintarDatos(L) {
     ['Barras', `${m.barras} × ${m.barra} mm · ${num(m.metros, 1)} m · ${num(m.volBarras, 4)} m³ de EPS · ${eur(pre.precioBarra)} por barra + IVA`],
     ['Accesorios impresos', `${m.escuadras} escuadras (brazo ${AC.brazo} mm, ≈ ${num(pesoAcc(sec, 'esc'), 0)} g) · ${m.fijaciones} fijaciones laterales (${AC.ancho} mm, ≈ ${num(pesoAcc(sec, 'fij'), 1)} g) · llave en cola de milano ${sec.ac.llaveAncho} → ${sec.ac.colaFondo} × ${sec.ac.llave} mm · ${m.tornillos} tornillos${m.largoTornillo ? ` Ø${AC.tornilloDiam} × ${m.largoTornillo} mm` : ''}`],
   ];
+  if (MODO_INTERNO) { const d = pre.desgloseBarra; filas.push(['Coste de la barra (interno)', `pieza ${eur(d.pieza)} + retal ${eur(d.retal)} + corte ${eur(d.corte)} + fijo por barra ${eur(d.fijo)} = ${eur(d.pieza + d.retal + d.corte + d.fijo)} ÷ ${num(TAR.precios.divisor, 2)} = ${eur(pre.precioBarra)}`]); }
   if (MODO_INTERNO) filas.push(['Desglose de coste (interno)', '<table class="t">' + pre.lineas.map(l => `<tr><td>${esc(l.concepto)}</td><td class="r">${num(l.cant, l.ud === 'barra' || l.ud === 'ud' || l.ud === 'corte' ? 0 : 3)} ${l.ud}</td><td class="r">${eur(l.precio)}</td><td class="r">${eur(l.importe)}</td></tr>`).join('') + `<tr><th colspan="3">Coste</th><td class="r">${eur(pre.coste)}</td></tr></table>`]);
   $('datos').innerHTML = filas.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
 }
@@ -668,7 +669,7 @@ async function datosVenta(c, g, t) {
     descripcion: $('ventaDesc').value.trim(),
     perfil: g.perfil.nombre, material: mat.nombre,
     medidas: { volPieza: pre.medidas.volPieza, volRetal: pre.medidas.volRetal, corte: pre.medidas.corte, areaSeccion: sec.area, ancho: b - a, alto: d - cc },
-    accesorios: { escuadraCm3: cm3Accesorios(sec).escuadra, fijacionCm3: cm3Accesorios(sec).fijacion, tornillo_ud: TAR.tornillo_ud ?? 0 },
+    accesorios: { escuadraCm3: cm3Accesorios(sec).escuadra, fijacionCm3: cm3Accesorios(sec).fijacion },
     datos, fijacionesPorBarra: fpb,
   };
 }
@@ -752,6 +753,12 @@ async function cargarPreciosServidor() {
     TAR.origenPrecios = 'Tarifa vigente' + (p.actualizado ? ` (actualizada el ${new Date(p.actualizado).toLocaleDateString('es-ES')}).` : '.');
   } catch (e) { console.warn('Precios del servidor no disponibles; se usa config/tarifas.js:', e.message); }
   finally { clearTimeout(t); }
+  // Coste fijo por barra y tornillo: panel de las fundas
+  if (TAR.servidorPreciosFundas) try {
+    const r = await fetch(TAR.servidorPreciosFundas, { cache: 'no-store' });
+    const p = await r.json();
+    if (Number.isFinite(p.fijoBarra) && Number.isFinite(p.tornilloUd)) TAR.fundas = { fijoBarra: p.fijoBarra, tornilloUd: p.tornilloUd };
+  } catch (e) { console.warn('Precios de fundas no disponibles; se usa config/tarifas.js:', e.message); }
   // €/g y densidad de las piezas impresas: los del panel de distanciadores
   if (TAR.servidorPreciosImpresion) try {
     const r = await fetch(TAR.servidorPreciosImpresion, { cache: 'no-store' });
