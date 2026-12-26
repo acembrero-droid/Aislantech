@@ -671,6 +671,15 @@ async function datosVenta(c, g, t) {
     medidas: { volPieza: pre.medidas.volPieza, volRetal: pre.medidas.volRetal, corte: pre.medidas.corte, areaSeccion: sec.area, ancho: b - a, alto: d - cc },
     accesorios: { escuadraCm3: cm3Accesorios(sec).escuadra, fijacionCm3: cm3Accesorios(sec).fijacion },
     datos, fijacionesPorBarra: fpb,
+    // Resultados del cálculo térmico, para la ficha técnica de la tienda
+    termico: {
+      ti: TERM.ti, te: TERM.te, fRsiMin: s.con.fRsiMin,
+      con: { psi: s.con.psi, fRsi: s.con.fRsi, tsiMin: s.con.tsiMin, L2D: s.con.L2D },
+      sin: { psi: s.sin.psi, fRsi: s.sin.fRsi, tsiMin: s.sin.tsiMin, L2D: s.sin.L2D },
+      reduccion: mj, Umuro: s.con.Umuro,
+      muro: `muro de ${m.espesor} mm (λ ${num(m.lambda, 2)} W/(m·K))${m.pylCapas ? `, placa ${textoPyl(m)}` : ''}`,
+      metodo: `Aislantherm v2 · cálculo 2D por diferencias finitas · malla ${s.con.res || '—'} · ${s.con.convergido ? 'convergido' : 'sin converger'}`,
+    },
   };
 }
 async function ponerALaVenta() {

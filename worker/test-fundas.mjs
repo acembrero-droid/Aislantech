@@ -36,6 +36,7 @@ const funda = {
   ref: 'FP-1710-56', nombre: 'Funda COR-1710 · P 56 · e 20', descripcion: 'Funda de prueba', perfil: 'COR-1710', material: 'EPS grafitado EPS200',
   medidas: { volPieza: 0.0028, volRetal: 0.0018, corte: 0.32, areaSeccion: 1400, ancho: 56, alto: 38.4 },
   accesorios: { escuadraCm3: 9.1, fijacionCm3: 2.77 }, datos: [['Ψ con funda', '0,036 W/(m·K)']], fijacionesPorBarra: 4,
+  termico: { ti: 20, te: 0, fRsiMin: 0.7, con: { psi: 0.051, fRsi: 0.726, tsiMin: 14.5, L2D: 0.235 }, sin: { psi: 0.133, fRsi: 0.425, tsiMin: 8.5, L2D: 0.318 }, reduccion: 0.62, Umuro: 0.544, muro: 'muro de 250 mm', metodo: 'Aislantherm v2', extra: '<script>' },
 };
 const publicar = (password, x = funda, imgs = [png, png]) => {
   const fd = new FormData();
@@ -52,6 +53,7 @@ ok((await publicar(env.ADMIN_PASSWORD, funda, [new Uint8Array([60, 115, 118, 103
 let r = await publicar(env.ADMIN_PASSWORD);
 let j = await r.json();
 ok(r.status === 200 && j.ok && j.nueva && r.headers.get('access-control-allow-origin') === 'https://aislantech.es', 'publicada');
+ok(j.funda.termico && j.funda.termico.con.psi === 0.051 && !('extra' in j.funda.termico), 'resultados térmicos para la ficha técnica, solo los campos conocidos');
 ok(j.funda.imagenes.length === 2 && !('medidas' in j.funda) && !('accesorios' in j.funda) && !('dxf' in j.funda), 'el público no ve costes ni medidas internas');
 const f = (await (await call('/api/precios')).json());
 const k = 1 / f.divisor, r2c = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
