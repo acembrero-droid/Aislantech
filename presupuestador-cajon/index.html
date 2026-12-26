@@ -6,7 +6,7 @@
 <title>Cajón túnel a medida · Presupuesto 3D · AISLANTECH</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilo.css?v=7655e2d8ce">
+<link rel="stylesheet" href="css/estilo.css?v=3193ee5d91">
 </head>
 <body>
 <div class="wrap">
@@ -199,9 +199,30 @@
             <label class="btn btn-out btn-sm" for="fichImportar">Abrir (.json)</label><input type="file" id="fichImportar" accept=".json,application/json" hidden>
             <button class="btn btn-out btn-sm" id="btnVaciar" type="button">Vaciar</button>
           </div>
-          <button class="btn btn-go" id="btnPedido" type="button" disabled title="Pendiente de integrar el pago Redsys en el servidor">Pagar con tarjeta (Redsys) · próximamente</button>
         </div>
-        <p class="note">Precio orientativo sujeto a revisión técnica. El importe definitivo lo calcula el servidor al confirmar el pedido. <span id="origenPrecios"></span></p>
+        <p class="note">Precios sin IVA. Al hacer el pedido, el servidor vuelve a calcular cada línea con la tarifa vigente. <span id="origenPrecios"></span></p>
+      </section>
+
+      <section class="card pedido" id="pedido">
+        <h2>Hacer el pedido <span class="h-note">pago con tarjeta</span></h2>
+        <div class="pedido-g">
+          <div>
+            <label class="l" for="entrega">Entrega</label>
+            <select id="entrega"><option value="envio">Envío a España peninsular</option><option value="taller">Recogida en taller (Caldes d'Estrac, Barcelona)</option></select>
+            <table class="t precio" id="totalesPedido"></table>
+          </div>
+          <div class="cliente">
+            <div><label class="l" for="c_nombre">Nombre o empresa *</label><input type="text" id="c_nombre" autocomplete="name" maxlength="120"></div>
+            <div><label class="l" for="c_email">Email *</label><input type="text" id="c_email" inputmode="email" autocomplete="email" maxlength="200"></div>
+            <div><label class="l" for="c_telefono">Teléfono *</label><input type="text" id="c_telefono" inputmode="tel" autocomplete="tel" maxlength="40"></div>
+            <div class="envio"><label class="l" for="c_direccion">Dirección de entrega *</label><input type="text" id="c_direccion" autocomplete="street-address" maxlength="280"></div>
+            <div class="envio"><label class="l" for="c_cp">Código postal *</label><input type="text" id="c_cp" inputmode="numeric" autocomplete="postal-code" maxlength="5"></div>
+            <div><label class="l" for="c_facturacion">Datos de facturación <span class="h-note">opcional</span></label><input type="text" id="c_facturacion" maxlength="200" placeholder="Razón social, NIF y dirección si son distintos"></div>
+          </div>
+        </div>
+        <label class="chk"><input type="checkbox" id="acepto"><span>He leído y acepto las <a href="../condiciones-contratacion.html" target="_blank" rel="noopener">condiciones de contratación</a>. Los cajones se fabrican a medida según esta configuración.</span></label>
+        <button class="btn btn-go" id="btnPedido" type="button" disabled>Pagar con tarjeta</button>
+        <p class="note" id="msgPedido">Pago seguro con tarjeta a través de Redsys. Te enviamos la confirmación por email.</p>
       </section>
 
       <section class="card">
@@ -218,6 +239,6 @@
 
 <script src="../datos/persianas-viento.js?v=8b167cd6b4"></script>
 <script src="config/tarifas.js?v=6d3a2bd1bc"></script>
-<script src="js/app.js?v=a65c4b805e"></script>
+<script src="js/app.js?v=4b36e4f52e"></script>
 </body>
 </html>

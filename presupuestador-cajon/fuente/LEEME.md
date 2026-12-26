@@ -110,18 +110,14 @@ node pruebas/e2e_v2.cjs http://localhost:8765/presupuestador-cajon/index.html /t
 
 Además, `pruebas/volcar.mjs P L H` vuelca la geometría a JSON. Las piezas y las regiones de aire cubren exactamente el rectángulo P × H: se ha comprobado con shapely en 614 combinaciones personalizadas, sin solapes ni huecos. Con recrecidos cubren la envolvente (−recInt … P + recExt) × (H + recSup): 378 secciones comprobadas.
 
-## Antes de cobrar con Redsys
+## Pago con tarjeta (Redsys)
 
-1. **El precio lo calcula el servidor.** El servidor tiene que recalcular el importe de **cada línea** con `src/precio.js` (`presupuesto` y `totalPresupuesto` son funciones puras que se pueden reutilizar en Node) a partir de las configuraciones, y ese importe es el que se firma para Redsys. El precio que muestra el navegador es solo informativo.
-2. La tarifa de `config/tarifas.js` es pública: cualquiera puede leerla. El `modo=interno` solo cambia la vista y **no protege nada**. Si los costes y el coeficiente deben ser privados, el servidor tiene que devolver solo el PVP.
-3. La firma HMAC-SHA256 y la clave del comercio van únicamente en el servidor. El pedido se confirma con la notificación online de Redsys, no con la página de retorno.
-4. **Las líneas personalizadas** deberían pasar por revisión técnica antes de cobrarse, como pedido sujeto a confirmación, porque su geometría no está contrastada con el CAD.
-
-## Integración con el Worker de pagos que ya existe (`worker/`)
-
-Este repositorio ya tiene un Worker de Cloudflare (`aislantech-payment`) que hace tres cosas para los perfiles de EPS grafitado: recalcula el precio en el servidor, paga con Redsys y guarda la tarifa en un panel `/admin` (KV). Para cobrar el cajón túnel, lo coherente es reutilizarlo:
-1. Añadir al panel/KV la tarifa del cajón y quitar `config/tarifas.js` del navegador: la página la leerá de `/api/precios`.
-2. Añadir en el Worker un tipo de pedido «cajón túnel» que reciba las líneas, recalcule cada importe con `fuente/src/geometria.js` + `fuente/src/precio.js` y genere el DXF (`dxfVarias`) para el email interno.
-3. Activar el botón de pago de la página.
-
-Pendiente: no está hecho en esta versión.
+- La tarjeta «Hacer el pedido» envía al Worker (`/api/order-cajon`) la configuración de cada línea, su importe, la entrega
+  (envío a España peninsular con los portes del panel, o recogida en taller) y los datos del cliente.
+- **El precio lo calcula el servidor** con este mismo código (`src/geometria.js`, `src/precio.js`, `src/dxf.js` y
+  `config/tarifas.js`, empaquetados en `worker/cajon-precio.mjs`). Si el importe de la web no coincide, el pedido se rechaza.
+  Tras cambiar el cálculo, la geometría o `config/tarifas.js` hay que ejecutar `node worker/cajon/empaquetar.mjs` y desplegar el Worker.
+- El botón de pago solo se activa con todas las líneas válidas y los precios cargados del servidor.
+- La firma Redsys va solo en el servidor; el pedido se confirma con la notificación de Redsys. Ver `worker/README.md`.
+- Las líneas con **medidas personalizadas** se cobran igual que las de catálogo (con el recargo del panel): su geometría no está
+  contrastada con el CAD, así que conviene revisarlas al recibir el pedido.

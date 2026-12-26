@@ -60,6 +60,29 @@ export function presupuesto(sec, cfg, tar) {
   return { medidas: m, lineas, coste, recargo, unidad, cantidad: q, base, moneda: tar.moneda };
 }
 
+// Precios del panel /admin/cajon (Worker): sustituyen a los de config/tarifas.js. Mismo código en la web y en el
+// servidor, para que los dos calculen el mismo importe. p: respuesta de /api/precios-cajon.
+export function aplicarPreciosPanel(tar, p) {
+  const n = v => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+  const mats = { eps_g: n(p.eps_g_m3), eps: n(p.eps_m3) };
+  tar.materiales = (tar.materiales || []).map(m => (mats[m.id] !== undefined ? { ...m, precio_m3: mats[m.id] } : m));
+  for (const k of ['osbInserto_ml', 'perfilT_ml', 'angulo_ml', 'manoObra_ml', 'fijoUnidad', 'recrecido_ml', 'coeficienteVenta', 'recargoPersonalizada', 'portesPedido'])
+    if (n(p[k]) !== undefined) tar[k] = p[k];
+  tar.testero_m2 = { ...tar.testero_m2, ...(n(p.testero15_m2) !== undefined ? { 15: p.testero15_m2 } : {}), ...(n(p.testero9_m2) !== undefined ? { 9: p.testero9_m2 } : {}) };
+  const la = tar.laminaAcustica || (tar.laminaAcustica = { precio_m2: {} });
+  const pl = {}; for (const e of [3, 4, 5]) if (n(p[`lamina${e}_m2`]) !== undefined) pl[e] = p[`lamina${e}_m2`];
+  la.precio_m2 = { ...(la.precio_m2 || {}), ...pl };
+  return tar;
+}
+
+// Pedido: envío a España peninsular (portes del panel, por pedido) o recogida en taller (sin portes).
+export const ENTREGAS_CAJON = { envio: 'Envío a España peninsular', taller: 'Recogida en taller' };
+export function totalesPedido(bases, tar, entrega) {
+  const portes = !bases.length || entrega === 'taller' ? 0 : (tar.portesPedido ?? 0);
+  const subtotal = redondear(bases.reduce((s, b) => s + b, 0));
+  return { subtotal, portes, ...totalPresupuesto([subtotal, portes], tar) };
+}
+
 // Total de un presupuesto de varias líneas: IVA sobre la suma de bases.
 export function totalPresupuesto(bases, tar) {
   const base = redondear(bases.reduce((s, b) => s + b, 0));
