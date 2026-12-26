@@ -79,6 +79,11 @@ La herramienta interna `presupuestador-premarco/` publica referencias con el bot
 - `POST /api/order-fundas`: pedido; el servidor recalcula cada línea y los totales (409 si no coinciden) y copia el DXF
   de la sección de cada referencia al pedido, que llega adjunto en el email interno.
 
+Ficha técnica en PDF: la genera la tienda en el navegador (`fundas-premarco/js/ficha.js`, jsPDF en `js/vendor` y
+tipografía DejaVu recortada en `fuentes/`) con los datos, las imágenes y el campo `termico` (Ψ, fRsi, θsi,min y L2D con y sin
+funda, condiciones y muro de referencia) que guarda la herramienta al poner la funda a la venta. Las fundas publicadas antes de
+que existiera `termico` sacan solo los datos térmicos de la tabla: hay que volver a ponerlas a la venta.
+
 Panel propio `/admin/fundas` (secreto `ADMIN_PASSWORD_FUNDAS`, si no existe usa `ADMIN_PASSWORD`): coste fijo por
 barra y coste del tornillo.
 

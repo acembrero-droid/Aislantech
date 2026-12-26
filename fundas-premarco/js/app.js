@@ -23,6 +23,7 @@ function tarjeta(f) {
       <img class="principal" src="${esc(imgs[0] || '')}" alt="${esc(f.nombre)}: sección" loading="lazy">
       ${imgs.length > 1 ? `<div class="minis">${imgs.map((u, i) => `<button type="button" class="${i ? '' : 'on'}" data-img="${esc(u)}" aria-label="Imagen ${i + 1}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
       <p class="muted">Sección con el premarco y el muro de referencia · vista 3D · campo de temperaturas con la funda.</p>
+      <button type="button" class="btn out ficha" data-ficha>⇩ Ficha técnica (PDF)</button>
     </div>
     <div>
       <div class="ref">REF. ${esc(f.ref)}</div>
@@ -98,6 +99,14 @@ async function cargar() {
   pintarCarrito();
 }
 
+// Ficha técnica en PDF: el generador (jsPDF y tipografía) solo se carga al pedirla
+async function descargarFicha(boton) {
+  const f = fundaDe(boton.closest('.funda').dataset.ref); if (!f) return;
+  const texto = boton.textContent; boton.disabled = true; boton.textContent = 'Preparando la ficha…';
+  try { const { fichaPdf } = await import('./ficha.js?v=20261226a'); await fichaPdf(f, WORKER); }
+  catch (e) { alert('No se ha podido generar la ficha técnica: ' + e.message); }
+  finally { boton.disabled = false; boton.textContent = texto; }
+}
 $('catalogo').addEventListener('input', (ev) => { const art = ev.target.closest('.funda'); if (art) subtotalTarjeta(art); });
 $('catalogo').addEventListener('click', (ev) => {
   const mini = ev.target.closest('[data-img]');
@@ -107,6 +116,8 @@ $('catalogo').addEventListener('click', (ev) => {
     g.querySelectorAll('[data-img]').forEach((b) => b.classList.toggle('on', b === mini));
     return;
   }
+  const fb = ev.target.closest('[data-ficha]');
+  if (fb) { descargarFicha(fb); return; }
   const b = ev.target.closest('[data-anadir]'); if (!b) return;
   const art = b.closest('.funda'), q = cantidades(art);
   if (subtotalTarjeta(art) === null) { $('msg').textContent = 'Revisa las cantidades: barras de 1 a 2000 y accesorios en números enteros.'; return; }

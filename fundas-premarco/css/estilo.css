@@ -54,3 +54,4 @@ input, select { width:100%; padding:8px 10px; border:1px solid #ccc; border-radi
 .pagar:disabled { background:#9e9e9e; cursor:not-allowed; }
 .msg { font-size:.88rem; color:var(--red); min-height:1em; } .msg.ok { color:var(--green); }
 .pie { text-align:center; color:var(--gray); font-size:.82rem; padding:20px; }
+.btn.ficha { margin-top:10px; width:100%; }

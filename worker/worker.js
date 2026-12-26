@@ -34,7 +34,7 @@ import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON 
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-26f';
+const VERSION_WORKER = '2026-12-26g';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -1522,7 +1522,16 @@ function validarFunda(x) {
     const k = str(d && d[0], 60), v = str(d && d[1] != null ? String(d[1]) : '', 200);
     if (k && v) datos.push([k, v]);
   }
-  return { funda: { ref, nombre, descripcion: str(x.descripcion, 1500), perfil: str(x.perfil, 80), material: str(x.material, 80), medidas, accesorios, datos,
+  // Resultados térmicos para la ficha técnica (opcional): solo números en rango y dos textos cortos
+  let termico = null;
+  const t = x.termico;
+  if (t && typeof t === 'object') {
+    const caso = (c) => { c = c || {}; const o = { psi: num(c.psi, -5, 5), fRsi: num(c.fRsi, -1, 1.5), tsiMin: num(c.tsiMin, -50, 60), L2D: num(c.L2D, 0, 20) }; return Object.values(o).every(Number.isFinite) ? o : null; };
+    const con = caso(t.con), sin = caso(t.sin), base = { ti: num(t.ti, -50, 60), te: num(t.te, -50, 60), fRsiMin: num(t.fRsiMin, 0, 1) };
+    if (con && sin && Object.values(base).every(Number.isFinite))
+      termico = { ...base, con, sin, reduccion: Number.isFinite(num(t.reduccion, -10, 1)) ? t.reduccion : null, Umuro: Number.isFinite(num(t.Umuro, 0, 20)) ? t.Umuro : null, muro: str(t.muro, 200), metodo: str(t.metodo, 200) };
+  }
+  return { funda: { ref, nombre, descripcion: str(x.descripcion, 1500), perfil: str(x.perfil, 80), material: str(x.material, 80), medidas, accesorios, datos, termico,
     fijacionesPorBarra: Number.isInteger(x.fijacionesPorBarra) && x.fijacionesPorBarra >= 0 && x.fijacionesPorBarra <= 20 ? x.fijacionesPorBarra : 4 } };
 }
 
