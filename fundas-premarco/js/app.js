@@ -30,7 +30,7 @@ function tarjeta(f) {
       ${f.descripcion ? `<p class="desc">${esc(f.descripcion)}</p>` : ''}
       <table class="datos">${(f.datos || []).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>
       <div class="precios"><span class="precio-barra">${eur(f.precios.barra)}</span><span class="muted">barra de 2 m + IVA</span></div>
-      <div class="muted">Escuadra impresa en 3D ${eur(f.precios.escuadra)} · fijación ${eur(f.precios.fijacion)} (tornillos incluidos) · manipulación por referencia ${eur(f.precios.manipulacion)} · + IVA</div>
+      <div class="muted">Escuadra impresa en 3D (${String(f.precios.gramosEscuadra).replace('.', ',')} g) ${eur(f.precios.escuadra)} · fijación (${String(f.precios.gramosFijacion).replace('.', ',')} g) ${eur(f.precios.fijacion)} (tornillos incluidos) · manipulación por referencia ${eur(f.precios.manipulacion)} · + IVA</div>
       <div class="cant">
         <div><label class="l" for="b_${esc(f.ref)}">Barras de 2 m</label><input id="b_${esc(f.ref)}" data-c="barras" type="number" min="1" step="1" value="10"></div>
         <div><label class="l" for="e_${esc(f.ref)}">Escuadras</label><input id="e_${esc(f.ref)}" data-c="escuadras" type="number" min="0" step="1" value="0"></div>

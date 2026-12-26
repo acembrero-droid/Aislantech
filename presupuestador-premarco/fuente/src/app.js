@@ -88,10 +88,21 @@ function geometria(c) {
   }
   try { return { perfil, po, sec: seccion(po, fSec(c)), err: [] }; } catch (e) { return { perfil, po, err: [e.message] }; }
 }
+// Volumen (cm³) de la escuadra y la fijación impresas para esta sección (para su precio por gramo); en caché por ranura
+const cacheCm3 = new Map();
+function cm3Accesorios(sec) {
+  const k = JSON.stringify([sec.ranura && sec.ranura.rect, sec.ac, sec.P, sec.S]);
+  if (!cacheCm3.has(k)) {
+    let v = { escuadra: 0, fijacion: 0 };
+    try { v = { escuadra: volumen(escuadraImpresion(sec, sec.ac)) / 1000, fijacion: volumen(fijacionImpresion(sec, sec.ac)) / 1000 }; } catch { /* sin ranura */ }
+    cacheCm3.set(k, v); while (cacheCm3.size > 30) cacheCm3.delete(cacheCm3.keys().next().value);
+  }
+  return cacheCm3.get(k);
+}
 function calcLinea(c) {
   const g = geometria(c), err = [...g.err, ...validar(c, LIM)];
   if (err.length || !g.sec) return { ...g, err };
-  return { ...g, err, pre: presupuesto(g.sec, c, TAR, { perfilCatalogo: g.perfil.origen === 'catalogo' }) };
+  return { ...g, err, pre: presupuesto(g.sec, c, TAR, { perfilCatalogo: g.perfil.origen === 'catalogo', cm3: cm3Accesorios(g.sec) }) };
 }
 
 // =========================== FORMULARIO ===========================
@@ -630,7 +641,7 @@ function sugerenciasVenta() {
   $('ventaNombre').placeholder = `Funda para premarco ${ultimo.perfil.nombre.split(' · ')[0]} · P ${num(ultimo.cfg.P, 1)} · e ${num(ultimo.cfg.e, 1)} mm`;
 }
 async function datosVenta(c, g, t) {
-  const sec = g.sec, mat = material(TAR, c.material), m = muroActual(), pre = presupuesto(sec, c, TAR, { perfilCatalogo: g.perfil.origen === 'catalogo' });
+  const sec = g.sec, mat = material(TAR, c.material), m = muroActual(), pre = presupuesto(sec, c, TAR, { perfilCatalogo: g.perfil.origen === 'catalogo', cm3: cm3Accesorios(sec) });
   let a = Infinity, b = -Infinity, cc = Infinity, d = -Infinity;
   for (const poly of sec.funda) for (const [u, v] of poly[0]) { a = Math.min(a, u); b = Math.max(b, u); cc = Math.min(cc, v); d = Math.max(d, v); }
   const s = { con: t.con.resumen, sin: t.sin.resumen }, mj = mejora(s), barra = TAR.barra || 2000;
@@ -657,7 +668,7 @@ async function datosVenta(c, g, t) {
     descripcion: $('ventaDesc').value.trim(),
     perfil: g.perfil.nombre, material: mat.nombre,
     medidas: { volPieza: pre.medidas.volPieza, volRetal: pre.medidas.volRetal, corte: pre.medidas.corte, areaSeccion: sec.area, ancho: b - a, alto: d - cc },
-    accesorios: { escuadra_ud: TAR.escuadra_ud ?? 0, fijacion_ud: TAR.fijacion_ud ?? 0, tornillo_ud: TAR.tornillo_ud ?? 0 },
+    accesorios: { escuadraCm3: cm3Accesorios(sec).escuadra, fijacionCm3: cm3Accesorios(sec).fijacion, tornillo_ud: TAR.tornillo_ud ?? 0 },
     datos, fijacionesPorBarra: fpb,
   };
 }
@@ -741,6 +752,12 @@ async function cargarPreciosServidor() {
     TAR.origenPrecios = 'Tarifa vigente' + (p.actualizado ? ` (actualizada el ${new Date(p.actualizado).toLocaleDateString('es-ES')}).` : '.');
   } catch (e) { console.warn('Precios del servidor no disponibles; se usa config/tarifas.js:', e.message); }
   finally { clearTimeout(t); }
+  // €/g y densidad de las piezas impresas: los del panel de distanciadores
+  if (TAR.servidorPreciosImpresion) try {
+    const r = await fetch(TAR.servidorPreciosImpresion, { cache: 'no-store' });
+    const p = await r.json();
+    if (p.porGramo > 0 && p.densidad > 0) TAR.impresion = { porGramo: p.porGramo, densidad: p.densidad };
+  } catch (e) { console.warn('Precio por gramo no disponible; se usa config/tarifas.js:', e.message); }
 }
 
 if (MODO_INTERNO) document.body.classList.add('interno');

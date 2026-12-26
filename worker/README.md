@@ -72,8 +72,9 @@ La herramienta interna `presupuestador-premarco/` publica referencias con el bot
 
 Precio (bloque `INICIO/FIN BLOQUE FUNDAS`, idéntico en `fundas-premarco/js/precio.js`): barra = (pieza × precioFigura +
 retal × precioRetal + contorno × corteMetro) ÷ divisor; escuadra (con 2 tornillos), fijación (con 1) y manipulación de
-la referencia ÷ divisor; preparación de pedido y portes como el EPS a medida. Los costes de escuadra, fijación y tornillo
-son los de `presupuestador-premarco/config/tarifas.js` en el momento de publicar. Prueba: `node worker/test-fundas.mjs`.
+la referencia ÷ divisor; preparación de pedido y portes como el EPS a medida. Escuadra y fijación: gramos de la pieza
+(volumen guardado al publicar × densidad) × €/g del panel de distanciadores, como precio de venta, más sus tornillos
+(coste de `presupuestador-premarco/config/tarifas.js` ÷ divisor). Prueba: `node worker/test-fundas.mjs`.
 
 ## Modos de entrega
 
