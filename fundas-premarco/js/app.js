@@ -1,6 +1,7 @@
 // Tienda de fundas de EPS para premarco. El catálogo y los precios vienen del Worker de pagos (lo publica la
 // herramienta interna de presupuestos); el pedido se recalcula en el servidor antes de ir a Redsys.
 import { subtotalFunda, totalesFundas } from './precio.js?v=20261226a';
+import { abrirCalculadoraCO2 } from './co2.js?v=20261226a';
 
 const WORKER = 'https://aislantech-payment.a-cembrero.workers.dev';
 const CONDICIONES_VERSION = '2026-12d'; // mismo valor que en presupuesto-eps-grafitado.html
@@ -24,6 +25,7 @@ function tarjeta(f) {
       ${imgs.length > 1 ? `<div class="minis">${imgs.map((u, i) => `<button type="button" class="${i ? '' : 'on'}" data-img="${esc(u)}" aria-label="Imagen ${i + 1}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
       <p class="muted">Sección con el premarco y el muro de referencia · vista 3D · campo de temperaturas con la funda.</p>
       <button type="button" class="btn out ficha" data-ficha>⇩ Ficha técnica (PDF)</button>
+      ${f.co2 ? '<button type="button" class="btn out ficha" data-co2>Huella de CO₂ (sin y con funda)</button>' : ''}
     </div>
     <div>
       <div class="ref">REF. ${esc(f.ref)}</div>
@@ -116,6 +118,8 @@ $('catalogo').addEventListener('click', (ev) => {
     g.querySelectorAll('[data-img]').forEach((b) => b.classList.toggle('on', b === mini));
     return;
   }
+  const cb = ev.target.closest('[data-co2]');
+  if (cb) { const f = fundaDe(cb.closest('.funda').dataset.ref); if (f && f.co2) abrirCalculadoraCO2({ ...f.co2, ref: f.ref, nombre: f.nombre }, '../Calculadora%20de%20CO2.html'); return; }
   const fb = ev.target.closest('[data-ficha]');
   if (fb) { descargarFicha(fb); return; }
   const b = ev.target.closest('[data-anadir]'); if (!b) return;

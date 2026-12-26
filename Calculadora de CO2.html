@@ -320,7 +320,7 @@
         <div class="card-body">
           <div class="mb-3">
             <label class="form-label">Seleccionar sistema</label>
-            <select id="sistemaSelect" class="form-select"></select>
+            <select id="sistemaSelect" class="form-select" onchange="cargarSistemaSeleccionado()"></select>
           </div>
           <div class="d-flex gap-2 mb-3 flex-wrap">
             <button class="btn btn-primary btn-sm" onclick="nuevoSistema()"><i class="fas fa-plus"></i> Nuevo</button>
@@ -452,7 +452,8 @@
       { id: 'paulownia_panel', nombre: 'Panel alistonado de madera paulownia', densidad: 260, factor: 0.31, fuente: 'Factor genérico madera. Carbono biogénico calculable aparte.', carbonoBiogenico: -1.78 },
       { id: 'eps_grafitado_35', nombre: 'EPS grafitado 35Kg/m³', densidad: 35, factor: 3.50, fuente: 'Estimación DAP EPS' },
       { id: 'eps_32', nombre: 'EPS 32Kg/m³', densidad: 32, factor: 3.50, fuente: 'Estimación DAP EPS' },
-      { id: 'xps_35', nombre: 'XPS de 35Kg/m³', densidad: 35, factor: 4.24, fuente: 'Base de datos Baubook (CO2-geschäumt)' }
+      { id: 'xps_35', nombre: 'XPS de 35Kg/m³', densidad: 35, factor: 4.24, fuente: 'Base de datos Baubook (CO2-geschäumt)' },
+      { id: 'petg_impresion_3d', nombre: 'PETG (piezas impresas en 3D)', densidad: 1270, factor: 5.85, fuente: 'ACV de Prusa Research para filamento PETG virgen (Prusament PETG, 2023): 5,85 kgCO₂/kg. Límites del sistema no detallados por el fabricante.' }
     ];
 
     let sistemas = {};
@@ -807,7 +808,7 @@
       html += `Longitud vertical: ${largoVertical.toFixed(3)} m · Longitud horizontal: ${largoHorizontal.toFixed(3)} m</p>`;
       html += `<table class="table-custom"><thead><tr><th>Material</th><th>Peso vert.(kg)</th><th>Peso horiz.(kg)</th><th>Peso fijo(kg)</th><th>Peso total(kg)</th><th>Huella(kgCO₂e)</th></tr></thead><tbody>`;
       detalles.forEach(d => {
-        html += `<tr><tr>${d.nombre}</td><td>${d.pesoVert.toFixed(2)}</td><td>${d.pesoHoriz.toFixed(2)}</td><td>${d.pesoFijo.toFixed(2)}</td><td>${d.pesoTotalMat.toFixed(2)}</td><td>${d.huella.toFixed(2)}</td></tr>`;
+        html += `<tr><td>${d.nombre}</td><td>${d.pesoVert.toFixed(2)}</td><td>${d.pesoHoriz.toFixed(2)}</td><td>${d.pesoFijo.toFixed(2)}</td><td>${d.pesoTotalMat.toFixed(2)}</td><td>${d.huella.toFixed(2)}</td></tr>`;
       });
       html += `</tbody></table>`;
       html += `<p><strong>Peso total:</strong> ${pesoTotal.toFixed(2)} kg</p>`;
@@ -1055,11 +1056,51 @@
       generarPDF();
     });
 
+    // Sistemas enviados por otras herramientas de Aislantech (tienda de fundas para premarco, presupuestador de fundas):
+    // llegan en localStorage['aislantech.co2.importar'] y la página se abre con ?importar=1.
+    function importarDesdeHerramientas() {
+      if (new URLSearchParams(location.search).get('importar') !== '1') return null;
+      let d = null;
+      try { d = JSON.parse(localStorage.getItem('aislantech.co2.importar') || 'null'); } catch (e) { d = null; }
+      localStorage.removeItem('aislantech.co2.importar');
+      history.replaceState(null, '', location.pathname);
+      if (!d || !Array.isArray(d.sistemas)) return null;
+      const n = (v) => (typeof v === 'number' && isFinite(v) && v >= 0 && v < 1000 ? v : 0);
+      const txt = (v, max) => String(v || '').slice(0, max);
+      let importados = 0;
+      for (const x of d.sistemas.slice(0, 5)) {
+        if (!x || !/^[A-Za-z0-9_-]{1,80}$/.test(x.id || '')) continue;
+        const materiales = (Array.isArray(x.materiales) ? x.materiales : []).filter(m => m && MATERIALES_DB.some(db => db.id === m.materialId))
+          .map(m => ({ materialId: m.materialId, pesoML_Vertical: n(m.pesoML_Vertical), pesoML_Horizontal: n(m.pesoML_Horizontal), pesoFijo: n(m.pesoFijo) }));
+        if (!materiales.length) continue;
+        sistemas[x.id] = { nombre: txt(x.nombre, 120), descripcion: txt(x.descripcion, 400), imagenVertical: '', imagenHorizontal: '', materiales };
+        importados++;
+      }
+      if (!importados) return null;
+      guardarEnLocalStorage();
+      if (d.seleccionar && sistemas[d.seleccionar]) sistemaActualId = d.seleccionar;
+      const p = d.producto || {};
+      if (p.tipo === 'premarco') {
+        document.getElementById('tipoProducto').value = 'premarco';
+        if (p.marco === '3lados' || p.marco === '4lados') document.getElementById('tipoMarco').value = p.marco;
+      }
+      return { importados, origen: txt(d.origen, 80) };
+    }
+
     window.onload = function() {
       inicializarSistemas();
+      const imp = importarDesdeHerramientas();
       llenarSelectSistemas();
       document.getElementById('camposPremarco').style.display = 'block';
       document.getElementById('camposCajon').style.display = 'none';
+      if (imp) {
+        const aviso = document.createElement('div');
+        aviso.className = 'no-print';
+        aviso.style.cssText = 'background:#e8f5e9;border-left:4px solid #2e7d32;color:#1b5e20;padding:10px 12px;border-radius:6px;margin-top:12px;font-size:.9rem;';
+        aviso.textContent = `Importados ${imp.importados} sistemas desde ${imp.origen || 'Aislantech'} (sin y con funda). Elige uno en «Sistema», ajusta las medidas del premarco y pulsa «Calcular huella de carbono».`;
+        const destino = document.getElementById('resultadosCalculo');
+        destino.parentNode.insertBefore(aviso, destino);
+      }
       if (sistemaActualId) {
         cargarSistemaEnFormulario(sistemaActualId);
         calcularImpacto();

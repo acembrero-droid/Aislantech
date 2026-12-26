@@ -1,3 +1,4 @@
+import { abrirCalculadoraCO2 } from '../../../fundas-premarco/js/co2.js';
 import { CATALOGO, perfilCatalogo, perfilDeDXF } from './perfil.js';
 import { perfilOrientado, seccion, validarSeccion, seccionLlave, apriete, ACCESORIOS_POR_DEFECTO, LIMITES_GEO } from './geometria.js';
 import { presupuesto, totalPresupuesto, validar, material, fijacionesSugeridas } from './precio.js';
@@ -212,7 +213,7 @@ function pintarTermico() {
   if (!ok) { $('termKpis').innerHTML = ''; $('campo').hidden = true; $('campoSel').hidden = true; ['btnInforme', 'btnAislantherm', 'btnProyecto'].forEach(b => { $(b).disabled = true; }); return; }
   const c = ultimo.cfg, s = resumenGuardado(c);
   $('termKpis').innerHTML = kpisHtml(s);
-  $('btnInforme').disabled = !s; $('btnAislantherm').disabled = $('btnProyecto').disabled = false;
+  $('btnInforme').disabled = !s; $('btnAislantherm').disabled = $('btnProyecto').disabled = $('btnCO2').disabled = false;
   const ver = document.querySelector('input[name="campoVer"]:checked').value;
   const ent = cache.get(claveTermica(c, ver === 'con'));
   $('campoSel').hidden = !(cache.has(claveTermica(c)) && cache.has(claveTermica(c, false)));
@@ -600,6 +601,7 @@ $('btnTermico').addEventListener('click', calcularEditor);
 document.querySelectorAll('input[name="campoVer"]').forEach(r => r.addEventListener('change', pintarTermico));
 $('btnInforme').addEventListener('click', () => ultimo && informe(ultimo.cfg, editando !== null ? `Línea ${editando + 1}` : 'Configuración en edición'));
 $('btnAislantherm').addEventListener('click', () => ultimo && abrirAislantherm([{ cfg: ultimo.cfg }]));
+$('btnCO2').addEventListener('click', () => ultimo && abrirCalculadoraCO2(datosCO2(ultimo, ultimo.cfg), '../Calculadora%20de%20CO2.html'));
 $('btnProyecto').addEventListener('click', () => ultimo && descargar('Aislantherm_v2_funda_premarco.json', JSON.stringify(proyecto([{ cfg: ultimo.cfg }])), 'application/json'));
 $('btnTermTodas').addEventListener('click', termicaTodas);
 $('btnDxfTodas').addEventListener('click', () => descargarDxf(lineas.map((l, i) => ({ cfg: l.cfg, titulo: `Línea ${i + 1}` }))));
@@ -641,6 +643,15 @@ function sugerenciasVenta() {
   $('ventaRef').placeholder = refSugerida(ultimo.cfg);
   $('ventaNombre').placeholder = `Funda para premarco ${ultimo.perfil.nombre.split(' · ')[0]} · P ${num(ultimo.cfg.P, 1)} · e ${num(ultimo.cfg.e, 1)} mm`;
 }
+// Datos para la Calculadora de CO₂ (kg/m de acero y EPS, gramos de PETG de las piezas impresas)
+function datosCO2(g, c) {
+  const sec = g.sec, mat = material(TAR, c.material), separacion = (TAR.accesorios || {}).separacion || 500;
+  return {
+    ref: $('ventaRef').value.trim() || refSugerida(c), nombre: `funda P ${num(c.P, 1)} · e ${num(c.e, 1)} mm`, perfil: g.perfil.nombre.split(' · ')[0],
+    aceroKgM: (g.po.areaAcero || 0) * 7850 / 1e6, epsKgM: sec.area * (mat.densidad || 30) / 1e6,
+    escuadraG: pesoAcc(sec, 'esc'), fijacionG: pesoAcc(sec, 'fij'), fijacionesPorM: 1000 / separacion,
+  };
+}
 async function datosVenta(c, g, t) {
   const sec = g.sec, mat = material(TAR, c.material), m = muroActual(), pre = presupuesto(sec, c, TAR, { perfilCatalogo: g.perfil.origen === 'catalogo', cm3: cm3Accesorios(sec) });
   let a = Infinity, b = -Infinity, cc = Infinity, d = -Infinity;
@@ -671,6 +682,7 @@ async function datosVenta(c, g, t) {
     medidas: { volPieza: pre.medidas.volPieza, volRetal: pre.medidas.volRetal, corte: pre.medidas.corte, areaSeccion: sec.area, ancho: b - a, alto: d - cc },
     accesorios: { escuadraCm3: cm3Accesorios(sec).escuadra, fijacionCm3: cm3Accesorios(sec).fijacion },
     datos, fijacionesPorBarra: fpb,
+    co2: datosCO2(g, c),
     // Resultados del cálculo térmico, para la ficha técnica de la tienda
     termico: {
       ti: TERM.ti, te: TERM.te, fRsiMin: s.con.fRsiMin,
