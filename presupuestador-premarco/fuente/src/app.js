@@ -21,7 +21,8 @@ const eur = v => v.toLocaleString('es-ES', { style: 'currency', currency: TAR.mo
 const num = (v, d = 0) => v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
 const dec = (v, d) => (v === null || v === undefined || !isFinite(v)) ? '—' : num(v, d);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
-const MODO_INTERNO = new URLSearchParams(location.search).get('modo') === 'interno';
+// Herramienta interna: siempre se muestra el desglose de coste
+const MODO_INTERNO = true;
 const CLAVE_LS = 'aislantech.presupuestador.premarco.v1';
 const CLAVE_PERFILES = 'aislantech.presupuestador.premarco.perfiles';
 const CLAVE_MURO = 'aislantech.presupuestador.premarco.muro';

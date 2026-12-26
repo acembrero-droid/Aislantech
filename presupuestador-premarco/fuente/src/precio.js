@@ -1,5 +1,5 @@
-// Presupuesto de una línea (una sección de funda × número de barras de 2 m). Funciones puras: las MISMAS que debe ejecutar el servidor
-// antes de enviar el importe a Redsys. Nunca hay que fiarse del importe que llega del navegador.
+// Presupuesto de una línea (una sección de funda × número de barras de 2 m). Funciones puras.
+// Herramienta interna de presupuestos: no hay pago en línea.
 import { areaMulti, piezaPrincipal } from './geometria.js';
 
 export function material(tar, id) { return (tar.materiales || []).find(m => m.id === id) || (tar.materiales || [])[0]; }

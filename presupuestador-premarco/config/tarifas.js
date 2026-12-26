@@ -5,9 +5,7 @@
 //  ¡ATENCIÓN! TODOS LOS PRECIOS SON DE EJEMPLO. No son precios reales.
 //  Cuando metas la tarifa real, pon  ejemplo: false  para ocultar el aviso.
 //
-//  En producción esta tarifa NO debe vivir en el navegador: el servidor
-//  recalcula el importe con la misma función (src/precio.js) y es ese
-//  importe, no el que muestra la página, el que se envía a Redsys.
+//  Herramienta interna de presupuestos: no hay pago en línea.
 // =====================================================================
 window.AISLANTECH_TARIFAS = {
   ejemplo: true,

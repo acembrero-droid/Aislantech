@@ -71,7 +71,7 @@ node pruebas/e2e.cjs [perfil.dxf]   # Playwright; antes: python3 -m http.server 
   - La carpintería no se modela: su plano de apoyo es adiabático.
   - Ψ = L2D − U_muro · l (psiRefs del núcleo). Es un valor **comparativo** con y sin funda, no el Ψ de instalación de la norma.
   - fRsi con Rsi 0,25 en todas las caras interiores.
-- **Presupuesto.** Multilínea, con IVA, impresión, JSON, DXF de las secciones y envío a Aislantherm v2 (con y sin funda, con la referencia Ψ cargada). `?modo=interno` muestra el desglose de costes.
+- **Presupuesto.** Multilínea, con IVA, impresión, JSON, DXF de las secciones y envío a Aislantherm v2 (con y sin funda, con la referencia Ψ cargada). Herramienta interna: sin pago en línea, con el desglose de costes siempre visible y la página fuera de los buscadores (noindex).
 
 ## Malla
 El acero mide 1 mm y la comprobación de malla del núcleo (res/2, celda > 1 mm) rompe su continuidad: da diferencias falsas del 27 %, así que está desactivada. Estudio con el COR-1710: entre res 400 y 1200, L2D varía ±1 % y fRsi ±0,01. Se usa res 450 (≈ 6 s por caso).
