@@ -42,7 +42,7 @@ const call = async (path, init = {}) => W.fetch(new Request('https://pagos.aisla
 
 // 3) Tarifa pública y panel
 const tar = await (await call('/api/precios-distanciadores')).json();
-ok(tar.origen === 'por defecto' && tar.porGramo === 0.12 && tar.densidad === 1.25 && tar.gestionPedido === 8.5, 'tarifa por defecto');
+ok(tar.origen === 'por defecto' && tar.porGramo === 0.12 && tar.densidad === 1.3 && tar.gestionPedido === 8.5, 'tarifa por defecto');
 ok((await (await call('/admin/distanciadores')).text()).includes('Precios de distanciadores'), 'panel /admin/distanciadores');
 
 // 4) Pedido construido como lo hace la web
@@ -66,7 +66,7 @@ function pedido({ entrega = 'envio', tocar = {}, sinPlano = false, stl = 'ok' } 
 }
 const { fd, t, ls } = pedido();
 ok(ls[0].l.cantidad === 36 && ls[1].l.cantidad === 50, 'cantidades: balconera (12) × 3 y pack 25 × 2');
-ok(Math.abs(ls[0].l.gramos - P.volumenDistCm3(ls[0].l.params) * 1.25) < 1e-9 && ls[0].l.precioUnitario === Math.round((ls[0].l.gramos * 0.12 + 8.5 / 36) * 100) / 100 && ls[1].l.precioUnitario === Math.round((ls[1].l.gramos * 0.12 + 8.5 / 50) * 100) / 100, 'unitario = gramos × 0,12 €/g + 8,50 € / piezas de su línea');
+ok(Math.abs(ls[0].l.gramos - P.volumenDistCm3(ls[0].l.params) * 1.3) < 1e-9 && ls[0].l.precioUnitario === Math.round((ls[0].l.gramos * 0.12 + 8.5 / 36) * 100) / 100 && ls[1].l.precioUnitario === Math.round((ls[1].l.gramos * 0.12 + 8.5 / 50) * 100) / 100, 'unitario = gramos × 0,12 €/g + 8,50 € / piezas de su línea');
 ok(P.pedidoDist([lineas[0]], tar).lineas[0].subtotal === ls[0].l.subtotal, 'el precio de una línea no cambia al añadir otra');
 ok(t.portes === 0 && t.baseImponible === t.subtotal && ls[0].l.subtotal === Math.round(ls[0].l.precioUnitario * 36 * 100) / 100, 'sin línea de portes; línea = unitario × piezas');
 const gest = ls.reduce((a, { l }) => a + l.subtotal, 0) - ls.reduce((a, { l }) => a + l.gramos * 0.12 * l.cantidad, 0);

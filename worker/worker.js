@@ -661,10 +661,10 @@ const PRECIOS_CAJON_POR_DEFECTO = {
 // línea = unitario × piezas. La gestión (manipulación y envío) no se muestra al cliente: va dentro del precio.
 const CAMPOS_PRECIOS_DIST = [
   ['porGramo', 'Precio por gramo', '€/g', 0, 100, 'Se multiplica por el peso calculado de cada distanciador.'],
-  ['densidad', 'Densidad del material', 'g/cm³', 0.1, 20, 'Pasa el volumen calculado a gramos. PLA/PETG impreso macizo ≈ 1,25.'],
+  ['densidad', 'Densidad del material', 'g/cm³', 0.1, 20, 'Pasa el volumen calculado a gramos. PETG con fibra de carbono (PETG-CF) impreso macizo ≈ 1,30.'],
   ['gestionPedido', 'Manipulación y envío', '€ por configuración', 0, 10000, 'Fijo por cada configuración (línea) del pedido. No se muestra al cliente: se reparte entre las piezas de esa línea.'],
 ];
-const PRECIOS_DIST_POR_DEFECTO = { porGramo: 0.12, densidad: 1.25, gestionPedido: 8.5 };
+const PRECIOS_DIST_POR_DEFECTO = { porGramo: 0.12, densidad: 1.3, gestionPedido: 8.5 };
 
 // Conjuntos de precios con panel propio. Todos usan el secreto ADMIN_PASSWORD; el del cajón usa
 // ADMIN_PASSWORD_CAJON y el de distanciadores ADMIN_PASSWORD_DISTANCIADORES si existen.
