@@ -1,10 +1,10 @@
-import { parseDXF } from './dxf.js?v=20261226c';
-import { buildSection, LAYER_DROP, inPoly } from './geom.js?v=20261226c';
-import { PARAMS, defaults, clampParams, machining, snapToFace, sectionOutlines, autoPlace, ajustePerfil } from './spacer.js?v=20261226c';
-import { buildPlan, toDXF, toSVG } from './export.js?v=20261226c';
-import { saveFiles } from './files.js?v=20261226c';
-import { CONFIG, cargarTarifa } from './config.js?v=20261226e';
-import { pedidoDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.js?v=20261226c';
+import { parseDXF } from './dxf.js?v=20261227a';
+import { buildSection, LAYER_DROP, inPoly } from './geom.js?v=20261227a';
+import { PARAMS, defaults, clampParams, machining, snapToFace, sectionOutlines, autoPlace, ajustePerfil } from './spacer.js?v=20261227a';
+import { buildPlan, toDXF, toSVG } from './export.js?v=20261227a';
+import { saveFiles } from './files.js?v=20261227a';
+import { CONFIG, cargarTarifa } from './config.js?v=20261227a';
+import { pedidoDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.js?v=20261227a';
 
 {
   const $ = (id) => document.getElementById(id);
@@ -36,7 +36,7 @@ import { pedidoDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.j
   window.claude?.hot?.snapshot?.(() => ({ ...S, dxfText: S.dxfText.length < 1.5e6 ? S.dxfText : '' }));
 
   // ---------------- 3D (carga diferida: la página funciona aunque falle WebGL) ----------------
-  import('./view3d.js?v=20261226c')
+  import('./view3d.js?v=20261227a')
     .then((m) => {
       three = m.create3D($('three'), (t) => ($('csgInfo').textContent = t));
       refresh3D(true);
@@ -440,7 +440,7 @@ import { pedidoDist, totalesDist, limitarPackDist, PACKS_DIST } from './precio.j
     msg('Preparando las piezas y el pago seguro…');
     try {
       // plano de mecanizado (DXF) y piezas para imprimir con la rosca (STL) de cada línea, para el taller
-      const { piezasSTL } = await import('./stl.js?v=20261226c');
+      const { piezasSTL } = await import('./stl.js?v=20261227a');
       for (const { c: x } of ls) {
         const base = String(x.config.perfil || 'perfil').replace(/\.dxf$/i, '').replace(/[^\w\-]+/g, '_').slice(0, 60);
         fd.append('plano', new Blob([x.dxf], { type: 'application/dxf' }), `${x.id}_mecanizado_${base}.dxf`);
