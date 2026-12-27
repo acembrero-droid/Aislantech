@@ -21,3 +21,9 @@ dos sistemas por metro lineal (premarco de acero sin funda, y con funda de EPS +
 - Factor del PETG en la calculadora: 5,85 kgCO₂e/kg (ACV de Prusa Research para filamento PETG virgen; límites del sistema no
   detallados por el fabricante). Sustituir por la DAP del proveedor de filamento cuando exista.
 - Necesita el campo `co2` de la funda, que la herramienta guarda al ponerla a la venta: las publicadas antes no muestran el botón.
+
+## Multiplicador (panel /admin/fundas)
+
+`multiplicador` (por defecto 1) multiplica el precio de la barra, de los tornillos y de la manipulación, que ya llevan el
+divisor del EPS: precio = coste ÷ divisor × multiplicador. Las escuadras y fijaciones (plástico, precio por gramo del panel de
+distanciadores), la preparación del pedido y los portes no cambian. Lo aplican el Worker (tienda y pedidos) y la herramienta.

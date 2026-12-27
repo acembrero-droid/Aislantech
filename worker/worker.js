@@ -34,7 +34,7 @@ import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON,
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-27a';
+const VERSION_WORKER = '2026-12-27b';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -674,8 +674,9 @@ const PRECIOS_DIST_POR_DEFECTO = { porGramo: 0.12, densidad: 1.3, gestionPedido:
 const CAMPOS_PRECIOS_FUNDAS = [
   ['fijoBarra', 'Coste fijo por barra', '€ por barra', 0, 1000, 'Tiempo de máquina, manipulación y embalaje de cada barra de 2 m (no depende de la sección). Se le aplica el divisor del panel del EPS.'],
   ['tornilloUd', 'Tornillo autotaladrante', '€ de coste por unidad', 0, 10, '4 por escuadra y 2 por fijación. Se le aplica el divisor del panel del EPS.'],
+  ['multiplicador', 'Multiplicador de las fundas', '× (1 = sin cambio)', 0.1, 10, 'Multiplica el precio de la barra, de los tornillos y de la manipulación, que ya llevan el divisor del EPS: precio = coste ÷ divisor × multiplicador. No afecta a escuadras y fijaciones (precio por gramo del panel de distanciadores) ni a preparación y portes.'],
 ];
-const PRECIOS_FUNDAS_POR_DEFECTO = { fijoBarra: 3, tornilloUd: 0.12 };
+const PRECIOS_FUNDAS_POR_DEFECTO = { fijoBarra: 3, tornilloUd: 0.12, multiplicador: 1 };
 
 const CONJUNTOS = {
   eps: {
@@ -700,10 +701,10 @@ const CONJUNTOS = {
   fundas: {
     clave: 'config:precios-fundas', historial: 'config:precios-fundas:historial', campos: CAMPOS_PRECIOS_FUNDAS, defecto: PRECIOS_FUNDAS_POR_DEFECTO,
     secreto: 'ADMIN_PASSWORD_FUNDAS', panel: '/admin/fundas', api: '/api/precios-fundas', apiGuardar: '/api/admin/precios-fundas', apiHistorial: '/api/admin/historial-fundas',
-    titulo: 'Precios de las fundas para premarco', sub: 'Se suman a los del EPS a medida (/admin): barra = (pieza + retal + corte + coste fijo por barra) ÷ divisor. Tienda aislantech.es/fundas-premarco y herramienta interna. Precios sin IVA.',
+    titulo: 'Precios de las fundas para premarco', sub: 'Se suman a los del EPS a medida (/admin): barra = (pieza + retal + corte + coste fijo por barra) ÷ divisor × multiplicador. Tienda aislantech.es/fundas-premarco y herramienta interna. Precios sin IVA.',
     // Ejemplo: funda COR-1710, P 56 × e 20 con los precios por defecto del EPS a medida del panel (coste de sección 2,20 €)
-    ejemplo: `const barra = (2.20 + f.fijoBarra) / 0.7;
-  return isFinite(barra) ? 'Ejemplo: funda COR-1710 P 56 × e 20 (2,20 € de coste de sección con 220 €/m³, 260 €/m³ y 3,25 €/m) con divisor 0,7 → ' + fmt(barra.toFixed(2)) + ' € la barra de 2 m; tornillo ' + fmt((f.tornilloUd / 0.7).toFixed(2)) + ' €.' : '';`,
+    ejemplo: `const barra = (2.20 + f.fijoBarra) / 0.7 * f.multiplicador;
+  return isFinite(barra) ? 'Ejemplo: funda COR-1710 P 56 × e 20 (2,20 € de coste de sección con 220 €/m³, 260 €/m³ y 3,25 €/m) con divisor 0,7 y multiplicador ' + fmt(String(f.multiplicador)) + ' → ' + fmt(barra.toFixed(2)) + ' € la barra de 2 m; tornillo ' + fmt((f.tornilloUd / 0.7 * f.multiplicador).toFixed(2)) + ' €.' : '';`,
   },
   distanciadores: {
     clave: 'config:precios-distanciadores', historial: 'config:precios-distanciadores:historial', campos: CAMPOS_PRECIOS_DIST, defecto: PRECIOS_DIST_POR_DEFECTO,
@@ -1451,7 +1452,7 @@ async function leerFundas(env) {
 // escuadra y fijación = gramos × €/g (precio de venta, como los distanciadores) + sus tornillos (coste ÷ divisor).
 // q: precios propios de las fundas (/admin/fundas): coste fijo por barra y coste del tornillo.
 function preciosFunda(fu, f, d, q) {
-  const m = fu.medidas, a = fu.accesorios, k = 1 / f.divisor;
+  const m = fu.medidas, a = fu.accesorios, k = (Number.isFinite(q.multiplicador) && q.multiplicador > 0 ? q.multiplicador : 1) / f.divisor;
   const costeBarra = m.volPieza * f.precioFigura + m.volRetal * f.precioRetal + m.corte * f.corteMetro + q.fijoBarra;
   const impresa = (cm3) => redondear2(cm3 * d.densidad * d.porGramo);
   return {

@@ -730,6 +730,12 @@ const App = (() => {
 
     // ─── UTILIDADES ───
     const $ = id => document.getElementById(id);
+    // Resolución de malla: si un proyecto trae una que no está en la lista (p. ej. 450, de los presupuestadores), se añade
+    function setRes(r) {
+        const sel = $('gridRes'), v = String(parseInt(r) || 400);
+        if (![...sel.options].some(o => o.value === v)) { const o = document.createElement('option'); o.value = v; o.textContent = `Del proyecto (${v})`; sel.appendChild(o); }
+        sel.value = v;
+    }
     const getVal = (id, fallback) => { const el = $(id); if (!el) return fallback; const v = parseFloat(String(el.value).replace(',', '.')); return isNaN(v) ? fallback : v; };
     const fmt = (v, n = 3) => (v === null || v === undefined || !isFinite(v)) ? '—' : v.toFixed(n).replace('.', ',');
     const readPsi = () => Array.from(document.querySelectorAll('.psi-row')).map(r => ({ U: parseFloat(r.querySelector('.psiU').value), l_mm: parseFloat(r.querySelector('.psiL').value) }));
@@ -760,7 +766,7 @@ const App = (() => {
         if (w.settings) {
             $('tolInput').value = w.settings.tol; $('LpInput').value = w.settings.Lp;
             $('tExt').value = w.settings.tExt; $('tInt').value = w.settings.tInt;
-            $('gridRes').value = w.settings.res; $('emissInput').value = w.settings.emiss;
+            setRes(w.settings.res); $('emissInput').value = w.settings.emiss;
             const st = w.settings;
             $('flowDir').value = st.flowDir || 'h'; $('dTcav').value = st.dTcav ?? 10; $('rsVent').value = st.rsVent ?? 0.13; $('fRsiMin').value = st.fRsiMin ?? 0.70; $('meshCheck').checked = !!st.meshCheck;
             document.querySelectorAll('.psi-row').forEach((r, i) => { const v = (st.psi || [])[i] || {}; r.querySelector('.psiU').value = isFinite(v.U) ? v.U : ''; r.querySelector('.psiL').value = isFinite(v.l_mm) ? v.l_mm : ''; });
@@ -1559,7 +1565,7 @@ self.onmessage = function (e) {
             };
             reader.readAsText(file); e.target.value = '';
         };
-        // Carga de proyecto: desde archivo .json o pasado por el presupuestador de cajón túnel (localStorage)
+        // Carga de proyecto: desde archivo .json o pasado por los presupuestadores de cajón túnel o de fundas para premarco (localStorage)
         const cargarProyecto = (texto, origen) => {
                 try {
                     const data = JSON.parse(texto);
@@ -1573,7 +1579,7 @@ self.onmessage = function (e) {
                         const w = createWS('Perfil Importado'); Object.assign(w, data); workspaces = [w]; wsCounter = 1; loadState(0, true);
                         if (data.minX === undefined) recalcBounds();
                     } else throw new Error('Formato inválido.');
-                    updateMaterialUI(); recalcBounds(); draw(); updateLegendUI(); setStatus(legacy ? '✅ Proyecto v1 cargado. Las cámaras de aire pasan a calcularse con λeq (ISO 10077-2): vuelve a calcular.' : origen === 'presupuestador' ? `✅ ${workspaces.length > 1 ? 'Secciones' : 'Sección'} del presupuestador de cajón túnel cargada${workspaces.length > 1 ? 's (' + workspaces.length + ' pestañas)' : ''}. Pulsa «Calcular». Para Ψ del encuentro en obra, añade muro, dintel y carpintería.` : '✅ Proyecto cargado.', 'success');
+                    updateMaterialUI(); recalcBounds(); draw(); updateLegendUI(); setStatus(legacy ? '✅ Proyecto v1 cargado. Las cámaras de aire pasan a calcularse con λeq (ISO 10077-2): vuelve a calcular.' : origen === 'presupuestador' ? `✅ ${workspaces.length > 1 ? 'Secciones' : 'Sección'} del presupuestador cargada${workspaces.length > 1 ? 's (' + workspaces.length + ' pestañas)' : ''}. Pulsa «Ejecutar simulación».${workspaces.every(w => w.settings?.psi?.length) ? ' El muro de referencia y su U para Ψ ya están incluidos.' : ' Para Ψ del encuentro en obra, añade muro, dintel y carpintería.'}` : '✅ Proyecto cargado.', 'success');
                 } catch (err) { setStatus('Error: ' + err.message, 'error'); }
         };
         $('jsonFile').onchange = e => {
