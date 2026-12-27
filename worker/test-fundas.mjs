@@ -74,6 +74,14 @@ ok(j.ok && !j.nueva && j.funda.imagenes.length === 1 && !r2.has('catalogo-fundas
 // 2) Catálogo público
 const cat = await (await call('/api/fundas')).json();
 ok(cat.fundas.length === 1 && cat.fundas[0].nombre === 'Nuevo nombre' && cat.entrega.portes2m === f.portes2m, 'catálogo público');
+{ // multiplicador del panel de fundas
+  const g = (precios) => call('/api/admin/precios-fundas', { method: 'POST', body: JSON.stringify({ password: env.ADMIN_PASSWORD, precios }), headers: { 'Content-Type': 'application/json' } });
+  const rg = await g({ fijoBarra: 3, tornilloUd: 0.12, multiplicador: 1.5 });
+  const c15 = (await (await call('/api/fundas')).json()).fundas[0].precios;
+  ok(rg.status === 200 && c15.barra === r2c((0.0028 * f.precioFigura + 0.0018 * f.precioRetal + 0.32 * f.corteMetro + 3) * k * 1.5) && c15.manipulacion === r2c(f.manipulacionLinea * k * 1.5) && c15.fijacion === r2c(r2c(2.77 * 1.3 * 0.12) + 2 * 0.12 * k * 1.5), 'multiplicador 1,5: barra, tornillos y manipulación × 1,5; el plástico impreso no cambia');
+  ok((await g({ fijoBarra: 3, tornilloUd: 0.12, multiplicador: 0 })).status === 400, 'multiplicador fuera de rango → 400');
+  await g({ fijoBarra: 3, tornilloUd: 0.12, multiplicador: 1 });
+}
 
 // 3) Pedido como lo hace la web
 const pr = cat.fundas[0].precios;

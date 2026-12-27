@@ -36,7 +36,7 @@ export function medir(sec, cfg, tar) {
 // Mismos criterios que el presupuestador de EPS grafitado a medida (presupuesto-eps-grafitado.html):
 //   barra = volumen de la pieza × precioFigura + retal (rectángulo envolvente con 5 mm de margen − pieza) × precioRetal
 //         + metros de contorno cortado × corteMetro + coste fijo por barra (panel /admin/fundas)
-//   línea = (barra × nº de barras + manipulacionLinea) ÷ divisor;  preparacionPedido y portes, una vez por pedido (sin margen).
+//   línea = (barra × nº de barras + manipulacionLinea) ÷ divisor × multiplicador (panel /admin/fundas);  preparacionPedido y portes, una vez por pedido (sin margen).
 // Los precios vienen del mismo panel (/admin del Worker); tar.precios es la copia local por si no responde.
 // Tornillos: coste unitario ÷ divisor. Escuadras y fijaciones: gramos × €/g de los distanciadores (precio de venta).
 // Escuadras y fijaciones: precio de venta por gramo (como los distanciadores), sin el divisor: gramos = cm³ × densidad.
@@ -57,7 +57,8 @@ export function presupuesto(sec, cfg, tar, { perfilCatalogo = true, cm3 = null }
   add('Manipulación de la línea', 1, 'ud', f.manipulacionLinea);
   const coste = lineas.reduce((s, l) => s + l.importe, 0);
   const recargo = !perfilCatalogo && tar.recargoPerfilDXF > 0 ? tar.recargoPerfilDXF : 0;
-  const k = (1 + recargo) / f.divisor;
+  const mult = Number.isFinite(fu.multiplicador) && fu.multiplicador > 0 ? fu.multiplicador : 1;
+  const k = (1 + recargo) / f.divisor * mult;
   const lv = lineas.map(l => ({ ...l, pvp: l.sinMargen ? l.precio : redondear(l.precio * k) }));
   const base = redondear(lineas.reduce((s, l) => s + (l.sinMargen ? l.importe : l.importe * k), 0));
   return { medidas: m, lineas: lv, coste, recargo, desgloseBarra: { pieza, retal, corte, fijo },

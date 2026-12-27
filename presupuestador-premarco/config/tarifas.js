@@ -51,7 +51,7 @@ window.AISLANTECH_TARIFAS = {
   // embalaje; se suma al coste de la sección) y coste del tornillo autotaladrante (2 por fijación, 4 por escuadra).
   // A los dos se les aplica el divisor. Copia local por si el servidor no responde.
   servidorPreciosFundas: 'https://aislantech-payment.a-cembrero.workers.dev/api/precios-fundas',
-  fundas: { fijoBarra: 3, tornilloUd: 0.12 },
+  fundas: { fijoBarra: 3, tornilloUd: 0.12, multiplicador: 1 },
   recargoPerfilDXF: 0,              // fracción sobre el PVP de líneas con un perfil subido por el cliente (ej. 0.10)
   iva: 0.21,
 

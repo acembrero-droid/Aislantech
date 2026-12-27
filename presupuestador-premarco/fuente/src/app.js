@@ -319,7 +319,7 @@ function pintarDatos(L) {
     ['Barras', `${m.barras} × ${m.barra} mm · ${num(m.metros, 1)} m · ${num(m.volBarras, 4)} m³ de EPS · ${eur(pre.precioBarra)} por barra + IVA`],
     ['Accesorios impresos', `${m.escuadras} escuadras (brazo ${AC.brazo} mm, ≈ ${num(pesoAcc(sec, 'esc'), 0)} g) · ${m.fijaciones} fijaciones laterales (${AC.ancho} mm, ≈ ${num(pesoAcc(sec, 'fij'), 1)} g) · llave en cola de milano ${sec.ac.llaveAncho} → ${sec.ac.colaFondo} × ${sec.ac.llave} mm · ${m.tornillos} tornillos${m.largoTornillo ? ` Ø${AC.tornilloDiam} × ${m.largoTornillo} mm` : ''}`],
   ];
-  if (MODO_INTERNO) { const d = pre.desgloseBarra; filas.push(['Coste de la barra (interno)', `pieza ${eur(d.pieza)} + retal ${eur(d.retal)} + corte ${eur(d.corte)} + fijo por barra ${eur(d.fijo)} = ${eur(d.pieza + d.retal + d.corte + d.fijo)} ÷ ${num(TAR.precios.divisor, 2)} = ${eur(pre.precioBarra)}`]); }
+  if (MODO_INTERNO) { const d = pre.desgloseBarra; filas.push(['Coste de la barra (interno)', `pieza ${eur(d.pieza)} + retal ${eur(d.retal)} + corte ${eur(d.corte)} + fijo por barra ${eur(d.fijo)} = ${eur(d.pieza + d.retal + d.corte + d.fijo)} ÷ ${num(TAR.precios.divisor, 2)}${(TAR.fundas || {}).multiplicador && TAR.fundas.multiplicador !== 1 ? ` × ${num(TAR.fundas.multiplicador, 2)}` : ''} = ${eur(pre.precioBarra)}`]); }
   if (MODO_INTERNO) filas.push(['Desglose de coste (interno)', '<table class="t">' + pre.lineas.map(l => `<tr><td>${esc(l.concepto)}</td><td class="r">${num(l.cant, l.ud === 'barra' || l.ud === 'ud' || l.ud === 'corte' ? 0 : 3)} ${l.ud}</td><td class="r">${eur(l.precio)}</td><td class="r">${eur(l.importe)}</td></tr>`).join('') + `<tr><th colspan="3">Coste</th><td class="r">${eur(pre.coste)}</td></tr></table>`]);
   $('datos').innerHTML = filas.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
 }
@@ -784,7 +784,7 @@ async function cargarPreciosServidor() {
   if (TAR.servidorPreciosFundas) try {
     const r = await fetch(TAR.servidorPreciosFundas, { cache: 'no-store' });
     const p = await r.json();
-    if (Number.isFinite(p.fijoBarra) && Number.isFinite(p.tornilloUd)) TAR.fundas = { fijoBarra: p.fijoBarra, tornilloUd: p.tornilloUd };
+    if (Number.isFinite(p.fijoBarra) && Number.isFinite(p.tornilloUd)) TAR.fundas = { fijoBarra: p.fijoBarra, tornilloUd: p.tornilloUd, multiplicador: Number.isFinite(p.multiplicador) && p.multiplicador > 0 ? p.multiplicador : 1 };
   } catch (e) { console.warn('Precios de fundas no disponibles; se usa config/tarifas.js:', e.message); }
   // €/g y densidad de las piezas impresas: los del panel de distanciadores
   if (TAR.servidorPreciosImpresion) try {
