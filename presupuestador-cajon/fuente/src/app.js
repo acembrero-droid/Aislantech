@@ -3,6 +3,7 @@ import { CATALOGO as CATALOGO_PREMARCO } from '../../../presupuestador-premarco/
 import { dxfSeccion, dxfVarias, aBytes } from './dxf.js';
 import { ifcCajones } from './ifc.js';
 import { sistemaCO2, abrirCalculadoraCO2, huellaCajon } from './co2.js';
+import { opcionesAcustica, fichaCajon } from './ficha.js';
 import { atenuacion, AVISO_ACUSTICA } from './acustica.js';
 import { placaDe, PLACAS_POR_DEFECTO, PLACA_ESPESORES, PLACA_CAPAS } from './placa.js';
 import { presupuesto, totalPresupuesto, validar, material, materialRecrecido, aplicarPreciosPanel, totalesPedido, ENTREGAS_CAJON, minimoEnvioBarcelona, problemaEntrega, esCPBarcelona } from './precio.js';
@@ -344,7 +345,7 @@ document.addEventListener('click', e => {
 $('vientoOn').addEventListener('change', marcarViento);
 
 // =========================== ACÚSTICA (referencia) ===========================
-const opcAcustica = (c = cfg) => { const d = material(TAR, c.material).densidad, pl = placa(c); return { ...(TAR.acustica || {}), ...(LAMINA.densidad ? { densidadLamina: LAMINA.densidad } : {}), ...(d > 0 ? { densidadEPS: d } : {}), ...(pl ? { masaPlaca: pl.masa } : {}), ...(MAT_REC.densidad > 0 ? { densidadRecrecido: MAT_REC.densidad } : {}) }; };
+const opcAcustica = (c = cfg) => opcionesAcustica(c, TAR);
 const dB = v => num(Math.round(v));
 function pintarAcustica(sec) {
   const a = atenuacion(sec, cfg, opcAcustica());
@@ -363,9 +364,8 @@ function pintarAcustica(sec) {
 
 // Atenuación (referencia) y huella A1-A3 de un cajón, para las líneas del presupuesto
 function acusticaCO2(sec, c) {
-  let Dne = null; try { const a = atenuacion(sec, c, opcAcustica(c)); if (a.fiable) Dne = a.Dne; } catch { /* sin estimación */ }
-  let co2 = NaN; try { co2 = huellaCajon(sec, c, TAR).co2; } catch { /* sin huella */ }
-  return { Dne, co2 };
+  const f = fichaCajon(sec, c, TAR);
+  return { Dne: f.acustica && f.acustica.fiable ? f.acustica.Dne : null, co2: f.co2 ? f.co2.co2 : NaN };
 }
 const celdaAcusticaCO2 = a => `<span title="Dn,e,A estimado por ley de masa: solo referencia">${a.Dne === null ? 'D<sub>n,e,A</sub> no estimable' : `D<sub>n,e,A</sub> ≈ ${dB(a.Dne)} dB`}</span><br>${Number.isFinite(a.co2) ? `${num(a.co2, 1)} kg CO₂e/ud` : 'CO₂ —'}`;
 const notaCO2 = (total, completo) => total > 0 ? `<p class="note">Huella de producción del presupuesto (A1-A3, cuna a puerta): <b>≈ ${num(total, 0)} kg CO₂e</b>${completo ? '' : ' (sin las líneas con error)'}. Factores genéricos (EPS 3,50 · OSB 0,418 · acero galvanizado 2,70 · lámina acústica 1,51 kg CO₂e/kg); no incluye placa de yeso, cola, tornillos, embalaje ni transporte. Atenuación D<sub>n,e,A</sub>: estimación por ley de masa, solo referencia; no sustituye a un ensayo.</p>` : '';

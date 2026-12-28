@@ -29,12 +29,12 @@
 
 import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 // Cálculo del cajón túnel: el mismo código que la web, empaquetado (node worker/cajon/empaquetar.mjs)
-import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON, ENTREGAS_PAGO_ONLINE, problemaEntrega } from './cajon-precio.mjs';
+import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON, ENTREGAS_PAGO_ONLINE, problemaEntrega, cotizarCajon, dxfCajon, opcionesCajon } from './cajon-precio.mjs';
 
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-28a';
+const VERSION_WORKER = '2026-12-28b';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -909,10 +909,17 @@ export default {
       'Vary': 'Origin',
     };
 
-    if (request.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
-
     const url = new URL(request.url);
     const path = url.pathname;
+
+    // API pública de consulta (solo lectura, cualquier origen): para integradores y asistentes de IA
+    if (path === '/api/v1' || path.startsWith('/api/v1/') || path === '/catalogo/fundas') {
+      if (request.method === 'OPTIONS') return new Response(null, { headers: CORS_PUBLICO });
+      if (request.method !== 'GET' && request.method !== 'HEAD') return jsonPublico({ error: 'Solo GET: esta API es de consulta.' }, 405);
+      return handleApiV1(path, url, env);
+    }
+
+    if (request.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
     if (path === '/api/order' && request.method === 'POST') return handleOrder(request, env, corsHeaders);
     if (path === '/api/notify' && request.method === 'POST') return handleNotification(request, env, corsHeaders);
@@ -949,6 +956,129 @@ export default {
     return new Response('Not Found', { status: 404, headers: corsHeaders });
   }
 };
+
+// ============================================================================
+//  API PÚBLICA DE CONSULTA v1 (solo lectura): precios orientativos, datos técnicos y DXF
+//  Mismo código que las webs (cajón: worker/cajon-precio.mjs). Sin pedidos ni pagos: eso solo desde la web.
+// ============================================================================
+const CORS_PUBLICO = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' };
+const CACHE_PUBLICO = 'public, max-age=300';
+const jsonPublico = (o, status = 200) => new Response(JSON.stringify(o, null, 1), { status, headers: { ...CORS_PUBLICO, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': status === 200 ? CACHE_PUBLICO : 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function handleApiV1(path, url, env) {
+  const api = url.origin;
+  try {
+    if (path === '/api/v1' || path === '/api/v1/') return jsonPublico(indiceApi(api));
+    if (path === '/api/v1/openapi.json') return jsonPublico(openApi(api));
+    if (path.startsWith('/api/v1/cajon/')) {
+      const panel = await leerPrecios(env, CONJUNTOS.cajon), tar = tarifaCajon(panel);
+      const info = { api, origen: panel.origen === 'panel' ? 'tarifa vigente' : 'tarifa por defecto', actualizado: panel.actualizado || null };
+      if (path === '/api/v1/cajon/opciones') return jsonPublico({ ...opcionesCajon(tar), tarifa: { origen: info.origen, actualizada: info.actualizado } });
+      if (path === '/api/v1/cajon/cotizar') { const r = cotizarCajon(url.searchParams, tar, info); return jsonPublico(r.cuerpo, r.status); }
+      if (path === '/api/v1/cajon/dxf') {
+        const r = dxfCajon(url.searchParams, tar, info);
+        if (r.status !== 200) return jsonPublico(r.cuerpo, r.status);
+        return new Response(r.bytes, { headers: { ...CORS_PUBLICO, 'Content-Type': 'application/dxf', 'Content-Disposition': `attachment; filename="${r.nombre}"`, 'Cache-Control': CACHE_PUBLICO, 'X-Content-Type-Options': 'nosniff' } });
+      }
+    }
+    if (path === '/api/v1/fundas' || path === '/catalogo/fundas') {
+      const f = await leerPrecios(env), d = await leerPrecios(env, CONJUNTOS.distanciadores), q = await leerPrecios(env, CONJUNTOS.fundas);
+      const fundas = (await leerFundas(env)).map((fu) => fundaApi(fundaPublica(fu, f, d, q), api));
+      const cuerpo = {
+        producto: 'Fundas de EPS grafitado para premarco metálico (barras de 2 m), con escuadras y fijaciones impresas en 3D',
+        moneda: 'EUR', iva_porcentaje: IVA * 100, precios: 'sin IVA',
+        formula: 'Subtotal de cada referencia = barras × precio barra + escuadras × precio escuadra + fijaciones × precio fijación + manipulación. Pedido: + preparación + portes (o recogida en taller sin portes) + IVA.',
+        pedido: { preparacion: f.preparacionPedido, portes_barras_2m: f.portes2m, portes_barras_cortadas_1m: f.portes1m, recogida_en_taller: 0 },
+        tienda: 'https://aislantech.es/fundas-premarco/', condiciones: 'https://aislantech.es/condiciones-contratacion.html',
+        aviso: 'Precios de la tienda en el momento de la consulta; el importe definitivo es el que se muestra al hacer el pedido en la tienda.',
+        actualizado: q.actualizado || f.actualizado || null, fundas,
+      };
+      return path === '/api/v1/fundas' ? jsonPublico(cuerpo) : paginaCatalogoFundas(cuerpo);
+    }
+    return jsonPublico({ error: 'No existe este recurso.', ayuda: `${api}/api/v1` }, 404);
+  } catch (e) {
+    console.error('API v1:', path, e);
+    return jsonPublico({ error: 'Error interno al calcular.' }, 500);
+  }
+}
+
+const r3 = (v) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null);
+function fundaApi(p, api) {
+  const datos = {}; for (const [k, v] of p.datos || []) datos[k] = v;
+  return {
+    ref: p.ref, nombre: p.nombre, descripcion: p.descripcion || '', perfil_premarco: p.perfil, metal_premarco: p.materialPremarco || null, material: p.material,
+    seccion_mm: { ancho: p.ancho, alto: p.alto }, fijaciones_recomendadas_por_barra: p.fijacionesPorBarra,
+    precios_sin_iva: { barra_2m: p.precios.barra, escuadra: p.precios.escuadra, fijacion: p.precios.fijacion, manipulacion_por_referencia: p.precios.manipulacion },
+    datos_tecnicos: datos,
+    termico: p.termico ? { psi_con_funda: r3(p.termico.con.psi), psi_sin_funda: r3(p.termico.sin.psi), fRsi_con_funda: r3(p.termico.con.fRsi), fRsi_sin_funda: r3(p.termico.sin.fRsi), reduccion: p.termico.reduccion === null ? null : r3(p.termico.reduccion), muro: p.termico.muro, metodo: p.termico.metodo } : null,
+    co2: p.co2 || null, imagenes: (p.imagenes || []).map((i) => api + i), tienda: `https://aislantech.es/fundas-premarco/#${encodeURIComponent(p.ref)}`,
+  };
+}
+
+function paginaCatalogoFundas(c) {
+  const eur = (v) => (Number.isFinite(v) ? v.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) : '—');
+  const ld = { '@context': 'https://schema.org', '@type': 'ItemList', name: 'Fundas de EPS para premarco · Aislantech', itemListElement: c.fundas.map((f, i) => ({
+    '@type': 'ListItem', position: i + 1, item: { '@type': 'Product', sku: f.ref, name: f.nombre, description: f.descripcion || f.nombre, brand: { '@type': 'Brand', name: 'Aislantech' }, image: f.imagenes[0], url: f.tienda,
+      offers: { '@type': 'Offer', price: f.precios_sin_iva.barra_2m, priceCurrency: 'EUR', url: f.tienda, priceSpecification: { '@type': 'UnitPriceSpecification', price: f.precios_sin_iva.barra_2m, priceCurrency: 'EUR', valueAddedTaxIncluded: false, referenceQuantity: { '@type': 'QuantitativeValue', value: 2, unitCode: 'MTR' } } } } })) };
+  const filas = c.fundas.map((f) => `<tr><td><b>${escHtml(f.ref)}</b><br>${escHtml(f.nombre)}</td><td>${escHtml(f.perfil_premarco)}${f.metal_premarco ? ` (${escHtml(f.metal_premarco)})` : ''}</td><td>${escHtml(f.material)}</td>
+    <td>${f.seccion_mm.ancho} × ${f.seccion_mm.alto} mm</td><td>${eur(f.precios_sin_iva.barra_2m)}</td><td>${eur(f.precios_sin_iva.escuadra)} / ${eur(f.precios_sin_iva.fijacion)}</td><td>${eur(f.precios_sin_iva.manipulacion_por_referencia)}</td>
+    <td>${f.termico ? `Ψ ${f.termico.psi_con_funda.toFixed(3)} (sin funda ${f.termico.psi_sin_funda.toFixed(3)}) W/(m·K)` : '—'}</td></tr>
+    <tr><td colspan="8"><small>${Object.entries(f.datos_tecnicos).map(([k, v]) => `${escHtml(k)}: ${escHtml(v)}`).join(' · ')}</small></td></tr>`).join('');
+  const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Catálogo de fundas de EPS para premarco · Aislantech</title><meta name="description" content="Fundas de EPS grafitado para premarco metálico: referencias, medidas, precios sin IVA y datos técnicos.">
+<link rel="canonical" href="https://aislantech.es/fundas-premarco/"><link rel="alternate" type="application/json" href="/api/v1/fundas">
+<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>
+<style>body{font:15px/1.45 system-ui,sans-serif;margin:2rem auto;max-width:1100px;padding:0 1rem;color:#222}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:.4rem;text-align:left;vertical-align:top}small{color:#555}</style></head><body>
+<h1>Fundas de EPS para premarco · Aislantech</h1>
+<p>Versión en texto del catálogo de la <a href="${c.tienda}">tienda de fundas</a>, para buscadores y asistentes. Precios en euros <b>sin IVA</b> (IVA ${c.iva_porcentaje} %). ${escHtml(c.formula)}</p>
+<p>Pedido: preparación ${eur(c.pedido.preparacion)} · portes barras de 2 m ${eur(c.pedido.portes_barras_2m)} · barras cortadas a 1 m ${eur(c.pedido.portes_barras_cortadas_1m)} · recogida en taller sin portes. ${escHtml(c.aviso)}</p>
+<table><tr><th>Referencia</th><th>Premarco</th><th>Material</th><th>Sección</th><th>Barra 2 m</th><th>Escuadra / fijación</th><th>Manipulación</th><th>Térmica</th></tr>${filas}</table>
+<p><small>Datos en JSON: <a href="/api/v1/fundas">/api/v1/fundas</a> · API de consulta: <a href="/api/v1">/api/v1</a> · <a href="${c.condiciones}">Condiciones de contratación</a>. Actualizado: ${escHtml(c.actualizado || '—')}</small></p></body></html>`;
+  return new Response(html, { headers: { ...CORS_PUBLICO, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': CACHE_PUBLICO, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'" } });
+}
+
+function indiceApi(api) {
+  return {
+    nombre: 'API de consulta de Aislantech', version: 'v1',
+    descripcion: 'Solo lectura. Precios orientativos sin compromiso, datos técnicos, huella de CO₂ y DXF calculados con el mismo código que las herramientas de aislantech.es. Los pedidos y pagos se hacen solo en la web.',
+    recursos: {
+      [`${api}/api/v1/cajon/opciones`]: 'Cajón túnel: parámetros admitidos, límites y valores por defecto',
+      [`${api}/api/v1/cajon/cotizar?ancho=1400&P=270&L=35&lamina=5&cantidad=18`]: 'Cajón túnel: precio (sin y con IVA), plazo y entrega, acústica estimada, huella de CO₂ y enlaces (web configurada y DXF)',
+      [`${api}/api/v1/cajon/dxf?ancho=1400&P=270&L=35`]: 'Cajón túnel: DXF de la sección (mismos parámetros que cotizar)',
+      [`${api}/api/v1/fundas`]: 'Fundas de EPS para premarco: catálogo con precios sin IVA, datos técnicos, térmica y CO₂',
+      [`${api}/catalogo/fundas`]: 'El mismo catálogo de fundas en HTML (schema.org Product)',
+      [`${api}/api/v1/openapi.json`]: 'Descripción OpenAPI 3.1',
+    },
+    documentacion: 'https://aislantech.es/llms.txt', contacto: 'info@aislantech.es',
+  };
+}
+
+function openApi(api) {
+  const p = (name, description, type = 'number', extra = {}) => ({ name, in: 'query', required: name === 'ancho', description, schema: { type, ...extra } });
+  const paramsCajon = [
+    p('ancho', 'Ancho del hueco (mm). Obligatorio.'), p('alto', 'Alto del hueco (mm), opcional'), p('apoyoIzq', 'Apoyo izquierdo (mm), por defecto 80'), p('apoyoDer', 'Apoyo derecho (mm), por defecto 80'),
+    p('P', 'Profundidad (mm): catálogo 210, 250, 270'), p('L', 'Pared interior mínima (mm): catálogo 25, 35, 45'), p('H', 'Altura (mm): catálogo 230'),
+    p('personalizada', '1 = medidas fuera de catálogo', 'integer', { enum: [0, 1] }), p('grande', '1 = gran formato', 'integer', { enum: [0, 1] }),
+    p('testero', 'Testero OSB (mm)', 'integer', { enum: [15, 9] }), p('material', 'Id del material (ver /cajon/opciones)', 'string'), p('lamina', 'Lámina acústica (mm)', 'integer', { enum: [0, 3, 4, 5] }),
+    p('pyl', '1 = placa de yeso de obra en la cara interior', 'integer', { enum: [0, 1] }), p('pylCapas', 'Capas de placa', 'integer', { enum: [1, 2] }), p('pylEspesor', 'Espesor de placa (mm)', 'number', { enum: [12.5, 15] }),
+    p('pylTipo', 'Tipo de placa', 'string', { enum: ['estandar', 'acustica'] }), p('premarco', 'Premarco de catálogo (ver /cajon/opciones)', 'string'),
+    p('recSup', 'Recrecido superior (mm), 0 o 10–200'), p('recInt', 'Recrecido interior (mm), 0 o 10–200'), p('recExt', 'Recrecido exterior (mm), 0 o 10–200'),
+    p('cantidad', 'Unidades (1–200), por defecto 1', 'integer'), p('referencia', 'Texto libre', 'string'),
+  ];
+  const json = (d) => ({ description: d, content: { 'application/json': { schema: { type: 'object' } } } });
+  return {
+    openapi: '3.1.0',
+    info: { title: 'Aislantech · API de consulta', version: '1', description: 'Solo lectura. Precios orientativos sujetos a revisión técnica; no son ofertas en firme. Pedidos y pagos solo en https://aislantech.es.', contact: { email: 'info@aislantech.es' } },
+    servers: [{ url: api }],
+    paths: {
+      '/api/v1/cajon/opciones': { get: { operationId: 'opcionesCajon', summary: 'Parámetros admitidos del cajón túnel', responses: { 200: json('Parámetros, límites y valores por defecto') } } },
+      '/api/v1/cajon/cotizar': { get: { operationId: 'cotizarCajon', summary: 'Precio, acústica, CO₂ y enlaces de un cajón túnel', parameters: paramsCajon, responses: { 200: json('Cotización orientativa'), 400: json('Configuración no válida: «detalles» dice por qué') } } },
+      '/api/v1/cajon/dxf': { get: { operationId: 'dxfCajon', summary: 'DXF de la sección del cajón túnel', parameters: paramsCajon, responses: { 200: { description: 'Archivo DXF', content: { 'application/dxf': { schema: { type: 'string', format: 'binary' } } } }, 400: json('Configuración no válida') } } },
+      '/api/v1/fundas': { get: { operationId: 'catalogoFundas', summary: 'Catálogo de fundas de EPS para premarco', responses: { 200: json('Fundas con precios sin IVA y datos técnicos') } } },
+    },
+  };
+}
 
 const textoError = (msg, status, corsHeaders) =>
   new Response(msg, { status, headers: { ...corsHeaders, 'Content-Type': 'text/plain; charset=utf-8' } });

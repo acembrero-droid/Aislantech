@@ -119,3 +119,15 @@ la referencia ÷ divisor; preparación de pedido y portes como el EPS a medida. 
 - **Enlaces antiguos.** Los enlaces de descarga de los emails internos enviados antes de este cambio dejan de funcionar, porque no llevan token. Esos archivos siguen en R2 y se pueden descargar desde el panel de Cloudflare.
 - **Conservación.** Los DXF de pedidos pagados se guardan en `pedidos/`. Según la política de privacidad, se conservan 3 años desde la entrega; después hay que borrarlos.
 - **Condiciones.** Si cambias las condiciones, regenera `condiciones-contratacion.pdf` y sube `CONDICIONES_VERSION` en el presupuestador. Conserva los PDF de versiones anteriores.
+
+## API pública de consulta (`/api/v1`, para integradores y asistentes de IA)
+
+- **Solo lectura** (GET/HEAD; POST → 405), **CORS abierto** (`*`) y `Cache-Control: public, max-age=300`. No hay pedidos ni pagos: eso solo desde la web. Las rutas de la web conservan su CORS restringido.
+- `GET /api/v1`: índice · `GET /api/v1/openapi.json`: OpenAPI 3.1.
+- `GET /api/v1/cajon/opciones`: parámetros admitidos, límites y valores por defecto.
+- `GET /api/v1/cajon/cotizar?ancho=…&P=…&L=…`: precio (unidad, base, IVA, total), plazo y entrega, acústica (Dn,e,A), huella de CO₂ por material, enlace a la web configurada (`#…`) y al DXF. `ancho` es obligatorio; el resto, por defecto como la web. Sin térmica (2D, se calcula en la web).
+- `GET /api/v1/cajon/dxf?…`: DXF de la sección (mismos parámetros).
+- `GET /api/v1/fundas` y `GET /catalogo/fundas` (HTML con schema.org Product): catálogo de fundas con precios sin IVA.
+- Usa el **mismo código** que la web: `cajon-precio.mjs` (geometría, precio, DXF y `src/ficha.js` para acústica y CO₂) con la tarifa del panel. Tras cambiar el cálculo, vuelve a empaquetar (`node worker/cajon/empaquetar.mjs`) y prueba con `node worker/test-api.mjs`.
+- Recomendado: una regla de **limitación de peticiones** en Cloudflare (WAF → Rate limiting rules) para `/api/v1/*`, p. ej. 60 peticiones/minuto por IP.
+- Descripción para asistentes en `https://aislantech.es/llms.txt`.

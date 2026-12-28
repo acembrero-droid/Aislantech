@@ -131,9 +131,9 @@ var UNIDADES = { 1: 25.4, 2: 304.8, 4: 1, 5: 10, 6: 1e3 };
 function puntosArco(p1, p2, b) {
   const th = 4 * Math.atan(b), dx = p2[0] - p1[0], dy = p2[1] - p1[1], c2 = Math.hypot(dx, dy);
   if (c2 < 1e-12 || Math.abs(b) < 1e-9) return [[p2[0], p2[1]]];
-  const r2 = c2 / (2 * Math.sin(th / 2)), d2 = r2 * Math.cos(th / 2);
+  const r3 = c2 / (2 * Math.sin(th / 2)), d2 = r3 * Math.cos(th / 2);
   const cx = (p1[0] + p2[0]) / 2 - dy / c2 * d2, cy = (p1[1] + p2[1]) / 2 + dx / c2 * d2;
-  const a1 = Math.atan2(p1[1] - cy, p1[0] - cx), n2 = Math.max(2, Math.ceil(Math.abs(th) / (Math.PI / 24))), R = Math.abs(r2), out = [];
+  const a1 = Math.atan2(p1[1] - cy, p1[0] - cx), n2 = Math.max(2, Math.ceil(Math.abs(th) / (Math.PI / 24))), R = Math.abs(r3), out = [];
   for (let i2 = 1; i2 <= n2; i2++) {
     const a2 = a1 + th * i2 / n2;
     out.push([cx + R * Math.cos(a2), cy + R * Math.sin(a2)]);
@@ -161,20 +161,20 @@ var e = class {
 function t(e2, t2) {
   return e2 > t2 ? 1 : e2 < t2 ? -1 : 0;
 }
-function n(t2, n2, r2) {
+function n(t2, n2, r3) {
   let i2 = new e(null, null), a2 = i2, o2 = i2;
   for (; ; ) {
-    let e2 = r2(t2, n2.key);
+    let e2 = r3(t2, n2.key);
     if (e2 < 0) {
       if (n2.left === null) break;
-      if (r2(t2, n2.left.key) < 0) {
+      if (r3(t2, n2.left.key) < 0) {
         let e3 = n2.left;
         if (n2.left = e3.right, e3.right = n2, n2 = e3, n2.left === null) break;
       }
       o2.left = n2, o2 = n2, n2 = n2.left;
     } else if (e2 > 0) {
       if (n2.right === null) break;
-      if (r2(t2, n2.right.key) > 0) {
+      if (r3(t2, n2.right.key) > 0) {
         let e3 = n2.right;
         if (n2.right = e3.left, e3.left = n2, n2 = e3, n2.right === null) break;
       }
@@ -183,18 +183,18 @@ function n(t2, n2, r2) {
   }
   return a2.right = n2.left, o2.left = n2.right, n2.left = i2.right, n2.right = i2.left, n2;
 }
-function r(t2, r2, i2, a2) {
-  let o2 = new e(t2, r2);
+function r(t2, r3, i2, a2) {
+  let o2 = new e(t2, r3);
   if (i2 === null) return o2.left = o2.right = null, o2;
   i2 = n(t2, i2, a2);
   let s2 = a2(t2, i2.key);
   return s2 < 0 ? (o2.left = i2.left, o2.right = i2, i2.left = null) : s2 >= 0 && (o2.right = i2.right, o2.left = i2, i2.right = null), o2;
 }
-function i(e2, t2, r2) {
+function i(e2, t2, r3) {
   let i2 = null, a2 = null;
   if (t2) {
-    t2 = n(e2, t2, r2);
-    let o2 = r2(t2.key, e2);
+    t2 = n(e2, t2, r3);
+    let o2 = r3(t2.key, e2);
     o2 === 0 ? (i2 = t2.left, a2 = t2.right) : o2 < 0 ? (a2 = t2.right, t2.right = null, i2 = t2) : (i2 = t2.left, t2.left = null, a2 = t2);
   }
   return {
@@ -202,15 +202,15 @@ function i(e2, t2, r2) {
     right: a2
   };
 }
-function a(e2, t2, r2) {
-  return t2 === null ? e2 : e2 === null ? t2 : (t2 = n(e2.key, t2, r2), t2.left = e2, t2);
+function a(e2, t2, r3) {
+  return t2 === null ? e2 : e2 === null ? t2 : (t2 = n(e2.key, t2, r3), t2.left = e2, t2);
 }
-function o(e2, t2, n2, r2, i2) {
+function o(e2, t2, n2, r3, i2) {
   if (e2) {
-    r2(`${t2}${n2 ? "\u2514\u2500\u2500 " : "\u251C\u2500\u2500 "}${i2(e2)}
+    r3(`${t2}${n2 ? "\u2514\u2500\u2500 " : "\u251C\u2500\u2500 "}${i2(e2)}
 `);
     let a2 = t2 + (n2 ? "    " : "\u2502   ");
-    e2.left && o(e2.left, a2, false, r2, i2), e2.right && o(e2.right, a2, true, r2, i2);
+    e2.left && o(e2.left, a2, false, r3, i2), e2.right && o(e2.right, a2, true, r3, i2);
   }
 }
 var s = class {
@@ -220,8 +220,8 @@ var s = class {
   insert(e2, t2) {
     return this._size++, this._root = r(e2, t2, this._root, this._comparator);
   }
-  add(t2, r2) {
-    let i2 = new e(t2, r2);
+  add(t2, r3) {
+    let i2 = new e(t2, r3);
     this._root === null && (i2.left = i2.right = null, this._size++, this._root = i2);
     let a2 = this._comparator, o2 = n(t2, this._root, a2), s2 = a2(t2, o2.key);
     return s2 === 0 ? this._root = o2 : (s2 < 0 ? (i2.left = o2.left, i2.right = o2, o2.left = null) : s2 > 0 && (i2.right = o2.right, i2.left = o2, o2.right = null), this._size++, this._root = i2), this._root;
@@ -229,9 +229,9 @@ var s = class {
   remove(e2) {
     this._root = this._remove(e2, this._root, this._comparator);
   }
-  _remove(e2, t2, r2) {
+  _remove(e2, t2, r3) {
     let i2;
-    return t2 === null ? null : (t2 = n(e2, t2, r2), r2(e2, t2.key) === 0 ? (t2.left === null ? i2 = t2.right : (i2 = n(e2, t2.left, r2), i2.right = t2.right), this._size--, i2) : t2);
+    return t2 === null ? null : (t2 = n(e2, t2, r3), r3(e2, t2.key) === 0 ? (t2.left === null ? i2 = t2.right : (i2 = n(e2, t2.left, r3), i2.right = t2.right), this._size--, i2) : t2);
   }
   pop() {
     let e2 = this._root;
@@ -247,9 +247,9 @@ var s = class {
   findStatic(e2) {
     let t2 = this._root, n2 = this._comparator;
     for (; t2; ) {
-      let r2 = n2(e2, t2.key);
-      if (r2 === 0) return t2;
-      t2 = r2 < 0 ? t2.left : t2.right;
+      let r3 = n2(e2, t2.key);
+      if (r3 === 0) return t2;
+      t2 = r3 < 0 ? t2.left : t2.right;
     }
     return null;
   }
@@ -259,23 +259,23 @@ var s = class {
   contains(e2) {
     let t2 = this._root, n2 = this._comparator;
     for (; t2; ) {
-      let r2 = n2(e2, t2.key);
-      if (r2 === 0) return true;
-      t2 = r2 < 0 ? t2.left : t2.right;
+      let r3 = n2(e2, t2.key);
+      if (r3 === 0) return true;
+      t2 = r3 < 0 ? t2.left : t2.right;
     }
     return false;
   }
   forEach(e2, t2) {
-    let n2 = this._root, r2 = [], i2 = false;
-    for (; !i2; ) n2 === null ? r2.length === 0 ? i2 = true : (n2 = r2.pop(), e2.call(t2, n2), n2 = n2.right) : (r2.push(n2), n2 = n2.left);
+    let n2 = this._root, r3 = [], i2 = false;
+    for (; !i2; ) n2 === null ? r3.length === 0 ? i2 = true : (n2 = r3.pop(), e2.call(t2, n2), n2 = n2.right) : (r3.push(n2), n2 = n2.left);
     return this;
   }
-  range(e2, t2, n2, r2) {
+  range(e2, t2, n2, r3) {
     let i2 = [], a2 = this._comparator, o2 = this._root, s2;
     for (; i2.length !== 0 || o2; ) if (o2) i2.push(o2), o2 = o2.left;
     else {
       if (o2 = i2.pop(), s2 = a2(o2.key, t2), s2 > 0) break;
-      if (a2(o2.key, e2) >= 0 && n2.call(r2, o2)) return this;
+      if (a2(o2.key, e2) >= 0 && n2.call(r3, o2)) return this;
       o2 = o2.right;
     }
     return this;
@@ -307,11 +307,11 @@ var s = class {
     return e2;
   }
   at(e2) {
-    let t2 = this._root, n2 = false, r2 = 0, i2 = [];
+    let t2 = this._root, n2 = false, r3 = 0, i2 = [];
     for (; !n2; ) if (t2) i2.push(t2), t2 = t2.left;
     else if (i2.length > 0) {
-      if (t2 = i2.pop(), r2 === e2) return t2;
-      r2++, t2 = t2.right;
+      if (t2 = i2.pop(), r3 === e2) return t2;
+      r3++, t2 = t2.right;
     } else n2 = true;
     return null;
   }
@@ -321,9 +321,9 @@ var s = class {
       for (n2 = e2.right; n2.left; ) n2 = n2.left;
       return n2;
     }
-    let r2 = this._comparator;
+    let r3 = this._comparator;
     for (; t2; ) {
-      let i2 = r2(e2.key, t2.key);
+      let i2 = r3(e2.key, t2.key);
       if (i2 === 0) break;
       i2 < 0 ? (n2 = t2, t2 = t2.left) : t2 = t2.right;
     }
@@ -335,9 +335,9 @@ var s = class {
       for (n2 = e2.left; n2.right; ) n2 = n2.right;
       return n2;
     }
-    let r2 = this._comparator;
+    let r3 = this._comparator;
     for (; t2; ) {
-      let i2 = r2(e2.key, t2.key);
+      let i2 = r3(e2.key, t2.key);
       if (i2 === 0) break;
       i2 < 0 ? t2 = t2.left : (n2 = t2, t2 = t2.right);
     }
@@ -350,11 +350,11 @@ var s = class {
     return u(this._root);
   }
   load(e2, t2 = [], n2 = false) {
-    let r2 = e2.length, i2 = this._comparator;
-    if (n2 && p(e2, t2, 0, r2 - 1, i2), this._root === null) this._root = c(e2, t2, 0, r2), this._size = r2;
+    let r3 = e2.length, i2 = this._comparator;
+    if (n2 && p(e2, t2, 0, r3 - 1, i2), this._root === null) this._root = c(e2, t2, 0, r3), this._size = r3;
     else {
       let n3 = f(this.toList(), l(e2, t2), i2);
-      r2 = this._size + r2, this._root = d({ head: n3 }, 0, r2), this._size = r2;
+      r3 = this._size + r3, this._root = d({ head: n3 }, 0, r3), this._size = r3;
     }
     return this;
   }
@@ -385,40 +385,40 @@ var s = class {
     for (; !n2; ) e2 === null ? t2.length === 0 ? n2 = true : (e2 = t2.pop(), yield e2, e2 = e2.right) : (t2.push(e2), e2 = e2.left);
   }
 };
-function c(t2, n2, r2, i2) {
-  let a2 = i2 - r2;
+function c(t2, n2, r3, i2) {
+  let a2 = i2 - r3;
   if (a2 > 0) {
-    let o2 = r2 + Math.floor(a2 / 2), s2 = t2[o2], l2 = n2[o2], u5 = new e(s2, l2);
-    return u5.left = c(t2, n2, r2, o2), u5.right = c(t2, n2, o2 + 1, i2), u5;
+    let o2 = r3 + Math.floor(a2 / 2), s2 = t2[o2], l2 = n2[o2], u5 = new e(s2, l2);
+    return u5.left = c(t2, n2, r3, o2), u5.right = c(t2, n2, o2 + 1, i2), u5;
   }
   return null;
 }
 function l(t2, n2) {
-  let r2 = new e(null, null), i2 = r2;
-  for (let r3 = 0; r3 < t2.length; r3++) i2 = i2.next = new e(t2[r3], n2[r3]);
-  return i2.next = null, r2.next;
+  let r3 = new e(null, null), i2 = r3;
+  for (let r5 = 0; r5 < t2.length; r5++) i2 = i2.next = new e(t2[r5], n2[r5]);
+  return i2.next = null, r3.next;
 }
 function u(t2) {
-  let n2 = t2, r2 = [], i2 = false, a2 = new e(null, null), o2 = a2;
-  for (; !i2; ) n2 ? (r2.push(n2), n2 = n2.left) : r2.length > 0 ? (n2 = o2 = o2.next = r2.pop(), n2 = n2.right) : i2 = true;
+  let n2 = t2, r3 = [], i2 = false, a2 = new e(null, null), o2 = a2;
+  for (; !i2; ) n2 ? (r3.push(n2), n2 = n2.left) : r3.length > 0 ? (n2 = o2 = o2.next = r3.pop(), n2 = n2.right) : i2 = true;
   return o2.next = null, a2.next;
 }
 function d(e2, t2, n2) {
-  let r2 = n2 - t2;
-  if (r2 > 0) {
-    let i2 = t2 + Math.floor(r2 / 2), a2 = d(e2, t2, i2), o2 = e2.head;
+  let r3 = n2 - t2;
+  if (r3 > 0) {
+    let i2 = t2 + Math.floor(r3 / 2), a2 = d(e2, t2, i2), o2 = e2.head;
     return o2.left = a2, e2.head = e2.head.next, o2.right = d(e2, i2 + 1, n2), o2;
   }
   return null;
 }
-function f(t2, n2, r2) {
+function f(t2, n2, r3) {
   let i2 = new e(null, null), a2 = i2, o2 = t2, s2 = n2;
-  for (; o2 !== null && s2 !== null; ) r2(o2.key, s2.key) < 0 ? (a2.next = o2, o2 = o2.next) : (a2.next = s2, s2 = s2.next), a2 = a2.next;
+  for (; o2 !== null && s2 !== null; ) r3(o2.key, s2.key) < 0 ? (a2.next = o2, o2 = o2.next) : (a2.next = s2, s2 = s2.next), a2 = a2.next;
   return o2 === null ? s2 !== null && (a2.next = s2) : a2.next = o2, i2.next;
 }
-function p(e2, t2, n2, r2, i2) {
-  if (n2 >= r2) return;
-  let a2 = e2[n2 + r2 >> 1], o2 = n2 - 1, s2 = r2 + 1;
+function p(e2, t2, n2, r3, i2) {
+  if (n2 >= r3) return;
+  let a2 = e2[n2 + r3 >> 1], o2 = n2 - 1, s2 = r3 + 1;
   for (; ; ) {
     do
       o2++;
@@ -430,7 +430,7 @@ function p(e2, t2, n2, r2, i2) {
     let n3 = e2[o2];
     e2[o2] = e2[s2], e2[s2] = n3, n3 = t2[o2], t2[o2] = t2[s2], t2[s2] = n3;
   }
-  p(e2, t2, n2, s2, i2), p(e2, t2, s2 + 1, r2, i2);
+  p(e2, t2, n2, s2, i2), p(e2, t2, s2 + 1, r3, i2);
 }
 
 // presupuestador-premarco/fuente/node_modules/robust-predicates/esm/util.js
@@ -1927,26 +1927,26 @@ var operation = new Operation();
 
 // presupuestador-premarco/fuente/src/geometria.js
 var NORMAL = { L: [-1, 0], R: [1, 0], T: [0, 1], B: [0, -1] };
-var areaFirmada = (r2) => {
+var areaFirmada = (r3) => {
   let s2 = 0;
-  for (let i2 = 0; i2 < r2.length; i2++) {
-    const a2 = r2[i2], b = r2[(i2 + 1) % r2.length];
+  for (let i2 = 0; i2 < r3.length; i2++) {
+    const a2 = r3[i2], b = r3[(i2 + 1) % r3.length];
     s2 += a2[0] * b[1] - b[0] * a2[1];
   }
   return s2 / 2;
 };
-var area = (r2) => Math.abs(areaFirmada(r2));
-function dentro(p2, r2) {
+var area = (r3) => Math.abs(areaFirmada(r3));
+function dentro(p2, r3) {
   let c2 = false;
-  for (let i2 = 0, j = r2.length - 1; i2 < r2.length; j = i2++) {
-    const a2 = r2[i2], b = r2[j];
+  for (let i2 = 0, j = r3.length - 1; i2 < r3.length; j = i2++) {
+    const a2 = r3[i2], b = r3[j];
     if (a2[1] > p2[1] !== b[1] > p2[1] && p2[0] < (b[0] - a2[0]) * (p2[1] - a2[1]) / (b[1] - a2[1]) + a2[0]) c2 = !c2;
   }
   return c2;
 }
 function caja(rings) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const r2 of rings) for (const p2 of r2) {
+  for (const r3 of rings) for (const p2 of r3) {
     x0 = Math.min(x0, p2[0]);
     y0 = Math.min(y0, p2[1]);
     x1 = Math.max(x1, p2[0]);
@@ -1962,10 +1962,10 @@ function perfilOrientado(perfil, { ladoInt = "L", ladoCarp = "B", unidades = "au
   const avisos = [];
   const esc = unidades === "auto" ? UNIDADES[perfil.insunits] || 1 : Number(unidades) || 1;
   if (unidades === "auto" && perfil.origen === "dxf" && !UNIDADES[perfil.insunits]) avisos.push("El DXF no declara unidades: se toma mil\xEDmetros.");
-  const rings = perfil.loops.map((l2) => anillo(l2).map((p2) => [p2[0] * esc, p2[1] * esc])).filter((r2) => r2.length > 2 && area(r2) > 1e-6).sort((a2, b2) => area(b2) - area(a2));
+  const rings = perfil.loops.map((l2) => anillo(l2).map((p2) => [p2[0] * esc, p2[1] * esc])).filter((r3) => r3.length > 2 && area(r3) > 1e-6).sort((a2, b2) => area(b2) - area(a2));
   if (!rings.length) throw new Error("el perfil no tiene contornos cerrados con \xE1rea");
   const ext0 = rings[0];
-  const huecos0 = rings.slice(1).filter((r2) => dentro(centro(r2), ext0) && dentro(r2[0], ext0));
+  const huecos0 = rings.slice(1).filter((r3) => dentro(centro(r3), ext0) && dentro(r3[0], ext0));
   const fuera = rings.length - 1 - huecos0.length;
   if (fuera > 0) avisos.push(`Se ignoran ${fuera} contorno(s) fuera del perfil principal (cotas, textos o piezas sueltas).`);
   let ni = NORMAL[ladoInt] || NORMAL.L, nc = NORMAL[ladoCarp] || NORMAL.B;
@@ -1974,9 +1974,9 @@ function perfilOrientado(perfil, { ladoInt = "L", ladoCarp = "B", unidades = "au
     nc = ni[0] !== 0 ? NORMAL.B : NORMAL.L;
   }
   const ud = [-ni[0], -ni[1]], vd = [-nc[0], -nc[1]];
-  const tr = (r2) => r2.map((p2) => [p2[0] * ud[0] + p2[1] * ud[1], p2[0] * vd[0] + p2[1] * vd[1]]);
+  const tr = (r3) => r3.map((p2) => [p2[0] * ud[0] + p2[1] * ud[1], p2[0] * vd[0] + p2[1] * vd[1]]);
   let ext = tr(ext0), huecos = huecos0.map(tr);
-  const b = caja([ext]), mv = (r2) => r2.map((p2) => [r4(p2[0] - b.x0), r4(p2[1] - b.y0)]);
+  const b = caja([ext]), mv = (r3) => r3.map((p2) => [r4(p2[0] - b.x0), r4(p2[1] - b.y0)]);
   ext = mv(ext);
   huecos = huecos.map(mv);
   if (areaFirmada(ext) < 0) ext.reverse();
@@ -1991,13 +1991,13 @@ function perfilOrientado(perfil, { ladoInt = "L", ladoCarp = "B", unidades = "au
   while (cacheOrientado.size > 20) cacheOrientado.delete(cacheOrientado.keys().next().value);
   return res;
 }
-function centro(r2) {
+function centro(r3) {
   let x = 0, y = 0;
-  for (const p2 of r2) {
+  for (const p2 of r3) {
     x += p2[0];
     y += p2[1];
   }
-  return [x / r2.length, y / r2.length];
+  return [x / r3.length, y / r3.length];
 }
 
 // presupuestador-cajon/fuente/src/geometria.js
@@ -2056,12 +2056,12 @@ var Trazo = class {
     return this;
   }
   // Arco desde el punto actual (que debe estar sobre la circunferencia) hasta el ángulo a1.
-  A(cx, cy, r2, a1, ccw) {
+  A(cx, cy, r3, a1, ccw) {
     const a0 = Math.atan2(this.y - cy, this.x - cx);
-    if (Math.abs(Math.hypot(this.x - cx, this.y - cy) - r2) > 1e-6) throw new Error("Arco: el punto inicial no est\xE1 sobre la circunferencia");
-    this.segs.push({ t: "A", cx, cy, r: r2, a0, a1, ccw });
-    this.x = cx + r2 * Math.cos(a1);
-    this.y = cy + r2 * Math.sin(a1);
+    if (Math.abs(Math.hypot(this.x - cx, this.y - cy) - r3) > 1e-6) throw new Error("Arco: el punto inicial no est\xE1 sobre la circunferencia");
+    this.segs.push({ t: "A", cx, cy, r: r3, a0, a1, ccw });
+    this.x = cx + r3 * Math.cos(a1);
+    this.y = cy + r3 * Math.sin(a1);
     return this;
   }
   S(segs) {
@@ -2125,14 +2125,14 @@ function validarGeometria({ P, L, H = H0, lamina = 0, grande = false }) {
   for (const [k, v2, n2] of [["P", P, "Profundidad"], ["L", L, "Pared interior"], ["H", H, "Altura"]])
     if (!Number.isFinite(v2) || v2 < LIM[k][0] || v2 > LIM[k][1]) e2.push(`${n2}: entre ${LIM[k][0]} y ${LIM[k][1]} mm`);
   if (e2.length) return e2;
-  const r2 = (P - L - F.ext) / 2, a2 = L + 9, cx = L + r2, cy = H - F.sup - r2;
-  if (r2 < 50) e2.push(`C\xE1mara del rollo demasiado peque\xF1a: \xD8 ${2 * r2} mm (m\xEDnimo 100 mm). Aumenta la profundidad o reduce la pared interior.`);
+  const r3 = (P - L - F.ext) / 2, a2 = L + 9, cx = L + r3, cy = H - F.sup - r3;
+  if (r3 < 50) e2.push(`C\xE1mara del rollo demasiado peque\xF1a: \xD8 ${2 * r3} mm (m\xEDnimo 100 mm). Aumenta la profundidad o reduce la pared interior.`);
   else {
     const d2 = Math.hypot(a2 - cx, 20 - cy);
-    if (d2 <= r2 + 1) e2.push("La c\xE1mara del rollo invade el arranque de las paredes: aumenta la altura o reduce el \xD8 de la c\xE1mara.");
+    if (d2 <= r3 + 1) e2.push("La c\xE1mara del rollo invade el arranque de las paredes: aumenta la altura o reduce el \xD8 de la c\xE1mara.");
     else {
-      const th = Math.atan2(20 - cy, a2 - cx) - Math.acos(r2 / d2);
-      if (cy + r2 * Math.sin(th) <= 21) e2.push("Geometr\xEDa no v\xE1lida: la cara de la pared no sube hacia la c\xE1mara. Aumenta la altura.");
+      const th = Math.atan2(20 - cy, a2 - cx) - Math.acos(r3 / d2);
+      if (cy + r3 * Math.sin(th) <= 21) e2.push("Geometr\xEDa no v\xE1lida: la cara de la pared no sube hacia la c\xE1mara. Aumenta la altura.");
     }
   }
   const eL = Number(lamina) || 0;
@@ -2151,16 +2151,16 @@ function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, 
   const e2 = LAMINA_ESPESORES.includes(Number(espLamina)) ? Number(espLamina) : 0;
   if (err.length) throw new Error(err.join(" \xB7 "));
   const a2 = L + 9, b = P - F.ext - 9;
-  const r2 = (P - L - F.ext) / 2, cx = L + r2, cy = H - F.sup - r2;
+  const r3 = (P - L - F.ext) / 2, cx = L + r3, cy = H - F.sup - r3;
   const Hg = H - F.tapa / 2;
   const yTapa = H - F.tapa;
   const pm = premarco ? premarcoDe(premarco) : null, xP = pm ? pm.xP : 0, yP = pm ? pm.yP : 0;
   const qx = a2, qy = 20, dx = qx - cx, dy = qy - cy, d2 = Math.hypot(dx, dy);
-  const thT = Math.atan2(dy, dx) - Math.acos(r2 / d2);
-  const thS = Math.acos((a2 - cx) / r2);
+  const thT = Math.atan2(dy, dx) - Math.acos(r3 / d2);
+  const thS = Math.acos((a2 - cx) / r3);
   const cara = new Trazo(a2, 20);
-  cara.L(cx + r2 * Math.cos(thT), cy + r2 * Math.sin(thT));
-  cara.A(cx, cy, r2, thS, false);
+  cara.L(cx + r3 * Math.cos(thT), cy + r3 * Math.sin(thT));
+  cara.A(cx, cy, r3, thS, false);
   cara.L(a2, Hg - RAN.y1);
   const nRanura = cara.segs.length;
   cara.A(a2 - RAN.rLabio, Hg - RAN.y1, RAN.rLabio, 120 * D2R, true);
@@ -2193,14 +2193,14 @@ function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, 
   const yLam = yTapa + LAMINA_SOLAPE;
   if (e2 > 0) {
     const ux = Math.cos(thT - Math.PI / 2), uy = Math.sin(thT - Math.PI / 2);
-    const Tq = [cx + (r2 + e2) * Math.cos(thT), cy + (r2 + e2) * Math.sin(thT)];
+    const Tq = [cx + (r3 + e2) * Math.cos(thT), cy + (r3 + e2) * Math.sin(thT)];
     const k = (a2 - e2 - Tq[0]) / ux, Qe = [a2 - e2, Tq[1] + k * uy];
-    const thSe = Math.acos((a2 - e2 - cx) / (r2 + e2));
-    const ySe = cy + (r2 + e2) * Math.sin(thSe), yS = cy + r2 * Math.sin(thS);
+    const thSe = Math.acos((a2 - e2 - cx) / (r3 + e2));
+    const ySe = cy + (r3 + e2) * Math.sin(thSe), yS = cy + r3 * Math.sin(thS);
     if (!(Qe[1] > 0 && Qe[1] < Tq[1] && ySe < yTapa && yS < yTapa && yLam < Hg - RAN.y1 - 1)) throw new Error("L\xE1mina ac\xFAstica: geometr\xEDa no v\xE1lida para esta secci\xF3n");
-    lamina = new Trazo(a2 - e2, 0).L(a2, 0).L(a2, 20).L(cx + r2 * Math.cos(thT), cy + r2 * Math.sin(thT)).A(cx, cy, r2, thS, false).L(a2, yLam).L(a2 - e2, yLam).L(a2 - e2, ySe).A(cx, cy, r2 + e2, thT, true).L(...Qe).cerrar();
-    desarrollo = 20 + Math.hypot(cx + r2 * Math.cos(thT) - a2, cy + r2 * Math.sin(thT) - 20) + r2 * Math.abs(barrido({ t: "A", a0: thT, a1: thS, ccw: false })) + (yLam - yS);
-    caraEPS = new Trazo(a2 - e2, 0).L(...Qe).L(...Tq).A(cx, cy, r2 + e2, thSe, false).L(a2 - e2, yLam).L(a2, yLam).L(a2, Hg - RAN.y1).segs;
+    lamina = new Trazo(a2 - e2, 0).L(a2, 0).L(a2, 20).L(cx + r3 * Math.cos(thT), cy + r3 * Math.sin(thT)).A(cx, cy, r3, thS, false).L(a2, yLam).L(a2 - e2, yLam).L(a2 - e2, ySe).A(cx, cy, r3 + e2, thT, true).L(...Qe).cerrar();
+    desarrollo = 20 + Math.hypot(cx + r3 * Math.cos(thT) - a2, cy + r3 * Math.sin(thT) - 20) + r3 * Math.abs(barrido({ t: "A", a0: thT, a1: thS, ccw: false })) + (yLam - yS);
+    caraEPS = new Trazo(a2 - e2, 0).L(...Qe).L(...Tq).A(cx, cy, r3 + e2, thSe, false).L(a2 - e2, yLam).L(a2, yLam).L(a2, Hg - RAN.y1).segs;
   }
   const pi = new Trazo(0, H - 40.5);
   if (pm) pi.L(0, yP).L(xP, yP).L(xP, 0);
@@ -2219,9 +2219,9 @@ function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, 
   else pe.L(b, 1);
   ranuraClip((x) => P - x).reverse().forEach((p2) => pe.L(...p2));
   const paredExt = pe.cerrar();
-  const ex = Math.sqrt(r2 * r2 - (yTapa - cy) ** 2);
+  const ex = Math.sqrt(r3 * r3 - (yTapa - cy) ** 2);
   const tp = new Trazo(a2 + h, yTapa).L(cx - ex, yTapa);
-  tp.A(cx, cy, r2, Math.atan2(yTapa - cy, ex), false);
+  tp.A(cx, cy, r3, Math.atan2(yTapa - cy, ex), false);
   tp.L(b - h, yTapa).L(b - h, Hg - RAN.y1).S(espejo(lengIzq, cx, true)).L(b - h, H - 1).L(b - 6, H - 1).L(b - 6, H).L(a2 + h, H).L(a2 + h, Hg + RAN.y1).S(lengIzq);
   const tapa = tp.cerrar();
   const { lado: la, e: ea2, pliegue: pl } = ANG;
@@ -2239,9 +2239,9 @@ function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, 
     ...lamina ? [{ id: "laminaAcustica", nombre: `L\xE1mina ac\xFAstica de alta densidad ${e2} mm`, material: "ACUSTICA", capa: "LAMINA_ACUSTICA", contorno: lamina, espesor: e2 }] : [],
     { id: "angulo", nombre: `\xC1ngulo de refuerzo ${ANG.lado} \xD7 ${ANG.lado} acero galvanizado ${ANG.e} mm`, material: "ACERO", capa: "ACERO_ANGULO", contorno: angulo }
   ];
-  const anilloTrazo = (r3) => {
-    const t2 = new Trazo(...r3[0]);
-    r3.slice(1).forEach((q) => t2.L(...q));
+  const anilloTrazo = (r5) => {
+    const t2 = new Trazo(...r5[0]);
+    r5.slice(1).forEach((q) => t2.L(...q));
     return t2.cerrar();
   };
   if (pm) piezas.push({
@@ -2256,7 +2256,7 @@ function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, 
     islas: pm.po.huecos.map(anilloTrazo)
   });
   const thSup = Math.atan2(yTapa - cy, ex);
-  const cam = new Trazo(a2, 0).L(b, 0).L(b, 20).L(2 * cx - (cx + r2 * Math.cos(thT)), cy + r2 * Math.sin(thT)).A(cx, cy, r2, Math.PI - thS, true).L(b, yTapa).L(cx + ex, yTapa).A(cx, cy, r2, Math.PI - thSup, true).L(a2, yTapa).L(a2, cy + r2 * Math.sin(thS)).A(cx, cy, r2, thT, true).L(a2, 20);
+  const cam = new Trazo(a2, 0).L(b, 0).L(b, 20).L(2 * cx - (cx + r3 * Math.cos(thT)), cy + r3 * Math.sin(thT)).A(cx, cy, r3, Math.PI - thS, true).L(b, yTapa).L(cx + ex, yTapa).A(cx, cy, r3, Math.PI - thSup, true).L(a2, yTapa).L(a2, cy + r3 * Math.sin(thS)).A(cx, cy, r3, thT, true).L(a2, 20);
   const camara = cam.cerrar();
   const gapLeng = (top) => new Trazo(a2, yTapa).L(a2, Hg - RAN.y1).S(ranura).L(a2, top).L(a2 + h, top).L(a2 + h, Hg + RAN.y1).S(lengIzq).L(a2 + h, yTapa).cerrar();
   const holguras = [
@@ -2332,7 +2332,7 @@ function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, 
     H,
     a: a2,
     b,
-    rollo: { cx, cy, r: r2, D: 2 * r2 },
+    rollo: { cx, cy, r: r3, D: 2 * r3 },
     piezas,
     testero,
     abertura: { x0: a2, x1: b },
@@ -2426,7 +2426,7 @@ function presupuesto(sec, cfg, tar) {
     add(`${la.nombre || "L\xE1mina ac\xFAstica de alta densidad"} ${e2} mm`, m.m2Lamina, "m\xB2", (la.precio_m2 || {})[e2] ?? 0);
   }
   if (m.volRecrecido > 0) {
-    const mr = materialRecrecido(tar), r2 = sec.rec, partes = [r2.sup && `sup. ${r2.sup}`, r2.int && `int. ${r2.int}`, r2.ext && `ext. ${r2.ext}`].filter(Boolean).join(" \xB7 ");
+    const mr = materialRecrecido(tar), r3 = sec.rec, partes = [r3.sup && `sup. ${r3.sup}`, r3.int && `int. ${r3.int}`, r3.ext && `ext. ${r3.ext}`].filter(Boolean).join(" \xB7 ");
     add(`Recrecidos ${mr.nombre} (${partes} mm)`, m.volRecrecido, "m\xB3", mr.precio_m3 ?? tar.eps_m3);
     add("Corte y pegado de recrecidos", m.mlRecrecido, "m", tar.recrecido_ml ?? 0);
   }
@@ -2547,8 +2547,8 @@ var CAPAS = [
   ["TEXTO", 7, "CONTINUOUS"]
 ];
 var f2 = (v2) => (Math.abs(v2) < 1e-9 ? 0 : v2).toFixed(4);
-var deg = (r2) => {
-  let d2 = r2 * 180 / Math.PI % 360;
+var deg = (r3) => {
+  let d2 = r3 * 180 / Math.PI % 360;
   if (d2 < 0) d2 += 360;
   return d2;
 };
@@ -2570,17 +2570,17 @@ var Escritor = class {
     this.ext(x1, y1);
     this.e.push("0", "LINE", "8", capa, "10", f2(x0), "20", f2(y0), "30", "0.0", "11", f2(x1), "21", f2(y1), "31", "0.0");
   }
-  arco(capa, cx, cy, r2, a0, a1) {
+  arco(capa, cx, cy, r3, a0, a1) {
     cx += this.ox;
-    this.ext(cx - r2, cy - r2);
-    this.ext(cx + r2, cy + r2);
-    this.e.push("0", "ARC", "8", capa, "10", f2(cx), "20", f2(cy), "30", "0.0", "40", f2(r2), "50", deg(a0).toFixed(6), "51", deg(a1).toFixed(6));
+    this.ext(cx - r3, cy - r3);
+    this.ext(cx + r3, cy + r3);
+    this.e.push("0", "ARC", "8", capa, "10", f2(cx), "20", f2(cy), "30", "0.0", "40", f2(r3), "50", deg(a0).toFixed(6), "51", deg(a1).toFixed(6));
   }
-  circulo(capa, cx, cy, r2) {
+  circulo(capa, cx, cy, r3) {
     cx += this.ox;
-    this.ext(cx - r2, cy - r2);
-    this.ext(cx + r2, cy + r2);
-    this.e.push("0", "CIRCLE", "8", capa, "10", f2(cx), "20", f2(cy), "30", "0.0", "40", f2(r2));
+    this.ext(cx - r3, cy - r3);
+    this.ext(cx + r3, cy + r3);
+    this.e.push("0", "CIRCLE", "8", capa, "10", f2(cx), "20", f2(cy), "30", "0.0", "40", f2(r3));
   }
   texto(capa, x, y, alto, txt, centrado = false, rot = 0) {
     x += this.ox;
@@ -2803,11 +2803,11 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = "" } = {}) {
     }
     w.texto("TEXTO", E.x0 - pl.espesorTotal / 2, Ht / 2, 3, `PYL ${pl.texto} (obra, solo c\xE1lculo)`, true, 90);
   }
-  const { cx, cy, r: r2 } = sec.rollo;
-  w.circulo("EJE_ROLLO", cx, cy, r2);
+  const { cx, cy, r: r3 } = sec.rollo;
+  w.circulo("EJE_ROLLO", cx, cy, r3);
   w.linea("EJE_ROLLO", cx - 6, cy, cx + 6, cy);
   w.linea("EJE_ROLLO", cx, cy - 6, cx, cy + 6);
-  w.texto("TEXTO", cx, cy - 14, 4, `\xD8 c\xE1mara rollo ${fmt2(2 * r2)}`, true);
+  w.texto("TEXTO", cx, cy - 14, 4, `\xD8 c\xE1mara rollo ${fmt2(2 * r3)}`, true);
   if (cotas) {
     const { P, H, L } = sec;
     w.cota([0, 0], [P, 0], -22, `${fmt2(P)}`, "h");
@@ -2827,7 +2827,7 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = "" } = {}) {
   const lt = cfg.ancho + cfg.apoyoIzq + cfg.apoyoDer;
   const lineas = [
     `AISLANTECH - Caj\xF3n t\xFAnel a medida - SECCI\xD3N TRANSVERSAL${titulo ? " - " + titulo : ""}`,
-    `Profundidad ${sec.P} mm \xB7 Pared interior ${sec.L} mm \xB7 Altura ${sec.H} mm \xB7 \xD8 c\xE1mara ${fmt2(2 * r2)} mm`,
+    `Profundidad ${sec.P} mm \xB7 Pared interior ${sec.L} mm \xB7 Altura ${sec.H} mm \xB7 \xD8 c\xE1mara ${fmt2(2 * r3)} mm`,
     `Longitud ${lt} mm (hueco ${cfg.ancho} + apoyos ${cfg.apoyoIzq} / ${cfg.apoyoDer}) \xB7 Testeros OSB ${cfg.testero} mm`,
     `${cfg.referencia ? "Ref.: " + cfg.referencia + " \xB7 " : ""}Unidades: mm \xB7 Escala 1:1 \xB7 ${cfg.fecha || ""}`
   ];
@@ -2840,6 +2840,105 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = "" } = {}) {
 }
 function fmt2(v2) {
   return Number.isInteger(v2) ? String(v2) : v2.toFixed(1).replace(".", ",");
+}
+
+// presupuestador-cajon/fuente/src/acustica.js
+var ACUSTICA_POR_DEFECTO = { densidadEPS: 20, densidadOSB: 600, pyl_kg_m2: 8.6, densidadLamina: 1600, A0: 10, masaMinimaFiable: 5 };
+var raLeyMasa = (m) => Math.max(0, m <= 150 ? 16.6 * Math.log10(m) + 5 : 36.5 * Math.log10(m) - 38.5);
+function atenuacion(sec, cfg, opciones = {}) {
+  const o2 = { ...ACUSTICA_POR_DEFECTO, ...opciones };
+  const H = sec.H, yT = sec.yTapa ?? H - 40, pared = sec.piezas.find((p2) => p2.id === "paredInt");
+  const tEPS = areaPieza(pared) / H;
+  const rInt = sec.rec && sec.rec.int || 0, mRec = (o2.densidadRecrecido ?? o2.densidadEPS) * rInt / 1e3;
+  const mEPS = o2.densidadEPS * tEPS / 1e3 + mRec, mPyl = cfg.pyl ? o2.masaPlaca ?? o2.pyl_kg_m2 : 0;
+  const e2 = sec.lamina && sec.lamina.espesor || 0, mLam = o2.densidadLamina * e2 / 1e3;
+  const mInf = mEPS + mLam + mPyl, mSup = mEPS + o2.densidadOSB * 9 / 1e3 + mPyl;
+  const fInf = (e2 && sec.lamina.yMax ? sec.lamina.yMax : yT) / H, rInf = raLeyMasa(mInf), rSup = raLeyMasa(mSup);
+  const RA = -10 * Math.log10(fInf * 10 ** (-rInf / 10) + (1 - fInf) * 10 ** (-rSup / 10));
+  const S = H * (cfg.ancho + cfg.apoyoIzq + cfg.apoyoDer) / 1e6;
+  return { RA, rInf, rSup, mInf, mSup, S, Dne: RA + 10 * Math.log10(o2.A0 / S), fiable: mInf >= o2.masaMinimaFiable, lamina: e2, pyl: !!cfg.pyl, mPyl, mRec };
+}
+var AVISO_ACUSTICA = "Valor orientativo, calculado por inferencia: ley de masa emp\xEDrica del DB-HR (RA = 16,6\xB7log m + 5) sobre la pared interior del caj\xF3n y normalizaci\xF3n a 10 m\xB2 para elementos peque\xF1os. No es un ensayo: no sustituye al Dn,e,w (C; Ctr) medido seg\xFAn UNE-EN ISO 10140-2 y UNE-EN ISO 717-1, ni sirve para justificar el DB-HR, que pide el Dn,e,Atr de ensayo. No tiene en cuenta rendijas, juntas, testeros, transmisiones por la obra ni la rigidez del EPS. En la pr\xE1ctica, la estanqueidad de las juntas suele decidir el aislamiento real.";
+
+// presupuestador-cajon/fuente/src/co2.js
+var DENSIDAD_ACERO = 7850;
+var MATERIAL_CO2 = {
+  epsGrafitado: "eps_grafitado",
+  epsBlanco: "eps_blanco",
+  osb: "osb_panel",
+  acero: "acero_galvanizado_chapa",
+  lamina: "lamina_acustica_alta_densidad"
+};
+var idEPS = (mat) => /grafit/i.test(mat.nombre || "") || mat.id === "eps_g" ? MATERIAL_CO2.epsGrafitado : MATERIAL_CO2.epsBlanco;
+var ALOJAMIENTO_T_MM = 1;
+function areaChapaT(p2) {
+  if (!p2) return 0;
+  const aloj = Math.abs(area2(teselar(p2.contorno, 0.2))) - (p2.islas || []).reduce((s2, i2) => s2 + Math.abs(area2(teselar(i2, 0.2))), 0);
+  return aloj * ANG.e / ALOJAMIENTO_T_MM;
+}
+function masasCajon(sec, cfg, tar) {
+  const m = medir(sec, cfg), A = m.areaSeccion;
+  const lt = m.longitud / 1e3, lInt = (m.longitud - 2 * cfg.testero) / 1e3, H = sec.H / 1e3;
+  const ac2 = tar.acustica || {};
+  const dEPS = (mat2) => mat2 && mat2.densidad > 0 ? mat2.densidad : ac2.densidadEPS || 20;
+  const dOSB = ac2.densidadOSB || 600, dLam = (tar.laminaAcustica || {}).densidad || 1600;
+  const mat = material(tar, cfg.material), rec = materialRecrecido(tar), pieza = (id) => sec.piezas.find((p2) => p2.id === id);
+  const filas = [];
+  const add = (materialId, nombre, kgM, kgFijo, densidad) => {
+    if (kgM > 0 || kgFijo > 0) filas.push({ materialId, nombre, kgM, kgFijo, kg: kgM * lt + kgFijo, densidad });
+  };
+  add(idEPS(mat), `${mat.nombre} (paredes y tapa)`, m.volEPS * dEPS(mat) / lt, 0, dEPS(mat));
+  add(idEPS(rec), `${rec.nombre} (recrecidos)`, m.volRecrecido * dEPS(rec) / lt, 0, dEPS(rec));
+  add(MATERIAL_CO2.osb, "OSB (inserto y testeros)", (A.inserto || 0) / 1e6 * dOSB, m.m2Testeros * cfg.testero / 1e3 * dOSB, dOSB);
+  add(
+    MATERIAL_CO2.acero,
+    "Acero galvanizado (perfiles T y \xE1ngulo)",
+    (areaChapaT(pieza("perfilTInt")) * lInt + areaChapaT(pieza("perfilTExt")) * lt + (A.angulo || 0) * lt) / 1e6 * DENSIDAD_ACERO / lt,
+    (A.angulo || 0) * 2 * H / 1e6 * DENSIDAD_ACERO,
+    DENSIDAD_ACERO
+  );
+  add(MATERIAL_CO2.lamina, `L\xE1mina ac\xFAstica ${cfg.lamina || 0} mm`, m.m2Lamina * (cfg.lamina || 0) / 1e3 * dLam / lt, 0, dLam);
+  return { longitud: m.longitud, filas, total: filas.reduce((s2, f3) => s2 + f3.kg, 0) };
+}
+var FACTORES_CO2 = {
+  eps_grafitado: 3.5,
+  eps_blanco: 3.5,
+  osb_panel: 0.418,
+  acero_galvanizado_chapa: 2.7,
+  lamina_acustica_alta_densidad: 1.51
+};
+function huellaCajon(sec, cfg, tar) {
+  const ms = masasCajon(sec, cfg, tar);
+  const filas = ms.filas.map((f3) => ({ ...f3, co2: f3.kg * (FACTORES_CO2[f3.materialId] ?? NaN) }));
+  return { kg: ms.total, co2: filas.reduce((s2, f3) => s2 + f3.co2, 0), filas };
+}
+
+// presupuestador-cajon/fuente/src/ficha.js
+function opcionesAcustica(c2, tar) {
+  const d2 = material(tar, c2.material).densidad, pl = placaDe(c2, tar.placasYeso || {}), lam = tar.laminaAcustica || {}, rec = materialRecrecido(tar);
+  return {
+    ...tar.acustica || {},
+    ...lam.densidad ? { densidadLamina: lam.densidad } : {},
+    ...d2 > 0 ? { densidadEPS: d2 } : {},
+    ...pl ? { masaPlaca: pl.masa } : {},
+    ...rec.densidad > 0 ? { densidadRecrecido: rec.densidad } : {}
+  };
+}
+function fichaCajon(sec, c2, tar) {
+  let acustica = null, co2 = null;
+  try {
+    const a2 = atenuacion(sec, c2, opcionesAcustica(c2, tar));
+    acustica = { Dne: a2.Dne, RA: a2.RA, fiable: a2.fiable, mInf: a2.mInf, lamina: a2.lamina, pyl: a2.pyl };
+  } catch {
+    acustica = null;
+  }
+  try {
+    const h = huellaCajon(sec, c2, tar);
+    co2 = Number.isFinite(h.co2) ? h : null;
+  } catch {
+    co2 = null;
+  }
+  return { acustica, co2 };
 }
 
 // worker/cajon/entrada.mjs
@@ -2862,35 +2961,216 @@ function limpiarCfg(c2) {
 }
 var esCatalogo2 = (id) => CATALOGO.some((p2) => p2.id === id);
 function lineaCajon(cfgCliente, tar, premarcos = {}) {
+  const r3 = calcular(cfgCliente, tar, premarcos, { dxf: true });
+  if (r3.error) return { error: r3.error };
+  const { cfg, sec, pre, dxf, mat } = r3;
+  return { cfg, sec: { P: sec.P, L: sec.L, H: sec.H, grande: sec.grande }, unidad: pre.unidad, base: pre.base, cantidad: pre.cantidad, longitud: pre.medidas.longitud, material: mat.nombre, dxf };
+}
+function calcular(cfgCliente, tar, premarcos = {}, { dxf: conDxf = false } = {}) {
   const cfg = limpiarCfg(cfgCliente || {});
-  if (!Number.isInteger(cfg.cantidad)) return { error: "cantidad no v\xE1lida" };
-  if (cfg.premarco && !esCatalogo2(cfg.premarco) && !(premarcos && premarcos[cfg.premarco])) return { error: "falta el perfil del premarco" };
+  if (!Number.isInteger(cfg.cantidad)) return { error: "cantidad no v\xE1lida", errores: ["Cantidad: n\xFAmero entero"] };
+  if (cfg.premarco && !esCatalogo2(cfg.premarco) && !(premarcos && premarcos[cfg.premarco])) return { error: "falta el perfil del premarco", errores: [`Premarco \xAB${cfg.premarco}\xBB: no est\xE1 en el cat\xE1logo (${CATALOGO.map((p2) => p2.id).join(", ")})`] };
   registrarPremarcos((id) => premarcos && Object.prototype.hasOwnProperty.call(premarcos, id) ? premarcos[id] : null);
   try {
     const err = validar(cfg, tar.limites);
-    if (err.length) return { error: err.join(" \xB7 ") };
+    if (err.length) return { error: err.join(" \xB7 "), errores: err };
     const sec = seccion(cfg);
     const pre = presupuesto(sec, cfg, tar);
-    if (!(pre.base > 0)) return { error: "importe no v\xE1lido" };
+    if (!(pre.base > 0)) return { error: "importe no v\xE1lido", errores: ["importe no v\xE1lido"] };
     let dxf = null;
-    try {
-      dxf = aBytes(dxfSeccion(sec, { ...cfg, catalogoPlacas: tar.placasYeso || {}, fecha: (/* @__PURE__ */ new Date()).toLocaleDateString("es-ES") }));
-    } catch (e2) {
-      dxf = null;
+    if (conDxf) {
+      try {
+        dxf = aBytes(dxfSeccion(sec, { ...cfg, catalogoPlacas: tar.placasYeso || {}, fecha: (/* @__PURE__ */ new Date()).toLocaleDateString("es-ES") }));
+      } catch (e2) {
+        dxf = null;
+      }
     }
-    const mat = material(tar, cfg.material);
-    return { cfg, sec: { P: sec.P, L: sec.L, H: sec.H, grande: sec.grande }, unidad: pre.unidad, base: pre.base, cantidad: pre.cantidad, longitud: pre.medidas.longitud, material: mat.nombre, dxf };
+    return { cfg, sec, pre, dxf, mat: material(tar, cfg.material) };
   } catch (e2) {
-    return { error: e2.message || "configuraci\xF3n no v\xE1lida" };
+    return { error: e2.message || "configuraci\xF3n no v\xE1lida", errores: [e2.message || "configuraci\xF3n no v\xE1lida"] };
   } finally {
     registrarPremarcos(() => null);
   }
 }
+var r2 = (v2) => Math.round(v2 * 100) / 100;
+var r1 = (v2) => Math.round(v2 * 10) / 10;
+var SI = (v2) => ["1", "true", "si", "s\xED", "yes"].includes(String(v2).trim().toLowerCase());
+var BOOLS = ["personalizada", "grande", "pyl"];
+var PARAMETROS_CAJON = [
+  "ancho",
+  "alto",
+  "apoyoIzq",
+  "apoyoDer",
+  "personalizada",
+  "grande",
+  "P",
+  "L",
+  "H",
+  "testero",
+  "material",
+  "cantidad",
+  "pyl",
+  "pylCapas",
+  "pylEspesor",
+  "pylTipo",
+  "lamina",
+  "premarco",
+  "recSup",
+  "recInt",
+  "recExt",
+  "referencia"
+];
+var defectoCajon = (tar) => ({
+  lamina: 0,
+  premarco: "",
+  recSup: 0,
+  recInt: 0,
+  recExt: 0,
+  pylCapas: 1,
+  pylEspesor: 12.5,
+  pylTipo: "estandar",
+  ...tar.porDefecto || {},
+  H: (tar.porDefecto || {}).H || H0,
+  referencia: ""
+});
+function cfgDeConsulta(params, tar) {
+  const c2 = defectoCajon(tar), desconocidos = [];
+  for (const [k, v2] of params) {
+    if (!PARAMETROS_CAJON.includes(k)) {
+      desconocidos.push(k);
+      continue;
+    }
+    c2[k] = BOOLS.includes(k) ? SI(v2) : v2;
+  }
+  if (c2.grande) c2.personalizada = true;
+  delete c2.muro;
+  delete c2.camara;
+  return { cfg: c2, desconocidos };
+}
+function enlaceWeb(cfg, base = "https://aislantech.es/presupuestador-cajon/") {
+  const q = new URLSearchParams();
+  for (const k of PARAMETROS_CAJON) if (cfg[k] !== void 0 && cfg[k] !== "") q.set(k, typeof cfg[k] === "boolean" ? cfg[k] ? "1" : "0" : String(cfg[k]));
+  return `${base}#${q.toString()}`;
+}
+var serieDe = (c2) => c2.grande ? "gran formato" : c2.personalizada ? "personalizada" : "cat\xE1logo";
+var AVISO_PRECIO = "Precio orientativo, sujeto a revisi\xF3n t\xE9cnica; no es una oferta en firme. Las l\xEDneas personalizadas y de gran formato requieren revisi\xF3n t\xE9cnica antes de fabricar. Condiciones: https://aislantech.es/condiciones-contratacion.html";
+function cotizarCajon(params, tar, info = {}) {
+  const { cfg: entrada, desconocidos } = cfgDeConsulta(params, tar);
+  const avisos = desconocidos.length ? [`Par\xE1metros desconocidos (no se han usado): ${desconocidos.join(", ")}`] : [];
+  if (!params.has("ancho") || String(params.get("ancho")).trim() === "") return { status: 400, cuerpo: { error: "Falta el par\xE1metro \xABancho\xBB (ancho del hueco en mm).", ayuda: `${info.api || ""}/api/v1/cajon/opciones`, avisos } };
+  const r3 = calcular(entrada, tar, {}, { dxf: false });
+  if (r3.error) return { status: 400, cuerpo: { error: "Configuraci\xF3n no v\xE1lida", detalles: r3.errores, ayuda: `${info.api || ""}/api/v1/cajon/opciones`, avisos } };
+  const { cfg, sec, pre, mat } = r3;
+  const { acustica, co2 } = fichaCajon(sec, cfg, tar);
+  const T = totalPresupuesto([pre.base], tar), pl = placaDe(cfg, tar.placasYeso || {});
+  const consulta = new URLSearchParams();
+  for (const k of PARAMETROS_CAJON) if (cfg[k] !== void 0 && cfg[k] !== "" && !(k === "premarco" && !cfg[k])) consulta.set(k, typeof cfg[k] === "boolean" ? cfg[k] ? "1" : "0" : String(cfg[k]));
+  if (cfg.premarco === "") consulta.delete("premarco");
+  return { status: 200, cuerpo: {
+    producto: "Caj\xF3n t\xFAnel para persiana enrollable, a medida (EPS, perfiles T de acero galvanizado, testeros de OSB)",
+    fabricante: "Aislantech",
+    configuracion: {
+      ...cfg,
+      serie: serieDe(cfg),
+      longitud_mm: pre.medidas.longitud,
+      seccion_mm: { P: sec.P, H: sec.H, L: sec.L, envolvente: { ancho: r1(sec.envolvente.ancho), alto: r1(sec.envolvente.alto) } },
+      material_nombre: mat.nombre,
+      placa_yeso: pl ? `${pl.texto} (de obra: no se suministra ni se cobra; solo entra en los c\xE1lculos)` : "sin placa"
+    },
+    precio: {
+      moneda: tar.moneda || "EUR",
+      unidad_sin_iva: pre.unidad,
+      cantidad: pre.cantidad,
+      base_sin_iva: T.base,
+      iva_porcentaje: r2((tar.iva || 0) * 100),
+      iva: T.iva,
+      total_con_iva: T.total,
+      incluye: "Cajones fabricados. Sin transporte (ver \xABentrega\xBB).",
+      tarifa: { origen: info.origen || null, actualizada: info.actualizado || null },
+      aviso: AVISO_PRECIO
+    },
+    entrega: {
+      plazo: "2 semanas desde la confirmaci\xF3n del pago",
+      modos: ENTREGAS_CAJON,
+      envio_gratis_barcelona_desde_sin_iva: minimoEnvioBarcelona(tar),
+      nota: "Env\xEDo gratuito a la provincia de Barcelona (CP 08xxx) desde el m\xEDnimo; si no, recogida en taller o transporte a consultar (info@aislantech.es)."
+    },
+    acustica: acustica ? {
+      Dn_e_A_dB: acustica.fiable ? Math.round(acustica.Dne) : null,
+      RA_dB: acustica.fiable ? r1(acustica.RA) : null,
+      estimable: acustica.fiable,
+      masa_pared_interior_kg_m2: r1(acustica.mInf),
+      metodo: "Ley de masa (DB-HR) normalizada a 10 m\xB2",
+      aviso: AVISO_ACUSTICA
+    } : null,
+    co2: co2 ? {
+      kg_co2e_por_unidad: r2(co2.co2),
+      kg_co2e_total: r2(co2.co2 * pre.cantidad),
+      masa_kg_por_unidad: r2(co2.kg),
+      alcance: "A1-A3 (cuna a puerta)",
+      materiales: co2.filas.map((f3) => ({ material: f3.nombre, kg: Math.round(f3.kg * 1e3) / 1e3, factor_kg_co2e_kg: FACTORES_CO2[f3.materialId], kg_co2e: r2(f3.co2) })),
+      aviso: "Factores gen\xE9ricos (no son DAP del producto). No incluye placa de yeso, cola, tornillos, embalaje ni transporte. Detalle y fuentes: https://aislantech.es/Calculadora%20de%20CO2.html"
+    } : null,
+    termico: { calculado: false, nota: "U y fRsi (Aislantherm v2, c\xE1lculo 2D) se calculan en la web: abre \xABenlaces.presupuestador\xBB." },
+    enlaces: { presupuestador: enlaceWeb(cfg), dxf: `${info.api || ""}/api/v1/cajon/dxf?${consulta.toString()}`, condiciones: "https://aislantech.es/condiciones-contratacion.html", opciones: `${info.api || ""}/api/v1/cajon/opciones` },
+    avisos
+  } };
+}
+function dxfCajon(params, tar, info = {}) {
+  const { cfg: entrada } = cfgDeConsulta(params, tar);
+  if (!params.has("ancho") || String(params.get("ancho")).trim() === "") return { status: 400, cuerpo: { error: "Falta el par\xE1metro \xABancho\xBB (ancho del hueco en mm).", ayuda: `${info.api || ""}/api/v1/cajon/opciones` } };
+  const r3 = calcular(entrada, tar, {}, { dxf: true });
+  if (r3.error || !r3.dxf) return { status: 400, cuerpo: { error: "Configuraci\xF3n no v\xE1lida", detalles: r3.errores || ["No se ha podido generar el DXF"] } };
+  const { sec, pre } = r3;
+  return { status: 200, bytes: r3.dxf, nombre: `cajon_tunel_${sec.grande ? "GF_" : ""}P${sec.P}_L${sec.L}_H${sec.H}_${pre.medidas.longitud}mm.dxf` };
+}
+function opcionesCajon(tar) {
+  const lim = tar.limites || {};
+  return {
+    producto: "Caj\xF3n t\xFAnel para persiana enrollable, a medida",
+    parametros: {
+      ancho: `Ancho del hueco (mm), obligatorio: ${lim.anchoMin}\u2013${lim.anchoMax}`,
+      alto: "Alto del hueco (mm), opcional: solo para comprobar la persiana en la web",
+      apoyoIzq: `Apoyo izquierdo (mm): ${lim.apoyoMin}\u2013${lim.apoyoMax}. Por defecto ${(tar.porDefecto || {}).apoyoIzq}`,
+      apoyoDer: `Apoyo derecho (mm): ${lim.apoyoMin}\u2013${lim.apoyoMax}. Por defecto ${(tar.porDefecto || {}).apoyoDer}`,
+      longitud: `Longitud total = ancho + apoyos, m\xE1ximo ${lim.longitudMax} mm`,
+      P: `Profundidad (mm). Cat\xE1logo: ${OPCIONES.P.join(", ")}. Personalizada: ${LIMITES_PERSONALIZADA.P.join("\u2013")}. Gran formato: ${LIMITES_GRANDE.P.join("\u2013")}`,
+      L: `Pared interior m\xEDnima frente al rollo (mm). Cat\xE1logo: ${OPCIONES.L.join(", ")}. Personalizada / gran formato: ${LIMITES_PERSONALIZADA.L.join("\u2013")}`,
+      H: `Altura (mm). Cat\xE1logo: ${H0}. Personalizada: ${LIMITES_PERSONALIZADA.H.join("\u2013")}. Gran formato: ${LIMITES_GRANDE.H.join("\u2013")}`,
+      combinaciones_no_disponibles_catalogo: NO_VALIDAS,
+      personalizada: "1 para medidas fuera de cat\xE1logo (P, L, H libres dentro de los l\xEDmites; recargo y revisi\xF3n t\xE9cnica)",
+      grande: "1 para gran formato (implica personalizada)",
+      testero: `Espesor del testero de OSB (mm): ${OPCIONES.testero.join(" o ")}`,
+      material: (tar.materiales || []).map((m) => ({ id: m.id, nombre: m.nombre, lambda: m.lambda })),
+      lamina: `L\xE1mina ac\xFAstica (mm): 0 (sin l\xE1mina) o ${LAMINA_ESPESORES.join(", ")}`,
+      pyl: "1 si la cara interior lleva placa de yeso de obra (no se suministra; entra en ac\xFAstica y t\xE9rmica)",
+      pylCapas: PLACA_CAPAS,
+      pylEspesor: PLACA_ESPESORES,
+      pylTipo: Object.keys({ ...PLACAS_POR_DEFECTO, ...tar.placasYeso || {} }),
+      premarco: `Premarco met\xE1lico de cat\xE1logo sobre el que apoya el caj\xF3n (opcional): ${CATALOGO.map((p2) => `${p2.id} (${p2.nombre})`).join(", ")}`,
+      recSup: `Recrecidos de EPS (mm): 0 o ${lim.recrecidoMin}\u2013${lim.recrecidoMax}`,
+      recInt: "igual que recSup",
+      recExt: "igual que recSup",
+      cantidad: `Unidades: 1\u2013${lim.cantidadMax}`,
+      referencia: "Texto libre (m\xE1x. 60 caracteres)"
+    },
+    por_defecto: defectoCajon(tar),
+    ejemplo: "/api/v1/cajon/cotizar?ancho=1400&P=270&L=35&lamina=5&cantidad=18",
+    formatos: FORMATOS
+  };
+}
 export {
   ENTREGAS_CAJON,
   ENTREGAS_PAGO_ONLINE,
+  PARAMETROS_CAJON,
+  cfgDeConsulta,
+  cotizarCajon,
+  defectoCajon,
+  dxfCajon,
+  enlaceWeb,
   limpiarCfg,
   lineaCajon,
+  opcionesCajon,
   problemaEntrega,
   tarifaCajon,
   totalesPedido

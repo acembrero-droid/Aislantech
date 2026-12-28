@@ -1,0 +1,39 @@
+# Aislantech
+
+> Oficina técnica y taller en Caldes d'Estrac (Barcelona): cajón túnel para persiana a medida, fundas de EPS para premarco metálico, distanciadores y cálculo térmico para obra de alta eficiencia (Passivhaus). Las herramientas de aislantech.es son aplicaciones JavaScript; para obtener precios, datos técnicos y DXF sin navegador, usa la API de consulta descrita abajo.
+
+Notas para asistentes:
+
+- La API es de **solo lectura** (GET) y abierta (CORS `*`). Los pedidos y pagos solo se hacen en la web, por una persona.
+- Los precios son **orientativos, sin IVA salvo que se indique, y sujetos a revisión técnica**: no son ofertas en firme. Cita siempre el aviso que acompaña al precio y la fecha de la tarifa (`precio.tarifa.actualizada`).
+- La atenuación acústica es una estimación por ley de masa, no un ensayo. La huella de CO₂ usa factores genéricos (A1-A3), no una DAP del producto.
+- La térmica del cajón (U, fRsi) no la calcula la API: es un cálculo 2D que se hace en la web (`enlaces.presupuestador` abre la configuración).
+- Contacto: info@aislantech.es · tel. 623 976 341.
+
+## Cajón túnel a medida
+
+- [Cotizar un cajón (JSON)](https://pagos.aislantech.es/api/v1/cajon/cotizar?ancho=1400&P=270&L=35&lamina=5&cantidad=18): precio por unidad y total (sin y con IVA), plazo, modos de entrega, acústica estimada (Dn,e,A), huella de CO₂ por material, enlace a la web ya configurada y al DXF. `ancho` (ancho del hueco, mm) es obligatorio; el resto toma valores por defecto.
+- [Parámetros admitidos (JSON)](https://pagos.aislantech.es/api/v1/cajon/opciones): series de catálogo (P 210/250/270, L 25/35/45, H 230), medidas personalizadas y gran formato, límites, materiales, lámina acústica, placa de yeso, premarcos y valores por defecto. Consúltalo antes de cotizar.
+- [DXF de la sección](https://pagos.aislantech.es/api/v1/cajon/dxf?ancho=1400&P=270&L=35): mismos parámetros que cotizar.
+- [Presupuestador 3D (web)](https://aislantech.es/presupuestador-cajon/): la misma herramienta para personas; acepta la configuración en el enlace (`#ancho=1400&P=270&L=35&…`, mismos nombres que la API) y calcula además U y fRsi, BIM (IFC) y el pedido con pago.
+- [Ficha del producto](https://aislantech.es/cajon-tunel.html)
+
+## Fundas de EPS para premarco
+
+- [Catálogo (JSON)](https://pagos.aislantech.es/api/v1/fundas): referencias, medidas, precios sin IVA (barra de 2 m, escuadra, fijación, manipulación), fórmula del importe, portes, datos técnicos, Ψ y fRsi con y sin funda, datos de CO₂.
+- [Catálogo (HTML)](https://pagos.aislantech.es/catalogo/fundas): lo mismo en una página de texto con schema.org Product.
+- [Tienda](https://aislantech.es/fundas-premarco/)
+
+## Otras herramientas (solo web)
+
+- [Calculadora de CO₂](https://aislantech.es/Calculadora%20de%20CO2.html): huella de producción de premarcos y cajones por material; factores y fuentes.
+- [Configurador de distanciadores](https://aislantech.es/configurador-distanciadores/)
+- [Presupuesto de EPS grafitado](https://aislantech.es/presupuesto-eps-grafitado.html)
+- [Aislantherm](https://aislantech.es/Aislantherm.html): cálculo térmico 2D (transmitancia, puentes térmicos).
+
+## Referencia
+
+- [Índice de la API](https://pagos.aislantech.es/api/v1)
+- [OpenAPI 3.1](https://pagos.aislantech.es/api/v1/openapi.json)
+- [Condiciones de contratación](https://aislantech.es/condiciones-contratacion.html)
+- [Aviso legal](https://aislantech.es/aviso-legal.html)

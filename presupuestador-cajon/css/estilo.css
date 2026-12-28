@@ -119,10 +119,11 @@ code { background:#f3f3f3; padding:0 4px; border-radius:3px; }
 @media (max-width:1100px) { .layout { grid-template-columns:1fr; } .col-form { position:static; } .g-res { grid-template-columns:1fr; } }
 @media (max-width:560px) { .g3 { grid-template-columns:1fr 1fr; } .visor { height:380px; } .sub { display:none; } }
 
+.pie-api { text-align:center; color:#6b7280; font-size:.8rem; padding:4px 16px 24px; }
 @media print {
   @page { size:A4; margin:12mm; }
   body { background:#fff; font-size:11px; }
-  .wrap, .tip, .toast { display:none !important; }
+  .wrap, .tip, .toast, .pie-api { display:none !important; }
   .impresion { display:block; color:#333; }
   .impresion .kpis { grid-template-columns:repeat(4,1fr); }
   .impresion table.lineas tr { break-inside:avoid; }
