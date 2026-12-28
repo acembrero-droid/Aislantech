@@ -34,7 +34,7 @@ import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON,
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-28c';
+const VERSION_WORKER = '2026-12-28d';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -917,6 +917,9 @@ export default {
 
     // API pública de consulta (solo lectura, cualquier origen): para integradores y asistentes de IA
     if (path === '/api/v1' || path.startsWith('/api/v1/') || path === '/catalogo/fundas') {
+      // Solo en pagos.aislantech.es, donde se aplica la regla de límite de peticiones de Cloudflare (la dirección
+      // *.workers.dev del Worker no pasa por las reglas de la zona). La web sigue usando workers.dev para sus rutas.
+      if (url.hostname.endsWith('.workers.dev')) return new Response(null, { status: 301, headers: { ...CORS_PUBLICO, Location: `${HOST_API}${path}${url.search}`, 'Cache-Control': 'public, max-age=86400' } });
       if (request.method === 'OPTIONS') return new Response(null, { headers: CORS_PUBLICO });
       if (request.method !== 'GET' && request.method !== 'HEAD') return jsonPublico({ error: 'Solo GET: esta API es de consulta.' }, 405);
       return handleApiV1(path, url, env);
@@ -998,6 +1001,7 @@ Disallow: /
 `;
 const CORS_PUBLICO = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' };
 const CACHE_PUBLICO = 'public, max-age=300';
+const HOST_API = 'https://pagos.aislantech.es';
 const jsonPublico = (o, status = 200) => new Response(JSON.stringify(o, null, 1), { status, headers: { ...CORS_PUBLICO, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': status === 200 ? CACHE_PUBLICO : 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

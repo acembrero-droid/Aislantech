@@ -129,5 +129,7 @@ la referencia ÷ divisor; preparación de pedido y portes como el EPS a medida. 
 - `GET /api/v1/cajon/dxf?…`: DXF de la sección (mismos parámetros).
 - `GET /api/v1/fundas` y `GET /catalogo/fundas` (HTML con schema.org Product): catálogo de fundas con precios sin IVA.
 - Usa el **mismo código** que la web: `cajon-precio.mjs` (geometría, precio, DXF y `src/ficha.js` para acústica y CO₂) con la tarifa del panel. Tras cambiar el cálculo, vuelve a empaquetar (`node worker/cajon/empaquetar.mjs`) y prueba con `node worker/test-api.mjs`.
-- Recomendado: una regla de **limitación de peticiones** en Cloudflare (WAF → Rate limiting rules) para `/api/v1/*`, p. ej. 60 peticiones/minuto por IP.
+- **Límite de peticiones** (Cloudflare, zona aislantech.es → Security → WAF → Rate limiting rules): «API de consulta /api/v1 y catálogo», 15 peticiones / 10 s por IP en `pagos.aislantech.es` (`/api/v1`, `/catalogo/`), bloqueo 10 s (429). El plan gratuito admite una sola regla, con ventana y bloqueo de 10 s.
+- En `*.workers.dev`, `/api/v1` y `/catalogo/` **redirigen (301) a `pagos.aislantech.es`**: las reglas de la zona no se aplican a workers.dev. El resto de rutas (precios y pedidos de la web) siguen respondiendo en workers.dev.
+- `GET /robots.txt` del Worker: IA para consulta sí, entrenamiento no (igual que aislantech.es/robots.txt).
 - Descripción para asistentes en `https://aislantech.es/llms.txt`.

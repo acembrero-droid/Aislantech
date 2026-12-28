@@ -57,4 +57,10 @@ r = await call('/api/v1/fundas'); j = await r.json(); ok(r.status === 200 && Arr
 // robots.txt del dominio de la API
 r = await call('/robots.txt'); const rb = await r.text();
 ok(r.status === 200 && /Content-Signal: search=yes, ai-input=yes, ai-train=no/.test(rb) && /Disallow: \/admin/.test(rb) && /User-agent: GPTBot[\s\S]*Disallow: \/\n/.test(rb), 'robots.txt: consulta sí, entrenamiento no, sin paneles');
+// En *.workers.dev, la API redirige a pagos.aislantech.es (allí se aplica el límite de peticiones); el resto no cambia
+const enDev = (path, init = {}) => W.fetch(new Request('https://aislantech-payment.ejemplo.workers.dev' + path, { ...init, headers: { Origin: 'https://aislantech.es', ...(init.headers || {}) } }), env);
+r = await enDev('/api/v1/cajon/cotizar?' + q);
+ok(r.status === 301 && r.headers.get('Location') === 'https://pagos.aislantech.es/api/v1/cajon/cotizar?' + q && r.headers.get('Access-Control-Allow-Origin') === '*', 'workers.dev: /api/v1 redirige a pagos.aislantech.es con la consulta');
+r = await enDev('/catalogo/fundas'); ok(r.status === 301 && r.headers.get('Location') === 'https://pagos.aislantech.es/catalogo/fundas', 'workers.dev: catálogo redirige');
+r = await enDev('/api/precios-cajon'); ok(r.status === 200 && r.headers.get('Access-Control-Allow-Origin') === 'https://aislantech.es', 'workers.dev: los precios de la web siguen respondiendo');
 log(`test-api: ${n} comprobaciones OK`);
