@@ -2,6 +2,7 @@ import { seccion, OPCIONES, combinacionValida, H0, LIMITES_PERSONALIZADA, LIMITE
 import { CATALOGO as CATALOGO_PREMARCO } from '../../../presupuestador-premarco/fuente/src/perfil.js';
 import { dxfSeccion, dxfVarias, aBytes } from './dxf.js';
 import { ifcCajones } from './ifc.js';
+import { sistemaCO2, abrirCalculadoraCO2 } from './co2.js';
 import { atenuacion, AVISO_ACUSTICA } from './acustica.js';
 import { placaDe, PLACAS_POR_DEFECTO, PLACA_ESPESORES, PLACA_CAPAS } from './placa.js';
 import { presupuesto, totalPresupuesto, validar, material, materialRecrecido, aplicarPreciosPanel, totalesPedido, ENTREGAS_CAJON, minimoEnvioBarcelona, problemaEntrega, esCPBarcelona } from './precio.js';
@@ -236,7 +237,7 @@ function actualizar({ reencuadrar = false } = {}) {
   $('errores').hidden = !errores.length;
   $('errores').innerHTML = errores.length ? '<b>Revisa:</b><ul>' + errores.map(e => `<li>${esc(e)}</li>`).join('') + '</ul>' : '';
   document.body.classList.toggle('invalido', errores.length > 0);
-  $('btnDxf').disabled = $('btnIfc').disabled = $('btnAnadir').disabled = errores.length > 0;
+  $('btnDxf').disabled = $('btnIfc').disabled = $('btnCO2').disabled = $('btnAnadir').disabled = errores.length > 0;
   if (errores.length) { ultimo = null; $('precioLinea').textContent = ''; $('acustica').innerHTML = ''; $('persianaRes').innerHTML = ''; pintarTermico(); return; }
 
   const sec = seccion(cfg);
@@ -595,6 +596,7 @@ $('btnAnadir').addEventListener('click', anadirOGuardar);
 $('btnCancelar').addEventListener('click', () => { salirEdicion(); cfg = defecto(); volcarFormulario(); actualizar({ reencuadrar: true }); });
 $('btnDxf').addEventListener('click', () => ultimo && descargarDxf([{ cfg: ultimo.cfg }]));
 $('btnIfc').addEventListener('click', () => ultimo && descargarIfc([{ cfg: ultimo.cfg }]));
+$('btnCO2').addEventListener('click', () => ultimo && abrirCalculadoraCO2(sistemaCO2(ultimo.sec, ultimo.cfg, TAR), '../Calculadora%20de%20CO2.html'));
 $('btnIfcTodas').addEventListener('click', () => descargarIfc(lineas.map((l, i) => ({ cfg: l.cfg, titulo: `Línea ${i + 1}` }))));
 $('btnTermico').addEventListener('click', calcularEditor);
 $('btnInforme').addEventListener('click', () => ultimo && informe(ultimo.cfg, editando !== null ? `Línea ${editando + 1}` : 'Configuración en edición'));

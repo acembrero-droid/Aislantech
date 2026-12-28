@@ -452,6 +452,8 @@
       { id: 'paulownia_panel', nombre: 'Panel alistonado de madera paulownia', densidad: 260, factor: 0.31, fuente: 'Factor genérico madera. Carbono biogénico calculable aparte.', carbonoBiogenico: -1.78 },
       { id: 'eps_grafitado_35', nombre: 'EPS grafitado 35Kg/m³', densidad: 35, factor: 3.50, fuente: 'Estimación DAP EPS' },
       { id: 'eps_32', nombre: 'EPS 32Kg/m³', densidad: 32, factor: 3.50, fuente: 'Estimación DAP EPS' },
+      { id: 'eps_grafitado', nombre: 'EPS grafitado', densidad: 32, factor: 3.50, fuente: 'Estimación DAP EPS (mismo factor que el resto de EPS de esta tabla; la masa se calcula con la densidad real del producto)' },
+      { id: 'eps_blanco', nombre: 'EPS blanco', densidad: 20, factor: 3.50, fuente: 'Estimación DAP EPS (mismo factor que el resto de EPS de esta tabla; la masa se calcula con la densidad real del producto)' },
       { id: 'xps_35', nombre: 'XPS de 35Kg/m³', densidad: 35, factor: 4.24, fuente: 'Base de datos Baubook (CO2-geschäumt)' },
       { id: 'petg_impresion_3d', nombre: 'PETG (piezas impresas en 3D)', densidad: 1270, factor: 5.85, fuente: 'ACV de Prusa Research para filamento PETG virgen (Prusament PETG, 2023): 5,85 kgCO₂/kg. Límites del sistema no detallados por el fabricante.' }
     ];
@@ -1056,7 +1058,7 @@
       generarPDF();
     });
 
-    // Sistemas enviados por otras herramientas de Aislantech (tienda de fundas para premarco, presupuestador de fundas):
+    // Sistemas enviados por otras herramientas de Aislantech (tienda de fundas para premarco, presupuestadores de premarco y de cajón túnel):
     // llegan en localStorage['aislantech.co2.importar'] y la página se abre con ?importar=1.
     function importarDesdeHerramientas() {
       if (new URLSearchParams(location.search).get('importar') !== '1') return null;
@@ -1083,21 +1085,27 @@
       if (p.tipo === 'premarco') {
         document.getElementById('tipoProducto').value = 'premarco';
         if (p.marco === '3lados' || p.marco === '4lados') document.getElementById('tipoMarco').value = p.marco;
+      } else if (p.tipo === 'cajon') {
+        document.getElementById('tipoProducto').value = 'cajon';
+        if (typeof p.anchoCajon === 'number' && p.anchoCajon > 0 && p.anchoCajon < 20) document.getElementById('anchoCajon').value = p.anchoCajon.toFixed(3);
       }
-      return { importados, origen: txt(d.origen, 80) };
+      return { importados, origen: txt(d.origen, 80), tipo: p.tipo === 'cajon' ? 'cajon' : 'premarco' };
     }
 
     window.onload = function() {
       inicializarSistemas();
       const imp = importarDesdeHerramientas();
       llenarSelectSistemas();
-      document.getElementById('camposPremarco').style.display = 'block';
-      document.getElementById('camposCajon').style.display = 'none';
+      const tipo = document.getElementById('tipoProducto').value;
+      document.getElementById('camposPremarco').style.display = tipo === 'premarco' ? 'block' : 'none';
+      document.getElementById('camposCajon').style.display = tipo === 'cajon' ? 'block' : 'none';
       if (imp) {
         const aviso = document.createElement('div');
         aviso.className = 'no-print';
         aviso.style.cssText = 'background:#e8f5e9;border-left:4px solid #2e7d32;color:#1b5e20;padding:10px 12px;border-radius:6px;margin-top:12px;font-size:.9rem;';
-        aviso.textContent = `Importados ${imp.importados} sistemas desde ${imp.origen || 'Aislantech'} (sin y con funda). Elige uno en «Sistema», ajusta las medidas del premarco y pulsa «Calcular huella de carbono».`;
+        aviso.textContent = imp.tipo === 'cajon'
+          ? `Importado el cajón desde ${imp.origen || 'Aislantech'}. El «ancho del cajón» es su longitud total (hueco + apoyos) y la huella es por unidad: multiplícala por el número de cajones.`
+          : `Importados ${imp.importados} sistemas desde ${imp.origen || 'Aislantech'} (sin y con funda). Elige uno en «Sistema», ajusta las medidas del premarco y pulsa «Calcular huella de carbono».`;
         const destino = document.getElementById('resultadosCalculo');
         destino.parentNode.insertBefore(aviso, destino);
       }
