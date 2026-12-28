@@ -34,7 +34,7 @@ import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON,
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-28b';
+const VERSION_WORKER = '2026-12-28c';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -912,6 +912,9 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
+    if (path === '/robots.txt' && (request.method === 'GET' || request.method === 'HEAD'))
+      return new Response(ROBOTS_TXT, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=86400' } });
+
     // API pública de consulta (solo lectura, cualquier origen): para integradores y asistentes de IA
     if (path === '/api/v1' || path.startsWith('/api/v1/') || path === '/catalogo/fundas') {
       if (request.method === 'OPTIONS') return new Response(null, { headers: CORS_PUBLICO });
@@ -961,6 +964,38 @@ export default {
 //  API PÚBLICA DE CONSULTA v1 (solo lectura): precios orientativos, datos técnicos y DXF
 //  Mismo código que las webs (cajón: worker/cajon-precio.mjs). Sin pedidos ni pagos: eso solo desde la web.
 // ============================================================================
+// robots.txt de este dominio (pagos.aislantech.es): las mismas condiciones de uso por IA que aislantech.es/robots.txt
+// (consulta sí, entrenamiento no) y fuera de los buscadores los paneles y las descargas de pedidos.
+const ROBOTS_TXT = `# Aislantech · pagos.aislantech.es (pedidos y API de consulta)
+#
+# Uso por sistemas de IA: se permite la consulta en tiempo real para responder a usuarios (ai-input) y la
+# indexación para buscadores (search). NO se permite usar el contenido para entrenar o ajustar modelos de IA
+# (ai-train). Esta reserva es una reserva expresa de derechos conforme al artículo 4 de la Directiva (UE)
+# 2019/790 sobre los derechos de autor en el mercado único digital.
+#
+# AI use: real-time retrieval to answer users (ai-input) and search indexing are allowed. Training or
+# fine-tuning AI models (ai-train) is NOT allowed: express reservation of rights under Article 4 of
+# Directive (EU) 2019/790.
+#
+# API de consulta: https://pagos.aislantech.es/api/v1 · Datos para asistentes: https://aislantech.es/llms.txt
+
+User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+Allow: /api/v1
+Allow: /catalogo/
+Disallow: /admin
+Disallow: /api/admin
+Disallow: /descargar/
+
+# Rastreadores dedicados al entrenamiento de modelos
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: CCBot
+User-agent: Applebot-Extended
+User-agent: meta-externalagent
+User-agent: Bytespider
+Disallow: /
+`;
 const CORS_PUBLICO = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' };
 const CACHE_PUBLICO = 'public, max-age=300';
 const jsonPublico = (o, status = 200) => new Response(JSON.stringify(o, null, 1), { status, headers: { ...CORS_PUBLICO, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': status === 200 ? CACHE_PUBLICO : 'no-store', 'X-Content-Type-Options': 'nosniff' } });

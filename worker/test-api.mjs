@@ -54,4 +54,7 @@ r = await call('/api/precios-cajon'); ok(r.headers.get('Access-Control-Allow-Ori
 
 // Fundas: catálogo vacío y con una funda (escapado HTML)
 r = await call('/api/v1/fundas'); j = await r.json(); ok(r.status === 200 && Array.isArray(j.fundas) && j.precios === 'sin IVA', 'fundas: catálogo vacío');
+// robots.txt del dominio de la API
+r = await call('/robots.txt'); const rb = await r.text();
+ok(r.status === 200 && /Content-Signal: search=yes, ai-input=yes, ai-train=no/.test(rb) && /Disallow: \/admin/.test(rb) && /User-agent: GPTBot[\s\S]*Disallow: \/\n/.test(rb), 'robots.txt: consulta sí, entrenamiento no, sin paneles');
 log(`test-api: ${n} comprobaciones OK`);
