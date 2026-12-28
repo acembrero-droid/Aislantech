@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.49</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.50</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1118,6 +1118,7 @@ window.dispatchEvent(new Event('clipper-ready'));
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
    CAD Pro + CNC — v12.48
+   v12.50: cajeado: el primer anillo (la pared) se mecaniza siempre aunque sea pequeño (antes un agujero poco mayor que la fresa, p. ej. Ø9 con fresa Ø6, se descartaba y el programa no hacía nada); si la fresa no cabe se avisa en la operación
    v12.49: pasadas Z: avance XY, avance Z y RPM propios de cada pasada (tabla en ⚙ de la operación, con avance por diente por pasada); la profundidad de cada pasada también se edita en la tabla
    v12.48: corte: entrada en rampa (zigzag sobre el contorno) o en arco tangente desde el desperdicio, con comprobación de no acercarse a otras piezas; herramienta: nº de dientes y avance por diente con aviso (rango orientativo para tablero o el del fabricante)
    v12.47: cajeado: sentido de giro de los anillos elegible por operación (↺ antihorario, por defecto y como antes / ↻ horario)
@@ -1183,7 +1184,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.49';
+const APP_VERSION = '12.50';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -3957,7 +3958,7 @@ function cncUpdateOpList(){
       <div class="op-line1">
         <span class="op-num">${i + 1}</span>
         <span class="cnc-op-badge ${op.type}">${OP_TYPE_ES[op.type] || op.type.toUpperCase()}</span>
-        <span class="op-desc">${det}</span>${chipB}
+        <span class="op-desc">${det}</span>${chipB}${(cncState.opWarn && cncState.opWarn[i]) ? `<span class="op-badge-chip op-badge-err" title="${escapeHtml(cncState.opWarn[i].join(' · '))}">⛔</span>` : ''}
         <span class="op-acts">
           <button class="op-up" data-i="${i}" title="Subir (antes)" ${i === 0 ? 'disabled' : ''}>▲</button>
           <button class="op-down" data-i="${i}" title="Bajar (después)" ${i === n - 1 ? 'disabled' : ''}>▼</button>
@@ -5956,6 +5957,7 @@ function cncPassToolGen(tool, op, k){
 }
 function buildCNCProgram(){
   cncState.gcodeLines = []; cncState.gcodeBlock = [];
+  cncState.opWarn = {};                              // v12.50: avisos por operación (se ven en la lista)
   cncState.blockPoints = {}; cncState.blockZ = {};
   cncState.simMoves = []; cncState.simMoveTimes = []; cncState.simTotalTime = 0; cncState.simT = 0;
   cncState.activeGlineIdx = -1; cncState.selectedGlineIdx = -1;
@@ -6368,13 +6370,21 @@ function buildCNCProgram(){
             try { off = offsetPointsWithClipper(boundary, d); } catch(e){ off = null; }
             if (!off || off.length < 3) break;
             const area = Math.abs(signedArea(off));
-            if (area < minArea) break;
+            // v12.50: el primer anillo es la pared del cajeado: va siempre (un hueco poco mayor que la fresa
+            // da un anillo pequeño; la fresa cubre igualmente el centro). El límite solo corta anillos interiores.
+            if (area < (iter === 0 ? 1e-6 : minArea)) break;
             if (iter > 0 && area >= prevArea * 0.9999) break;
             prevArea = area;
             offsets.push(off);
             d -= stepOver;
           }
-          if (!offsets.length){ emit('(cajeado demasiado pequeño)', -1); emit('', -1); continue; }
+          if (!offsets.length){
+            const bbP = bboxFromPoints(boundary);
+            const msg = `cajeado ${pki + 1}: la fresa Ø${+tool.diam.toFixed(2)} no cabe (hueco ${+bbP.w.toFixed(2)} x ${+bbP.h.toFixed(2)} mm), no se mecaniza`;
+            emit(`(AVISO: ${msg})`, -1); emit('', -1);
+            (cncState.opWarn[originalIndex] = cncState.opWarn[originalIndex] || []).push(msg);
+            continue;
+          }
           let nRel = 0;
           if (op.cornerRelief){ const rr = pocketCornerRelief(offsets[0], boundary, toolR - opAdjust); offsets[0] = rr.ring; nRel = rr.n; }
           // v12.47: sentido de giro de cada anillo según la operación (antihorario por defecto)
