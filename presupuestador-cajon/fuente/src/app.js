@@ -2,7 +2,7 @@ import { seccion, OPCIONES, combinacionValida, H0, LIMITES_PERSONALIZADA, LIMITE
 import { CATALOGO as CATALOGO_PREMARCO } from '../../../presupuestador-premarco/fuente/src/perfil.js';
 import { dxfSeccion, dxfVarias, aBytes } from './dxf.js';
 import { ifcCajones } from './ifc.js';
-import { sistemaCO2, abrirCalculadoraCO2 } from './co2.js';
+import { sistemaCO2, abrirCalculadoraCO2, huellaCajon } from './co2.js';
 import { atenuacion, AVISO_ACUSTICA } from './acustica.js';
 import { placaDe, PLACAS_POR_DEFECTO, PLACA_ESPESORES, PLACA_CAPAS } from './placa.js';
 import { presupuesto, totalPresupuesto, validar, material, materialRecrecido, aplicarPreciosPanel, totalesPedido, ENTREGAS_CAJON, minimoEnvioBarcelona, problemaEntrega, esCPBarcelona } from './precio.js';
@@ -361,6 +361,15 @@ function pintarAcustica(sec) {
   return a;
 }
 
+// Atenuación (referencia) y huella A1-A3 de un cajón, para las líneas del presupuesto
+function acusticaCO2(sec, c) {
+  let Dne = null; try { const a = atenuacion(sec, c, opcAcustica(c)); if (a.fiable) Dne = a.Dne; } catch { /* sin estimación */ }
+  let co2 = NaN; try { co2 = huellaCajon(sec, c, TAR).co2; } catch { /* sin huella */ }
+  return { Dne, co2 };
+}
+const celdaAcusticaCO2 = a => `<span title="Dn,e,A estimado por ley de masa: solo referencia">${a.Dne === null ? 'D<sub>n,e,A</sub> no estimable' : `D<sub>n,e,A</sub> ≈ ${dB(a.Dne)} dB`}</span><br>${Number.isFinite(a.co2) ? `${num(a.co2, 1)} kg CO₂e/ud` : 'CO₂ —'}`;
+const notaCO2 = (total, completo) => total > 0 ? `<p class="note">Huella de producción del presupuesto (A1-A3, cuna a puerta): <b>≈ ${num(total, 0)} kg CO₂e</b>${completo ? '' : ' (sin las líneas con error)'}. Factores genéricos (EPS 3,50 · OSB 0,418 · acero galvanizado 2,70 · lámina acústica 1,51 kg CO₂e/kg); no incluye placa de yeso, cola, tornillos, embalaje ni transporte. Atenuación D<sub>n,e,A</sub>: estimación por ley de masa, solo referencia; no sustituye a un ensayo.</p>` : '';
+
 function pintarDatos(sec, p) {
   const m = p.medidas, c = cfg, mat = material(TAR, c.material);
   const filas = [
@@ -379,6 +388,7 @@ function pintarDatos(sec, p) {
     ['Premarco', sec.premarco ? `${esc(sec.premarco.nombre)} · ${num(sec.premarco.D, 1)} × ${num(sec.premarco.H, 1)} mm · alojamiento ${num(sec.premarco.xP, 1)} × ${num(sec.premarco.yP, 1)} mm en la base de la pared interior · sustituye al perfil T interior · de obra, no se suministra` : 'sin premarco'],
     ['Lámina acústica (cara del rollo, pared interior)', c.lamina ? `${esc(LAMINA.nombre)} ${c.lamina} mm · ${num(m.m2Lamina, 3)} m² · λ ${num(LAMINA.lambda, 3)}` : 'sin lámina'],
     ['Atenuación acústica (referencia, no ensayada)', (() => { const a = atenuacion(sec, c, opcAcustica(c)); return a.fiable ? `D<sub>n,e,A</sub> ≈ ${dB(a.Dne)} dB (estimación por ley de masa)` : 'no estimable sin placa de yeso ni lámina'; })()],
+    ['Huella de CO₂ (A1-A3, por cajón)', (() => { try { const h = huellaCajon(sec, c, TAR); return `≈ ${num(h.co2, 1)} kg CO₂e · ${num(h.kg, 2)} kg de material (${h.filas.map(f => `${esc(f.nombre.split(' (')[0])} ${num(f.kg, 2)} kg`).join(' · ')}). Factores genéricos; detalle y fuentes en la Calculadora de CO₂`; } catch { return '—'; } })()],
     ...filasPersiana(perDe(c, sec), c),
     ['Cara interior', placa(c) ? `placa de yeso ${placa(c).texto} · ${num(placa(c).masa, 1)} kg/m² · λ ${num(placa(c).lambda, 2)} (obra; solo para el cálculo, no se suministra)` : 'sin placa'],
   ];
@@ -399,20 +409,24 @@ function pintarLineas() {
   ['btnTermTodas', 'btnDxfTodas', 'btnIfcTodas', 'btnAislanthermTodas', 'btnImprimir', 'btnExportar', 'btnVaciar'].forEach(b => { $(b).disabled = !lineas.length; });
   if (!lineas.length) { $('lineas').innerHTML = '<p class="note">Todavía no hay líneas. Configura un cajón y pulsa «Añadir al presupuesto». Puedes añadir tantas como ventanas tenga la obra.</p>'; pintarPedido(); return; }
   const bases = [];
-  let h = `<div class="tabla-scroll"><table class="t lineas"><tr><th>#</th><th>Referencia</th><th>Configuración</th><th>Térmica</th><th class="r">Cant.</th><th class="r">Precio ud.</th><th class="r">Importe</th><th></th></tr>`;
+  let h = `<div class="tabla-scroll"><table class="t lineas"><tr><th>#</th><th>Referencia</th><th>Configuración</th><th>Térmica</th><th title="Atenuación acústica estimada (ley de masa, solo referencia) y huella de producción A1-A3 por cajón">Acústica · CO₂</th><th class="r">Cant.</th><th class="r">Precio ud.</th><th class="r">Importe</th><th></th></tr>`;
+  let co2Total = 0, co2Completo = true;
   lineas.forEach((l, i) => {
-    const { pre, err, per } = calcLinea(l);
+    const { sec, pre, err, per } = calcLinea(l);
     if (pre && !err.length) bases.push(pre.base);
+    const ac = sec && !err.length ? acusticaCO2(sec, l.cfg) : null;
+    if (ac && Number.isFinite(ac.co2)) co2Total += ac.co2 * l.cfg.cantidad; else co2Completo = false;
     const s = l.termico && claveTermica(l.cfg) === l.termico.clave ? l.termico : (resumenGuardado(l.cfg) || null);
     const term = s ? `<span class="${s.cumpleFRsi ? '' : 'ko'}">U ${dec(s.U, 3)}<br>f<sub>Rsi</sub> ${dec(s.fRsi, 3)}</span>` : `<button class="btn btn-out btn-xs" data-acc="term" data-i="${i}" type="button">Calcular</button>`;
     h += `<tr class="${editando === i ? 'editando' : ''}"><td>${i + 1}</td><td>${esc(l.cfg.referencia) || '—'}</td><td>${descripcion(l.cfg, per)}${err.length ? `<div class="ko">${esc(err.join(' · '))}</div>` : ''}</td>
-      <td class="term">${term}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${pre ? eur(pre.unidad) : '—'}</td><td class="r"><b>${pre ? eur(pre.base) : '—'}</b></td>
+      <td class="term">${term}</td><td class="term">${ac ? celdaAcusticaCO2(ac) : '—'}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${pre ? eur(pre.unidad) : '—'}</td><td class="r"><b>${pre ? eur(pre.base) : '—'}</b></td>
       <td class="acc"><button class="btn btn-out btn-xs" data-acc="editar" data-i="${i}" type="button">Editar</button><button class="btn btn-out btn-xs" data-acc="dup" data-i="${i}" type="button">Duplicar</button><button class="btn btn-out btn-xs" data-acc="dxf" data-i="${i}" type="button">DXF</button><button class="btn btn-out btn-xs" data-acc="ifc" data-i="${i}" type="button">BIM</button><button class="btn btn-out btn-xs" data-acc="informe" data-i="${i}" type="button">Informe</button><button class="btn btn-out btn-xs del" data-acc="borrar" data-i="${i}" type="button" aria-label="Eliminar línea ${i + 1}">✕</button></td></tr>`;
   });
   const T = totalPresupuesto(bases, TAR);
-  h += `<tr class="subt"><td colspan="6">Base imponible</td><td class="r">${eur(T.base)}</td><td></td></tr>
-        <tr class="subt"><td colspan="6">IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(T.iva)}</td><td></td></tr>
-        <tr class="total"><td colspan="6">TOTAL</td><td class="r">${eur(T.total)}</td><td></td></tr></table></div>`;
+  h += `<tr class="subt"><td colspan="7">Base imponible</td><td class="r">${eur(T.base)}</td><td></td></tr>
+        <tr class="subt"><td colspan="7">IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(T.iva)}</td><td></td></tr>
+        <tr class="total"><td colspan="7">TOTAL</td><td class="r">${eur(T.total)}</td><td></td></tr></table></div>
+        ${notaCO2(co2Total, co2Completo)}`;
   $('lineas').innerHTML = h;
   pintarPedido();
 }
@@ -540,18 +554,21 @@ async function informe(c, titulo = '') {
 
 function imprimirPresupuesto() {
   const bases = [];
+  let co2Total = 0, co2Completo = true;
   let filas = '';
   lineas.forEach((l, i) => {
-    const { sec, pre, per } = calcLinea(l); if (!pre) return; bases.push(pre.base);
-    const s = resumenGuardado(l.cfg);
+    const { sec, pre, per, err } = calcLinea(l); if (!pre) return; bases.push(pre.base);
+    const s = resumenGuardado(l.cfg), ac = !err.length ? acusticaCO2(sec, l.cfg) : null;
+    if (ac && Number.isFinite(ac.co2)) co2Total += ac.co2 * l.cfg.cantidad; else co2Completo = false;
     filas += `<tr><td>${i + 1}</td><td class="mini">${svgSeccion(sec, l.cfg, PLACAS)}</td><td><b>${esc(l.cfg.referencia) || '—'}</b><br>${descripcion(l.cfg, per)}</td>
-      <td>${s ? `U ${dec(s.U, 3)}<br>fRsi ${dec(s.fRsi, 3)}` : '—'}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${eur(pre.unidad)}</td><td class="r">${eur(pre.base)}</td></tr>`;
+      <td>${s ? `U ${dec(s.U, 3)}<br>fRsi ${dec(s.fRsi, 3)}` : '—'}</td><td>${ac ? celdaAcusticaCO2(ac) : '—'}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${eur(pre.unidad)}</td><td class="r">${eur(pre.base)}</td></tr>`;
   });
   const T = totalPresupuesto(bases, TAR);
   imprimir(`${cabecera('Presupuesto · cajón túnel a medida')}
-    <table class="t lineas"><tr><th>#</th><th>Sección</th><th>Configuración</th><th>Térmica</th><th class="r">Cant.</th><th class="r">Precio ud.</th><th class="r">Importe</th></tr>${filas}
-    <tr class="subt"><td colspan="6">Base imponible</td><td class="r">${eur(T.base)}</td></tr><tr class="subt"><td colspan="6">IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(T.iva)}</td></tr>
-    <tr class="total"><td colspan="6">TOTAL</td><td class="r">${eur(T.total)}</td></tr></table>
+    <table class="t lineas"><tr><th>#</th><th>Sección</th><th>Configuración</th><th>Térmica</th><th>Acústica · CO₂</th><th class="r">Cant.</th><th class="r">Precio ud.</th><th class="r">Importe</th></tr>${filas}
+    <tr class="subt"><td colspan="7">Base imponible</td><td class="r">${eur(T.base)}</td></tr><tr class="subt"><td colspan="7">IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(T.iva)}</td></tr>
+    <tr class="total"><td colspan="7">TOTAL</td><td class="r">${eur(T.total)}</td></tr></table>
+    ${notaCO2(co2Total, co2Completo)}
     <p class="note">${TAR.ejemplo ? '<b>TARIFA DE EJEMPLO, sin validez comercial.</b> ' : ''}Precio orientativo sujeto a revisión técnica. U y fRsi: cajón aislado, cálculo Aislantherm v2 (Rsi 0,13 / 0,25; θi ${TERM.ti} °C, θe ${TERM.te} °C). Las líneas personalizadas requieren revisión técnica antes de fabricar.</p>${notaPersiana()}`, 'presupuesto');
 }
 

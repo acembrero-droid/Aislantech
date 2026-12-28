@@ -74,3 +74,15 @@ export function abrirCalculadoraCO2(datos, urlCalculadora) {
   catch { alert('No se ha podido preparar el cálculo: el navegador no deja guardar datos (modo privado).'); return; }
   window.open(`${urlCalculadora}?importar=1`, '_blank', 'noopener');
 }
+
+// Factores A1-A3 (kg CO₂e/kg) para calcular la huella aquí mismo, sin abrir la calculadora. Son los MISMOS valores que
+// MATERIALES_DB de «Calculadora de CO2.html» (lo comprueba pruebas/co2.test.mjs): si cambia uno, cambia el otro.
+export const FACTORES_CO2 = {
+  eps_grafitado: 3.50, eps_blanco: 3.50, osb_panel: 0.418, acero_galvanizado_chapa: 2.70, lamina_acustica_alta_densidad: 1.51,
+};
+// Huella de producción (A1-A3) de UN cajón: { kg (masa), co2 (kg CO₂e), filas }
+export function huellaCajon(sec, cfg, tar) {
+  const ms = masasCajon(sec, cfg, tar);
+  const filas = ms.filas.map(f => ({ ...f, co2: f.kg * (FACTORES_CO2[f.materialId] ?? NaN) }));
+  return { kg: ms.total, co2: filas.reduce((s, f) => s + f.co2, 0), filas };
+}
