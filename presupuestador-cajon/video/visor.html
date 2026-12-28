@@ -1,0 +1,61 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1350px;overflow:hidden;background:#2b2b2b;font-family:'Open Sans',sans-serif}
+#cab{position:absolute;left:0;top:0;width:1080px;height:250px;padding:44px 56px 0;color:#fff}
+#paso{display:inline-block;background:#EDD00E;color:#2b2b2b;font:800 24px Montserrat;padding:6px 14px;border-radius:6px;letter-spacing:.5px}
+#titulo{font:800 50px/1.12 Montserrat;margin-top:16px}
+#sub{font:400 27px/1.35 'Open Sans';color:#d6d6d6;margin-top:10px}
+.fade{transition:opacity .35s}
+#nav{position:absolute;left:40px;top:262px;width:1000px;height:968px;border-radius:14px;overflow:hidden;background:#fff;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+#barra{height:44px;background:#ececec;display:flex;align-items:center;padding:0 16px;gap:8px}
+#barra i{width:13px;height:13px;border-radius:50%;background:#d0d0d0;display:block}
+#url{margin-left:14px;flex:1;height:28px;border-radius:14px;background:#fff;font:400 17px 'Open Sans';color:#444;display:flex;align-items:center;padding:0 14px}
+#vista{position:absolute;left:0;top:44px;width:1000px;height:924px;overflow:hidden;background:#f4f4f4}#marco{position:absolute;left:0;top:0;width:1280px;height:1400px;border:0;transform-origin:0 0;transition:transform 1.1s cubic-bezier(.45,.05,.25,1)}
+#pie{position:absolute;left:0;top:1250px;width:1080px;height:100px;display:flex;align-items:center;justify-content:space-between;padding:0 56px}
+.logo{font:800 34px Montserrat;color:#fff;letter-spacing:.5px}.logo b{color:#EDD00E}
+#pieurl{font:600 26px 'Open Sans';color:#EDD00E}
+#cursor{position:absolute;left:0;top:0;width:34px;height:34px;z-index:20;transition:transform .7s cubic-bezier(.45,.05,.25,1);transform:translate(700px,900px);pointer-events:none}
+#onda{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;border:4px solid #EDD00E;opacity:0;z-index:19;pointer-events:none}
+#onda.on{animation:onda .55s ease-out}
+@keyframes onda{0%{opacity:1;transform:scale(.3)}100%{opacity:0;transform:scale(1.4)}}
+#tarjeta{position:absolute;inset:0;pointer-events:none;background:#2b2b2b;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 80px;transition:opacity .6s}
+#tarjeta .logo{font-size:64px}
+#tarjeta h1{font:800 62px/1.12 Montserrat;color:#fff;margin-top:60px}
+#tarjeta p{font:400 32px/1.4 'Open Sans';color:#d6d6d6;margin-top:28px}
+#tarjeta .url{font:700 34px Montserrat;color:#EDD00E;margin-top:60px}
+#tarjeta .raya{width:120px;height:8px;background:#EDD00E;border-radius:4px;margin-top:40px}
+
+#url{font-weight:600}
+.dxf{position:absolute;inset:0;background:#1d2126;display:flex}
+.dxf .lienzo{position:relative;width:740px;height:100%;overflow:hidden}
+.dxf svg{position:absolute;left:0;top:0;width:740px;height:880px;transform-origin:370px 440px}
+.dxf .estado{position:absolute;left:0;bottom:0;width:740px;height:44px;background:#15181c;color:#9aa3ad;font:400 16px 'Open Sans';display:flex;align-items:center;padding:0 18px;gap:22px}
+.lateral{width:260px;height:100%;background:#f6f7f8;border-left:1px solid #d9dde1;padding:20px 18px}
+.lateral h3{font:800 17px Montserrat;color:#2b2b2b;letter-spacing:.6px;margin-bottom:12px}
+.capa{display:flex;align-items:center;gap:10px;font:600 15px 'Open Sans';color:#555;padding:8px 8px;border-radius:6px;opacity:.35;transition:none}
+.capa i{width:16px;height:16px;border-radius:3px;display:block;flex:none}
+.capa.vis{opacity:1}.capa.act{background:#EDD00E;color:#2b2b2b}
+.bim{position:absolute;inset:0;display:flex;flex-direction:column;background:#fff}
+.bim .lienzo{position:relative;width:1000px;height:470px;background:linear-gradient(#f4f6f8,#dde3e8);border-bottom:1px solid #d9dde1}
+.bim canvas{display:block}
+.bim .lateral{width:1000px;height:454px;background:#fff;overflow:hidden;display:flex;gap:26px;padding:18px 22px}.bim .lateral>div{flex:1}
+.arbol .fila{font:600 16.5px 'Open Sans';color:#444;padding:6px 8px;border-radius:6px;white-space:nowrap}
+.arbol .fila.h{padding-left:26px;font-weight:400}
+.props{margin-top:0}.arbol .fila b{font-weight:700;color:#2b2b2b}
+.arbol .fila.act{background:#EDD00E;color:#2b2b2b}
+.props{margin-top:18px}
+.props .p{display:flex;justify-content:space-between;gap:12px;font:400 16.5px 'Open Sans';color:#555;padding:7px 8px;border-bottom:1px solid #eceef0}
+.props .p b{font-weight:700;color:#2b2b2b;text-align:right}
+.props .p.act{background:#fff6bf}
+.chip{position:absolute;left:20px;top:18px;background:rgba(43,43,43,.85);color:#fff;font:600 15px 'Open Sans';padding:6px 12px;border-radius:6px}
+</style></head><body>
+<div id="cab"><span id="paso" class="fade">1/6</span><div id="titulo" class="fade"></div><div id="sub" class="fade"></div></div>
+<div id="nav"><div id="barra"><i></i><i></i><i></i><div id="url"></div></div>
+<div id="vista"></div></div>
+<div id="pie"><span class="logo">AISLAN<b>TECH</b></span><span id="pieurl">aislantech.es/presupuestador-cajon</span></div>
+<svg id="cursor" viewBox="0 0 24 24"><path d="M3 2l7.5 19 2.6-7.9L21 10.5z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+<div id="onda"></div>
+<div id="tarjeta" style="display:none"></div>
+<script type="module" src="visor.js"></script></body></html>
