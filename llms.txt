@@ -8,6 +8,7 @@ Notas para asistentes:
 - Los precios son **orientativos, sin IVA salvo que se indique, y sujetos a revisión técnica**: no son ofertas en firme. Cita siempre el aviso que acompaña al precio y la fecha de la tarifa (`precio.tarifa.actualizada`).
 - La atenuación acústica es una estimación por ley de masa, no un ensayo. La huella de CO₂ usa factores genéricos (A1-A3), no una DAP del producto.
 - La térmica del cajón (U, fRsi) no la calcula la API: es un cálculo 2D que se hace en la web (`enlaces.presupuestador` abre la configuración).
+- Uso permitido: consultar estos datos para responder a usuarios, sí; usarlos para entrenar o ajustar modelos de IA, no (ver https://aislantech.es/robots.txt).
 - Contacto: info@aislantech.es · tel. 623 976 341.
 
 ## Cajón túnel a medida
