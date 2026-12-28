@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAD Pro + CNC · DXF → G-Code · v12.50</title>
+<title>CAD Pro + CNC · DXF → G-Code · v12.51</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1118,6 +1118,7 @@ window.dispatchEvent(new Event('clipper-ready'));
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
    CAD Pro + CNC — v12.48
+   v12.51: G-code: los comentarios de cabecera (mapa de alturas, holgura, corrección de cota) no pasaban por el saneado y uno llevaba paréntesis anidados → error «Unrecognized file format» en la controladora; ahora se sanean TODAS las líneas al final y los comentarios solo llevan caracteres seguros (sin paréntesis anidados, corchetes, %, # ni acentos)
    v12.50: cajeado: el primer anillo (la pared) se mecaniza siempre aunque sea pequeño (antes un agujero poco mayor que la fresa, p. ej. Ø9 con fresa Ø6, se descartaba y el programa no hacía nada); si la fresa no cabe se avisa en la operación
    v12.49: pasadas Z: avance XY, avance Z y RPM propios de cada pasada (tabla en ⚙ de la operación, con avance por diente por pasada); la profundidad de cada pasada también se edita en la tabla
    v12.48: corte: entrada en rampa (zigzag sobre el contorno) o en arco tangente desde el desperdicio, con comprobación de no acercarse a otras piezas; herramienta: nº de dientes y avance por diente con aviso (rango orientativo para tablero o el del fabricante)
@@ -1184,7 +1185,7 @@ project.selectedColor = new Color(0.31, 0.76, 0.97);
 
 const canvasContainer = document.getElementById('canvas-container');
 
-const APP_VERSION = '12.50';
+const APP_VERSION = '12.51';
 const VERSION_NOTES = 'Holgura: ignora microretrocesos < 0.01 mm (sin recogidas de más)';
 
 const layers = {};
@@ -5283,20 +5284,32 @@ function pathPointsBetween(path, cumLens, s1, s2){
   result.push(getPointAtArcLength(path, cumLens, s2));
   return result;
 }
+// v12.51: comentario seguro para cualquier controladora: un solo nivel de paréntesis y, dentro,
+// solo letras, números y signos simples. Acentos → sin acento; paréntesis anidados, corchetes,
+// %, #, comillas y demás símbolos → fuera; un comentario sin cerrar se cierra.
+const SAN_MAP = { 'Ø':'D', 'ø':'d', '·':'-', '→':'-', '←':'-', '×':'x', '±':'+-', '°':'g', 'º':'o', 'ª':'a', 'µ':'u', '–':'-', '—':'-', '…':'...', '≤':'max', '≥':'min', '%':' pct' };
+function sanitizeCommentChar(c){
+  if (/[A-Za-z0-9 .,:;\-+=\/*_]/.test(c)) return c;
+  if (SAN_MAP[c] !== undefined) return SAN_MAP[c];
+  const n = c.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (n.length === 1 && /[A-Za-z]/.test(n)) return n;
+  return '';
+}
 function sanitizeComment(txt){
   let result = '';
-  let inComment = false, depth = 0;
+  let inComment = false;
   for (let i = 0; i < txt.length; i++){
     const c = txt[i];
-    if (!inComment && c === '('){ inComment = true; depth = 1; result += c; }
+    if (!inComment && c === '('){ inComment = true; result += c; }
     else if (inComment){
-      if (c === '('){ depth++; result += '['; }
-      else if (c === ')'){ depth--; if (depth === 0){ inComment = false; result += ')'; } else result += ']'; }
-      else if (c.charCodeAt(0) > 126){ result += '?'; }
-      else result += c;
+      if (c === ')'){
+        // ¿cierra el comentario o es un paréntesis interior? Cierra si no queda ningún ')' después
+        if (txt.indexOf(')', i + 1) < 0){ inComment = false; result += ')'; }
+      } else if (c !== '(') result += sanitizeCommentChar(c);
     } else result += c;
   }
-  return result;
+  if (inComment) result += ')';
+  return result.replace(/[ \t]+\)/g, ')');
 }
 function fmtTime(sec){
   if (!isFinite(sec) || sec < 0) sec = 0;
@@ -6461,7 +6474,7 @@ function buildCNCProgram(){
       cncState.hmCoverage = r.cutPts ? r.outPts / r.cutPts : 0;
       head = [`(MAPA DE ALTURAS ${hm.nx}x${hm.ny}: Z compensada respecto a ${hm.ref ? 'X' + hm.ref.x.toFixed(3) + ' Y' + hm.ref.y.toFixed(3) + ' (P1 de la zona anterior)' : 'P1 X' + hm.x0.toFixed(3) + ' Y' + hm.y0.toFixed(3)} - Z0 debe hacerse ahi)`,
               `(desnivel ${(Math.max(...rel) - Math.min(...rel)).toFixed(3)} mm - desviacion max ${hmMaxDev(hm).toFixed(3)} / tolerancia +-${hm.tol} mm - ${r.split} tramos subdivididos)`,
-              `(cortes: cada G1 lleva Z inicial y final y la maquina interpola XYZ; partidos solo en la cuadricula, desviacion <= 0.005 mm)`,
+              `(cortes: cada G1 lleva Z inicial y final y la maquina interpola XYZ; partidos solo en la cuadricula, desviacion max 0.005 mm)`,
               `(rapidos G0: suben a la altura programada sobre el punto mas alto de su recorrido)`];
       if (cncState.hmCoverage > 0) head.push(`(AVISO: ${(100 * cncState.hmCoverage).toFixed(1)}% de los puntos de corte quedan FUERA de la zona medida X${hm.x0.toFixed(0)}..${hm.x1.toFixed(0)} Y${hm.y0.toFixed(0)}..${hm.y1.toFixed(0)}: ${hmExtDist(hm) > 0 ? `ahi se extrapola la pendiente del borde hasta ${hmExtDist(hm)} mm (limitado a +-${hm.tol} mm) y mas alla se mantiene` : 'ahi se usa el valor del borde mas proximo'})`);
     } else {
@@ -6486,6 +6499,8 @@ function buildCNCProgram(){
     cncState.gcodeLines.splice(3, 0, ...head);
     cncState.gcodeBlock.splice(3, 0, ...head.map(() => -1));
   }
+  // v12.51: TODAS las líneas pasan por el saneado (las cabeceras se añadían después y no lo hacían)
+  cncState.gcodeLines = cncState.gcodeLines.map(sanitizeComment);
   try { cncBlRefreshInfo(); } catch (e){}
   try { cncRefreshOriginUI(org); } catch (e){}
   try { if (cncState.heightMap && cncState.heightMap.enabled) hmRefreshStatus(false); } catch (e){}
