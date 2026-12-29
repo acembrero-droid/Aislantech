@@ -38,7 +38,7 @@ const cambio = (enc) => { calcular(enc); };
 function panel() {
   for (const k of ['ancho', 'alto', 'fondo']) { const i = $('#m_' + k); i.value = E[k]; i.min = LIMITES[k][0]; i.max = LIMITES[k][1]; }
   $('#z_alto').value = E.zocalo.alto; $('#z_tipo').value = E.zocalo.tipo; $('#z_ret').value = E.zocalo.retranqueo;
-  $('#techo').value = E.techo; $('#trasera').value = E.trasera; $('#union').value = E.union; $('#tirador').value = E.tirador; $('#unionNota').textContent = UNIONES[E.union].nota;
+  $('#techo').value = E.techo; $('#trasera').value = E.trasera; $('#union').value = E.union; $('#tirador').value = E.tirador; $('#corredera').value = E.corredera; $('#led').value = E.led.donde; $('#ledPos').value = E.led.pos; for (const k of ['izq', 'der', 'sup']) $('#r_' + k).value = E.remates[k]; $('#unionNota').textContent = UNIONES[E.union].nota;
   materiales(); columnas(); cantosVeta();
 }
 function materiales() {
@@ -54,8 +54,8 @@ function columnas() {
   col = Math.min(col, E.columnas.length - 1); const c = E.columnas[col];
   $('#cols').innerHTML = E.columnas.map((_, i) => `<button type="button" role="tab" aria-selected="${i === col}" data-col="${i}" class="${i === col ? 'on' : ''}">${i + 1}</button>`).join('') + (E.columnas.length < LIMITES.columnas ? '<button type="button" id="colMas" aria-label="Añadir columna">+</button>' : '');
   $('#colBox').innerHTML = `<div class="g2"><div class="row"><label for="c_ancho">Ancho interior (mm)</label><input id="c_ancho" type="number" min="${LIMITES.anchoCol}" placeholder="auto" value="${c.ancho ?? ''}"></div>
-    <div class="row"><label for="c_puerta">Puerta</label><select id="c_puerta">${[['ninguna', 'Sin puerta'], ['izquierda', 'Abre a la izquierda'], ['derecha', 'Abre a la derecha'], ['doble', 'Doble hoja']].map(([v, t]) => opt(v, t, c.puerta)).join('')}</select></div></div>
-    <p class="muted" id="colInfo"></p>
+    <div class="row"><label for="c_puerta">Puerta</label><select id="c_puerta"${E.corredera ? ' disabled title="El armario lleva correderas"' : ''}>${[['ninguna', 'Sin puerta'], ['izquierda', 'Abre a la izquierda'], ['derecha', 'Abre a la derecha'], ['doble', 'Doble hoja']].map(([v, t]) => opt(v, t, c.puerta)).join('')}</select></div></div>
+    <p class="muted" id="colInfo"></p>${E.corredera ? '<p class="muted">Con correderas no hay puertas por columna y los cajones van por dentro.</p>' : ''}
     <ol class="secs">${c.secciones.map((s, i) => ({ s, i })).reverse().map(({ s, i }) => `<li data-i="${i}"><div class="sfila"><select data-s="t" aria-label="Contenido">${Object.entries(TIPOS).map(([v, t]) => opt(v, t, s.t)).join('')}</select>
       <input data-s="alto" type="number" min="60" placeholder="auto" aria-label="Alto interior en mm" value="${s.alto ?? ''}"><button type="button" data-a="sube" aria-label="Subir sección" ${i === c.secciones.length - 1 ? 'disabled' : ''}>↑</button><button type="button" data-a="quita" aria-label="Quitar sección" ${c.secciones.length === 1 ? 'disabled' : ''}>×</button></div>
       ${s.t === 'baldas' ? `<div class="sfila2"><label>Nº <input data-s="n" type="number" min="1" max="12" value="${s.n}"></label><select data-s="fijas" aria-label="Tipo de balda">${opt('', 'Regulables', s.fijas ? 1 : '')}${opt(1, 'Fijas', s.fijas ? 1 : '')}</select></div>` : ''}
@@ -107,7 +107,7 @@ function ficha() {
   const d = decor(p.dec), m = medidas(p, d, TARIFA.grosorCanto), eje = p.eje;
   const t = {}; for (const h of p.taladros) { const k = `${h.tipo}|Ø${h.d}|${h.pasante ? 'pasante' : `prof. ${num(h.prof)}, cara ${h.cara > 0 ? 'A' : 'B'}`}`; (t[k] ||= []).push(`${num(h.u)}; ${num(h.v)}`); }
   for (const h of p.cantosTal) { const k = `${h.tipo}|Ø${h.d}|canto ${corto() ? ladoReal(p, h.lado) : m.codigoDe[h.lado]}, prof. ${num(h.prof)}`; (t[k] ||= []).push(`a ${num(h.s)}`); }
-  for (const r of p.ranuras) (t[`ranura|${num(r.ancho)} mm|prof. ${r.prof}, cara ${r.cara > 0 ? 'A' : 'B'}`] ||= []).push(`a ${num(r.pos)} del canto ${corto() ? ladoReal(p, r.a === 'u' ? 'v0' : 'u0') : m.codigoDe[r.a === 'u' ? 'v0' : 'u0']}`);
+  for (const r of p.ranuras) (t[`${{ led: 'ranura LED', cable: 'canal de cable' }[r.tipo] || 'ranura'}|${num(r.ancho)} mm|prof. ${num(r.prof)}, cara ${r.cara > 0 ? 'A' : 'B'}${r.tipo ? `, de ${num(r.desde)} a ${num(r.hasta)}` : ''}`] ||= []).push(`a ${num(r.pos)} del canto ${corto() ? ladoReal(p, r.a === 'u' ? 'v0' : 'u0') : m.codigoDe[r.a === 'u' ? 'v0' : 'u0']}`);
   b.innerHTML = `<div class="fcab"><div><h3>${p.ref} · ${p.nombre}</h3><p class="muted">${d.nombre} ${String(p.grueso).replace('.', ',')} mm · acabada ${num(m.largo)} × ${num(m.ancho)} · corte ${num(m.corteL)} × ${num(m.corteA)} · ${p.kg.toFixed(1).replace('.', ',')} kg</p></div>
     <div class="btns">${corto() ? `<select id="codPieza" aria-label="Código de cantos de la pieza">${Object.entries(CODIGOS).map(([k, t]) => opt(k, `${k} · ${t}`, codigoCorto(Object.keys(m.codigos).filter(c => p.cantos.includes(m.codigos[c])), m))).join('')}</select>` : ''}${d.veta ? `<button type="button" id="giraVeta">Veta: ${VETA_T[eje][p.veta].toLowerCase()} ⟳</button>` : ''}${E.piezas[p.id] ? '<button type="button" id="restaura">Como su grupo</button>' : ''}<button type="button" id="dxf1">DXF de la pieza</button></div></div>
     <div class="fcuerpo"><div>${svgPieza(p, d, corto())}<p class="muted">Vista por la cara A (la que mira ${{ x: 'a la derecha', y: 'hacia arriba', z: 'al frente' }[eje]}). Pulsa un canto para ponerlo o quitarlo. Relleno = pasante; trazo discontinuo = cara B.</p></div>
@@ -134,11 +134,11 @@ function cambiaCota(c, t) {
 }
 
 // --- Ajustes del taller ---
-const HERRAJES = ['Tornillo confirmat 7×50', 'Tirafondo 4×50', 'Tirafondo 4×30', 'Tirafondo 3,5×30', 'Excéntrica Ø15 + perno', 'Espiga Ø8×30', 'Bisagra cazoleta Ø35, recta', 'Bisagra cazoleta Ø35, acodada (media)', 'Juego de guías de bolas', 'Tirador', 'Expulsor (push)', 'Soporte de balda Ø5', 'Barra de colgar + 2 soportes', 'Pata regulable', 'Pinza de zócalo'];
+const HERRAJES = ['Tornillo confirmat 7×50', 'Tirafondo 4×50', 'Tirafondo 4×30', 'Tirafondo 3,5×30', 'Excéntrica Ø15 + perno', 'Espiga Ø8×30', 'Bisagra cazoleta Ø35, recta', 'Bisagra cazoleta Ø35, acodada (media)', 'Juego de guías de bolas', 'Tirador', 'Expulsor (push)', 'Soporte de balda Ø5', 'Barra de colgar + 2 soportes', 'Pata regulable', 'Pinza de zócalo', 'Perfil LED de empotrar con difusor (m)', 'Tira LED (m)', 'Fuente de alimentación LED', 'Fresado de ranuras para LED (m)', 'Herraje de corredera suspendida (por hoja)', 'Carril superior de corredera (m)', 'Guía inferior de corredera (m)', 'Uñero de embutir'];
 function pintaAjustes() {
   const caja = (k, t, u, v, d) => `<label>${t} <small>${u}</small><input data-${k} type="number" step="any" min="0" value="${v ?? ''}" placeholder="${d ?? 'sin precio'}"></label>`;
   $('#ajCampos').innerHTML = ['Precios', 'Máquina', 'Herrajes'].map(g => `<h3>${{ Precios: 'Precios sin IVA', Máquina: 'Sierra y canteadora', Herrajes: 'Taladros según tu herraje' }[g]}</h3><div class="ajg">${Object.entries(CAMPOS).filter(([, c]) => c[0] === g).map(([k, c]) => caja(`aj="${k}"`, c[1], c[2], AJ[k], c[5])).join('')}</div>`).join('')
-    + `<h3>Precio de cada herraje</h3><div class="ajg">${HERRAJES.map((h, i) => caja(`he="${i}"`, h, '€/ud', AJ.herrajes[h], null)).join('')}</div>`;
+    + `<h3>Precio de cada herraje</h3><div class="ajg">${HERRAJES.map((h, i) => caja(`he="${i}"`, h.replace(' (m)', ''), h.endsWith('(m)') ? '€/m' : '€/ud', AJ.herrajes[h], null)).join('')}</div>`;
   $('#catInfo').textContent = AJ.catalogo ? `Usas tu catálogo: ${CATALOGO.length} acabados.` : `Usas el catálogo de referencia: ${CATALOGO.length} acabados.`;
 }
 function aplicaAjustes(a) { ajustar(a); try { localStorage.setItem(CLAVE_AJ, JSON.stringify(AJ)); } catch { avisoCorto('Este navegador no deja guardar: exporta los ajustes a un archivo.'); } visor?.mats.clear(); E = sanear(faltan(E), CATALOGO); cambio(); panel(); pintaAjustes(); }
@@ -166,6 +166,9 @@ function eventos() {
   for (const k of ['ancho', 'alto', 'fondo']) $('#m_' + k).addEventListener('change', e => { E[k] = vNum(e.target, E[k]); cambio(true); e.target.value = E[k]; });
   $('#z_alto').onchange = e => { E.zocalo.alto = vNum(e.target, 0); cambio(); e.target.value = E.zocalo.alto; }; $('#z_ret').onchange = e => { E.zocalo.retranqueo = vNum(e.target, 0); cambio(); e.target.value = E.zocalo.retranqueo; }; $('#z_tipo').onchange = e => { E.zocalo.tipo = e.target.value; cambio(); };
   for (const k of ['techo', 'trasera', 'union', 'tirador']) $('#' + k).onchange = e => { E[k] = e.target.value; $('#unionNota').textContent = UNIONES[E.union].nota; cambio(); };
+  $('#corredera').onchange = e => { E.corredera = +e.target.value; cambio(); columnas(); };
+  $('#led').onchange = e => { E.led.donde = e.target.value; cambio(); }; $('#ledPos').onchange = e => { E.led.pos = Math.min(LIMITES.led[1], Math.max(LIMITES.led[0], vNum(e.target, E.led.pos))); cambio(); e.target.value = E.led.pos; };
+  for (const k of ['izq', 'der', 'sup']) $('#r_' + k).onchange = e => { const v = vNum(e.target, 0); E.remates[k] = v > 0 ? v : 0; cambio(); if (v > 0 && E.remates[k] !== v) avisoCorto(`Un remate va de ${LIMITES.remate[0]} a ${LIMITES.remate[1]} mm.`); e.target.value = E.remates[k]; };
   $('#mats').onchange = e => { const { rol, c } = e.target.dataset; E.mat[rol][c] = c === 'g' ? +e.target.value : e.target.value; cambio(); materiales(); cantosVeta(); $(`#mats [data-rol="${rol}"][data-c="${c}"]`).focus(); };
   $('#igualar').onclick = () => { for (const r of ['horizontal', 'balda', 'cajon', 'trasera']) E.mat[r].d = E.mat.cuerpo.d; cambio(); materiales(); cantosVeta(); };
   $('#cols').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'colMas') { E.columnas.push({ ancho: null, puerta: E.columnas.at(-1).puerta, secciones: [{ t: 'baldas', n: 4, alto: null }] }); col = E.columnas.length - 1; cambio(); } else col = +b.dataset.col; columnas(); };

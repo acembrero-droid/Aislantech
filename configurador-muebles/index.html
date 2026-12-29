@@ -9,8 +9,8 @@
 <link rel="icon" href="../images/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=a159371b2c">
-<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/","pathtracer":"./vendor/pathtracer.module.js","./js/ajustes.js":"./js/ajustes.js?v=a159371b2c","./js/almacen.js":"./js/almacen.js?v=a159371b2c","./js/compartido.js":"./js/compartido.js?v=a159371b2c","./js/despiece.js":"./js/despiece.js?v=a159371b2c","./js/dxf.js":"./js/dxf.js?v=a159371b2c","./js/escena.js":"./js/escena.js?v=a159371b2c","./js/estado.js":"./js/estado.js?v=a159371b2c","./js/estancia.js":"./js/estancia.js?v=a159371b2c","./js/etiquetas.js":"./js/etiquetas.js?v=a159371b2c","./js/ficha.js":"./js/ficha.js?v=a159371b2c","./js/limpieza.js":"./js/limpieza.js?v=a159371b2c","./js/mobiliario.js":"./js/mobiliario.js?v=a159371b2c","./js/modelo.js":"./js/modelo.js?v=a159371b2c","./js/plano.js":"./js/plano.js?v=a159371b2c","./js/presupuesto.js":"./js/presupuesto.js?v=a159371b2c","./js/seleccion.js":"./js/seleccion.js?v=a159371b2c","./js/visor.js":"./js/visor.js?v=a159371b2c","./js/vistas.js":"./js/vistas.js?v=a159371b2c","./config/tarifas.js":"./config/tarifas.js?v=a159371b2c"}}</script>
+<link rel="stylesheet" href="css/app.css?v=a0e3cc27c8">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/","pathtracer":"./vendor/pathtracer.module.js","./js/ajustes.js":"./js/ajustes.js?v=a0e3cc27c8","./js/almacen.js":"./js/almacen.js?v=a0e3cc27c8","./js/compartido.js":"./js/compartido.js?v=a0e3cc27c8","./js/despiece.js":"./js/despiece.js?v=a0e3cc27c8","./js/dxf.js":"./js/dxf.js?v=a0e3cc27c8","./js/escena.js":"./js/escena.js?v=a0e3cc27c8","./js/estado.js":"./js/estado.js?v=a0e3cc27c8","./js/estancia.js":"./js/estancia.js?v=a0e3cc27c8","./js/etiquetas.js":"./js/etiquetas.js?v=a0e3cc27c8","./js/ficha.js":"./js/ficha.js?v=a0e3cc27c8","./js/limpieza.js":"./js/limpieza.js?v=a0e3cc27c8","./js/mobiliario.js":"./js/mobiliario.js?v=a0e3cc27c8","./js/modelo.js":"./js/modelo.js?v=a0e3cc27c8","./js/plano.js":"./js/plano.js?v=a0e3cc27c8","./js/presupuesto.js":"./js/presupuesto.js?v=a0e3cc27c8","./js/seleccion.js":"./js/seleccion.js?v=a0e3cc27c8","./js/visor.js":"./js/visor.js?v=a0e3cc27c8","./js/vistas.js":"./js/vistas.js?v=a0e3cc27c8","./config/tarifas.js":"./config/tarifas.js?v=a0e3cc27c8"}}</script>
 </head>
 <body>
 <header class="top"><div class="cab"><a class="logo" href="../">AISLAN<b>TECH</b></a><h1>Armarios a medida</h1>
@@ -23,6 +23,11 @@
       <div class="g3"><div class="row"><label for="m_ancho">Ancho</label><input id="m_ancho" type="number"></div><div class="row"><label for="m_alto">Alto</label><input id="m_alto" type="number"></div><div class="row"><label for="m_fondo">Fondo</label><input id="m_fondo" type="number"></div></div>
       <p class="muted">Medidas totales en mm, con puertas y zócalo.</p></section>
     <section class="card"><h2>Distribución</h2><div class="cols" id="cols" role="tablist" aria-label="Columnas"></div><div id="colBox"></div></section>
+    <section class="card"><h2>Correderas, luz y remates</h2>
+      <div class="row"><label for="corredera">Puertas</label><select id="corredera"><option value="0">Las de cada columna</option><option value="2">2 correderas suspendidas</option><option value="3">3 correderas suspendidas</option><option value="4">4 correderas suspendidas</option></select></div>
+      <div class="g2"><div class="row"><label for="led">Tira LED</label><select id="led"><option value="no">Sin luz</option><option value="laterales">En los laterales</option><option value="todos">Laterales y divisiones</option></select></div><div class="row"><label for="ledPos">Luz: mm al frente</label><input id="ledPos" type="number" min="6" max="300"></div></div>
+      <div class="g3"><div class="row"><label for="r_izq">Remate izq.</label><input id="r_izq" type="number" min="0" max="400"></div><div class="row"><label for="r_der">Remate der.</label><input id="r_der" type="number" min="0" max="400"></div><div class="row"><label for="r_sup">Remate sup.</label><input id="r_sup" type="number" min="0" max="400"></div></div>
+      <p class="muted">Los remates van incluidos en el ancho y el alto totales. 0 = sin remate.</p></section>
     <section class="card"><h2>Paneles y acabados</h2><div id="mats"></div><button type="button" id="igualar">Todo el interior como los laterales</button></section>
     <details class="card" open><summary>Zócalo y construcción</summary>
       <div class="g3"><div class="row"><label for="z_alto">Zócalo alto</label><input id="z_alto" type="number" min="0" max="300"></div><div class="row"><label for="z_ret">Remetido</label><input id="z_ret" type="number" min="0" max="100"></div><div class="row"><label for="z_tipo">Apoyo</label><select id="z_tipo"><option value="lateral">Laterales</option><option value="patas">Patas</option></select></div></div>
@@ -59,6 +64,6 @@
   <div class="btns"><button type="button" id="catBaja">Descargar CSV</button><label class="boton">Subir CSV<input type="file" id="catSube" accept=".csv,text/csv"></label><a class="boton" href="almacen.html">Almacén de retales</a><button type="button" id="catBase">Volver al de referencia</button></div><p class="av error" id="catError" role="alert" hidden></p>
   <div id="ajCampos"></div></dialog>
 <footer class="foot">Revisa los planos antes de cortar. Comprueba taladros de bisagras y guías con la plantilla del herraje que compres. <a href="../aviso-legal.html">Aviso legal</a> · <a href="../politica-privacidad.html">Privacidad</a></footer>
-<script type="module" src="js/app.js?v=a159371b2c"></script>
+<script type="module" src="js/app.js?v=a0e3cc27c8"></script>
 </body>
 </html>

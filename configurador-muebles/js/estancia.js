@@ -33,7 +33,7 @@ export function sanearObjeto(o, sala) {
   if (!o || typeof o !== 'object' || !Object.hasOwn(OBJ, o.t)) return null; const [, w0, d0, h0, y0, p] = OBJ[o.t], n = { id: /^[a-z]\d{1,5}$/.test(o.id) ? o.id : '', t: o.t }, T = sala.techo;
   if (o.t === 'armario') {
     if (!o.e || !Array.isArray(o.e.columnas)) return null; n.e = sanear(o.e, CAT); const R = resDe(n); Object.assign(n, { w: R.W, d: R.D, h: R.H, y: 0 });
-    if (/^[a-z0-9]{4,30}$/.test(o.lin)) n.lin = o.lin; if (o.act) n.act = true; const ab = Object.entries(o.ab && typeof o.ab === 'object' ? o.ab : {}).filter(([k]) => R.piezas.some(q => q.id === k && q.bisagra || q.movil === k)); if (ab.length) n.ab = Object.fromEntries(ab.map(([k, v]) => [k, lim(v, 0, 100, 0)]));
+    if (/^[a-z0-9]{4,30}$/.test(o.lin)) n.lin = o.lin; if (o.act) n.act = true; const ab = Object.entries(o.ab && typeof o.ab === 'object' ? o.ab : {}).filter(([k]) => R.piezas.some(q => q.id === k && (q.bisagra || q.corre) || q.movil === k)); if (ab.length) n.ab = Object.fromEntries(ab.map(([k, v]) => [k, lim(v, 0, 100, 0)]));
   } else {
     n.w = r1(lim(o.w, 40, 15000, w0)); n.d = p.hueco ? 0 : r1(lim(o.d, 10, 15000, d0)); n.y = p.alta ? 0 : r1(lim(o.y, 0, T - 50, y0)); n.h = r1(h0 || o.h ? lim(o.h, 10, 4500, h0) : 0);      // 0: hasta el techo
     if (p.tono) n.c = Object.hasOwn(TONOS, o.c) ? o.c : p.tono; if (o.t === 'ventana') n.cortina = !!o.cortina; if (o.t === 'puerta') { n.mano = o.mano === 'der' ? 'der' : 'izq'; n.fuera = !!o.fuera; }

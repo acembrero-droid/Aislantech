@@ -1,7 +1,7 @@
 // Visor 3D. 1 unidad = 1 mm; ejes del modelo: X ancho, Y alto, Z hacia el frente.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { EJES } from './modelo.js';
+import { EJES, rectRanura } from './modelo.js';
 
 const TEX_S = 600, TEX_T = 1200;                       // mm que cubre la textura a través y a lo largo de la veta
 const AX = ['x', 'y', 'z'];
@@ -34,7 +34,7 @@ export class Visor {
     this.g = new THREE.Group(); this.esc.add(this.g); this.mats = new Map();
     this.linea = new THREE.LineBasicMaterial({ color: 0x2b2b2b, transparent: true, opacity: 0.35 });
     this.agujero = new THREE.MeshBasicMaterial({ color: 0x151515, side: THREE.DoubleSide }); this.ranura = new THREE.MeshBasicMaterial({ color: 0x4a3a2a, side: THREE.DoubleSide });
-    this.metal = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.6, roughness: 0.35 }); this.negro = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.6 });
+    this.metal = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.6, roughness: 0.35 }); this.luz = new THREE.MeshBasicMaterial({ color: 0xfff1c9 }); this.negro = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.6 });
     this.cota2 = new THREE.LineBasicMaterial({ color: 0x00796b, depthTest: false, transparent: true }); this.cota3 = new THREE.LineBasicMaterial({ color: 0x7b4fa3, depthTest: false, transparent: true });
     this.selMat = new THREE.LineBasicMaterial({ color: 0x1976d2 });
     let p0 = null; const dom = this.r.domElement;
@@ -71,15 +71,15 @@ export class Visor {
     const eje = (k, s) => { const v = new THREE.Vector3(); v[AX[k]] = s; return v; };
     for (const h of p.taladros) for (const c of h.pasante ? [1, -1] : [h.cara]) disco(local(h.u, h.v, c * (p.grueso / 2 + 0.4)), eje(a.g, c), h.d);
     for (const h of p.cantosTal) { const s = h.lado[1] === '1' ? 1 : -1, enU = h.lado[0] === 'u'; disco(enU ? local(s > 0 ? p.U + .4 : -.4, h.s, 0) : local(h.s, s > 0 ? p.V + .4 : -.4, 0), eje(enU ? a.u : a.v, s), h.d); }
-    for (const q of p.ranuras) { const di = [0, 0, 0]; di[a.g] = 0.6; di[a.u] = q.a === 'u' ? p.U : q.ancho; di[a.v] = q.a === 'u' ? q.ancho : p.V; const b = new THREE.Mesh(new THREE.BoxGeometry(...di), this.ranura); b.position.set(...(q.a === 'u' ? local(p.U / 2, q.pos + q.ancho / 2, q.cara * p.grueso / 2) : local(q.pos + q.ancho / 2, p.V / 2, q.cara * p.grueso / 2))); mec.add(b); }
+    for (const q of p.ranuras) { const di = [0, 0, 0], [ru, rv, rw, rh] = rectRanura(p, q); di[a.g] = 0.6; di[a.u] = rw; di[a.v] = rh; const b = new THREE.Mesh(new THREE.BoxGeometry(...di), this.ranura); b.position.set(...local(ru + rw / 2, rv + rh / 2, q.cara * p.grueso / 2)); mec.add(b); }
     return me;
   }
   cargar(res, cat, encuadrar) {
     this.g.traverse(o => { if (o.geometry && o.geometry !== this.circ) o.geometry.dispose(); }); this.g.clear(); this.res = res; this.mallas = new Map(); this.grupos = new Map();
     for (const p of res.piezas) {
       const me = this.malla(p, cat.find(d => d.id === p.dec)), c = p.pos.map((v, i) => v + p.dim[i] / 2); let padre = this.g;
-      if (p.bisagra) { padre = new THREE.Group(); padre.position.set(p.bisagra === 'izquierda' ? p.pos[0] : p.pos[0] + p.U, 0, p.pos[2]); this.g.add(padre); padre.userData = { bisagra: p.bisagra }; this.grupos.set(p.id, padre); } else if (p.movil) {
-        padre = this.grupos.get(p.movil); if (!padre) { padre = new THREE.Group(); padre.userData = { cajon: true, puerta: false }; this.g.add(padre); this.grupos.set(p.movil, padre); }
+      if (p.bisagra) { padre = new THREE.Group(); padre.position.set(p.bisagra === 'izquierda' ? p.pos[0] : p.pos[0] + p.U, 0, p.pos[2]); this.g.add(padre); padre.userData = { bisagra: p.bisagra }; this.grupos.set(p.id, padre); } else if (p.corre) { padre = new THREE.Group(); this.g.add(padre); padre.userData = { corre: p.corre.todas ? p.corre.dx : 0 }; this.grupos.set(p.id, padre); } else if (p.movil) {
+        padre = this.grupos.get(p.movil); if (!padre) { padre = new THREE.Group(); padre.userData = { cajon: true, puerta: false, tapado: res.tapados?.includes(p.movil) }; this.g.add(padre); this.grupos.set(p.movil, padre); }
       }
       me.position.set(c[0] - padre.position.x, c[1], c[2] - padre.position.z); me.userData.base = me.position.clone(); me.userData.c = c; padre.add(me); this.mallas.set(p.id, me);
     }
@@ -88,7 +88,10 @@ export class Visor {
       if (a.t === 'barra') { m = new THREE.Mesh(new THREE.CylinderGeometry(12.5, 12.5, a.x[1] - a.x[0], 20), this.metal); m.rotation.z = Math.PI / 2; m.position.set((a.x[0] + a.x[1]) / 2, a.y, a.z); this.g.add(m); }
       if (a.t === 'pata') { m = new THREE.Mesh(new THREE.CylinderGeometry(16, 24, a.alto, 16), this.negro); m.position.set(a.x, a.alto / 2, a.z); this.g.add(m); }
       if (a.t === 'tirador') { const [A, B = A] = a.pts, l = Math.hypot(B[0] - A[0], B[1] - A[1]) + 24, v = A[0] === B[0] && A !== B; m = new THREE.Mesh(new THREE.BoxGeometry(v ? 10 : l, v ? l : 10, 10), this.negro); const pa = this.grupos.get(a.movil || a.puerta) || this.g; m.position.set((A[0] + B[0]) / 2 - pa.position.x, (A[1] + B[1]) / 2, a.z + 25 - pa.position.z); m.userData.tirador = this.mallas.get(a.puerta); pa.add(m); }
-      if (m) m.castShadow = true;
+      if (a.t === 'led') { m = new THREE.Mesh(new THREE.BoxGeometry(1.2, a.y[1] - a.y[0], 17), this.luz); m.position.set(a.x + a.cara * .6, (a.y[0] + a.y[1]) / 2, a.z); m.userData.suelto = true; this.g.add(m); }
+      if (a.t === 'carril') { m = new THREE.Mesh(new THREE.BoxGeometry(a.x[1] - a.x[0], a.alto, a.z[1] - a.z[0]), this.metal); m.position.set((a.x[0] + a.x[1]) / 2, a.y + a.alto / 2, (a.z[0] + a.z[1]) / 2); m.userData.suelto = true; this.g.add(m); }
+      if (a.t === 'unero') { m = new THREE.Mesh(new THREE.CylinderGeometry(a.d / 2, a.d / 2, 1.2, 28), this.negro); m.rotation.x = Math.PI / 2; m.position.set(a.x, a.y, a.z + .4); m.userData.tirador = this.mallas.get(a.puerta); this.grupos.get(a.puerta).add(m); }
+      if (m) m.castShadow = a.t !== 'led';
     }
     const { W, H, D } = res; this.ponerCotas();
     this.sol.position.set(-W * 0.4 - 900, H * 1.6 + 800, D + 2600); this.sol.target.position.set(W / 2, H / 2, D / 2); const L = Math.max(W, H) * 1.1 + 500; Object.assign(this.sol.shadow.camera, { left: -L, right: L, top: L, bottom: -L, near: 10, far: 12000 }); this.sol.shadow.camera.updateProjectionMatrix();
@@ -129,13 +132,14 @@ export class Visor {
     Object.assign(this.op, o); if (!this.res) return; const { abrir, explotar, frentes, mecanizado, cotas } = this.op, { W, H, D } = this.res;
     let n = 0; for (const gr of this.grupos.values()) {
       if (gr.userData.bisagra) gr.rotation.y = (gr.userData.bisagra === 'izquierda' ? -1 : 1) * abrir * 1.85;
+      else if (gr.userData.corre != null) gr.position.x = gr.userData.corre * abrir; else if (gr.userData.tapado) gr.position.z = 0;      // detrás de una hoja no se puede sacar
       else gr.position.z = Math.max(0, abrir - 0.35) / 0.65 * Math.max(120, 380 - (n++ % 5) * 60);     // primero la puerta, luego el cajón
     }
     for (const m of this.mallas.values()) {
       const { base, c, p } = m.userData, k = explotar * 0.7; m.position.set(base.x + (c[0] - W / 2) * k, base.y + c[1] * k * 0.6, base.z + (c[2] - D / 2) * k * 2.2);
       m.visible = frentes || !(p.grupo === 'puerta' || p.grupo === 'frente'); m.getObjectByName('mec').visible = mecanizado;
     }
-    this.g.traverse(o2 => { if (o2.userData.tirador) o2.visible = frentes && explotar === 0; }); for (const o2 of this.g.children) if (o2.geometry?.type === 'CylinderGeometry') o2.visible = explotar === 0;
+    this.g.traverse(o2 => { if (o2.userData.tirador) o2.visible = frentes && explotar === 0; }); for (const o2 of this.g.children) if (o2.geometry?.type === 'CylinderGeometry' || o2.userData.suelto) o2.visible = explotar === 0;
     // los tiradores de cajón también se ocultan con los frentes
     for (const gr of this.grupos.values()) for (const h of gr.children) if (h.material === this.negro) h.visible = frentes && explotar === 0;
     this.cotas.visible = cotas > 0 && explotar === 0; for (const q of this.lista) q.l.visible = q.c.n <= cotas && !(q.c.n > 1 && q.c.v < 0.05 && q.c.k !== 'zocalo'); this.pintar();

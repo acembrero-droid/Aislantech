@@ -1,4 +1,5 @@
 // DXF R12 en mm. Capas por operación: CONTORNO, TAL_D7_PASANTE, TAL_D5_P11_CARA_A…, RANURA…, CANTO, VETA, TEXTO.
+import { rectRanura } from './modelo.js';
 const f = v => (Math.round(v * 1000) / 1000).toString();
 const limpio = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/Ø/g, 'D').replace(/×/g, 'x').replace(/[^\x20-\x7e]/g, '-');
 const AZUL = 150;   // nunca el 7: muchos visores lo pintan blanco y el contorno desaparece sobre fondo blanco
@@ -22,7 +23,7 @@ const num = v => String(Math.round(v * 10) / 10).replace('.', '_');
 export function dibujarPieza(d, p, fila, ox = 0, oy = 0) {
   d.rect(d.capa('CONTORNO', AZUL), ox, oy, p.U, p.V);
   for (const h of p.taladros) d.circ(d.capa(`TAL_D${num(h.d)}_${h.pasante ? 'PASANTE' : `P${num(h.prof)}_CARA_${h.cara > 0 ? 'A' : 'B'}`}`, h.pasante ? 1 : h.cara > 0 ? 3 : 5), ox + h.u, oy + h.v, h.d);
-  for (const r of p.ranuras) { const c = d.capa(`RANURA_A${num(r.ancho)}_P${num(r.prof)}_CARA_${r.cara > 0 ? 'A' : 'B'}`, 6); if (r.a === 'u') d.rect(c, ox, oy + r.pos, p.U, r.ancho); else d.rect(c, ox + r.pos, oy, r.ancho, p.V); }
+  for (const r of p.ranuras) { const c = d.capa(`${{ led: 'LED', cable: 'CABLE' }[r.tipo] || 'RANURA'}_A${num(r.ancho)}_P${num(r.prof)}_CARA_${r.cara > 0 ? 'A' : 'B'}`, 6); const [u, v, a, b] = rectRanura(p, r); d.rect(c, ox + u, oy + v, a, b); }
   for (const h of p.cantosTal) {                         // taladro en canto: se dibuja su eje, hacia dentro
     const c = d.capa(`CANTO_D${num(h.d)}_P${num(h.prof)}`, 4), s = h.s, k = h.lado;
     if (k === 'u0') d.linea(c, ox, oy + s, ox + h.prof, oy + s); if (k === 'u1') d.linea(c, ox + p.U, oy + s, ox + p.U - h.prof, oy + s);

@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { construir, editarCota, sanear, porDefecto, UNIONES, EJES } from '../js/modelo.js';
+import { construir, editarCota, sanear, porDefecto, UNIONES, EJES, rectRanura } from '../js/modelo.js';
 import { despiece, optimizar, cantos, coste } from '../js/despiece.js';
 import { dxfTodo, dxfCorte } from '../js/dxf.js';
 import { sanearAjustes, tarifaDe, catalogoACsv, csvACatalogo } from '../js/ajustes.js';
@@ -225,4 +225,47 @@ test('retales: nunca encarece, no se pisan, respetan veta y existencias, y el ci
   const A = sanearAlmacen({}); assert.deepEqual(anadir(A, [{ dec: K[0].id, nombre: K[0].nombre, grueso: +Object.keys(K[0].gruesos)[0], largo: 900, ancho: 400, uds: 2, sitio: '=2+3; "a"' }, { dec: K[0].id, nombre: K[0].nombre, grueso: +Object.keys(K[0].gruesos)[0], largo: 900, ancho: 400, uds: 1, sitio: '=2+3; "a"' }]), [1, 1]);
   const v = csvAAlmacen(almacenACsv(A), K); assert.deepEqual(v.errores, []); assert.deepEqual(v.almacen.retales, A.retales); assert.equal(cortar(A, [{ id: 9 }], []), null);
   assert.ok(csvAAlmacen('acabado;grueso;largo;ancho\nNo existe;19;900;400', K).errores.length); assert.equal(anadir(A, [{ dec: K[0].id, grueso: 19, largo: 'x', ancho: 4 }]), null);
+});
+
+// --- Correderas, LED y remates ---
+const dentro = r => { for (const p of r.piezas) p.pos.forEach((v, i) => assert.ok(v >= -0.01 && v + p.dim[i] <= [r.W, r.H, r.D][i] + 0.01, `${p.nombre} se sale: ${v}+${p.dim[i]}`)); };
+const taladrosBien = r => { for (const p of r.piezas) { for (const h of p.taladros) assert.ok(h.u - h.d / 2 >= -.01 && h.v - h.d / 2 >= -.01 && h.u + h.d / 2 <= p.U + .01 && h.v + h.d / 2 <= p.V + .01, `${p.nombre} ${h.tipo}`); for (const q of p.ranuras) { const [u, v, a, b] = rectRanura(p, q); assert.ok(a > 0 && b > 0 && u >= -.01 && v >= -.01 && u + a <= p.U + .01 && v + b <= p.V + .01, `${p.nombre} ranura ${q.tipo}`); } } };
+test('correderas: cubren todo el frente, no se tocan entre sí y el cajón se puede sacar', () => {
+  for (const [n, ancho] of [[2, 1580], [3, 2400], [4, 2700]]) {
+    const { r } = hacer({ corredera: n, ancho }), ho = r.piezas.filter(p => p.corre).sort((a, b) => a.pos[0] - b.pos[0]); assert.equal(ho.length, n); sinChoques(r); dentro(r); taladrosBien(r);
+    assert.ok(Math.abs(ho[0].pos[0]) < .01 && Math.abs(ho.at(-1).pos[0] + ho.at(-1).U - ancho) < .01);
+    for (let i = 1; i < n; i++) { const s = ho[i - 1].pos[0] + ho[i - 1].U - ho[i].pos[0]; assert.ok(Math.abs(s - (ho[i].pos[2] === ho[i - 1].pos[2] ? -3 : 30)) < .01, `${n} hojas, unión ${i}: ${s}`); }
+    for (const p of ho) { const x = p.pos[0] + p.corre.dx; assert.ok(x >= -.01 && x + p.U <= ancho + .01, `${p.nombre} se sale al abrir`); }
+    assert.ok(!r.piezas.some(p => p.bisagra)); assert.ok(!r.accesorios.some(a => a.t === 'tirador')); assert.equal(r.piezas.find(p => p.id === 'techo').pos[1], r.H - 19 - 60);
+  }
+  assert.deepEqual(errores(hacer({ corredera: 2 }).r), []);
+  const col = s => ({ ancho: null, puerta: 'ninguna', secciones: [s] }), tres = hacer({ corredera: 2, ancho: 2100, columnas: [col({ t: 'baldas', n: 3 }), col({ t: 'cajones', n: 4 }), col({ t: 'baldas', n: 3 })] }).r;
+  assert.ok(errores(tres).some(t => /no hay forma de dejarlo libre/.test(t)), 'cajón central tras dos hojas');
+});
+test('LED: ranura, canal, taladro de cable y baldas por detrás de la luz', () => {
+  const { r } = hacer({ led: { donde: 'laterales', pos: 8 } }); assert.deepEqual(errores(r), []); sinChoques(r); taladrosBien(r);
+  for (const id of ['lat-i', 'lat-d']) { const p = r.piezas.find(q => q.id === id), l = p.ranuras.filter(q => q.tipo === 'led'); assert.equal(l.length, 1); assert.ok(Math.abs(p.U - l[0].pos - l[0].ancho - 8) < .01, 'a 8 mm del frente'); assert.equal(l[0].cara, p.cara); }
+  assert.equal(r.piezas.filter(p => p.grupo === 'trasera').flatMap(p => p.taladros).filter(h => h.tipo === 'cable').length, 2);
+  for (const a of r.accesorios.filter(q => q.t === 'led')) for (const p of r.piezas.filter(q => q.grupo === 'balda' && q.pos[1] > a.y[0] && q.pos[1] < a.y[1] && Math.min(Math.abs(q.pos[0] - a.x), Math.abs(q.pos[0] + q.U - a.x)) < 2)) assert.ok(p.pos[2] + p.V < a.z - 17.1 / 2 - 3, `${p.nombre} corta la luz`);
+  const ml = r.accesorios.filter(a => a.t === 'led').reduce((s, a) => s + a.y[1] - a.y[0], 0) / 1000; assert.ok(Math.abs(r.herrajes['Tira LED (m)'] - ml) < 1e-9);
+  assert.match(dxfTodo(despiece(r.piezas, K, T)), /LED_A17_1_P7_CARA_A/);
+  assert.ok(errores(hacer({ led: { donde: 'laterales', pos: 25 } }).r).some(t => /la luz pisa/.test(t)), 'encima de las bisagras');
+  assert.ok(errores(hacer({ led: { donde: 'todos', pos: 8 }, mat: { ...porDefecto().mat, cuerpo: { d: 'blanco-soft-3', g: 16 } } }).r).some(t => /solo quedan 2 mm/.test(t)));
+});
+test('remates: dentro de la medida total y con el cuerpo más pequeño', () => {
+  const { e, r } = hacer({ ancho: 2000, alto: 2500, remates: { izq: 50, der: 80, sup: 120 } }); assert.deepEqual(errores(r), []); sinChoques(r); dentro(r); assert.deepEqual([r.W, r.H], [2000, 2500]);
+  assert.equal(r.piezas.find(p => p.id === 'lat-i').pos[0], 50); assert.equal(r.piezas.find(p => p.id === 'lat-d').pos[0] + 19, 1920); assert.equal(r.piezas.find(p => p.id === 'lat-i').V, 2380);
+  for (const k of ['remate-izq', 'remate-der', 'remate-sup', 'ancho', 'alto', 'col-0', 'sec-0-0']) { const c = r.cotas.find(q => q.k === k), q = construir(sanear(editarCota(e, r, k, c.v + 20), K), K); assert.ok(Math.abs(q.cotas.find(x => x.k === k).v - c.v - 20) < .05, k); }
+  assert.deepEqual(sanear({ ...porDefecto(), remates: { izq: 5, der: -3, sup: 'x' } }, K).remates, { izq: 30, der: 0, sup: 0 });
+});
+test('mezclas al azar de correderas, LED y remates: sin interferencias ni taladros fuera', () => {
+  let s = 11, bien = 0; const az = n => (s = (s * 16807) % 2147483647) % n;
+  for (let i = 0; i < 600; i++) {
+    const e = sanear({ ancho: 900 + az(3000), alto: 1200 + az(1500), fondo: 450 + az(300), techo: ['entre', 'sobre'][az(2)], trasera: ['ranura', 'superpuesta', 'sin'][az(3)], union: Object.keys(UNIONES)[az(3)], zocalo: { alto: az(150), tipo: ['lateral', 'patas'][az(2)], retranqueo: az(60) },
+      corredera: [0, 2, 3, 4][az(4)], led: { donde: ['no', 'laterales', 'todos'][az(3)], pos: 6 + az(120) }, remates: { izq: az(2) * az(150), der: az(2) * az(150), sup: az(2) * az(200) },
+      columnas: Array.from({ length: 1 + az(4) }, () => ({ ancho: null, puerta: ['ninguna', 'izquierda', 'derecha', 'doble'][az(4)], secciones: Array.from({ length: 1 + az(3) }, () => ({ t: ['vacio', 'baldas', 'cajones', 'barra'][az(4)], n: 1 + az(4), ext: !!az(2), fijas: !!az(2) })) })) }, K);
+    const r = construir(e, K); assert.deepEqual(sanear(e, K), e); if (errores(r).length) continue; bien++;
+    try { sinChoques(r); dentro(r); taladrosBien(r); optimizar(despiece(r.piezas, K, T), T); } catch (x) { x.message += ' ' + JSON.stringify(e); throw x; }
+  }
+  assert.ok(bien > 150, `solo ${bien} válidos`);
 });

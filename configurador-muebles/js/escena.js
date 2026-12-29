@@ -82,6 +82,7 @@ async function material(dec) {
   mats.set(claveDec(dec), { cara, crudo: new THREE.MeshStandardMaterial({ roughness: 1, color: /MDF/.test(n) ? 0xa9855c : /ontrachapado|listonado/.test(n) ? 0xd2b48c : 0xb18a5c }) });
 }
 const decsDe = (res, cat) => [...new Set(res.piezas.map(p => p.dec))].map(id => cat.find(d => d.id === id));
+const LED = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffdca8, emissiveIntensity: 9, roughness: .6 });
 function mueble(res, cat, metal, negro) {
   const g = new THREE.Group();
   const de0 = new Map(decsDe(res, cat).map(d => [d.id, mats.get(claveDec(d))])), grupos = new Map(), marca = (o, id) => { o.traverse(x => { if (x.isMesh) x.userData.pz = id; }); return o; };
@@ -90,17 +91,21 @@ function mueble(res, cat, metal, negro) {
     const caras = { cara: [], crudo: [] }; for (const q of gs) { const ax = q.materialIndex >> 1, l = (ax === a.u ? 'u' : 'v') + (q.materialIndex % 2 ? '0' : '1'); caras[ax === a.g || p.cantos.includes(l) ? 'cara' : 'crudo'].push(q); }   // el trazador admite un solo material por malla
     let padre = g; const c = p.pos.map((v, i) => (v + p.dim[i] / 2) * M);
     if (p.bisagra) { padre = new THREE.Group(); padre.position.set((p.bisagra === 'izquierda' ? p.pos[0] : p.pos[0] + p.U) * M, 0, p.pos[2] * M); padre.userData.giro = (p.bisagra === 'izquierda' ? -1 : 1) * 1.75; g.add(padre); grupos.set(p.id, padre); }
-    else if (p.movil) { padre = grupos.get(p.movil); if (!padre) { padre = new THREE.Group(); padre.position.z = 0; g.add(padre); grupos.set(p.movil, padre); } }
+    else if (p.corre) { padre = new THREE.Group(); padre.userData.corre = p.corre; g.add(padre); grupos.set(p.id, padre); }
+    else if (p.movil) { padre = grupos.get(p.movil); if (!padre) { padre = new THREE.Group(); padre.position.z = 0; g.add(padre); padre.userData.tapado = res.tapados?.includes(p.movil); grupos.set(p.movil, padre); } }
     for (const k of ['cara', 'crudo']) if (caras[k].length) padre.add(marca(pon(caras[k].length === 6 ? geo : recorte(geo, caras[k]), m[k], c[0] - padre.position.x, c[1], c[2] - padre.position.z), p.id));
   }
   for (const a of res.accesorios) {
     if (a.t === 'barra') { const m = cil(.0125, .0125, (a.x[1] - a.x[0]) * M, metal, (a.x[0] + a.x[1]) / 2 * M, a.y * M, a.z * M); m.rotation.z = Math.PI / 2; g.add(m); }
+    if (a.t === 'led') g.add(caja(.0012, (a.y[1] - a.y[0]) * M, .014, LED, (a.x + a.cara * .6) * M, (a.y[0] + a.y[1]) / 2 * M, a.z * M, .0003));
+    if (a.t === 'carril') g.add(caja((a.x[1] - a.x[0]) * M, a.alto * M, (a.z[1] - a.z[0]) * M, metal, (a.x[0] + a.x[1]) / 2 * M, (a.y + a.alto / 2) * M, (a.z[0] + a.z[1]) / 2 * M, .001));
+    if (a.t === 'unero') { const m = cil(a.d / 2 * M, a.d / 2 * M, .0012, negro, a.x * M, a.y * M, a.z * M + .0004, 32); m.rotation.x = Math.PI / 2; grupos.get(a.puerta).add(marca(m, a.puerta)); }
     if (a.t === 'pata') g.add(cil(.016, .022, a.alto * M, negro, a.x * M, a.alto * M / 2, a.z * M));
     if (a.t === 'tirador') { const [A, B = A] = a.pts, l = (Math.hypot(B[0] - A[0], B[1] - A[1]) + 24) * M, v = A[0] === B[0] && A !== B, pa = grupos.get(a.movil || a.puerta) || g, x = (A[0] + B[0]) / 2 * M - pa.position.x, y = (A[1] + B[1]) / 2 * M, z = a.z * M - pa.position.z; const de = a.puerta || res.piezas.find(p => p.movil === a.movil)?.id, une = o => pa.add(de ? marca(o, de) : o); une(caja(v ? .01 : l, v ? l : .01, .01, negro, x, y, z + .03, .0025)); for (const q of A === B ? [A] : [A, B]) { const t = cil(.004, .004, .026, negro, q[0] * M - pa.position.x, q[1] * M, z + .013, 16); t.rotation.x = Math.PI / 2; une(t); } }
   }
   let i = 0; for (const gr of grupos.values()) if (!gr.userData.giro) gr.userData.sale = Math.max(.12, .34 - (i++ % 5) * .06);
   // Abrir solo mueve grupos: no hay que rehacer la escena. Con el mando general los cajones salen después de las puertas; sueltos, desde el principio.
-  g.userData.abrir = (todo, ab = {}) => { for (const [id, gr] of grupos) { const solo = ab[id], v = (solo ?? todo) / 100; if (gr.userData.giro) gr.rotation.y = gr.userData.giro * v; else gr.position.z = (solo == null ? Math.max(0, v - .35) / .65 : v) * gr.userData.sale; } };
+  g.userData.abrir = (todo, ab = {}) => { for (const [id, gr] of grupos) { const solo = ab[id], v = (solo ?? todo) / 100; if (gr.userData.giro) gr.rotation.y = gr.userData.giro * v; else if (gr.userData.corre) gr.position.x = solo == null && !gr.userData.corre.todas ? 0 : gr.userData.corre.dx * M * v; else if (solo == null && gr.userData.tapado) gr.position.z = 0; else gr.position.z = (solo == null ? Math.max(0, v - .35) / .65 : v) * gr.userData.sale; } };
   return g;
 }
 /** Huecos abiertos del mueble (sin cajones), para colgar y apilar ropa. */

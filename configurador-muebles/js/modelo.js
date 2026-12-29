@@ -30,6 +30,7 @@ export const GRUPOS = {
   soporte: { nombre: 'Refuerzos y suplementos', rol: 'cuerpo', veta: null, cantos: [] },
   trasera: { nombre: 'Trasera', rol: 'trasera', veta: 'v', cantos: [] },
   cajon: { nombre: 'Cajas de cajón', rol: 'cajon', veta: 'u', cantos: ['v1'] },
+  remate: { nombre: 'Remates', rol: 'frente', veta: null, cantos: [] },
   fondo: { nombre: 'Fondos de cajón', rol: 'trasera', veta: 'u', cantos: [] },
 };
 
@@ -42,9 +43,13 @@ export const TECNICA = {
   LINEA_HERRAJE: 37, LINEA_SOPORTE: 69,
   RETRANQUEO_BALDA: 5, HOLGURA_BALDA: 1,
   CAZOLETA_D: 35, CAZOLETA_PROF: 13, CAZOLETA_EJE: 22.5, BISAGRA_EXTREMO: 100,
+  // Perfil LED de empotrar: ranura de 17,1 × 7 (Würth y similares), con aletas que tapan 3 mm a cada lado
+  LED_ANCHO: 17.1, LED_PROF: 7, LED_ALA: 3, LED_AIRE: 5, CABLE: 8,
+  // Correderas suspendidas: valores ORIENTATIVOS, cada herraje tiene los suyos (se cambian en Ajustes del taller)
+  CORR_HUECO: 8, CORR_ENTRE: 8, CORR_SOLAPE: 30, CORR_CARRIL: 60, CORR_KG: 50, UNERO_D: 35, UNERO_PROF: 10,
   GUIA_1: 37, GUIA_2: 224, TIRADOR: 128, UNERO: 28,  // UNERO: hueco para meter los dedos sobre un cajón interior sin tirador
 };
-export const LIMITES = { ancho: [250, 6000], alto: [300, 2800], fondo: [200, 1000], zocalo: [0, 300], columnas: 8, secciones: 8, anchoCol: 150 };
+export const LIMITES = { ancho: [250, 6000], alto: [300, 2800], fondo: [200, 1000], zocalo: [0, 300], columnas: 8, secciones: 8, anchoCol: 150, remate: [30, 400], led: [6, 300] };
 
 export const UNIONES = {
   confirmat: { nombre: 'Tornillo confirmat 7×50', nota: 'La cabeza queda vista por fuera (admite tapón).' },
@@ -60,6 +65,7 @@ export const porDefecto = () => ({
   v: 1, ancho: 1580, alto: 2080, fondo: 600, techo: 'entre',
   zocalo: { alto: 80, tipo: 'lateral', retranqueo: 40 },
   trasera: 'ranura', union: 'confirmat', tirador: 'barra',
+  corredera: 0, led: { donde: 'no', pos: 8 }, remates: { izq: 0, der: 0, sup: 0 },
   mat: {
     cuerpo: { d: 'blanco-soft-3', g: 19 }, horizontal: { d: 'blanco-soft-3', g: 19 }, balda: { d: 'blanco-soft-3', g: 19 },
     frente: { d: 'roble-estai', g: 19 }, trasera: { d: 'blanco-soft-3', g: 10 }, cajon: { d: 'blanco-soft-3', g: 16 },
@@ -84,6 +90,9 @@ export function sanear(e, catalogo) {
   o.trasera = uno(e.trasera, ['ranura', 'superpuesta', 'sin'], b.trasera);
   o.union = uno(e.union, Object.keys(UNIONES), b.union);
   o.tirador = uno(e.tirador, ['barra', 'push'], b.tirador);
+  o.corredera = uno(Number(e.corredera), [0, 2, 3, 4], 0);                              // hojas suspendidas; 0 = puertas de cada columna
+  o.led = { donde: uno(e.led?.donde, ['no', 'laterales', 'todos'], 'no'), pos: lim(e.led?.pos ?? 8, LIMITES.led, 8) };
+  o.remates = Object.fromEntries(['izq', 'der', 'sup'].map(k => [k, Number(e.remates?.[k]) > 0 ? lim(e.remates[k], LIMITES.remate, 0) : 0]));
   o.mat = {};
   for (const r of Object.keys(ROLES)) {
     const m = e.mat?.[r] || b.mat[r];
@@ -130,7 +139,24 @@ export function repartir(valores, total, minimo) {
   return { v: valores.map(v => v ?? r) };
 }
 
+/** Rectángulo [u, v, ancho, alto] que ocupa una ranura en su cara. Sin `desde`/`hasta` va de canto a canto. */
+export function rectRanura(p, r) {
+  const a = r.desde ?? 0, b = r.hasta ?? (r.a === 'u' ? p.U : p.V);
+  return r.a === 'u' ? [a, r.pos, b - a, r.ancho] : [r.pos, a, r.ancho, b - a];
+}
+
+// Los remates van dentro de las medidas totales: el cuerpo se calcula con lo que queda y luego se desplaza.
 export function construir(e, catalogo, ajustes = {}) {
+  const r = e.remates || { izq: 0, der: 0, sup: 0 }, res = armar({ ...e, ancho: e.ancho - r.izq - r.der, alto: e.alto - r.sup }, r, catalogo, ajustes), k = r.izq, m = v => (Array.isArray(v) ? v.map(x => x + k) : v + k);
+  if (k) {
+    for (const p of res.piezas) p.pos[0] += k;
+    for (const c of res.cotas) { c.a[0] += k; c.b[0] += k; }
+    for (const h of res.huecos) h.x = m(h.x);
+    for (const a of res.accesorios) if (a.pts) a.pts = a.pts.map(([x, y]) => [x + k, y]); else a.x = m(a.x);
+  }
+  res.W = e.ancho; res.H = e.alto; return res;
+}
+function armar(e, rem, catalogo, ajustes) {
   const C = { ...TECNICA }; for (const k in C) if (Number.isFinite(ajustes[k])) C[k] = ajustes[k];   // medidas de herraje del taller
   const piezas = [], avisos = [], herrajes = {}, accesorios = [], huecos = [], cotas = [];
   // k: qué se edita · v: valor · n: nivel (1 generales, 2 columnas y secciones, 3 baldas y cajones) · fija: no es automática
@@ -153,27 +179,33 @@ export function construir(e, catalogo, ajustes = {}) {
 
   // --- Medidas generales ---
   const { ancho: W, alto: H, fondo: D } = e, Z0 = e.zocalo.alto;
+  const corre = e.corredera || 0;                                // con correderas no hay puertas ni cajones exteriores por columna
+  if (corre) e = { ...e, techo: 'entre', columnas: e.columnas.map(c => ({ ...c, puerta: 'ninguna', secciones: c.secciones.map(s => ({ ...s, ext: false })) })) };
   const hayFrentes = e.columnas.some(c => c.puerta !== 'ninguna' || c.secciones.some(s => s.t === 'cajones' && s.ext));
   const tc = g.cuerpo, th = g.horizontal, tb = g.balda, tf = g.frente, tt = g.trasera;
   const zAtras = e.trasera === 'superpuesta' ? tt : 0;          // donde empieza el cuerpo
-  const zFrente = D - (hayFrentes ? tf + 2 : 0);                // canto delantero del cuerpo (2 mm de tope/holgura)
+  const zFrente = D - (corre ? 2 * tf + C.CORR_HUECO + C.CORR_ENTRE : hayFrentes ? tf + 2 : 0);                // canto delantero del cuerpo (2 mm de tope/holgura)
   const zInt = e.trasera === 'ranura' ? C.RANURA_ATRAS + tt + 1 : zAtras; // fondo útil: por detrás está la trasera
   const Dc = zFrente - zAtras, Di = zFrente - zInt;
   const sobre = e.techo === 'sobre';
   const yLat = Z0 > 0 && e.zocalo.tipo === 'patas' ? Z0 : 0;
   const hLat = H - yLat - (sobre ? th : 0);
-  const y0 = Z0 + th, y1 = H - th;                              // interior: de la base al techo
+  const y0 = Z0 + th, y1 = H - th - (corre ? C.CORR_CARRIL : 0);                              // interior: de la base al techo
   const res = { piezas, avisos, herrajes, accesorios, huecos, cotas, W, H, D, Z0, zFrente, zInt, Di, y0, y1, veta: {} };
-  cota('ancho', 'Ancho total', 1, [0, 0, D + 140], [W, 0, D + 140], W); cota('alto', 'Alto total', 1, [-140, 0, D], [-140, H, D], H); cota('fondo', 'Fondo total', 1, [W + 140, 0, 0], [W + 140, 0, D], D);
+  cota('ancho', 'Ancho total', 1, [-rem.izq, 0, D + 140], [W + rem.der, 0, D + 140], W + rem.izq + rem.der); cota('alto', 'Alto total', 1, [-140 - rem.izq, 0, D], [-140 - rem.izq, H + rem.sup, D], H + rem.sup); cota('fondo', 'Fondo total', 1, [W + rem.der + 140, 0, 0], [W + rem.der + 140, 0, D], D);
   cota('zocalo', 'Alto del zócalo', 2, [-50, 0, D], [-50, Z0, D], Z0);
   if (Z0 > 0) cota('retranqueo', 'Remetido del zócalo', 2, [W + 40, Z0 / 2, zFrente - e.zocalo.retranqueo], [W + 40, Z0 / 2, zFrente], e.zocalo.retranqueo);
+  if (rem.izq) cota('remate-izq', 'Remate izquierdo', 2, [-rem.izq, H * .62, D + 5], [0, H * .62, D + 5], rem.izq);
+  if (rem.der) cota('remate-der', 'Remate derecho', 2, [W, H * .62, D + 5], [W + rem.der, H * .62, D + 5], rem.der);
+  if (rem.sup) cota('remate-sup', 'Remate superior', 2, [W * .5, H, D + 5], [W * .5, H + rem.sup, D + 5], rem.sup);
+  if (W < LIMITES.ancho[0] || H < LIMITES.alto[0]) { error('Los remates no dejan sitio para el mueble. Hazlos más estrechos o amplía la medida total.'); return res; }
   if (Di < 120) { error('El fondo útil es menor de 120 mm.'); return res; }
   if (y1 - y0 < 150) { error('No queda altura interior.'); return res; }
 
   const izq = pieza('lat-i', 'lateral', 'Lateral izquierdo', 'x', [0, yLat, zAtras], [tc, hLat, Dc], { cara: 1 });
   const der = pieza('lat-d', 'lateral', 'Lateral derecho', 'x', [W - tc, yLat, zAtras], [tc, hLat, Dc], { cara: -1 });
   const base = pieza('base', 'horizontal', 'Base', 'y', [tc, Z0, zAtras], [W - 2 * tc, th, Dc], { cara: 1 });
-  const techo = pieza('techo', 'horizontal', 'Techo', 'y', sobre ? [0, H - th, zAtras] : [tc, H - th, zAtras], [sobre ? W : W - 2 * tc, th, Dc],
+  const techo = pieza('techo', 'horizontal', 'Techo', 'y', sobre ? [0, H - th, zAtras] : [tc, y1, zAtras], [sobre ? W : W - 2 * tc, th, Dc],
     { cara: -1, cantosDef: sobre ? ['u0', 'u1', 'v1'] : undefined });
 
   // --- Uniones -------------------------------------------------------
@@ -255,6 +287,11 @@ export function construir(e, catalogo, ajustes = {}) {
   const fijas = [];                                                 // [columna, y centro]
   const guiaPara = z => [...C.GUIAS].reverse().find(l => l <= z);
 
+  // --- LED en los laterales: ranura vertical delante de las baldas, cortada en los cajones (pisaría las guías) ---
+  const ledPos = e.led?.pos ?? 8, ledFin = ledPos + C.LED_ANCHO + C.LED_ALA, ledEn = ci => (!e.led || e.led.donde === 'no' ? [] : [[0, 1], [1, -1]].filter(([d]) => e.led.donde === 'todos' || (d ? ci === nc - 1 : ci === 0)));
+  const remete = ledFin + C.LED_AIRE, ledTr = [];
+  if (e.led && e.led.donde !== 'no' && Di - remete < 150) { error('La luz queda demasiado atrás: no deja fondo para las baldas. Acércala al frente.'); return res; }
+
   e.columnas.forEach((c, ci) => {
     const [xa, xb] = xs[ci], w = xb - xa, n = ci + 1;
     const pi = ci === 0 ? izq : divs[ci - 1], pd = ci === nc - 1 ? der : divs[ci];
@@ -263,8 +300,9 @@ export function construir(e, catalogo, ajustes = {}) {
     if (!rs) { error(`Columna ${n}: las secciones no caben en ${mm(libre)} mm de altura libre.`); return; }
     if (rs.ajustado) aviso(`Columna ${n}: todas las alturas son fijas y no suman ${mm(libre)} mm; se han escalado. Deja una en automático.`);
 
-    const fijar = (id, nombre, y) => {
-      const p = pieza(id, 'balda', nombre, 'y', [xa, y, zInt], [w, tb, Di], { cara: 1, fija: true, luz: w });
+    const luces = ledEn(ci), conLuz = t => luces.length > 0 && t.every(x => x !== 'cajones');
+    const fijar = (id, nombre, y, corta) => {
+      const p = pieza(id, 'balda', nombre, 'y', [xa, y, zInt], [w, tb, Di - (corta ? remete : 0)], { cara: 1, fija: true, luz: w });
       for (const [host, otra] of [[pi, ci - 1], [pd, ci + 1]]) {
         // En una división no se puede atornillar por las dos caras a la misma altura: el segundo tornillo no tendría acceso.
         const interior = host !== izq && host !== der;
@@ -278,10 +316,20 @@ export function construir(e, catalogo, ajustes = {}) {
 
     // límites de cada sección
     let y = y0; const secs = c.secciones.map((s, i) => { const r = { ...s, i, a: y, b: y + rs.v[i] }; y = r.b + tb; return r; });
-    secs.forEach((s, i) => { if (i < secs.length - 1) fijar(`c${n}-f${i + 1}`, `Balda fija C${n}.${i + 1}`, s.b); huecos.push({ c: ci, s: i, x: [xa, xb], y: [s.a, s.b] });
+    secs.forEach((s, i) => { if (i < secs.length - 1) fijar(`c${n}-f${i + 1}`, `Balda fija C${n}.${i + 1}`, s.b, conLuz([s.t, secs[i + 1].t])); huecos.push({ c: ci, s: i, x: [xa, xb], y: [s.a, s.b] });
       const x = xa + w * 0.25; cota(`sec-${ci}-${i}`, `Alto de la sección ${i + 1}, columna ${n}`, 2, [x, s.a, D + 5], [x, s.b, D + 5], s.b - s.a, c.secciones[i].alto != null); });
 
-    const conPuerta = c.puerta !== 'ninguna';
+    if (luces.length) {
+      const tr = []; for (const s of secs) if (s.t !== 'cajones') { if (tr.length && Math.abs(tr.at(-1)[1] + tb - s.a) < .01) tr.at(-1)[1] = s.b; else tr.push([s.a, s.b]); }
+      for (const [a, b] of tr) if (b - a >= 150) for (const [lado, cara] of luces) {
+        const p = lado ? pd : pi, z = zFrente - ledPos - C.LED_ANCHO, yc = b - 4 - C.CABLE;
+        p.ranuras.push({ a: 'v', pos: z - p.pos[2], ancho: C.LED_ANCHO, prof: C.LED_PROF, cara, desde: a - p.pos[1], hasta: b - p.pos[1], tipo: 'led' });
+        p.ranuras.push({ a: 'u', pos: yc - p.pos[1], ancho: C.CABLE, prof: C.LED_PROF, cara, desde: zInt - p.pos[2], hasta: z - p.pos[2], tipo: 'cable' });
+        accesorios.push({ t: 'led', x: lado ? xb : xa, y: [a, b], z: z + C.LED_ANCHO / 2, cara }); ledTr.push({ l: b - a, x: lado ? xb - 8 : xa + 8, y: yc + C.CABLE / 2, fresa: b - a + z - zInt });
+      }
+      if (!tr.some(([a, b]) => b - a >= 150)) info(`Columna ${n}: solo tiene cajones, así que no lleva luz.`);
+    }
+    const conPuerta = c.puerta !== 'ninguna' || corre > 0;
     const xF = [ci === 0 ? 0 : xa - tc / 2, ci === nc - 1 ? W : xb + tc / 2];    // ancho que cubren los frentes
     const yF = i => [i[0] === 0 ? Z0 : secs[i[0]].a - tb / 2, i[1] === secs.length - 1 ? H : secs[i[1]].b + tb / 2];
 
@@ -294,10 +342,11 @@ export function construir(e, catalogo, ajustes = {}) {
         for (let k = 0; k < s.n; k++) {
           let yb = acum + hs[k]; acum = yb + tb;
           const ya = s.fijas ? yb : yRed(yb - 2.5) + 2.5; hueco(k, suelo, ya); suelo = ya + tb; if (k === s.n - 1) hueco(s.n, suelo, s.b);
-          if (s.fijas) { fijar(`${id}-b${k + 1}`, `Balda fija C${n}.${s.i + 1}.${k + 1}`, yb); continue; }
+          if (s.fijas) { fijar(`${id}-b${k + 1}`, `Balda fija C${n}.${s.i + 1}.${k + 1}`, yb, conLuz([s.t])); continue; }
+          const zb = Math.max(C.RETRANQUEO_BALDA, luces.length ? remete : 0), zSop = zFrente - Math.max(C.LINEA_SOPORTE, zb + 36);   // el soporte, siempre bajo la balda
           const yp = yRed(yb - 2.5); yb = yp + 2.5;                 // apoya sobre el soporte Ø5
-          pieza(`${id}-b${k + 1}`, 'balda', `Balda regulable C${n}.${s.i + 1}.${k + 1}`, 'y', [xa + C.HOLGURA_BALDA, yb, zInt + 2], [w - 2 * C.HOLGURA_BALDA, tb, Di - 2 - C.RETRANQUEO_BALDA], { cara: 1, luz: w });
-          for (const [host, cara] of [[pi, 1], [pd, -1]]) for (const zs of [zFrente - C.LINEA_SOPORTE, zInt + C.LINEA_HERRAJE])
+          pieza(`${id}-b${k + 1}`, 'balda', `Balda regulable C${n}.${s.i + 1}.${k + 1}`, 'y', [xa + C.HOLGURA_BALDA, yb, zInt + 2], [w - 2 * C.HOLGURA_BALDA, tb, Di - 2 - zb], { cara: 1, luz: w });
+          for (const [host, cara] of [[pi, 1], [pd, -1]]) for (const zs of [zSop, zInt + C.LINEA_HERRAJE])
             for (let q = -2; q <= 2; q++) { const yq = yp + q * C.PASO; if (yq > s.a + 20 && yq < s.b - 20) taladro(host, [0, yq, zs], 5, 11, cara, 'soporte'); }
           herraje('Soporte de balda Ø5', 4);
         }
@@ -350,7 +399,7 @@ export function construir(e, catalogo, ajustes = {}) {
     }
 
     // --- Puertas: cubren tramos seguidos de secciones que no llevan cajones exteriores ---
-    if (conPuerta) {
+    if (c.puerta !== 'ninguna') {
       const tramos = []; let ini = null;
       secs.forEach((s, i) => { const ext = s.t === 'cajones' && s.ext; if (!ext && ini === null) ini = i; if (ext && ini !== null) { tramos.push([ini, i - 1]); ini = null; } });
       if (ini !== null) tramos.push([ini, secs.length - 1]);
@@ -385,6 +434,65 @@ export function construir(e, catalogo, ajustes = {}) {
     }
   });
 
+  // --- Puertas correderas suspendidas: dos planos por delante del cuerpo ---
+  if (corre) {
+    const sol = C.CORR_SOLAPE, w = corre === 4 ? (W + 2 * sol - 3) / 4 : (W + (corre - 1) * sol) / corre, planos = { 2: [0, 1], 3: [0, 1, 0], 4: [0, 1, 1, 0] }[corre];
+    const xs0 = corre === 4 ? [0, w - sol, W - 2 * w + sol, W - w] : planos.map((_, i) => i * (w - sol)), zp = [zFrente + C.CORR_HUECO, zFrente + C.CORR_HUECO + tf + C.CORR_ENTRE], hp = H - Z0 - 3;
+    // Al abrir en general se mueven solo las hojas que dejan un hueco; las demás, sueltas
+    const mueve = { 2: [[W - w, 1], [w - W, 0]], 3: [[W - 2 * w, 0], [-xs0[1], 1], [2 * w - W, 0]], 4: [[xs0[1], 0], [-xs0[1], 1], [xs0[1], 1], [-xs0[1], 0]] }[corre];
+    planos.forEach((pl, i) => {
+      const p = pieza(`corr-${i + 1}`, 'puerta', `Corredera ${i + 1} (${pl ? 'delante' : 'detrás'})`, 'z', [xs0[i], Z0 + 1.5, zp[pl]], [w, hp, tf], { cara: -1, corre: { dx: mueve[i][0], todas: !!mueve[i][1] } });
+      if (p.V <= 0) return; const kg = w * hp * tf * 1e-9 * dec('frente').densidad, y = p.V > 300 ? Math.min(p.pos[1] + p.V - 100, Math.max(p.pos[1] + 100, 1050)) : p.pos[1] + p.V / 2;
+      if (kg > C.CORR_KG) aviso(`${p.nombre}: pesa unos ${mm(kg)} kg y el herraje está puesto para ${C.CORR_KG} kg por hoja. Pon más hojas, un tablero más fino o un herraje mayor.`);
+      const asas = corre === 3 && i === 1 ? [0, 1] : corre === 4 ? [[0], [1], [0], [1]][i] : [i ? 1 : 0];      // uñero: un tirador saliente chocaría con la otra hoja
+      for (const a of asas) { const x = p.pos[0] + (a ? w - 50 : 50); taladro(p, [x, y, 0], C.UNERO_D, C.UNERO_PROF, 1, 'uñero'); accesorios.push({ t: 'unero', x, y, z: p.pos[2] + tf, d: C.UNERO_D, puerta: p.id }); herraje('Uñero de embutir', 1); }
+    });
+    if (tf <= C.UNERO_PROF + 2) error(`Correderas: el uñero entra ${C.UNERO_PROF} mm y el tablero tiene ${tf} mm. Usa un frente más grueso.`);
+    herraje('Herraje de corredera suspendida (por hoja)', corre); herraje('Carril superior de corredera (m)', W / 1000); herraje('Guía inferior de corredera (m)', W / 1000);
+    accesorios.push({ t: 'carril', x: [tc, W - tc], y: y1 + th, z: [zFrente - 70, zFrente], alto: Math.max(10, C.CORR_CARRIL - 20) });
+    if (w < 550 || w > 1500) aviso(`Hojas correderas de ${mm(w)} mm de ancho. Lo habitual en herraje suspendido de armario es de 550 a 1500 mm: cambia el número de hojas.`);
+    if (hp > 2600) aviso(`Hojas correderas de ${mm(hp)} mm de alto: muchos herrajes suspendidos llegan a 2600 mm.`);
+    if (hp > 2000 && hp <= 2600) aviso(`Hojas correderas de ${mm(hp)} mm de alto: con más de 2 m conviene poner tensor para que no se alabeen y rocen entre sí.`);
+    info(`Correderas suspendidas: el techo baja ${C.CORR_CARRIL} mm para alojar el carril, y hay ${C.CORR_HUECO} mm hasta el cuerpo, ${C.CORR_ENTRE} mm entre hojas y ${C.CORR_SOLAPE} mm de solape. Son valores orientativos: ponlos según la ficha de tu herraje en «Ajustes del taller» antes de cortar.`);
+    info('Las hojas correderas salen sin los taladros del herraje: cada modelo tiene su plantilla.');
+    if (e.tirador === 'push') info('Las correderas no abren a presión: llevan uñero.');
+    // ¿Hay alguna posición de las hojas que deje libre cada cajón? Cada plano corre por su carril.
+    const libre = (a, b) => [0, 1].every(q => Math.floor(Math.max(0, a) / w + 1e-6) + Math.floor(Math.max(0, W - b) / w + 1e-6) >= planos.filter(x => x === q).length);
+    const fin = planos.map((_, i) => { const x = xs0[i] + (mueve[i][1] ? mueve[i][0] : 0); return [x, x + w]; }); res.tapados = [];
+    for (const f of piezas.filter(p => p.movil && p.grupo === 'frente')) {
+      const a = f.pos[0], b = a + f.U; if (fin.some(([x, y]) => x < b - 1 && y > a + 1)) res.tapados.push(f.movil);
+      if (!libre(a, b)) error(`${f.nombre}: con ${corre} hojas correderas no hay forma de dejarlo libre para abrirlo. Cambia el número de hojas o reparte las columnas para que coincidan con ellas.`);
+    }
+  }
+
+  // --- LED: herraje, cable y comprobaciones ---
+  if (ledTr.length) {
+    const ml = ledTr.reduce((s, t) => s + t.l, 0) / 1000, cortes = {}; for (const t of ledTr) cortes[mm(t.l)] = (cortes[mm(t.l)] || 0) + 1;
+    herraje('Perfil LED de empotrar con difusor (m)', ml); herraje('Tira LED (m)', ml); herraje('Fuente de alimentación LED', 1); herraje('Fresado de ranuras para LED (m)', ledTr.reduce((s, t) => s + t.fresa, 0) / 1000);
+    info(`Luz: perfiles de ${Object.entries(cortes).map(([l, n]) => `${n} × ${l.replace('.', ',')} mm`).join(', ')}. Si la fresa deja las puntas redondas, escuádralas o corta el perfil más corto. Suponiendo una tira de 10 W/m son ${Math.ceil(ml * 10)} W: la fuente, con al menos un 20 % de margen.`);
+    info(`El cable va por un canal de ${C.CABLE} mm bajo el techo de cada tramo${e.trasera === 'sin' ? '' : ' y sale por un taladro Ø10 en la trasera'}. Mide la ranura con el perfil en la mano antes de fresar.`);
+    if (e.columnas.some((c, ci) => ledEn(ci).length && c.puerta !== 'ninguna')) (ledFin > C.LINEA_HERRAJE - 8 && ledPos - C.LED_ALA < C.LINEA_HERRAJE + 30 ? aviso : info)(`La luz ocupa de ${mm(ledPos - C.LED_ALA)} a ${mm(ledFin)} mm desde el frente y la base de bisagra se atornilla a ${C.LINEA_HERRAJE} mm. Comprueba con tu bisagra que no se tocan.`);
+    for (const p of [izq, der, ...divs]) {
+      const c = new Set(p.ranuras.filter(r => r.tipo === 'led').map(r => r.cara)), q = p.grueso - c.size * C.LED_PROF; if (!c.size) continue;
+      if (q < 4) error(`${p.nombre}: con la luz ${c.size > 1 ? 'por las dos caras ' : ''}solo quedan ${mm(q)} mm de tablero. Usa un grueso mayor${c.size > 1 ? ' o pon luz solo en los laterales' : ''}.`); else if (q < 6) aviso(`${p.nombre}: con la luz por las dos caras quedan ${mm(q)} mm de tablero en esa línea. Es poco; mejor 25 mm o más.`);
+    }
+  }
+
+  // --- Remates: a ras del frente, sobre un listón atornillado al cuerpo ---
+  if (rem.izq || rem.der || rem.sup) {
+    const zr = D - tf, zl = zFrente - 60, fl = zr - zl, junta = 1.5;
+    for (const [k, n2, x, xl, an, canto] of [['izq', 'izquierdo', -rem.izq, -tc, rem.izq, 'u1'], ['der', 'derecho', W + junta, W, rem.der, 'u0']]) if (an) {
+      pieza(`remate-${k}`, 'remate', `Remate ${n2}`, 'z', [x, 0, zr], [an - junta, H + rem.sup, tf], { cara: 1, cantosDef: [canto] });
+      pieza(`liston-${k}`, 'soporte', `Listón de remate ${n2}`, 'x', [xl, 0, zl], [tc, H, fl], { cara: 1 }); herraje('Tirafondo 4×30', 2 * Math.ceil(H / 400));
+    }
+    if (rem.sup) {
+      pieza('remate-sup', 'remate', 'Remate superior', 'z', [0, H + junta, zr], [W, rem.sup - junta, tf], { cara: 1, cantosDef: ['v0'] });
+      pieza('liston-sup', 'soporte', 'Listón de remate superior', 'y', [0, H, zl], [W, th, fl], { cara: 1, rol: 'horizontal' }); herraje('Tirafondo 4×30', 2 * Math.ceil(W / 400));
+      info(`Con remate superior el cuerpo mide ${mm(H)} mm de alto. Si se monta tumbado, comprueba que gira bajo el techo.`);
+    }
+    info('Los remates salen a la medida exacta que has puesto. Si la pared o el techo no van rectos, mide el punto más ancho y recórtalos en obra; el lado de la pared va sin canto.');
+  }
+
   function tirador(p, donde) {
     if (e.tirador === 'push') { herraje('Expulsor (push)', 1); return; }
     const cx = p.pos[0] + p.U / 2, r = C.TIRADOR / 2; let pts;
@@ -409,6 +517,7 @@ export function construir(e, catalogo, ajustes = {}) {
     cortes.push(bx);
     for (let i = 0; i < cortes.length - 1; i++) pieza(cortes.length > 2 ? `trasera-${i + 1}` : 'trasera', 'trasera', `Trasera${cortes.length > 2 ? ' ' + (i + 1) : ''}`, 'z', [cortes[i], ay, ran ? C.RANURA_ATRAS : 0], [cortes[i + 1] - cortes[i], alto, tt], { cara: 1 });
     if (cortes.length > 2) info(`La trasera no sale de una sola plancha: va en ${cortes.length - 1} piezas, con la junta detrás de las divisiones.`);
+    for (const t of ledTr) { const p = piezas.find(q => q.grupo === 'trasera' && t.x > q.pos[0] + 5 && t.x < q.pos[0] + q.U - 5); if (p) taladro(p, [t.x, t.y, 0], 10, 99, 1, 'cable'); }
     if (ran) {
       // a: eje a lo largo del cual corre la ranura; pos: distancia al canto u0/v0 perpendicular
       const r = { ancho: tt + C.RANURA_HOLGURA, prof: C.RANURA_PROF, pos: C.RANURA_ATRAS };
@@ -432,6 +541,8 @@ export function construir(e, catalogo, ajustes = {}) {
       if (A.cara !== B.cara && !A.pasante && !B.pasante && A.prof + B.prof <= p.grueso - 1) continue;
       lim2.push([A, B]);
     }
+    const pisa = p.taladros.filter(h => p.ranuras.some(r => { if (!r.tipo || (r.cara !== h.cara && !h.pasante)) return false; const [u, v, a, b] = rectRanura(p, r), m = h.d / 2 + (r.tipo === 'led' ? C.LED_ALA : 0); return h.u > u - m && h.u < u + a + m && h.v > v - h.d / 2 && h.v < v + b + h.d / 2; }));
+    if (pisa.length) error(`${p.nombre}: la luz pisa ${pisa.length} taladro${pisa.length > 1 ? 's' : ''} (${[...new Set(pisa.map(h => h.tipo))].join(', ')}). Cambia su distancia al frente.`);
     if (lim2.length) aviso(`${p.nombre}: ${lim2.length} choque${lim2.length > 1 ? 's' : ''} de taladros (${lim2[0][0].tipo} con ${lim2[0][1].tipo}). Mueve una sección unos milímetros.`);
     p.kg = p.U * p.V * p.grueso * 1e-9 * (catalogo.find(d => d.id === p.dec).densidad);
   }
@@ -454,6 +565,7 @@ export function editarCota(e, res, k, v) {
   if (['ancho', 'alto', 'fondo'].includes(k)) { if (v != null) o[k] = v; return o; }
   if (k === 'zocalo') { if (v != null) o.zocalo.alto = v; return o; }
   if (k === 'retranqueo') { if (v != null) o.zocalo.retranqueo = v; return o; }
+  if (k.startsWith('remate-')) { if (v != null) o.remates[k.slice(7)] = v; return o; }
   const [t, a, b, i] = k.split('-').map((x, j) => (j ? +x : x));
   const poner = (l, j, x) => { const r = [...l]; r[j] = x; if (x != null && r.every(q => q != null)) r[j + 1 < r.length ? j + 1 : j - 1] = null; return r; };
   if (t === 'col') {

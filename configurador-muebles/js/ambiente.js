@@ -37,6 +37,8 @@ async function entrada() {
 let A = await entrada(), sel = null, N = {}, avisos = [], pasado = [], futuro = [], plano;
 if (location.hash || location.search) history.replaceState(null, '', location.pathname);      // ya está en la estancia: al recargar no se vuelve a añadir
 
+// Una corredera que no se mueve con el mando general, o un cajón tapado por ella, están cerrados aunque lo demás esté abierto
+const estaAbierto = (o, h) => { const R = resDe(o), p = R.piezas.find(x => x.id === h); return (o.ab?.[h] ?? ((p?.corre && !p.corre.todas) || R.tapados?.includes(h) ? 0 : A.abrir)) > 0; };
 const movil = matchMedia('(pointer:coarse)').matches;
 let r, cam, ctl, esc = null, E3, PT = null, trazador = null, limpia = null, hecho = false, sucio = true, modo = false, cargada = null, marca = null, turno = 0, lento = 0, ver = 0, enPlano = false, pasos = 1, tanda = null, inicio = 0, util = false;
 
@@ -206,7 +208,7 @@ function pintaElegido() {
   if (sel.id === 'pared') { f.innerHTML = `${cab('Paredes')}${sala()}${colores(PAREDES, A.pared)}`; return; } if (sel.id === 'suelo') { f.innerHTML = `${cab('Suelo')}${sala()}<select id="f_suelo" aria-label="Suelo">${lista(Object.entries(SUELOS), A.suelo)}</select>`; return; }
   const p = op(o), girar = o.p ? `<div class="row"><label for="f_p">Pared</label><select id="f_p" data-k="p">${lista(Object.entries(MUROS), o.p)}</select></div>` : campo('giro', 'Giro (grados)', o.giro), fin = extra => `<div class="btns">${extra}${o.p ? '' : '<button type="button" data-a="gira">Girar 90°</button>'}<button type="button" data-a="copia">Duplicar</button><button type="button" data-a="quita">Quitar</button></div>`;
   if (o.t === 'armario') {
-    const q = sel.pz && resDe(o).piezas.find(x => x.id === sel.pz), h = q && (q.movil || (q.bisagra ? q.id : null)), ab = h && (o.ab?.[h] ?? A.abrir) > 0, fam = [...new Set(catalogo.map(d => d.familia))];
+    const q = sel.pz && resDe(o).piezas.find(x => x.id === sel.pz), h = q && (q.movil || (q.bisagra || q.corre ? q.id : null)), ab = h && estaAbierto(o, h), fam = [...new Set(catalogo.map(d => d.familia))];
     f.innerHTML = `${cab(N[o.id])}<p class="muted">${num(o.w)} × ${num(o.h)} × ${num(o.d)} mm${q ? ` · ${txt(q.nombre)}` : ''}</p>${q ? `<div class="row"><label for="f_dec">${txt(ROLES[q.rol])}</label><select id="f_dec">${fam.map(x => `<optgroup label="${txt(x)}">${lista(catalogo.filter(d => d.familia === x).map(d => [d.id, d.nombre]), q.dec)}</optgroup>`).join('')}</select></div>` : '<p class="muted">Pulsa una de sus piezas en 3D para cambiar el acabado o abrirla.</p>'}${girar}${fin(`${h ? `<button type="button" data-a="abre">${ab ? 'Cerrar' : 'Abrir'}</button>` : ''}<button type="button" data-a="edita">Editar en el configurador</button>${o.lin ? '' : '<button type="button" data-a="pres">Añadir al presupuesto</button>'}`)}`; return;
   }
   const m = [campo('w', o.t === 'tabique' || o.t === 'viga' ? 'Largo' : 'Ancho', o.w)]; if (!p.hueco) m.push(campo('d', p.muro ? 'Grueso' : o.t === 'tabique' ? 'Grueso' : 'Fondo', o.d)); m.push(campo('h', o.t === 'viga' ? 'Descuelgue' : 'Alto', o.h || A.techo)); if (p.muro && o.t !== 'puerta') m.push(campo('y', 'Desde el suelo', o.y));
@@ -216,7 +218,7 @@ const quitar = id => { sel = null; poner({ ...A, objs: A.objs.filter(o => o.id !
 $('#ficha').onclick = e => {
   const { a, c } = e.target.dataset, o = obj(); if (c) { sel.id === 'pared' ? cambia({ pared: c }) : cambiaObj(o.id, { c }); $(`#ficha [data-c="${c}"]`)?.focus(); } if (a === 'cierra') elegir(null); if (!o || !a) return;
   if (a === 'gira') girarObj(o, o.giro + 90); if (a === 'quita') quitar(o.id); if (a === 'copia') { if (o.t === 'armario' && A.objs.filter(q => q.t === 'armario').length >= LIM.armarios) return aviso(`Como mucho ${LIM.armarios} armarios.`); const { act, ...n } = o; anadir(n); }
-  if (a === 'abre') { const q = resDe(o).piezas.find(x => x.id === sel.pz), h = q.movil || q.id; cambiaObj(o.id, { ab: { ...o.ab, [h]: (o.ab?.[h] ?? A.abrir) > 0 ? 0 : 100 } }); $('#ficha [data-a=abre]')?.focus(); }
+  if (a === 'abre') { const q = resDe(o).piezas.find(x => x.id === sel.pz), h = q.movil || q.id; cambiaObj(o.id, { ab: { ...o.ab, [h]: estaAbierto(o, h) ? 0 : 100 } }); $('#ficha [data-a=abre]')?.focus(); }
   if (a === 'edita') { if (o.lin) location.href = `./?linea=${o.lin}`; else { if (!o.act) { A = { ...A, objs: A.objs.map(({ act, ...q }) => (q.id === o.id ? { ...q, act: true } : q)) }; guardar(); } location.href = `./#c=${codificar(o.e)}`; } }      // el que se estaba diseñando se queda en la estancia tal como está
   if (a === 'pres') { const malo = resDe(o).avisos.find(q => q.nivel === 'error'), P = leerPresupuesto(catalogo); if (malo) return aviso(`No se puede añadir: ${malo.t}`); if (P.lineas.length >= MAX_LINEAS) return aviso(`El presupuesto ya tiene ${MAX_LINEAS} líneas, el máximo.`); const l = nuevaLinea(o.e, catalogo); P.lineas.push(l); if (!guardarPresupuesto(P)) return aviso('Este navegador no deja guardar el presupuesto.'); const { act, ...n } = o; poner({ ...A, objs: A.objs.map(q => (q.id === o.id ? { ...n, lin: l.id } : q)) }); aviso(`Añadido al presupuesto como línea ${P.lineas.length}.`); }
 };

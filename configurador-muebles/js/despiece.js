@@ -41,7 +41,7 @@ export function despiece(piezas, cat, tar, prefijo = '') {
   for (const p of piezas) {
     const dec = cat.find(d => d.id === p.dec), m = medidas(p, dec, tar.grosorCanto);
     const cod = Object.keys(m.codigos).filter(k => p.cantos.includes(m.codigos[k]));
-    const f = [p.dec, p.grueso, m.largo, m.ancho, cod, p.grupo, m.eje, p.cara, p.taladros.map(h => [r1(h.u), r1(h.v), h.d, r1(h.prof), h.pasante ? 0 : h.cara]), p.cantosTal.map(h => [h.lado, r1(h.s), h.d]), p.ranuras.map(r => [r.a, r.pos, r.ancho])];
+    const f = [p.dec, p.grueso, m.largo, m.ancho, cod, p.grupo, m.eje, p.cara, p.taladros.map(h => [r1(h.u), r1(h.v), h.d, r1(h.prof), h.pasante ? 0 : h.cara]), p.cantosTal.map(h => [h.lado, r1(h.s), h.d]), p.ranuras.map(r => [r.a, r1(r.pos), r.ancho, r.prof, r.cara, r1(r.desde ?? 0), r1(r.hasta ?? 0)])];
     const k = JSON.stringify(f);
     if (!grupos.has(k)) grupos.set(k, { ...m, cod, dec, grueso: p.grueso, grupo: p.grupo, nombre: p.nombre, piezas: [] });
     grupos.get(k).piezas.push(p);
