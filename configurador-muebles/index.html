@@ -14,7 +14,7 @@
 </head>
 <body>
 <header class="top"><div class="cab"><a class="logo" href="../">AISLAN<b>TECH</b></a><h1>Armarios a medida</h1>
-  <div class="btns"><button type="button" id="enlace">Copiar enlace</button><button type="button" id="guardar">Guardar</button><label class="boton">Abrir<input type="file" id="abrir" accept=".json"></label><button type="button" id="nuevo">Empezar de nuevo</button></div></div></header>
+  <div class="btns"><button type="button" id="abreAj">Ajustes del taller</button><button type="button" id="enlace">Copiar enlace</button><button type="button" id="guardar">Guardar</button><label class="boton">Abrir<input type="file" id="abrir" accept=".json"></label><button type="button" id="nuevo">Empezar de nuevo</button></div></div></header>
 <p id="msg" role="status" hidden></p>
 <main class="layout">
   <aside class="side">
@@ -28,9 +28,9 @@
       <div class="g2"><div class="row"><label for="techo">Techo</label><select id="techo"><option value="entre">Entre laterales</option><option value="sobre">Sobre laterales</option></select></div>
       <div class="row"><label for="trasera">Trasera</label><select id="trasera"><option value="ranura">En ranura</option><option value="superpuesta">Superpuesta</option><option value="sin">Sin trasera</option></select></div>
       <div class="row"><label for="union">Unión</label><select id="union"><option value="confirmat">Confirmat 7×50</option><option value="excentrica">Excéntrica y espiga</option><option value="tirafondo">Tirafondo 4×50</option></select></div>
-      <div class="row"><label for="tirador">Apertura</label><select id="tirador"><option value="barra">Tirador 128 mm</option><option value="push">Push (sin tirador)</option></select></div></div>
+      <div class="row"><label for="tirador">Apertura</label><select id="tirador"><option value="barra">Tirador</option><option value="push">Push (sin tirador)</option></select></div></div>
       <p class="muted" id="unionNota"></p></details>
-    <details class="card"><summary>Veta y cantos por grupo</summary><p class="muted">Marca los cantos que llevan PVC de 1 mm. Para cambiar una sola pieza, púlsala en el visor.</p><div id="grupos"></div></details>
+    <details class="card"><summary>Veta y cantos por grupo</summary><p class="muted">Marca los cantos que llevan PVC. Para cambiar una sola pieza, púlsala en el visor.</p><div id="grupos"></div></details>
   </aside>
   <section class="work">
     <div class="view"><div id="visor"></div>
@@ -39,18 +39,24 @@
     <img id="fotoImp" alt="">
     <div id="avisos" aria-live="polite"></div>
     <div class="card">
-      <div id="tabs" role="tablist"><button type="button" role="tab" data-t="ficha" class="on" aria-selected="true">Pieza</button><button type="button" role="tab" data-t="despiece" aria-selected="false">Despiece</button><button type="button" role="tab" data-t="corte" aria-selected="false">Plano de corte</button><button type="button" role="tab" data-t="precio" aria-selected="false">Material: <span id="pTitular"></span></button></div>
+      <div id="tabs" role="tablist"><button type="button" role="tab" data-t="ficha" class="on" aria-selected="true">Pieza</button><button type="button" role="tab" data-t="despiece" aria-selected="false">Despiece</button><button type="button" role="tab" data-t="corte" aria-selected="false">Plano de corte</button><button type="button" role="tab" data-t="precio" aria-selected="false">Coste: <span id="pTitular"></span></button></div>
       <section class="tab on" id="t_ficha"><div id="ficha"></div></section>
       <section class="tab" id="t_despiece"><p class="muted" id="resumen"></p><div class="scroll"><table id="despiece"><thead><tr><th>Ref.</th><th>Pieza</th><th>Uds</th><th>Acabada</th><th>Corte</th><th>Grueso</th><th>Material</th><th>Cantos</th></tr></thead><tbody></tbody></table></div>
-        <p class="muted">Primero el largo, que sigue la veta. L1 y L2 son los cantos a lo largo (L1, el delantero o derecho); A1 y A2, a lo ancho. «Corte» ya descuenta el canto de 1 mm.</p>
+        <p class="muted">Primero el largo, que sigue la veta. L1 y L2 son los cantos a lo largo (L1, el delantero o derecho); A1 y A2, a lo ancho. «Corte» ya descuenta el grueso del canto.</p>
         <div class="btns"><button type="button" id="dCsv">Despiece CSV</button><button type="button" id="dDxf">Piezas y taladros DXF</button><button type="button" id="dPdf">Imprimir o PDF</button><button type="button" id="dFoto">Imagen 3D</button></div></section>
       <section class="tab" id="t_corte"><div id="corte"></div><div class="btns"><button type="button" id="dCorte">Plano de corte DXF</button></div></section>
       <section class="tab" id="t_precio"><p class="av aviso" id="noIncluye"></p><div class="scroll"><table id="precio"><thead><tr><th>Concepto</th><th>Cantidad</th><th>Importe</th></tr></thead><tbody></tbody></table></div>
-        <dl class="totals"><dt>Material y corte, sin IVA</dt><dd id="pBase"></dd><dt>IVA 21 %</dt><dd id="pIva"></dd><dt>Total orientativo</dt><dd id="pTotal"></dd></dl>
-        <p class="muted">Precios de referencia de mercado consultados el <span id="fecha"></span>, por planchas enteras. No son una oferta.</p><button type="button" class="primary" id="pedir">Pedir presupuesto por email</button></section>
+        <dl class="totals"><dt>Total sin IVA</dt><dd id="pBase"></dd><dt>IVA 21 %</dt><dd id="pIva"></dd><dt>Total con IVA</dt><dd id="pTotal"></dd></dl>
+        <p class="muted"><span id="origen"></span> Se cuentan planchas enteras. No es una oferta.</p><button type="button" class="primary" id="pedir">Pedir presupuesto por email</button></section>
     </div>
   </section>
 </main>
+<dialog id="ajustes" aria-labelledby="ajT"><div class="fcab"><h2 id="ajT">Ajustes del taller</h2><button type="button" id="ajCierra">Cerrar</button></div>
+  <p class="muted">Se guardan solo en este navegador. No van en el enlace del diseño ni los ve nadie más. Para usarlos en otro equipo, expórtalos.</p>
+  <div class="btns"><button type="button" id="ajBaja">Exportar ajustes</button><label class="boton">Importar ajustes<input type="file" id="ajSube" accept=".json"></label></div>
+  <h3>Catálogo de tableros</h3><p class="muted"><span id="catInfo"></span> Descárgalo, cambia precios o acabados en Excel y vuelve a subirlo en CSV.</p>
+  <div class="btns"><button type="button" id="catBaja">Descargar CSV</button><label class="boton">Subir CSV<input type="file" id="catSube" accept=".csv,text/csv"></label><button type="button" id="catBase">Volver al de referencia</button></div><p class="av error" id="catError" role="alert" hidden></p>
+  <div id="ajCampos"></div></dialog>
 <footer class="foot">Revisa los planos antes de cortar. Comprueba taladros de bisagras y guías con la plantilla del herraje que compres. <a href="../aviso-legal.html">Aviso legal</a> · <a href="../politica-privacidad.html">Privacidad</a></footer>
 <script type="module" src="js/app.js"></script>
 </body>

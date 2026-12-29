@@ -7,6 +7,9 @@ https://aislantech.es/configurador-muebles/ · Página estática, sin compilaci�
 - `js/despiece.js`: medidas de corte, optimización de planchas y coste.
 - `js/dxf.js`, `js/ficha.js`, `js/visor.js`, `js/app.js`: DXF, planos SVG, 3D e interfaz.
 
+Pensado para talleres y almacenes. En «Ajustes del taller» cada uno pone su tarifa, sierra, medidas de herraje y catálogo (CSV);
+`js/ajustes.js` los valida y se guardan en el navegador (localStorage), nunca en el enlace del diseño.
+
 Fotos de acabado: guárdalas en `images/acabados/` y añade `textura: 'images/acabados/nombre.jpg'` al acabado en `tarifas.js`
 (veta en vertical). Sin foto se dibuja una veta con el color del acabado.
 

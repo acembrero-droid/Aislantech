@@ -22,6 +22,11 @@ s.listen(0, async () => {
     await p.click('[data-t=despiece]'); for (const id of ['dCsv', 'dDxf']) { const [d] = await Promise.all([p.waitForEvent('download'), p.click('#' + id)]); if (out) await d.saveAs(`${out}/${d.suggestedFilename()}`); ok(fs.statSync(await d.path()).size > 500, 'descarga ' + d.suggestedFilename()); }
     await p.click('[data-t=corte]'); await p.locator('#corte').scrollIntoViewIfNeeded(); out && await p.screenshot({ path: `${out}/6-corte.png`, fullPage: true });
     await p.click('[data-t=precio]'); out && await p.screenshot({ path: `${out}/7-precio.png`, fullPage: true });
+    const antes = await total(); await p.click('#abreAj'); await p.fill('[data-aj=recargo]', '50'); await p.locator('[data-aj=recargo]').press('Tab'); await p.fill('[data-he="9"]', '3.5'); await p.locator('[data-he="9"]').press('Tab'); ok(await total() !== antes, 'los ajustes cambian el precio: ' + await total()); await foto('9-ajustes');
+    const csv = 'nombre;grueso;largo;ancho;precio_plancha;veta\n' + [10, 16, 19].map(g => `Mi roble;${g};2850;2100;100;si`).join('\n');
+    await p.setInputFiles('#catSube', { name: 'mal.csv', mimeType: 'text/csv', buffer: Buffer.from('nombre;grueso\nx;1') }); ok(/Faltan columnas/.test(await p.textContent('#catError')), 'CSV malo rechazado');
+    await p.setInputFiles('#catSube', { name: 'c.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) }); await p.waitForFunction(() => /tu catálogo/.test(document.querySelector('#catInfo').textContent)); ok(await p.locator('#d_cuerpo option').count() === 1, 'catálogo propio cargado');
+    await p.click('#catBase'); await p.click('#ajCierra'); await p.selectOption('#d_frente', 'nogal-slow');
     const enl = await p.evaluate(() => localStorage.getItem('aislantech-muebles')); const h = Buffer.from(enl).toString('base64url');
     const q = await b.newPage({ viewport: { width: 390, height: 844 } }); await q.route(/fonts\.g/, r => r.abort()); await q.goto(u + '#c=' + h); await q.waitForSelector('#visor canvas'); await q.waitForTimeout(500);
     ok(await q.inputValue('#m_ancho') === '2400', 'el enlace reproduce el diseño'); ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'móvil sin desbordar'); out && await q.screenshot({ path: `${out}/8-movil.png`, fullPage: true });

@@ -2,8 +2,10 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { construir, sanear, porDefecto, UNIONES, EJES } from '../js/modelo.js';
 import { despiece, optimizar, cantos, coste } from '../js/despiece.js';
 import { dxfTodo, dxfCorte } from '../js/dxf.js';
-import { CATALOGO as K, TARIFA as T } from '../config/tarifas.js';
+import { sanearAjustes, tarifaDe, catalogoACsv, csvACatalogo } from '../js/ajustes.js';
+import { CATALOGO as K, TARIFA as T0 } from '../config/tarifas.js';
 
+const T = tarifaDe(T0, sanearAjustes(null));
 const hacer = m => { const e = sanear({ ...porDefecto(), ...m }, K); return { e, r: construir(e, K) }; };
 const errores = r => r.avisos.filter(a => a.nivel === 'error').map(a => a.t);
 const solape = (a, b) => [0, 1, 2].map(i => Math.min(a.pos[i] + a.dim[i], b.pos[i] + b.dim[i]) - Math.max(a.pos[i], b.pos[i]));
@@ -94,4 +96,26 @@ test('entradas absurdas no rompen nada', () => {
       columnas: Array.from({ length: 1 + az(4) }, () => ({ ancho: null, puerta: ['ninguna', 'izquierda', 'derecha', 'doble'][az(4)], secciones: Array.from({ length: 1 + az(3) }, () => ({ t: ['vacio', 'baldas', 'cajones', 'barra'][az(4)], n: 1 + az(5), ext: !!az(2), fijas: !!az(2), alto: null })) })) }, K);
     const r = construir(e, K); if (!errores(r).length) try { sinChoques(r); } catch (x) { x.message += ' ' + JSON.stringify(e); throw x; }
   }
+});
+
+test('catálogo CSV: ida y vuelta exacta, y rechazo de filas malas', () => {
+  const { catalogo, errores } = csvACatalogo(catalogoACsv(K), K); assert.deepEqual(errores, []); assert.equal(catalogo.length, K.length);
+  for (const [i, d] of K.entries()) { assert.deepEqual(catalogo[i].gruesos, d.gruesos, d.nombre); assert.equal(!!catalogo[i].veta, !!d.veta); assert.equal(catalogo[i].E, d.E); }
+  const cab = 'nombre;grueso;largo;ancho;precio_plancha\n';
+  assert.equal(csvACatalogo(cab + 'Roble;19;2850;2100;1.141,22', K).catalogo[0].gruesos[19][0][2], 1141.22);
+  assert.equal(csvACatalogo(cab + 'Roble;19;2850;2100;gratis', K).errores.length, 1); assert.equal(csvACatalogo('a;b\n1;2', K).errores.length, 1);
+  assert.doesNotMatch(csvACatalogo(cab + '<img src=x onerror=1>;19;2850;2100;5', K).catalogo[0].nombre, /[<>]/);
+});
+test('ajustes del taller: llegan a taladros y a precio', () => {
+  const a = sanearAjustes({ CAZOLETA_EJE: 21.5, LINEA_HERRAJE: 40, TIRADOR: 160, dto: 20, recargo: 50, pegado: 1, taladro: '0,10', montaje: 100, transporte: 0, herrajes: { Tirador: 3 } }), e = sanear(porDefecto(), K), r = construir(e, K, a);
+  assert.deepEqual(errores(r), []); sinChoques(r);
+  const p = r.piezas.find(q => q.bisagra === 'izquierda'); assert.ok(p.taladros.filter(h => h.tipo === 'cazoleta').every(h => Math.abs(h.u - 21.5) < 1e-9));
+  const t = p.taladros.filter(h => h.tipo === 'tirador'); assert.ok(Math.abs(Math.abs(t[0].v - t[1].v) - 160) < 1e-9);
+  const TT = tarifaDe(T0, a), f = despiece(r.piezas, K, TT), m = optimizar(f, TT), c = coste(m, cantos(f, TT), r.herrajes, TT, 100);
+  assert.ok(Math.abs(c.tableros - m.reduce((s, x) => s + x.coste, 0) * 0.8) < 1e-6); assert.ok(Math.abs(c.servicios.mecanizado - 10) < 1e-9); assert.ok(Math.abs(c.total - c.base * 1.5) < 1e-6);
+  assert.equal(c.herr, 3 * r.herrajes.Tirador); assert.deepEqual(c.sinPrecio, ['herrajes']);
+});
+test('cualquier ajuste admitido deja los taladros dentro de la pieza', () => {
+  for (const x of [0, 1e9]) for (const fondo of [350, 600]) { const a = sanearAjustes(Object.fromEntries(['CAZOLETA_EJE', 'CAZOLETA_PROF', 'BISAGRA_EXTREMO', 'LINEA_HERRAJE', 'GUIA_LADO', 'GUIA_1', 'GUIA_2', 'TIRADOR'].map(k => [k, x]))), r = construir(sanear({ ...porDefecto(), fondo }, K), K, a);
+    for (const p of r.piezas) for (const h of p.taladros) assert.ok(h.u >= h.d / 2 && h.v >= h.d / 2 && h.u <= p.U - h.d / 2 && h.v <= p.V - h.d / 2, `${p.nombre} ${h.tipo} ${h.u};${h.v} de ${p.U}×${p.V}`); }
 });

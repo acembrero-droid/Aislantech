@@ -2,10 +2,18 @@ import { construir, sanear, porDefecto, ROLES, GRUPOS, UNIONES, LIMITES, mm } fr
 import { despiece, optimizar, cantos, coste, medidas, ladoReal } from './despiece.js';
 import { dxfTodo, dxfPieza, dxfCorte } from './dxf.js';
 import { svgPieza, svgPlancha, COLOR_TAL } from './ficha.js';
-import { CATALOGO, TARIFA } from '../config/tarifas.js';
+import { CAMPOS, sanearAjustes, tarifaDe, catalogoACsv, csvACatalogo } from './ajustes.js';
+import { CATALOGO as CAT_BASE, TARIFA as TAR_BASE } from '../config/tarifas.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-const CLAVE = 'aislantech-muebles';
+const CLAVE = 'aislantech-muebles', CLAVE_AJ = 'aislantech-muebles-taller';
+let AJ, CATALOGO, TARIFA;
+function ajustar(a) {
+  AJ = sanearAjustes(a);
+  if (AJ.catalogo) { const r = csvACatalogo(catalogoACsv(AJ.catalogo), CAT_BASE); AJ.catalogo = r.errores.length ? null : r.catalogo; }   // misma validación venga de donde venga
+  CATALOGO = AJ.catalogo || CAT_BASE; TARIFA = tarifaDe(TAR_BASE, AJ);
+}
+try { ajustar(JSON.parse(localStorage.getItem(CLAVE_AJ))); } catch { ajustar(null); }
 const eur = v => v.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
 const num = v => mm(v).toLocaleString('es-ES', { useGrouping: false });
 const decor = id => CATALOGO.find(d => d.id === id);
@@ -14,9 +22,10 @@ const opt = (v, t, s) => `<option value="${v}"${String(v) === String(s) ? ' sele
 // --- Estado: enlace (#c=…) > última sesión > ejemplo ---
 const codificar = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const descodificar = t => JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/')))));
+const faltan = o => { const n = Object.values(o?.mat || {}).filter(m => !CATALOGO.some(d => d.id === m?.d)).length; if (n) avisoCorto(`${n} acabado${n > 1 ? 's' : ''} de este diseño no está${n > 1 ? 'n' : ''} en tu catálogo: se ha${n > 1 ? 'n' : ''} sustituido.`); return o; };
 function inicial() {
   const h = location.hash.match(/^#c=([\w-]+)$/);
-  try { if (h) return sanear(descodificar(h[1]), CATALOGO); } catch { avisoCorto('El enlace no contiene un diseño válido.'); }
+  try { if (h) return sanear(faltan(descodificar(h[1])), CATALOGO); } catch { avisoCorto('El enlace no contiene un diseño válido.'); }
   try { const g = localStorage.getItem(CLAVE); if (g) return sanear(JSON.parse(g), CATALOGO); } catch { /* almacenamiento no disponible */ }
   return sanear(porDefecto(), CATALOGO);
 }
@@ -25,7 +34,7 @@ function avisoCorto(t) { const m = $('#msg'); m.textContent = t; m.hidden = fals
 
 // --- Cálculo ---
 function calcular(encuadrar) {
-  E = sanear(E, CATALOGO); R = construir(E, CATALOGO); filas = despiece(R.piezas, CATALOGO, TARIFA); mats = optimizar(filas, TARIFA); cants = cantos(filas, TARIFA); C = coste(mats, cants, R.herrajes, TARIFA);
+  E = sanear(E, CATALOGO); R = construir(E, CATALOGO, AJ); filas = despiece(R.piezas, CATALOGO, TARIFA); mats = optimizar(filas, TARIFA); cants = cantos(filas, TARIFA); C = coste(mats, cants, R.herrajes, TARIFA, R.piezas.reduce((s, p) => s + p.taladros.length + p.cantosTal.length, 0));
   for (const m of mats) if (m.error) for (const p of m.no.length ? m.no : [{ nombre: 'Material' }]) R.avisos.unshift({ nivel: 'error', t: `${p.nombre}: ${p.U ? `${num(p.U)} × ${num(p.V)} mm ` : ''}no sale de ninguna plancha de ${m.dec.nombre} ${m.grueso} mm. Cambia de acabado, gira la veta o divide el mueble en dos módulos.` });
   try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch { /* modo privado */ }
   if (!R.piezas.some(p => p.id === sel)) sel = null;
@@ -96,12 +105,16 @@ function precio() {
   const roto = R.avisos.some(a => a.nivel === 'error');
   const f = (a, b, c, d = '') => `<tr class="${d}"><td>${a}</td><td class="num">${b}</td><td class="num">${c}</td></tr>`;
   $('#precio tbody').innerHTML = mats.filter(m => !m.error).map(m => f(`${m.dec.nombre} ${String(m.grueso).replace('.', ',')} mm, plancha ${m.formato.join(' × ')}`, `${m.planchas.length} × ${eur(m.eur)}`, eur(m.coste))).join('')
-    + cants.map(c => f(`Canto PVC 1 mm ${c.dec.nombre}${c.tramo === 'grueso' ? ' ancho' : ''} <small>${c.eur == null ? '' : c.pegado ? '(pegado incluido)' : '(solo material)'}</small>`, `${c.ml.toLocaleString('es-ES', { maximumFractionDigits: 1 })} m × ${c.eur == null ? '?' : eur(c.eur)}`, c.coste == null ? 'sin precio' : eur(c.coste))).join('')
+    + cants.map(c => f(`Canto PVC ${c.dec.nombre}${c.tramo === 'grueso' ? ' ancho' : ''} <small>${c.eur == null ? '' : c.pegado ? '(pegado incluido)' : '(solo material)'}</small>`, `${c.ml.toLocaleString('es-ES', { maximumFractionDigits: 1 })} m × ${c.eur == null ? '?' : eur(c.eur)}`, c.coste == null ? 'sin precio' : eur(c.coste))).join('')
     + (C.corte ? f(`Corte en seccionadora <small>(mínimo, hasta ${TARIFA.cortesIncluidos} cortes por plancha)</small>`, `${C.corte / TARIFA.cortePlancha} × ${eur(TARIFA.cortePlancha)}`, eur(C.corte)) : '')
-    + C.h.map(h => f(h.nombre, `${h.n} ud${h.pu == null ? '' : ` × ${eur(h.pu)}`}`, h.pu == null ? 'sin precio' : eur(h.pu * h.n), h.pu == null ? 'sin' : '')).join('');
+    + (AJ.dto && C.tableros ? f(`Tu descuento en tableros`, `${num(AJ.dto)} %`, eur(C.tableros - C.tableros / (1 - AJ.dto / 100))) : '')
+    + (C.pegado ? f('Pegado de canto', `${eur(AJ.pegado)}/m`, eur(C.pegado)) : '')
+    + (C.servicios.mecanizado != null ? f('Mecanizado', `${C.nTal} taladros × ${eur(AJ.taladro)}`, eur(C.servicios.mecanizado)) : '') + (C.servicios.montaje != null ? f('Montaje', '', eur(C.servicios.montaje)) : '') + (C.servicios.transporte != null ? f('Transporte', '', eur(C.servicios.transporte)) : '')
+    + C.h.map(h => f(h.nombre, `${h.n} ud${h.pu == null ? '' : ` × ${eur(h.pu)}`}`, h.pu == null ? 'sin precio' : eur(h.pu * h.n), h.pu == null ? 'sin' : '')).join('') + (C.recargo ? f('Recargo sobre coste', `${num(AJ.recargo)} %`, eur(C.recargo)) : '');
   $('#pBase').textContent = eur(C.total); $('#pIva').textContent = eur(C.total * TARIFA.iva); $('#pTotal').textContent = eur(C.total * (1 + TARIFA.iva));
   $('#pTitular').textContent = roto ? '–' : eur(C.total * (1 + TARIFA.iva));
-  $('#noIncluye').innerHTML = `<b>No es el precio del mueble acabado.</b> Falta sumar: ${C.sinPrecio.join(', ')}.`;
+  $('#noIncluye').hidden = !C.sinPrecio.length; $('#noIncluye').innerHTML = `<b>No es el precio del mueble acabado.</b> Falta sumar: ${C.sinPrecio.join(', ')}. Ponlos en «Ajustes del taller».`;
+  $('#origen').textContent = AJ.catalogo ? 'Precios de tu catálogo.' : `Tableros y cantos: precios de referencia de Fustes Pram (Argentona) consultados el ${TAR_BASE.fecha}, sin IVA ni descuento.`;
 }
 function marcarFila() { for (const tr of $$('#despiece tbody tr')) tr.classList.toggle('sel', filas[tr.dataset.f].piezas.some(p => p.id === sel)); }
 function ficha() {
@@ -126,6 +139,29 @@ function csv() {
   const q = v => `"${String(v).replace(/"/g, '""')}"`, l = [['Ref', 'Pieza', 'Uds', 'Largo acabado', 'Ancho acabado', 'Largo corte', 'Ancho corte', 'Grueso', 'Material', 'Veta', 'L1', 'L2', 'A1', 'A2']];
   for (const f of filas) l.push([f.ref, f.nombre, f.piezas.length, num(f.largo), num(f.ancho), num(f.corteL), num(f.corteA), String(f.grueso).replace('.', ','), f.dec.nombre, f.dec.veta ? 'a lo largo' : 'sin veta', ...['L1', 'L2', 'A1', 'A2'].map(c => (f.cod.includes(c) ? TARIFA.grosorCanto : ''))]);
   l.push([], ['Herrajes', '', 'Uds'], ...Object.entries(R.herrajes).map(([k, n]) => ['', k, n])); return '\ufeff' + l.map(r => r.map(q).join(';')).join('\r\n');
+}
+
+// --- Ajustes del taller ---
+const HERRAJES = ['Tornillo confirmat 7×50', 'Tirafondo 4×50', 'Tirafondo 4×30', 'Tirafondo 3,5×30', 'Excéntrica Ø15 + perno', 'Espiga Ø8×30', 'Bisagra cazoleta Ø35, recta', 'Bisagra cazoleta Ø35, acodada (media)', 'Juego de guías de bolas', 'Tirador', 'Expulsor (push)', 'Soporte de balda Ø5', 'Barra de colgar + 2 soportes', 'Pata regulable', 'Pinza de zócalo'];
+function pintaAjustes() {
+  const caja = (k, t, u, v, d) => `<label>${t} <small>${u}</small><input data-${k} type="number" step="any" min="0" value="${v ?? ''}" placeholder="${d ?? 'sin precio'}"></label>`;
+  $('#ajCampos').innerHTML = ['Precios', 'Máquina', 'Herrajes'].map(g => `<h3>${{ Precios: 'Precios sin IVA', Máquina: 'Sierra y canteadora', Herrajes: 'Taladros según tu herraje' }[g]}</h3><div class="ajg">${Object.entries(CAMPOS).filter(([, c]) => c[0] === g).map(([k, c]) => caja(`aj="${k}"`, c[1], c[2], AJ[k], c[5])).join('')}</div>`).join('')
+    + `<h3>Precio de cada herraje</h3><div class="ajg">${HERRAJES.map((h, i) => caja(`he="${i}"`, h, '€/ud', AJ.herrajes[h], null)).join('')}</div>`;
+  $('#catInfo').textContent = AJ.catalogo ? `Usas tu catálogo: ${CATALOGO.length} acabados.` : `Usas el catálogo de referencia: ${CATALOGO.length} acabados.`;
+}
+function aplicaAjustes(a) { ajustar(a); try { localStorage.setItem(CLAVE_AJ, JSON.stringify(AJ)); } catch { avisoCorto('Este navegador no deja guardar: exporta los ajustes a un archivo.'); } visor?.mats.clear(); E = sanear(faltan(E), CATALOGO); cambio(); panel(); pintaAjustes(); }
+async function leerTexto(f) { const b = await f.arrayBuffer(); try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); } }   // Excel guarda a menudo en windows-1252
+function eventosAjustes() {
+  const d = $('#ajustes'); $('#abreAj').onclick = () => { pintaAjustes(); d.showModal(); }; $('#ajCierra').onclick = () => d.close();
+  $('#ajCampos').onchange = e => { const { aj, he } = e.target.dataset, v = e.target.value; if (aj) aplicaAjustes({ ...AJ, [aj]: v }); else { const h = { ...AJ.herrajes }; if (v === '') delete h[HERRAJES[he]]; else h[HERRAJES[he]] = v; aplicaAjustes({ ...AJ, herrajes: h }); } $(aj ? `[data-aj="${aj}"]` : `[data-he="${he}"]`).focus(); };
+  $('#catBaja').onclick = () => bajar('catalogo-tableros.csv', catalogoACsv(CATALOGO), 'text/csv');
+  $('#catSube').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return; const r = f.size > 2e6 ? { errores: ['El archivo es demasiado grande.'] } : csvACatalogo(await leerTexto(f), CAT_BASE);
+    $('#catError').hidden = !r.errores.length; $('#catError').textContent = r.errores.length ? `No se ha cambiado nada. ${r.errores.slice(0, 4).join(' ')}${r.errores.length > 4 ? ` Y ${r.errores.length - 4} errores más.` : ''}` : ''; if (!r.errores.length) aplicaAjustes({ ...AJ, catalogo: r.catalogo });
+  };
+  $('#catBase').onclick = () => { if (!AJ.catalogo || confirm('¿Volver al catálogo de referencia? Se borra el tuyo de este navegador.')) aplicaAjustes({ ...AJ, catalogo: null }); };
+  $('#ajBaja').onclick = () => bajar('ajustes-taller.json', JSON.stringify(AJ), 'application/json');
+  $('#ajSube').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const o = JSON.parse(await f.text()); if (!o || !o.herrajes) throw 0; aplicaAjustes(o); avisoCorto('Ajustes cargados.'); } catch { avisoCorto('Ese archivo no contiene ajustes del taller.'); } };
 }
 
 // --- Eventos ---
@@ -163,13 +199,13 @@ function eventos() {
   $('#dCsv').onclick = () => bajar(`${nombre()}-despiece.csv`, csv(), 'text/csv'); $('#dDxf').onclick = () => bajar(`${nombre()}-piezas.dxf`, dxfTodo(filas), 'application/dxf'); $('#dCorte').onclick = () => bajar(`${nombre()}-corte.dxf`, dxfCorte(mats), 'application/dxf');
   $('#dFoto').onclick = () => visor && bajar(`${nombre()}.png`, visor.foto()); $('#dPdf').onclick = () => { $('#fotoImp').src = visor ? visor.foto() : ''; setTimeout(() => print(), 60); };
   $('#guardar').onclick = () => bajar(`${nombre()}.json`, JSON.stringify(E), 'application/json');
-  $('#abrir').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { if (f.size > 2e5) throw 0; const o = JSON.parse(await f.text()); if (!o || !Array.isArray(o.columnas)) throw 0; E = sanear(o, CATALOGO); col = 0; cambio(true); panel(); } catch { avisoCorto('Ese archivo no es un diseño de este configurador.'); } };
+  $('#abrir').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { if (f.size > 2e5) throw 0; const o = JSON.parse(await f.text()); if (!o || !Array.isArray(o.columnas)) throw 0; E = sanear(faltan(o), CATALOGO); col = 0; cambio(true); panel(); } catch { avisoCorto('Ese archivo no es un diseño de este configurador.'); } };
   $('#enlace').onclick = async () => { const u = enlace(); try { await navigator.clipboard.writeText(u); avisoCorto('Enlace copiado. Quien lo abra verá este mismo mueble.'); } catch { prompt('Copia este enlace:', u); } };
   $('#nuevo').onclick = () => { if (!confirm('¿Volver al armario de ejemplo? Se pierde el diseño actual si no lo has guardado.')) return; E = sanear(porDefecto(), CATALOGO); col = 0; sel = null; history.replaceState(null, '', location.pathname); cambio(true); panel(); };
   $('#pedir').onclick = () => { const t = `Hola:\n\nQuiero presupuesto de este mueble.\n\nMedidas: ${num(E.ancho)} × ${num(E.alto)} × ${num(E.fondo)} mm\nCuerpo: ${decor(E.mat.cuerpo.d).nombre} ${E.mat.cuerpo.g} mm\nFrentes: ${decor(E.mat.frente.d).nombre} ${E.mat.frente.g} mm\nPiezas: ${R.piezas.length}\n\nDiseño: ${enlace()}\n`; location.href = `mailto:info@aislantech.es?subject=${encodeURIComponent(`Presupuesto armario ${num(E.ancho)}×${num(E.alto)}×${num(E.fondo)}`)}&body=${encodeURIComponent(t)}`; };
   addEventListener('hashchange', () => { if (/^#c=/.test(location.hash)) { E = inicial(); col = 0; cambio(true); panel(); } });
 }
 
-E = inicial(); panel(); eventos(); $('#fecha').textContent = TARIFA.fecha;
+E = inicial(); panel(); eventos(); eventosAjustes();
 try { const { Visor } = await import('./visor.js'); visor = new Visor($('#visor'), id => elegir(id, false)); } catch (e) { console.error(e); $('#visor').innerHTML = '<p class="vacio">Este navegador no puede mostrar 3D (WebGL desactivado). El despiece, el corte y los planos funcionan igual.</p>'; }
 calcular(true); columnas();

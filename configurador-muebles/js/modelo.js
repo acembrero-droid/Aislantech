@@ -33,7 +33,7 @@ export const GRUPOS = {
   fondo: { nombre: 'Fondos de cajón', rol: 'trasera', veta: 'u', cantos: [] },
 };
 
-export const C = {
+export const TECNICA = {
   HOLGURA: 3,            // separación entre frentes
   RANURA_PROF: 8, RANURA_ATRAS: 10, RANURA_HOLGURA: 0.5,
   GUIA_LADO: 13,         // hueco por lado de una guía de bolas estándar
@@ -42,7 +42,7 @@ export const C = {
   LINEA_HERRAJE: 37, LINEA_SOPORTE: 69,
   RETRANQUEO_BALDA: 5, HOLGURA_BALDA: 1,
   CAZOLETA_D: 35, CAZOLETA_PROF: 13, CAZOLETA_EJE: 22.5, BISAGRA_EXTREMO: 100,
-  TIRADOR: 128, UNERO: 28,  // UNERO: hueco para meter los dedos sobre un cajón interior sin tirador
+  GUIA_1: 37, GUIA_2: 224, TIRADOR: 128, UNERO: 28,  // UNERO: hueco para meter los dedos sobre un cajón interior sin tirador
 };
 export const LIMITES = { ancho: [250, 6000], alto: [300, 2800], fondo: [200, 1000], zocalo: [0, 300], columnas: 8, secciones: 8, anchoCol: 150 };
 
@@ -127,7 +127,8 @@ export function repartir(valores, total, minimo) {
   return { v: valores.map(v => v ?? r) };
 }
 
-export function construir(e, catalogo) {
+export function construir(e, catalogo, ajustes = {}) {
+  const C = { ...TECNICA }; for (const k in C) if (Number.isFinite(ajustes[k])) C[k] = ajustes[k];   // medidas de herraje del taller
   const piezas = [], avisos = [], herrajes = {}, accesorios = [], huecos = [];
   const pon = nivel => t => avisos.push({ nivel, t: t.replace(/(\d)\.(\d+)(?= mm)/g, '$1,$2') }), error = pon('error'), aviso = pon('aviso'), info = pon('info');
   const herraje = (k, n) => { herrajes[k] = (herrajes[k] || 0) + n; };
@@ -319,7 +320,7 @@ export function construir(e, catalogo) {
           pieza(`${idk}-fondo`, 'fondo', `Cajón ${nom} fondo`, 'y', [bx + tg - 5.5, by + 10, zc - L + tg - 5.5], [bw - 2 * tg + 11, tt, L - 2 * tg + 11], { ...m, cara: 1 });
           for (const p of [...cl, ...ct]) p.ranuras.push({ a: 'u', pos: 10, ancho: tt + C.RANURA_HOLGURA, prof: 6, cara: p.cara });
           const yg = Math.min(by + bh - 25, Math.max(by + 25, yRed(by + bh / 2)));
-          for (const [host, cara] of [[hi, 1], [hd, -1]]) for (const dz of [C.LINEA_HERRAJE, ...(L >= 350 ? [C.LINEA_HERRAJE + 224] : [C.LINEA_HERRAJE + 128])]) taladro(host, [0, yg, zc - dz], 5, 11, cara, 'guía');
+          for (const [host, cara] of [[hi, 1], [hd, -1]]) for (const dz of [C.GUIA_1, C.GUIA_1 + Math.min(C.GUIA_2, Math.floor((L - C.GUIA_1 - 30) / C.PASO) * C.PASO)]) taladro(host, [0, yg, zc - dz], 5, 11, cara, 'guía');
           herraje(`Juego de guías de bolas ${L} mm`, 1);
           if (s.ext) {
             const [ya, yb] = yF([s.i, s.i]), hf = (yb - ya) / s.n;
@@ -379,7 +380,7 @@ export function construir(e, catalogo) {
       pts = [[x, y - r], [x, y + r]];
     }
     for (const [x, y] of pts) taladro(p, [x, y, 0], 5, 99, 1, 'tirador');
-    accesorios.push({ t: 'tirador', pts, z: p.pos[2] + p.dim[2], movil: p.movil, puerta: p.id }); herraje('Tirador (128 mm entre ejes)', 1);
+    accesorios.push({ t: 'tirador', pts, z: p.pos[2] + p.dim[2], movil: p.movil, puerta: p.id }); herraje('Tirador', 1);
   }
 
   // --- Trasera ---------------------------------------------------------

@@ -17,8 +17,8 @@ export const TARIFA = {
   // € por unidad, con el nombre exacto de la lista de herrajes. Lo que no esté aquí se lista
   // pero NO se suma, y se avisa. Ej.: 'Tornillo confirmat 7×50': 0.06
   herrajes: {},
-  // € por mueble. null = sin precio (se avisa de que no está incluido).
-  servicios: { 'mecanizado de taladros y ranuras': null, montaje: null, transporte: null },
+  // Pegado, mecanizado, montaje, recargo y medidas de herraje: cada taller los pone en «Ajustes del taller»
+  // (se guardan en su navegador). Valores iniciales en js/ajustes.js.
 };
 
 // gruesos: { mm: [[largo, ancho, € por plancha, plazo si no está en stock], …] }   largo = sentido de la veta

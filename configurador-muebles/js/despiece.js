@@ -97,12 +97,15 @@ export function cantos(filas, tar) {
 }
 
 // Solo suma lo que tiene precio; lo demás se devuelve en «sinPrecio» para enseñarlo, nunca se inventa.
-export function coste(mats, cants, herrajes, tar) {
-  const sinPrecio = []; let tableros = 0, canto = 0, herr = 0, corte = 0;
-  for (const m of mats) if (m.error) sinPrecio.push(`${m.dec.nombre} ${m.grueso} mm`); else { tableros += m.coste; corte += m.planchas.length * tar.cortePlancha; }
-  for (const c of cants) if (c.coste == null) sinPrecio.push(`canto ${c.dec.nombre}`); else { canto += c.coste; if (!c.pegado && !sinPrecio.includes('pegado del canto')) sinPrecio.push('pegado del canto'); }
+export function coste(mats, cants, herrajes, tar, nTal = 0) {
+  const dto = 1 - (tar.dto || 0) / 100;
+  const sinPrecio = []; let tableros = 0, canto = 0, herr = 0, corte = 0, pegado = 0;
+  for (const m of mats) if (m.error) sinPrecio.push(`${m.dec.nombre} ${m.grueso} mm`); else { tableros += m.coste * dto; corte += m.planchas.length * tar.cortePlancha; }
+  for (const c of cants) if (c.coste == null) sinPrecio.push(`canto ${c.dec.nombre}`); else { canto += c.coste; if (!c.pegado) { if (tar.pegado != null) pegado += c.ml / (1 + tar.mermaCanto) * tar.pegado; else if (!sinPrecio.includes('pegado del canto')) sinPrecio.push('pegado del canto'); } }
   const h = Object.entries(herrajes).map(([k, n]) => { const pu = tar.herrajes[k.replace(/ \d+ mm$/, '')] ?? null; if (pu != null) herr += pu * n; return { nombre: k, n, pu }; });
   if (h.some(x => x.pu == null)) sinPrecio.push('herrajes');
-  for (const [k, v] of Object.entries(tar.servicios)) if (v == null) sinPrecio.push(k);
-  return { tableros, canto, corte, herr, h, total: tableros + canto + corte + herr, sinPrecio };
+  const s = { mecanizado: tar.taladro == null ? null : tar.taladro * nTal, montaje: tar.montaje ?? null, transporte: tar.transporte ?? null };
+  for (const [k, v] of Object.entries(s)) if (v == null) sinPrecio.push(k);
+  const base = tableros + canto + corte + pegado + herr + s.mecanizado + s.montaje + s.transporte, recargo = base * (tar.recargo || 0) / 100;
+  return { tableros, canto, corte, pegado, herr, h, servicios: s, nTal, base, recargo, total: base + recargo, sinPrecio };
 }
