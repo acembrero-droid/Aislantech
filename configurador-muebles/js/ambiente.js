@@ -9,7 +9,7 @@ import { Seleccion } from './seleccion.js';
 import { Plano, svgPlano, carrilesDe, escalaPara, margenes } from './plano.js';
 import { CLAVE, CLAVE_AJ, CLAVE_AMB, codificar, descodificar, guardado, ajustesCon, disenoInicial } from './estado.js';
 import { leerPresupuesto, guardarPresupuesto, nuevaLinea, MAX_LINEAS, nombreDe } from './presupuesto.js';
-import { Limpieza } from './limpieza.js';
+import { Limpieza } from './limpieza.js'; import { afinar } from './muestreo.js';
 import { Estancia3D } from './escena.js';
 import { LUCES, SUELOS, PAREDES, TONOS, PLANTILLAS, MUROS, TIPOS, LIM, op, preparar, resDe, sanearEstancia, sanearObjeto, armarioNuevo, disenoNuevo, migrar, plantilla, nuevoId, huella, aPlanta, alturas, cotasDe, ponerCota, arrastrar, pegar, sitio, medirSala, nombres, revisar, GIRO, conjuntoDe, conjuntos, grupoDe } from './estancia.js';
 
@@ -53,7 +53,14 @@ function arrancar() {
   new ResizeObserver(medir).observe(el); medir(); requestAnimationFrame(bucle);
 }
 function sinTrazado(t) { PT = false; trazador = null; cargada = null; mover(); $('#estado').textContent = t; $('#render').hidden = true; }
-function medir() { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; r.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); reinicia(); }
+/** Puntos de la imagen, en millones, según la calidad. Se traza la cuarta parte: el resto lo pone la guía (limpieza.js). */
+const PUNTOS = movil ? { 150: 1, 400: 1.6, 1200: 3 } : { 150: 2.2, 400: 4, 1200: 8 };
+/** Para mover basta la resolución de la pantalla; la imagen realista tiene la suya, que es también la que se descarga. */
+function lienzo(w = el.clientWidth, h = el.clientHeight) {
+  r.setPixelRatio(Math.min(devicePixelRatio, movil ? 1 : 1.5)); r.setSize(w, h); if (!modo) return;
+  const f = Math.min(Math.sqrt((PUNTOS[A.calidad] || 4) * 1e6 / (w * h)), Math.min(4096, r.capabilities.maxTextureSize) / Math.max(w, h)); r.setDrawingBufferSize(2 * Math.round(w * f / 2), 2 * Math.round(h * f / 2), 1);
+}
+function medir() { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; lienzo(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); reinicia(); }
 function limitar() {                                           // se puede salir de la estancia: la pared que estorba se quita. No se baja del suelo
   if (!esc) return; const S = A.ancho / 1000, F = A.fondo / 1000, T = A.techo / 1000, p = cam.position, o = ctl.target, c = THREE.MathUtils.clamp; p.y = Math.max(p.y, .15); o.set(c(o.x, 0, S), c(o.y, 0, T), c(o.z, 0, F)); cam.lookAt(o);
 }
@@ -74,24 +81,24 @@ async function montar(enc) {
 }
 /** Vista rápida: se puede girar, desplazar y seleccionar. */
 function mover() {
-  modo = false; sucio = true; hecho = false; if (ctl) ctl.enabled = true; $('#barra').hidden = true; $('#render').textContent = 'Renderizar'; el.classList.remove('fija'); for (const b of ['#m_gira', '#m_mueve', '#encuadra', '#general', '#planta']) $(b).disabled = false;
+  const venia = modo; modo = false; if (venia) lienzo(); sucio = true; hecho = false; if (ctl) ctl.enabled = true; $('#barra').hidden = true; $('#render').textContent = 'Renderizar'; el.classList.remove('fija'); for (const b of ['#m_gira', '#m_mueve', '#encuadra', '#general', '#planta']) $(b).disabled = false;
   if (PT !== false && esc) $('#estado').textContent = enPlano ? 'Plano' : 'Vista rápida';
 }
 /** Imagen realista: la cámara queda quieta hasta que se pulse «Volver a mover». */
 async function renderizar() {
   if (modo) { mover(); pintaElegido(); return; } if (!esc || PT === false) return; if (enPlano) planta(false); const t = turno;
-  modo = true; hecho = false; ctl.enabled = false; el.classList.add('fija'); $('#ficha').hidden = true; $('#cotas').hidden = true; $('#render').textContent = 'Volver a mover'; for (const b of ['#m_gira', '#m_mueve', '#encuadra', '#general', '#planta']) $(b).disabled = true; delete el.dataset.pasadas; $('#estado').textContent = 'Preparando la imagen realista…'; E3.mira(cam) && ver++; rapida(esc, cam);
+  modo = true; hecho = false; ctl.enabled = false; el.classList.add('fija'); $('#ficha').hidden = true; $('#cotas').hidden = true; $('#render').textContent = 'Volver a mover'; for (const b of ['#m_gira', '#m_mueve', '#encuadra', '#general', '#planta']) $(b).disabled = true; delete el.dataset.pasadas; $('#estado').textContent = 'Preparando la imagen realista…'; E3.mira(cam) && ver++; lienzo(); rapida(esc, cam);
   await new Promise(f => requestAnimationFrame(() => setTimeout(f)));                          // que se vea el aviso antes de preparar la escena
   try { if (!PT) PT = await import('pathtracer'); if (!modo || t !== turno) return; if (!trazador) crear(); E3.relleno(cam); if (cargada !== ver) { trazador.setScene(esc, cam); cargada = ver; } else { trazador.updateLights(); trazador.updateCamera(); } limpia.listo = false; }
   catch (e) { console.warn(e); sinTrazado('No se ha podido cargar el cálculo realista: solo hay vista rápida.'); }
 }
 function crear() {
-  trazador = new PT.WebGLPathTracer(r); limpia = new Limpieza(r); const q = trazador; let ult = 0, nUlt = -1;
-  Object.assign(q, { bounces: 6, filterGlossyFactor: .5, renderDelay: 0, minSamples: 2, fadeDuration: 0, dynamicLowRes: false }); q.tiles.set(movil ? 3 : 2, movil ? 3 : 2); q.textureSize.set(movil ? 1024 : 2048, movil ? 1024 : 2048);
+  trazador = new PT.WebGLPathTracer(r); limpia = new Limpieza(r); if (!afinar(trazador._pathTracer?.material)) console.info('Trazador sin afinar: otra versión'); const q = trazador; let ult = 0, nUlt = -1;
+  Object.assign(q, { bounces: 6, filterGlossyFactor: .5, renderDelay: 0, minSamples: 2, fadeDuration: 0, dynamicLowRes: false, renderScale: .5 }); q.tiles.set(movil ? 3 : 2, movil ? 3 : 2); q.textureSize.set(movil ? 1024 : 2048, movil ? 1024 : 2048);
   q.rasterizeSceneCallback = rapida;
-  q.renderToCanvasCallback = destino => {                       // el filtro se repite solo cuando hay pasadas nuevas
+  q.renderToCanvasCallback = destino => {                       // el filtro se repite cuando hay pasadas nuevas: al principio, a cada poco; luego, cuando la mejora ya se nota
     const n = Math.floor(q.samples), t = performance.now(); limpia.tamano(destino.width, destino.height); if (!limpia.listo) { limpia.guia(esc, cam); nUlt = -1; }
-    if (n < nUlt || nUlt < 0 || n > nUlt && (t - ult > 300 || n >= A.calidad)) { limpia.filtra(destino.texture, n); nUlt = n; ult = t; } limpia.pinta();
+    if (n < nUlt || nUlt < 0 || n > nUlt && (n >= A.calidad || (n < 8 ? t - ult > 300 : n >= nUlt * 1.25 && t - ult > 1000))) { limpia.filtra(destino.texture, n); limpia.pinta(n >= A.calidad ? 16 : n < 8 ? 1 : 4); nUlt = n; ult = t; }
   };
 }
 /** La vista rápida no calcula rebotes: usa el cielo como relleno. El trazador, en cambio, ilumina con el panel del lado abierto. */
@@ -150,7 +157,7 @@ for (const k of ['luz', 'suelo']) $('#a_' + k).onchange = e => cambia({ [k]: e.t
 $('#a_pared').onclick = e => { const c = e.target.dataset.c; if (c) cambia({ pared: c }); };
 $('#a_ropa').onchange = e => cambia({ ropa: e.target.checked }); $('#a_abrir').oninput = e => { const objs = A.objs.map(({ ab, ...o }) => o); A = { ...A, abrir: +e.target.value, objs }; guardar(); montar(false); };
 $('#a_expo').oninput = e => { A.expo = +e.target.value; guardar(); r.toneMappingExposure = 2 ** A.expo; sucio = true; if (modo && hecho) { trazador.pausePathTracing = true; trazador.renderSample(); trazador.pausePathTracing = false; } };
-$('#a_calidad').onchange = e => { A.calidad = +e.target.value; guardar(); if (trazador && trazador.samples < A.calidad) hecho = false; };
+$('#a_calidad').onchange = e => { A.calidad = +e.target.value; guardar(); if (modo) { lienzo(); rapida(esc, cam); reinicia(); } };
 $('#encuadra').onclick = () => { if (enPlano) planta(false); encuadrar(); }; $('#general').onclick = () => { if (enPlano) planta(false); general(); };
 
 // --- Añadir ---

@@ -73,3 +73,8 @@ test('sobremedida: solo en pared y techo, y solo en lo que se corta', () => {
   const solo = s => construir(sanear({ ...S.disenoNuevo(), remates: { izq: 60, der: 0, sup: 100 } }, CATALOGO), CATALOGO, { SOBRA: s }).piezas, x = solo(10), y = solo(0); x.forEach((p, i) => { const m = { 'remate-izq': [10, 10], 'remate-sup': [0, 10] }[p.id] || [0, 0]; assert.deepEqual([p.U - y[i].U, p.V - y[i].V].map(Math.round), m, p.id); });
   assert.equal(sanearAjustes({}).SOBRA, 10); assert.equal(sanearAjustes({ SOBRA: 0 }).SOBRA, 0);
 });
+import { readFileSync } from 'node:fs'; import { afinar, CAMBIOS } from '../js/muestreo.js';
+test('el ajuste de luces encaja con el trazador que hay en vendor', () => {
+  const v = readFileSync(new URL('../vendor/pathtracer.module.js', import.meta.url), 'utf8'), m = { fragmentShader: v }; assert.equal(afinar(m), true); for (const [, b] of CAMBIOS) assert.ok(m.fragmentShader.includes(b)); assert.equal(m.needsUpdate, true);
+  const otro = { fragmentShader: 'void main(){}' }; assert.equal(afinar(otro), false); assert.equal(otro.fragmentShader, 'void main(){}', 'si no encaja, no toca nada'); assert.equal(afinar(undefined), false);
+});
