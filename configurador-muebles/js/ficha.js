@@ -18,12 +18,12 @@ export function svgPieza(p, dec, corto = false) {
   return `<svg viewBox="0 0 ${W + 2 * m} ${H + 2 * m}" class="plano" role="group" aria-label="Plano de ${p.nombre}">${o.join('')}<text x="${m + W / 2}" y="${m + H + 50}" text-anchor="middle" class="cota">${n1(p.U)}</text><text transform="translate(${m - 52} ${m + H / 2}) rotate(-90)" text-anchor="middle" class="cota">${n1(p.V)}</text></svg>`;
 }
 export function svgPlancha(pl, mat, refilo) {
-  const [L, A] = pl.formato, o = [`<rect width="${L}" height="${A}" fill="#e6e0d6"/>`];
+  refilo = pl.refilo ?? refilo; const [L, A] = pl.formato, o = [`<rect width="${L}" height="${A}" fill="#e6e0d6"/>`];
   for (const q of pl.piezas) {
     const g = Math.min(q.l / Math.max(5.2, q.fila.ref.length * .95), q.a / 1.9, 70);
     o.push(`<g data-pieza="${q.p.id}" class="pz"><title>${q.fila.ref} ${q.p.nombre}: corte ${n1(q.l)} × ${n1(q.a)}</title><rect x="${refilo + q.x}" y="${refilo + q.y}" width="${q.l}" height="${q.a}" fill="${mat.dec.color}"/><text x="${refilo + q.x + q.l / 2}" y="${refilo + q.y + q.a / 2 - (g > 24 && q.a > g * 2.4 ? g * .5 : 0)}" font-size="${g}">${q.fila.ref}</text>${g > 24 && q.a > g * 2.4 ? `<text x="${refilo + q.x + q.l / 2}" y="${refilo + q.y + q.a / 2 + g * .6}" font-size="${g * .7}">${n1(q.l)}×${n1(q.a)}</text>` : ''}</g>`);
   }
-  return `<svg viewBox="-8 -8 ${L + 16} ${A + 16}" class="plancha" role="img" aria-label="Plancha de ${L} × ${A} mm con ${pl.piezas.length} piezas">${o.join('')}</svg>`;
+  return `<svg viewBox="-8 -8 ${L + 16} ${A + 16}" class="plancha" role="img" aria-label="${pl.retal ? 'Retal' : 'Plancha'} de ${L} × ${A} mm con ${pl.piezas.length} piezas">${o.join('')}</svg>`;
 }
 /** Alzado del mueble en miniatura, para reconocer cada línea del presupuesto. */
 export function svgFrente(res, cat, abierto = false) {

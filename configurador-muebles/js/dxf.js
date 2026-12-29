@@ -42,8 +42,9 @@ export function dxfTodo(filas) {
 export function dxfCorte(mats, refilo = 10) {
   const d = new Dxf(); let y = 0;
   for (const m of mats) if (!m.error) m.planchas.forEach(pl => {
-    d.rect(d.capa('PLANCHA', AZUL), 0, y, ...pl.formato); d.texto(d.capa('TEXTO', 8), 0, y + pl.formato[1] + 20, 30, `${m.dec.nombre} ${m.grueso} mm - plancha ${pl.num}`);
-    for (const q of pl.piezas) { d.rect(d.capa('CORTE', 1), refilo + q.x, y + refilo + q.y, q.l, q.a); d.texto(d.capa('TEXTO', 8), refilo + 10 + q.x, y + refilo + 10 + q.y, 16, `${q.fila.ref} ${q.l}x${q.a}`); }
+    const rf = pl.refilo ?? refilo;
+    d.rect(d.capa('PLANCHA', AZUL), 0, y, ...pl.formato); d.texto(d.capa('TEXTO', 8), 0, y + pl.formato[1] + 20, 30, `${m.dec.nombre} ${m.grueso} mm - ${pl.rot}`);
+    for (const q of pl.piezas) { d.rect(d.capa('CORTE', 1), rf + q.x, y + rf + q.y, q.l, q.a); d.texto(d.capa('TEXTO', 8), rf + 10 + q.x, y + rf + 10 + q.y, 16, `${q.fila.ref} ${q.l}x${q.a}`); }
     y += pl.formato[1] + 200;
   });
   return d.toString();

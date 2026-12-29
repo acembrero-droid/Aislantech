@@ -9,19 +9,19 @@
 <link rel="icon" href="../images/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=233851893d">
-<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/","pathtracer":"./vendor/pathtracer.module.js","./js/ajustes.js":"./js/ajustes.js?v=233851893d","./js/despiece.js":"./js/despiece.js?v=233851893d","./js/dxf.js":"./js/dxf.js?v=233851893d","./js/escena.js":"./js/escena.js?v=233851893d","./js/estado.js":"./js/estado.js?v=233851893d","./js/etiquetas.js":"./js/etiquetas.js?v=233851893d","./js/ficha.js":"./js/ficha.js?v=233851893d","./js/limpieza.js":"./js/limpieza.js?v=233851893d","./js/modelo.js":"./js/modelo.js?v=233851893d","./js/presupuesto.js":"./js/presupuesto.js?v=233851893d","./js/visor.js":"./js/visor.js?v=233851893d","./js/vistas.js":"./js/vistas.js?v=233851893d","./config/tarifas.js":"./config/tarifas.js?v=233851893d"}}</script>
+<link rel="stylesheet" href="css/app.css?v=4206c098d5">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/","pathtracer":"./vendor/pathtracer.module.js","./js/ajustes.js":"./js/ajustes.js?v=4206c098d5","./js/almacen.js":"./js/almacen.js?v=4206c098d5","./js/despiece.js":"./js/despiece.js?v=4206c098d5","./js/dxf.js":"./js/dxf.js?v=4206c098d5","./js/escena.js":"./js/escena.js?v=4206c098d5","./js/estado.js":"./js/estado.js?v=4206c098d5","./js/etiquetas.js":"./js/etiquetas.js?v=4206c098d5","./js/ficha.js":"./js/ficha.js?v=4206c098d5","./js/limpieza.js":"./js/limpieza.js?v=4206c098d5","./js/modelo.js":"./js/modelo.js?v=4206c098d5","./js/presupuesto.js":"./js/presupuesto.js?v=4206c098d5","./js/visor.js":"./js/visor.js?v=4206c098d5","./js/vistas.js":"./js/vistas.js?v=4206c098d5","./config/tarifas.js":"./config/tarifas.js?v=4206c098d5"}}</script>
 </head>
 <body>
 <header class="top"><div class="cab"><a class="logo" href="../">AISLAN<b>TECH</b></a><h1>Presupuesto</h1>
-  <div class="btns"><a class="boton" href="./">Añadir otro armario</a><button type="button" id="guardar" data-req>Guardar</button><label class="boton">Abrir<input type="file" id="abrir" accept=".json"></label><button type="button" id="nuevo">Presupuesto nuevo</button></div></div></header>
+  <div class="btns"><a class="boton" href="./">Añadir otro armario</a><a class="boton" href="almacen.html">Almacén de retales</a><button type="button" id="guardar" data-req>Guardar</button><label class="boton">Abrir<input type="file" id="abrir" accept=".json"></label><button type="button" id="nuevo">Presupuesto nuevo</button></div></div></header>
 <p id="msg" role="status" hidden></p>
 <main class="pres">
   <div class="cabimp solo-imp"><div><h2 id="i_empresa"></h2><p>Presupuesto <span id="i_referencia"></span></p></div><div><p id="i_cliente"></p><p id="fecha"></p></div></div>
   <section class="card noimp"><h2>Datos</h2><div class="g3"><div class="row"><label for="p_cliente">Cliente</label><input id="p_cliente" maxlength="80" autocomplete="off"></div><div class="row"><label for="p_referencia">Referencia</label><input id="p_referencia" maxlength="60" autocomplete="off"></div><div class="row"><label for="p_empresa">Tu empresa</label><input id="p_empresa" maxlength="80" autocomplete="organization"></div></div><p class="muted">Se guarda solo en este navegador. Usa «Guardar» para tener una copia o abrirlo en otro equipo.</p></section>
   <section class="card"><h2>Armarios</h2><p class="vacio" id="vacio" hidden>Todavía no hay armarios. Diseña uno y pulsa «Añadir al presupuesto».</p><ul id="lineas"></ul></section>
   <div id="contenido">
-    <section class="card cliente-solo"><p class="ahorro taller" id="ahorro"></p>
+    <section class="card cliente-solo"><p class="ahorro taller" id="ahorro"></p><p class="ahorro taller" id="ahorroRet" hidden></p>
       <dl class="totals"><dt>Total sin IVA</dt><dd id="pBase"></dd><dt>IVA 21 %</dt><dd id="pIva"></dd><dt>Total con IVA</dt><dd id="pTotal"></dd></dl>
       <p class="solo-imp" id="iNo"></p><p class="av aviso noimp" id="noIncluye"></p>
       <p class="muted noimp">El tablero compartido se reparte según la superficie que usa cada armario. Si quitas uno, el precio de los demás puede cambiar.</p>
@@ -29,13 +29,13 @@
     <section class="card taller" style="margin-top:14px">
       <div id="tabs" role="tablist"><button type="button" role="tab" data-t="corte" class="on" aria-selected="true">Plano de corte conjunto</button><button type="button" role="tab" data-t="despiece" aria-selected="false">Despiece</button><button type="button" role="tab" data-t="precio" aria-selected="false">Coste detallado</button></div>
       <p class="muted" id="resumen"></p>
-      <section class="tab on" id="t_corte"><p class="muted">A1-P03 = armario 1, pieza 3.</p><div id="corte"></div><h2 style="margin-top:16px">Sobrantes aprovechables</h2><div class="scroll"><table><thead><tr><th>Material</th><th>Grueso</th><th>Medida</th></tr></thead><tbody id="sobra"></tbody></table></div><div class="btns"><button type="button" id="dCorte">Plano de corte DXF</button></div></section>
+      <section class="tab on" id="t_corte"><p class="noimp"><label><input type="checkbox" id="usaRet"> Usar retales del almacén</label> <span class="muted" id="retInfo"></span></p><p id="corteInfo" hidden></p><p class="muted">A1-P03 = armario 1, pieza 3.</p><div id="corte"></div><h2 style="margin-top:16px">Sobrantes aprovechables</h2><div class="scroll"><table><thead><tr><th>Material</th><th>Grueso</th><th>Medida</th></tr></thead><tbody id="sobra"></tbody></table></div><div class="btns"><button type="button" id="dCorte">Plano de corte DXF</button><button type="button" id="cortado">Marcar como cortado</button><button type="button" id="descorta" hidden>Deshacer el cortado</button></div></section>
       <section class="tab" id="t_despiece"><div class="row noimp"><label for="codCantos">Código de cantos</label><select id="codCantos"><option value="lados">Por lado: L1, L2, A1, A2</option><option value="corto">Por cantidad: Ts, 1L, 2L, 1c, 2c, 4c</option></select></div><div class="scroll"><table id="despiece"><thead><tr><th>Ref.</th><th>Pieza</th><th>Uds</th><th>Corte</th><th>Grueso</th><th>Material</th><th>Cantos</th></tr></thead><tbody></tbody></table></div><p class="muted" id="notaCantos"></p><div class="btns"><button type="button" id="dCsv">Despiece CSV</button><button type="button" id="dDxf">Piezas y taladros DXF</button></div></section>
       <section class="tab" id="t_precio"><div class="scroll"><table id="precio"><thead><tr><th>Concepto</th><th>Cantidad</th><th>Importe</th></tr></thead><tbody></tbody></table></div><p class="muted"><span id="origen"></span> Se cuentan planchas enteras.</p></section>
     </section>
   </div>
 </main>
 <footer class="foot">Revisa los planos antes de cortar. <a href="../aviso-legal.html">Aviso legal</a> · <a href="../politica-privacidad.html">Privacidad</a></footer>
-<script type="module" src="js/pagina-presupuesto.js?v=233851893d"></script>
+<script type="module" src="js/pagina-presupuesto.js?v=4206c098d5"></script>
 </body>
 </html>

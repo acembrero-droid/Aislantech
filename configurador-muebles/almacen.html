@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Almacén de retales · AISLANTECH</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Retales disponibles para aprovechar en el corte.">
+<link rel="icon" href="../images/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" href="css/app.css?v=4206c098d5">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/","pathtracer":"./vendor/pathtracer.module.js","./js/ajustes.js":"./js/ajustes.js?v=4206c098d5","./js/almacen.js":"./js/almacen.js?v=4206c098d5","./js/despiece.js":"./js/despiece.js?v=4206c098d5","./js/dxf.js":"./js/dxf.js?v=4206c098d5","./js/escena.js":"./js/escena.js?v=4206c098d5","./js/estado.js":"./js/estado.js?v=4206c098d5","./js/etiquetas.js":"./js/etiquetas.js?v=4206c098d5","./js/ficha.js":"./js/ficha.js?v=4206c098d5","./js/limpieza.js":"./js/limpieza.js?v=4206c098d5","./js/modelo.js":"./js/modelo.js?v=4206c098d5","./js/presupuesto.js":"./js/presupuesto.js?v=4206c098d5","./js/visor.js":"./js/visor.js?v=4206c098d5","./js/vistas.js":"./js/vistas.js?v=4206c098d5","./config/tarifas.js":"./config/tarifas.js?v=4206c098d5"}}</script>
+</head>
+<body>
+<header class="top"><div class="cab"><a class="logo" href="../">AISLAN<b>TECH</b></a><h1>Almacén de retales</h1>
+  <div class="btns"><a class="boton" href="presupuesto.html">Volver al presupuesto</a><button type="button" id="baja">Descargar CSV</button><label class="boton">Subir CSV<input type="file" id="sube" accept=".csv,text/csv"></label></div></div></header>
+<p id="msg" role="status" hidden></p>
+<main class="pres">
+  <section class="card"><h2>Añadir retal</h2><form id="alta"><div class="g3">
+    <div class="row"><label for="r_dec">Acabado</label><select id="r_dec"></select></div><div class="row"><label for="r_g">Grueso</label><select id="r_g"></select></div><div class="row"><label for="r_uds">Unidades</label><input id="r_uds" type="number" min="1" max="999" value="1" required></div>
+    <div class="row"><label for="r_l">Largo, siguiendo la veta (mm)</label><input id="r_l" type="number" min="40" max="6000" required></div><div class="row"><label for="r_a">Ancho (mm)</label><input id="r_a" type="number" min="40" max="6000" required></div><div class="row"><label for="r_s">Dónde está</label><input id="r_s" maxlength="40" autocomplete="off"></div></div>
+    <button class="primary">Añadir</button></form><p class="muted">Se guarda solo en este navegador. Descarga el CSV para tener una copia o llevarlo a otro equipo.</p></section>
+  <section class="card"><h2>Retales</h2><div class="row" style="max-width:340px"><label for="busca">Buscar</label><input id="busca" type="search" autocomplete="off"></div><p class="muted" id="cuenta" role="status"></p><p class="av error" id="mal" role="alert" hidden></p>
+    <div class="scroll"><table><thead><tr><th>Ref.</th><th>Material</th><th>Medida</th><th>Unidades</th><th>Dónde está</th><th></th></tr></thead><tbody id="lista"></tbody></table></div>
+    <p class="muted">Escribe la referencia en el retal: es la que sale en el plano de corte y en las etiquetas.</p></section>
+</main>
+<script type="module" src="js/pagina-almacen.js?v=4206c098d5"></script>
+</body>
+</html>

@@ -201,3 +201,28 @@ test('código corto de cantos: cuenta por medida, ida y vuelta, y no cambia prec
   const p = r.piezas.find(q => q.grupo === 'lateral'), m = medidas(p, K.find(d => d.id === p.dec), 1); assert.deepEqual(ladosDeCodigo('1L', { ...p, cantos: ['u0'] }, m), ['u0']); assert.deepEqual(ladosDeCodigo('1L', { ...p, cantos: [] }, m), ['u1']);
   assert.match(csvDespiece(f2, {}, T2), /"Cantos";"Lados con canto"[\s\S]*"1L";"delantero"/); assert.match(dxfTodo(f2), /cantos: 4c/); assert.doesNotMatch(dxfTodo(f1), /cantos: 4c/);
 });
+
+test('retales: nunca encarece, no se pisan, respetan veta y existencias, y el ciclo cortar/deshacer cuadra', async () => {
+  const { sanearAlmacen, cortar, deshacer, anadir, almacenACsv, csvAAlmacen } = await import('../js/almacen.js'), { firmaCorte } = await import('../js/presupuesto.js');
+  const T5 = { ...T, refiloRetal: 5, valorRetal: 0 }, P = sanearPresupuesto({ lineas: [linea({}, 2), linea({ ancho: 1200 })] }, K), q0 = calcularPresupuesto(P, K, AJ0, T5), e = P.lineas[0].e; let h = 7, visto = 0; const az = () => ((h = Math.imul(h ^ h >>> 15, 2246822507) + 0x9e3779b9 | 0) >>> 0) / 2 ** 32;
+  for (let v = 0; v < 6; v++) {
+    const T6 = v === 5 ? { ...T5, valorRetal: 60 } : T5, A = sanearAlmacen({ retales: Array.from({ length: [1, 6, 20, 60, 40, 40][v] }, (_, i) => { const r = ['cuerpo', 'frente', 'cajon', 'trasera'][i % 4]; return { dec: e.mat[r].d, grueso: e.mat[r].g, largo: 250 + az() * 2000, ancho: 200 + az() * 900, uds: 1 + i % 3 }; }) });
+    const q = calcularPresupuesto(P, K, AJ0, T6, A.retales), usos = new Map(); visto += q.usados.length;
+    assert.ok(q.C.total <= q0.C.total + .001); assert.ok(Math.abs(q0.C.total - q.C.total - q.porRetal.eur) < .01); assert.ok(Math.abs(q.lineas.reduce((s, l) => s + l.importe, 0) - q.C.total) < .006);
+    assert.equal(new Set(q.mats.flatMap(m => m.planchas.flatMap(p => p.piezas.map(z => z.p.id)))).size, q.filas.reduce((s, f) => s + f.piezas.length, 0));
+    for (const m of q.mats) for (const p of m.planchas) {
+      const rf = p.refilo ?? T.refilo, k = T.kerf; if (p.retal) { usos.set(p.retal.id, (usos.get(p.retal.id) || 0) + 1); assert.equal(p.retal.dec, m.dec.id); assert.equal(p.retal.grueso, m.grueso); }
+      p.piezas.forEach((a, i) => { assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.l <= p.formato[0] - 2 * rf + .01 && a.y + a.a <= p.formato[1] - 2 * rf + .01); if (m.dec.veta) assert.equal(a.girada, false); assert.deepEqual([a.l, a.a], a.girada ? [a.fila.corteA, a.fila.corteL] : [a.fila.corteL, a.fila.corteA]);
+        for (const b of p.piezas.slice(i + 1)) assert.ok(a.x + a.l + k <= b.x + .01 || b.x + b.l + k <= a.x + .01 || a.y + a.a + k <= b.y + .01 || b.y + b.a + k <= a.y + .01); });
+      for (const r of p.libres) for (const a of p.piezas) assert.ok(a.x + a.l <= r.x + .01 || r.x + r.l <= a.x + .01 || a.y + a.a <= r.y + .01 || r.y + r.a <= a.y + .01);
+    }
+    for (const [id, n] of usos) assert.ok(n <= A.retales.find(r => r.id === id).uds);
+    const c = cortar(A, q.usados, q.sobrantes.map(s => ({ dec: s.dec.id, nombre: s.dec.nombre, grueso: s.grueso, largo: s.l, ancho: s.a, uds: 1, sitio: '' }))), n = X => X.retales.reduce((s, r) => s + r.uds, 0), orden = X => X.retales.map(r => [r.id, r.uds, r.largo]).sort((a, b) => a[0] - b[0]);
+    assert.equal(n(c.almacen), n(A) - q.usados.length + q.sobrantes.length); const d = deshacer(c.almacen, c); assert.equal(d.faltan, 0); assert.deepEqual(orden(d.almacen), orden(A));
+    const P2 = sanearPresupuesto(JSON.parse(JSON.stringify({ ...P, corte: { fecha: 'x', firma: 'y', stock: A.retales, uso: c.uso, dejo: c.dejo } })), K); assert.equal(firmaCorte(calcularPresupuesto(P2, K, AJ0, T6, P2.corte.stock).mats), firmaCorte(q.mats));
+  }
+  assert.ok(visto > 0);
+  const A = sanearAlmacen({}); assert.deepEqual(anadir(A, [{ dec: K[0].id, nombre: K[0].nombre, grueso: +Object.keys(K[0].gruesos)[0], largo: 900, ancho: 400, uds: 2, sitio: '=2+3; "a"' }, { dec: K[0].id, nombre: K[0].nombre, grueso: +Object.keys(K[0].gruesos)[0], largo: 900, ancho: 400, uds: 1, sitio: '=2+3; "a"' }]), [1, 1]);
+  const v = csvAAlmacen(almacenACsv(A), K); assert.deepEqual(v.errores, []); assert.deepEqual(v.almacen.retales, A.retales); assert.equal(cortar(A, [{ id: 9 }], []), null);
+  assert.ok(csvAAlmacen('acabado;grueso;largo;ancho\nNo existe;19;900;400', K).errores.length); assert.equal(anadir(A, [{ dec: K[0].id, grueso: 19, largo: 'x', ancho: 4 }]), null);
+});

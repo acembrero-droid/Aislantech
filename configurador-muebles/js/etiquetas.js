@@ -16,7 +16,7 @@ export function sanearEtq(o) {
 }
 /** Una etiqueta por pieza física: en orden de corte, o por armario y unidad para montar. */
 export function listaEtiquetas(mats, orden = 'plancha', ref = '') {
-  const l = mats.filter(m => !m.error).flatMap(m => m.planchas.flatMap(pl => pl.piezas.map(z => ({ p: z.p, fila: z.fila, plancha: pl.num, linea: z.fila.linea || null })))).filter(e => !ref || e.linea?.ref === ref);
+  const l = mats.filter(m => !m.error).flatMap(m => m.planchas.flatMap(pl => pl.piezas.map(z => ({ p: z.p, fila: z.fila, plancha: pl.num || 0, rot: pl.rot, linea: z.fila.linea || null })))).filter(e => !ref || e.linea?.ref === ref);
   if (orden === 'armario') { const n = e => (e.linea ? +e.linea.ref.slice(1) : 0); l.sort((a, b) => n(a) - n(b) || (a.p.ud || 1) - (b.p.ud || 1) || a.fila.ref.localeCompare(b.fila.ref) || a.plancha - b.plancha); }
   return l;
 }
@@ -37,6 +37,6 @@ export function svgEtiqueta(fila) {
 }
 export function htmlEtiqueta({ e, x, y, w, h }, pie = '') {
   const { p, fila: f, linea: l } = e, fs = Math.min((h - 4) / 8.6, w / 23, 4.6), pies = [l?.uds > 1 ? `Unidad ${p.ud} de ${l.uds}` : '', l?.nombre, pie].filter(Boolean).join(' · ');
-  return `<article class="etq" style="left:${+x.toFixed(2)}mm;top:${+y.toFixed(2)}mm;width:${w}mm;height:${h}mm;font-size:${fs.toFixed(2)}mm"><div class="e1"><b>${esc(f.ref)}</b><span>Plancha ${e.plancha}</span></div>
+  return `<article class="etq" style="left:${+x.toFixed(2)}mm;top:${+y.toFixed(2)}mm;width:${w}mm;height:${h}mm;font-size:${fs.toFixed(2)}mm"><div class="e1"><b>${esc(f.ref)}</b><span>${e.rot}</span></div>
     <div class="e2"><div><p>${esc(p.nombre)}</p><p class="em">${num(f.corteL)} × ${num(f.corteA)}</p><p>${String(f.grueso).replace('.', ',')} mm · ${esc(f.dec.nombre)}</p><p>Canto: ${f.canto || 'ninguno'}</p></div>${svgEtiqueta(f)}</div><p class="e3">${esc(pies)}</p></article>`;
 }

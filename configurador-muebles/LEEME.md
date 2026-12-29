@@ -18,6 +18,8 @@ Cotas del 3D: `res.cotas` y `editarCota()` en `js/modelo.js`. Todas se editan; l
 Presupuesto (`presupuesto.html`): `js/presupuesto.js` guarda las líneas, corta todas juntas y reparte el coste; `js/pagina-presupuesto.js` es la página y `js/vistas.js` lo común con el configurador.
 Se guarda en el navegador (localStorage). `?linea=ID` abre el configurador editando esa línea.
 
+Almacén de retales (`almacen.html`, `js/almacen.js`): `optimizar(…, { retales })` los usa solo si abaratan el pedido. Al marcar un presupuesto como cortado se guarda la foto del almacén para que el plano no cambie. Solo se usan en el presupuesto, no en el armario suelto.
+
 Etiquetas (`etiquetas.html`, o `?suelto#c=…` para un solo armario): formatos y dibujo en `js/etiquetas.js`. Cada plancha lleva un número corrido (`num`), igual en plano, DXF y etiqueta.
 
 Vista en ambiente (`ambiente.html`): `js/escena.js` monta la sala y el mueble, `js/limpieza.js` quita el grano y `js/ambiente.js` es la página.
