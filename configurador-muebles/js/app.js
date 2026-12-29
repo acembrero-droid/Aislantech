@@ -1,4 +1,4 @@
-import { construir, sanear, porDefecto, ROLES, GRUPOS, UNIONES, LIMITES, mm } from './modelo.js';
+import { construir, editarCota, sanear, porDefecto, ROLES, GRUPOS, UNIONES, LIMITES, mm } from './modelo.js';
 import { despiece, optimizar, cantos, coste, medidas, ladoReal } from './despiece.js';
 import { dxfTodo, dxfPieza, dxfCorte } from './dxf.js';
 import { svgPieza, svgPlancha, COLOR_TAL } from './ficha.js';
@@ -69,7 +69,7 @@ function columnas() {
       <input data-s="alto" type="number" min="60" placeholder="auto" aria-label="Alto interior en mm" value="${s.alto ?? ''}"><button type="button" data-a="sube" aria-label="Subir sección" ${i === c.secciones.length - 1 ? 'disabled' : ''}>↑</button><button type="button" data-a="quita" aria-label="Quitar sección" ${c.secciones.length === 1 ? 'disabled' : ''}>×</button></div>
       ${s.t === 'baldas' ? `<div class="sfila2"><label>Nº <input data-s="n" type="number" min="1" max="12" value="${s.n}"></label><select data-s="fijas" aria-label="Tipo de balda">${opt('', 'Regulables', s.fijas ? 1 : '')}${opt(1, 'Fijas', s.fijas ? 1 : '')}</select></div>` : ''}
       ${s.t === 'cajones' ? `<div class="sfila2"><label>Nº <input data-s="n" type="number" min="1" max="8" value="${s.n}"></label><select data-s="ext" aria-label="Tipo de cajón">${opt('', 'Interiores', s.ext ? 1 : '')}${opt(1, 'Frente exterior', s.ext ? 1 : '')}</select></div>` : ''}
-      <span class="alt" data-alt="${i}"></span></li>`).join('')}</ol>
+      ${s.h ? '<button type="button" class="igual" data-a="igual">Repartir por igual</button>' : ''}<span class="alt" data-alt="${i}"></span></li>`).join('')}</ol>
     <div class="btns"><button type="button" id="secMas" ${c.secciones.length >= LIMITES.secciones ? 'disabled' : ''}>Añadir sección arriba</button><button type="button" id="colCopia" ${E.columnas.length >= LIMITES.columnas ? 'disabled' : ''}>Duplicar columna</button><button type="button" id="colMenos" ${E.columnas.length === 1 ? 'disabled' : ''}>Quitar columna</button></div>`;
   if (R) columnaInfo();
 }
@@ -141,6 +141,18 @@ function csv() {
   l.push([], ['Herrajes', '', 'Uds'], ...Object.entries(R.herrajes).map(([k, n]) => ['', k, n])); return '\ufeff' + l.map(r => r.map(q).join(';')).join('\r\n');
 }
 
+// --- Cotas editables desde el 3D ---
+function cambiaCota(c, t) {
+  const vacio = t === '' || /^auto/i.test(t), v = vacio ? null : Number(t.replace(/\s|mm/g, '').replace(',', '.'));
+  if (!vacio && !(Number.isFinite(v) && v >= 0)) return avisoCorto('Escribe una medida en milímetros.');
+  if (vacio && !/^(col|sec|int)/.test(c.k)) return avisoCorto('Esta medida no puede quedar vacía.');
+  const nuevo = sanear(editarCota(E, R, c.k, v), CATALOGO), r = construir(nuevo, CATALOGO, AJ), antes = new Set(R.avisos.map(a => a.t)), malo = r.avisos.find(a => a.nivel === 'error' && !antes.has(a.t));
+  if (malo) return avisoCorto(`No se ha cambiado. ${malo.t}`);
+  E = nuevo; const m = c.k.match(/^(?:col|sec|int)-(\d+)/); if (m) col = +m[1]; cambio(['ancho', 'alto', 'fondo'].includes(c.k)); panel();
+  const q = R.cotas.find(x => x.k === c.k);
+  if (v != null && q && Math.abs(q.v - v) > 0.1) avisoCorto(`Queda en ${num(q.v)} mm. ${c.k.startsWith('int') ? 'Las baldas regulables van de 32 en 32 mm; para una medida exacta, ponlas fijas.' : 'Es el límite para esta medida.'}`);
+}
+
 // --- Ajustes del taller ---
 const HERRAJES = ['Tornillo confirmat 7×50', 'Tirafondo 4×50', 'Tirafondo 4×30', 'Tirafondo 3,5×30', 'Excéntrica Ø15 + perno', 'Espiga Ø8×30', 'Bisagra cazoleta Ø35, recta', 'Bisagra cazoleta Ø35, acodada (media)', 'Juego de guías de bolas', 'Tirador', 'Expulsor (push)', 'Soporte de balda Ø5', 'Barra de colgar + 2 soportes', 'Pata regulable', 'Pinza de zócalo'];
 function pintaAjustes() {
@@ -175,12 +187,12 @@ function eventos() {
   $('#cols').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'colMas') { E.columnas.push({ ancho: null, puerta: E.columnas.at(-1).puerta, secciones: [{ t: 'baldas', n: 4, alto: null }] }); col = E.columnas.length - 1; cambio(); } else col = +b.dataset.col; columnas(); };
   $('#colBox').onchange = e => {
     const c = E.columnas[col], t = e.target, li = t.closest('li');
-    if (t.id === 'c_ancho') c.ancho = t.value === '' ? null : vNum(t, null); else if (t.id === 'c_puerta') c.puerta = t.value; else if (li) { const s = c.secciones[+li.dataset.i], k = t.dataset.s; if (k === 't') { s.t = t.value; delete s.n; } else if (k === 'fijas' || k === 'ext') s[k] = !!t.value; else s[k] = t.value === '' ? null : vNum(t, null); }
+    if (t.id === 'c_ancho') c.ancho = t.value === '' ? null : vNum(t, null); else if (t.id === 'c_puerta') c.puerta = t.value; else if (li) { const s = c.secciones[+li.dataset.i], k = t.dataset.s; if (k === 't') { s.t = t.value; delete s.n; delete s.h; } else if (k === 'n') { s.n = vNum(t, s.n); delete s.h; } else if (k === 'fijas' || k === 'ext') s[k] = !!t.value; else s[k] = t.value === '' ? null : vNum(t, null); }
     cambio(); columnas();
   };
   $('#colBox').onclick = e => {
     const b = e.target.closest('button'); if (!b) return; const c = E.columnas[col], i = +b.closest('li')?.dataset.i;
-    if (b.dataset.a === 'quita') c.secciones.splice(i, 1); else if (b.dataset.a === 'sube') [c.secciones[i], c.secciones[i + 1]] = [c.secciones[i + 1], c.secciones[i]];
+    if (b.dataset.a === 'igual') delete c.secciones[i].h; else if (b.dataset.a === 'quita') c.secciones.splice(i, 1); else if (b.dataset.a === 'sube') [c.secciones[i], c.secciones[i + 1]] = [c.secciones[i + 1], c.secciones[i]];
     else if (b.id === 'secMas') c.secciones.push({ t: 'vacio', alto: 300 }); else if (b.id === 'colCopia') E.columnas.splice(col + 1, 0, structuredClone(c)); else if (b.id === 'colMenos') E.columnas.splice(col, 1);
     cambio(); columnas();
   };
@@ -194,7 +206,8 @@ function eventos() {
   $('#ficha').onclick = e => { const p = R.piezas.find(q => q.id === sel), id = e.target.id; if (id === 'giraVeta') { E.piezas[sel] = { ...E.piezas[sel], veta: p.veta === 'u' ? 'v' : 'u' }; cambio(); cantosVeta(); } else if (id === 'restaura') { delete E.piezas[sel]; cambio(); cantosVeta(); } else if (id === 'dxf1') { const f = filas.find(q => q.piezas.includes(p)); bajar(`${f.ref}.dxf`, dxfPieza({ ...f, piezas: [p, ...f.piezas.filter(q => q !== p)] }), 'application/dxf'); } else lado(e); };
   $('#ficha').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { if (e.target.closest('[data-canto]')) { e.preventDefault(); lado(e); } } };
   $('#v_abrir').oninput = e => visor?.aplicar({ abrir: e.target.value / 100 }); $('#v_explotar').oninput = e => visor?.aplicar({ explotar: e.target.value / 100 });
-  for (const [id, k] of [['v_frentes', 'frentes'], ['v_mec', 'mecanizado'], ['v_cotas', 'cotas']]) $('#' + id).onchange = e => visor?.aplicar({ [k]: e.target.checked });
+  for (const [id, k] of [['v_frentes', 'frentes'], ['v_mec', 'mecanizado']]) $('#' + id).onchange = e => visor?.aplicar({ [k]: e.target.checked });
+  $('#v_cotas').onchange = e => visor?.aplicar({ cotas: +e.target.value });
   $('#v_enc').onclick = () => visor?.encuadrar();
   $('#dCsv').onclick = () => bajar(`${nombre()}-despiece.csv`, csv(), 'text/csv'); $('#dDxf').onclick = () => bajar(`${nombre()}-piezas.dxf`, dxfTodo(filas), 'application/dxf'); $('#dCorte').onclick = () => bajar(`${nombre()}-corte.dxf`, dxfCorte(mats), 'application/dxf');
   $('#dFoto').onclick = () => visor && bajar(`${nombre()}.png`, visor.foto()); $('#dPdf').onclick = () => { $('#fotoImp').src = visor ? visor.foto() : ''; setTimeout(() => print(), 60); };
@@ -207,5 +220,5 @@ function eventos() {
 }
 
 E = inicial(); panel(); eventos(); eventosAjustes();
-try { const { Visor } = await import('./visor.js'); visor = new Visor($('#visor'), id => elegir(id, false)); } catch (e) { console.error(e); $('#visor').innerHTML = '<p class="vacio">Este navegador no puede mostrar 3D (WebGL desactivado). El despiece, el corte y los planos funcionan igual.</p>'; }
+try { const { Visor } = await import('./visor.js'); visor = new Visor($('#visor'), id => elegir(id, false), cambiaCota); } catch (e) { console.error(e); $('#visor').innerHTML = '<p class="vacio">Este navegador no puede mostrar 3D (WebGL desactivado). El despiece, el corte y los planos funcionan igual.</p>'; }
 calcular(true); columnas();

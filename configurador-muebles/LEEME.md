@@ -13,6 +13,8 @@ Pensado para talleres y almacenes. En «Ajustes del taller» cada uno pone su ta
 Fotos de acabado: guárdalas en `images/acabados/` y añade `textura: 'images/acabados/nombre.jpg'` al acabado en `tarifas.js`
 (veta en vertical). Sin foto se dibuja una veta con el color del acabado.
 
+Cotas del 3D: `res.cotas` y `editarCota()` en `js/modelo.js`. Todas se editan; las que quedan vacías vuelven a automático.
+
 Antes de publicar cualquier cambio (también en la tarifa): `node version.mjs`. Sin eso Cloudflare sirve hasta 4 horas archivos viejos mezclados.
 
 Pruebas: `node --test pruebas/modelo.test.mjs` y `node pruebas/e2e.cjs [carpeta de capturas]` (necesita Playwright).

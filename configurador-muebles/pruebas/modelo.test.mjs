@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { construir, sanear, porDefecto, UNIONES, EJES } from '../js/modelo.js';
+import { construir, editarCota, sanear, porDefecto, UNIONES, EJES } from '../js/modelo.js';
 import { despiece, optimizar, cantos, coste } from '../js/despiece.js';
 import { dxfTodo, dxfCorte } from '../js/dxf.js';
 import { sanearAjustes, tarifaDe, catalogoACsv, csvACatalogo } from '../js/ajustes.js';
@@ -122,4 +122,23 @@ test('cualquier ajuste admitido deja los taladros dentro de la pieza', () => {
 test('index.html lleva la versión de los archivos actuales (node version.mjs)', async () => {
   const { conVersion } = await import('../version.mjs'), { readFileSync } = await import('node:fs');
   assert.equal(readFileSync(new URL('../index.html', import.meta.url), 'utf8'), conVersion());
+});
+
+test('cada cota se puede editar y el mueble queda en esa medida', () => {
+  const cols = [porDefecto().columnas[0], porDefecto().columnas[1], { ancho: null, puerta: 'ninguna', secciones: [{ t: 'baldas', n: 3, fijas: true, alto: null }, { t: 'cajones', n: 1, ext: true, alto: 250 }] }];
+  for (const base of [{ ancho: 2200, columnas: cols }, { ancho: 700, columnas: [{ ancho: null, puerta: 'izquierda', secciones: [{ t: 'baldas', n: 2, alto: null }] }] }, { ancho: 900, columnas: [{ ancho: null, puerta: 'ninguna', secciones: [{ t: 'cajones', n: 4, ext: true, alto: null }] }] }]) {
+    const { e, r } = hacer(base); assert.ok(r.cotas.some(c => c.n === 3));
+    for (const c of r.cotas) for (const d of [-20, 24]) {
+      const n = sanear(editarCota(e, r, c.k, c.v + d), K), q = construir(n, K), z = q.cotas.find(x => x.k === c.k); assert.deepEqual(errores(q), [], c.k); sinChoques(q);
+      const reg = c.k.startsWith('int') && c.nombre.startsWith('Hueco') && !n.columnas[+c.k.split('-')[1]].secciones[+c.k.split('-')[2]].fijas;
+      assert.ok(Math.abs(z.v - (c.v + d)) < (reg ? 33 : 0.05), `${c.k}: pedí ${c.v + d}, queda ${z.v}`);
+      const otras = ['ancho', 'alto', 'fondo'].filter(k => k !== c.k); if (e.columnas.length > 1) for (const k of otras) assert.equal(n[k], e[k], `${c.k} no debe cambiar ${k}`);
+    }
+  }
+});
+test('cota vacía vuelve a automático; ediciones encadenadas conservan las anteriores', () => {
+  let { e, r } = hacer({}); const pon = (k, v) => { e = sanear(editarCota(e, r, k, v), K); r = construir(e, K); }, ver = k => r.cotas.find(c => c.k === k);
+  pon('int-1-0-0', 150); pon('int-1-0-2', 250); assert.ok(Math.abs(ver('int-1-0-0').v - 150) < .05 && Math.abs(ver('int-1-0-2').v - 250) < .05); assert.equal(ver('int-1-0-0').fija, true);
+  pon('int-1-0-0', null); pon('int-1-0-2', null); assert.equal(e.columnas[1].secciones[0].h, undefined);
+  pon('col-0', 600); assert.equal(e.columnas[0].ancho, 600); pon('col-1', 700); assert.equal(e.columnas[0].ancho, null); assert.equal(e.ancho, 1580);
 });

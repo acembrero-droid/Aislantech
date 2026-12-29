@@ -112,6 +112,9 @@ export function sanear(e, catalogo) {
       const r = { t, alto: s?.alto == null || s.alto === '' ? null : lim(s.alto, [60, 2700], null) };
       if (t === 'baldas') { r.n = Math.round(lim(s.n, [1, 12], 3)); r.fijas = !!s.fijas; }
       if (t === 'cajones') { r.n = Math.round(lim(s.n, [1, 8], 3)); r.ext = !!s.ext; }
+      // h: huecos entre baldas (n+1) o altos de cajón (n), de abajo arriba; null = automático
+      const nh = t === 'baldas' ? r.n + 1 : t === 'cajones' ? r.n : 0;
+      if (nh && Array.isArray(s.h) && s.h.length === nh && s.h.some(v => v != null)) r.h = s.h.map(v => (v == null ? null : lim(v, [40, 2600], null)));
       return r;
     }),
   }));
@@ -129,7 +132,9 @@ export function repartir(valores, total, minimo) {
 
 export function construir(e, catalogo, ajustes = {}) {
   const C = { ...TECNICA }; for (const k in C) if (Number.isFinite(ajustes[k])) C[k] = ajustes[k];   // medidas de herraje del taller
-  const piezas = [], avisos = [], herrajes = {}, accesorios = [], huecos = [];
+  const piezas = [], avisos = [], herrajes = {}, accesorios = [], huecos = [], cotas = [];
+  // k: qué se edita · v: valor · n: nivel (1 generales, 2 columnas y secciones, 3 baldas y cajones) · fija: no es automática
+  const cota = (k, nombre, n, a, b, v, fija = true, extra) => cotas.push({ k, nombre, n, a, b, v, fija, ...extra });
   const pon = nivel => t => avisos.push({ nivel, t: t.replace(/(\d)\.(\d+)(?= mm)/g, '$1,$2') }), error = pon('error'), aviso = pon('aviso'), info = pon('info');
   const herraje = (k, n) => { herrajes[k] = (herrajes[k] || 0) + n; };
   const dec = r => catalogo.find(d => d.id === e.mat[r].d);
@@ -158,7 +163,10 @@ export function construir(e, catalogo, ajustes = {}) {
   const yLat = Z0 > 0 && e.zocalo.tipo === 'patas' ? Z0 : 0;
   const hLat = H - yLat - (sobre ? th : 0);
   const y0 = Z0 + th, y1 = H - th;                              // interior: de la base al techo
-  const res = { piezas, avisos, herrajes, accesorios, huecos, W, H, D, Z0, zFrente, zInt, Di, y0, y1, veta: {} };
+  const res = { piezas, avisos, herrajes, accesorios, huecos, cotas, W, H, D, Z0, zFrente, zInt, Di, y0, y1, veta: {} };
+  cota('ancho', 'Ancho total', 1, [0, 0, D + 140], [W, 0, D + 140], W); cota('alto', 'Alto total', 1, [-140, 0, D], [-140, H, D], H); cota('fondo', 'Fondo total', 1, [W + 140, 0, 0], [W + 140, 0, D], D);
+  cota('zocalo', 'Alto del zócalo', 2, [-50, 0, D], [-50, Z0, D], Z0);
+  if (Z0 > 0) cota('retranqueo', 'Remetido del zócalo', 2, [W + 40, Z0 / 2, zFrente - e.zocalo.retranqueo], [W + 40, Z0 / 2, zFrente], e.zocalo.retranqueo);
   if (Di < 120) { error('El fondo útil es menor de 120 mm.'); return res; }
   if (y1 - y0 < 150) { error('No queda altura interior.'); return res; }
 
@@ -214,6 +222,7 @@ export function construir(e, catalogo, ajustes = {}) {
   if (!rep || rep.v.some(v => v < LIMITES.anchoCol - 0.01)) { error('Las columnas no caben en el ancho total. Reduce alguna medida fija o quita una columna.'); return res; }
   if (rep.ajustado) aviso('Todas las columnas tienen ancho fijo y no suman el ancho interior: se han escalado. Deja al menos una en automático.');
   const xs = []; { let x = tc; for (const w of rep.v) { xs.push([x, x + w]); x += w + tc; } }
+  xs.forEach(([a, b], i) => cota(`col-${i}`, `Ancho interior de la columna ${i + 1}`, 2, [a, H + 70, D], [b, H + 70, D], b - a, e.columnas[i].ancho != null));
   const divs = [];
   for (let i = 0; i < nc - 1; i++) {
     const dv = pieza(`div-${i + 1}`, 'division', `División ${i + 1}`, 'x', [xs[i][1], y0, zInt], [tc, y1 - y0, Di], { cara: 1 });
@@ -269,7 +278,8 @@ export function construir(e, catalogo, ajustes = {}) {
 
     // límites de cada sección
     let y = y0; const secs = c.secciones.map((s, i) => { const r = { ...s, i, a: y, b: y + rs.v[i] }; y = r.b + tb; return r; });
-    secs.forEach((s, i) => { if (i < secs.length - 1) fijar(`c${n}-f${i + 1}`, `Balda fija C${n}.${i + 1}`, s.b); huecos.push({ c: ci, s: i, x: [xa, xb], y: [s.a, s.b] }); });
+    secs.forEach((s, i) => { if (i < secs.length - 1) fijar(`c${n}-f${i + 1}`, `Balda fija C${n}.${i + 1}`, s.b); huecos.push({ c: ci, s: i, x: [xa, xb], y: [s.a, s.b] });
+      const x = xa + w * 0.25; cota(`sec-${ci}-${i}`, `Alto de la sección ${i + 1}, columna ${n}`, 2, [x, s.a, D + 5], [x, s.b, D + 5], s.b - s.a, c.secciones[i].alto != null); });
 
     const conPuerta = c.puerta !== 'ninguna';
     const xF = [ci === 0 ? 0 : xa - tc / 2, ci === nc - 1 ? W : xb + tc / 2];    // ancho que cubren los frentes
@@ -278,10 +288,12 @@ export function construir(e, catalogo, ajustes = {}) {
     for (const s of secs) {
       const h = s.b - s.a, id = `c${n}-s${s.i + 1}`;
       if (s.t === 'baldas') {
-        const paso = (h - s.n * tb) / (s.n + 1);
-        if (paso < 40) { error(`Columna ${n}: ${s.n} baldas no caben en ${mm(h)} mm.`); continue; }
+        const hs = repartir(s.h || Array(s.n + 1).fill(null), h - s.n * tb, 40)?.v;
+        if (!hs || hs.some(v => v < 40)) { error(`Columna ${n}: ${s.n} baldas no caben en ${mm(h)} mm.`); continue; }
+        let suelo = s.a, acum = s.a; const xc = xa + w * 0.75, hueco = (k, a, b) => cota(`int-${ci}-${s.i}-${k}`, `Hueco ${k + 1} entre baldas, columna ${n}`, 3, [xc, a, D + 5], [xc, b, D + 5], b - a, s.h?.[k] != null);
         for (let k = 0; k < s.n; k++) {
-          let yb = s.a + paso * (k + 1) + tb * k;
+          let yb = acum + hs[k]; acum = yb + tb;
+          const ya = s.fijas ? yb : yRed(yb - 2.5) + 2.5; hueco(k, suelo, ya); suelo = ya + tb; if (k === s.n - 1) hueco(s.n, suelo, s.b);
           if (s.fijas) { fijar(`${id}-b${k + 1}`, `Balda fija C${n}.${s.i + 1}.${k + 1}`, yb); continue; }
           const yp = yRed(yb - 2.5); yb = yp + 2.5;                 // apoya sobre el soporte Ø5
           pieza(`${id}-b${k + 1}`, 'balda', `Balda regulable C${n}.${s.i + 1}.${k + 1}`, 'y', [xa + C.HOLGURA_BALDA, yb, zInt + 2], [w - 2 * C.HOLGURA_BALDA, tb, Di - 2 - C.RETRANQUEO_BALDA], { cara: 1, luz: w });
@@ -298,11 +310,11 @@ export function construir(e, catalogo, ajustes = {}) {
         if (w > 1000) aviso(`Columna ${n}: una barra de ${mm(w)} mm necesita soporte central.`);
       }
       if (s.t === 'cajones') {
-        const paso = h / s.n; let xa2 = xa, xb2 = xb, hi = pi, hd = pd;
+        const hs = repartir(s.h || Array(s.n).fill(null), h, 40)?.v || [0], cum = hs.map((_, k) => hs.slice(0, k).reduce((p, q) => p + q, 0)); let xa2 = xa, xb2 = xb, hi = pi, hd = pd;
         const dentro = !s.ext, tg = g.cajon;
         const L = guiaPara(Di - 10 - (dentro ? tf + 5 : 0));
         if (!L) { error(`Columna ${n}: no hay fondo para guías de cajón (mínimo 250 mm).`); continue; }
-        if (paso < 90) { error(`Columna ${n}: cajones de ${mm(paso)} mm de alto son demasiado bajos (mínimo 90 mm).`); continue; }
+        if (Math.min(...hs) < 90) { error(`Columna ${n}: cajones de ${mm(Math.min(...hs))} mm de alto son demasiado bajos (mínimo 90 mm).`); continue; }
         const zc = zFrente - (dentro ? tf + 5 : 0);                // cara delantera de la caja
         if (dentro && conPuerta) {                                  // suplementos: el cajón debe librar la puerta y las bisagras
           hi = pieza(`${id}-sup-i`, 'soporte', `Suplemento cajones C${n} izq.`, 'x', [xa, s.a, zc - L], [tc, h, L], { cara: 1 });
@@ -311,9 +323,8 @@ export function construir(e, catalogo, ajustes = {}) {
         }
         const bw = xb2 - xa2 - 2 * C.GUIA_LADO, bx = xa2 + C.GUIA_LADO;
         if (bw < 120) { error(`Columna ${n}: demasiado estrecha para cajones.`); continue; }
-        const bh = Math.min(250, paso - 45);
         for (let k = 0; k < s.n; k++) {
-          const yk = s.a + k * paso, by = yk + 20, idk = `${id}-k${k + 1}`, nom = `C${n}.${s.i + 1}.${k + 1}`, m = { movil: idk };
+          const paso = hs[k], bh = Math.min(250, paso - 45), yk = s.a + cum[k], by = yk + 20, idk = `${id}-k${k + 1}`, nom = `C${n}.${s.i + 1}.${k + 1}`, m = { movil: idk };
           const cl = [0, 1].map(q => pieza(`${idk}-l${q}`, 'cajon', `Cajón ${nom} costado`, 'x', [q ? bx + bw - tg : bx, by, zc - L], [tg, bh, L], { ...m, cara: q ? -1 : 1 }));
           const ct = [0, 1].map(q => pieza(`${idk}-t${q}`, 'cajon', `Cajón ${nom} ${q ? 'delantera' : 'trasera'}`, 'z', [bx + tg, by, q ? zc - tg : zc - L], [bw - 2 * tg, bh, tg], { ...m, cara: q ? -1 : 1 }));
           for (const l of cl) for (const t of ct) unir(l, t, 'y', 'tirafondo');
@@ -323,10 +334,13 @@ export function construir(e, catalogo, ajustes = {}) {
           for (const [host, cara] of [[hi, 1], [hd, -1]]) for (const dz of [C.GUIA_1, C.GUIA_1 + Math.min(C.GUIA_2, Math.floor((L - C.GUIA_1 - 30) / C.PASO) * C.PASO)]) taladro(host, [0, yg, zc - dz], 5, 11, cara, 'guía');
           herraje(`Juego de guías de bolas ${L} mm`, 1);
           if (s.ext) {
-            const [ya, yb] = yF([s.i, s.i]), hf = (yb - ya) / s.n;
-            const f = pieza(`${idk}-frente`, 'frente', `Frente cajón ${nom}`, 'z', [xF[0] + 1.5, ya + k * hf + 1.5, zFrente + 2], [xF[1] - xF[0] - 3, hf - 3, tf], { ...m, cara: 1, rol: 'frente' });
+            const [ya, yb] = yF([s.i, s.i]), esc = (yb - ya) / h, hf = paso * esc, y1f = ya + cum[k] * esc + 1.5, xc = xa + w * 0.75;
+            // en cajones exteriores se acota lo que se ve: el frente
+            cota(`int-${ci}-${s.i}-${k}`, `Alto del frente de cajón ${k + 1}, columna ${n}`, 3, [xc, y1f, D + 5], [xc, y1f + hf - 3, D + 5], hf - 3, s.h?.[k] != null, { suma: 3, esc });
+            const f = pieza(`${idk}-frente`, 'frente', `Frente cajón ${nom}`, 'z', [xF[0] + 1.5, y1f, zFrente + 2], [xF[1] - xF[0] - 3, hf - 3, tf], { ...m, cara: 1, rol: 'frente' });
             tirador(f, 'cajon');
           } else {
+            const xc = xa + w * 0.75; cota(`int-${ci}-${s.i}-${k}`, `Alto del cajón ${k + 1}, columna ${n}`, 3, [xc, yk, D + 5], [xc, yk + paso, D + 5], paso, s.h?.[k] != null);
             const f = pieza(`${idk}-frente`, 'frente', `Frente cajón ${nom}`, 'z', [xa2 + 2, yk + 2, zc], [xb2 - xa2 - 4, paso - 4 - (conPuerta ? C.UNERO : 0), tf], { ...m, cara: 1 });
             if (!conPuerta) tirador(f, 'cajon');                   // tras una puerta el tirador chocaría: se abre por el hueco superior
           }
@@ -431,4 +445,30 @@ export function construir(e, catalogo, ajustes = {}) {
   if (H / D > 3 || H > 1200) info('Ánclalo a la pared: a esta altura puede volcar, sobre todo con cajones abiertos.');
   if (hLat > 1200) info(`Si se monta tumbado, para levantarlo hace falta un techo de al menos ${Math.ceil(Math.hypot(H, D) / 10) * 10} mm.`);
   return res;
+}
+
+// Cambia una cota y devuelve el diseño nuevo (sin tocar el original). v = null la deja en automático.
+// Si todas las de su grupo quedan fijas se suelta la vecina de arriba o de la derecha, que absorbe la diferencia.
+export function editarCota(e, res, k, v) {
+  const o = structuredClone(e), c = res.cotas.find(q => q.k === k); if (!c) return o;
+  if (['ancho', 'alto', 'fondo'].includes(k)) { if (v != null) o[k] = v; return o; }
+  if (k === 'zocalo') { if (v != null) o.zocalo.alto = v; return o; }
+  if (k === 'retranqueo') { if (v != null) o.zocalo.retranqueo = v; return o; }
+  const [t, a, b, i] = k.split('-').map((x, j) => (j ? +x : x));
+  const poner = (l, j, x) => { const r = [...l]; r[j] = x; if (x != null && r.every(q => q != null)) r[j + 1 < r.length ? j + 1 : j - 1] = null; return r; };
+  if (t === 'col') {
+    if (o.columnas.length === 1) { if (v != null) { o.ancho += v - c.v; o.columnas[0].ancho = null; } return o; }
+    poner(o.columnas.map(q => q.ancho), a, v).forEach((x, j) => { o.columnas[j].ancho = x; }); return o;
+  }
+  const ss = o.columnas[a].secciones, seccion = (j, x) => {
+    if (ss.length === 1) { if (x != null) { o.alto += x - res.cotas.find(q => q.k === `sec-${a}-0`).v; ss[0].alto = null; } return; }
+    poner(ss.map(q => q.alto), j, x).forEach((y, m) => { ss[m].alto = y; });
+  };
+  if (t === 'sec') { seccion(b, v); return o; }
+  const s = ss[b], x = v == null ? null : (v + (c.suma || 0)) / (c.esc || 1);
+  if (s.t === 'cajones' && s.n === 1) {                              // un solo cajón: su alto es el de la sección
+    const h = res.cotas.find(q => q.k === `sec-${a}-${b}`).v; seccion(b, v == null ? null : h + v - c.v); return o;
+  }
+  s.h = poner(s.h || Array(s.t === 'baldas' ? s.n + 1 : s.n).fill(null), i, x); if (s.h.every(q => q == null)) delete s.h;
+  return o;
 }

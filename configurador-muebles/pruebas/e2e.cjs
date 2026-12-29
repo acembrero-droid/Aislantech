@@ -8,10 +8,15 @@ s.listen(0, async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }); let fallo = 0;
   try {
     const p = await b.newPage({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true }), err = [];
-    await p.route(/fonts\.g/, r => r.abort()); p.on('pageerror', e => err.push(e.message)); p.on('console', m => m.type() === 'error' && !/ERR_FAILED/.test(m.text()) && err.push(m.text())); p.on('dialog', d => d.accept());
+    p.setDefaultTimeout(8000); await p.route(/fonts\.g/, r => r.abort()); p.on('pageerror', e => err.push(e.message)); p.on('console', m => m.type() === 'error' && !/ERR_FAILED/.test(m.text()) && err.push(m.text())); p.on('dialog', d => d.accept());
     const u = `http://localhost:${s.address().port}/configurador-muebles/`, foto = n => out && p.screenshot({ path: `${out}/${n}.png` });
     await p.goto(u); await p.waitForSelector('#visor canvas'); await p.waitForTimeout(600); await foto('1-inicio');
     const total = () => p.textContent('#pTitular'), t0 = await total(); ok(/€/.test(t0), 'precio inicial ' + t0);
+    const cota = async (k, v) => { await p.click(`button[data-k="${k}"]`); await p.fill('input.cota3', v); await p.press('input.cota3', 'Enter'); await p.waitForTimeout(120); return p.textContent(`button[data-k="${k}"]`); };
+    ok(await p.locator('button.cota3:visible').count() === await p.locator('button.cota3').count(), 'cotas visibles: ' + await p.locator('button.cota3:visible').count() + ' de ' + await p.locator('button.cota3').count());
+    ok(await cota('col-0', '700') === '700', 'cota de columna'); ok(await p.inputValue('#c_ancho') === '700', 'el panel se actualiza'); ok(await cota('sec-0-0', '450,5') === '450,5', 'cota de sección'); ok(await cota('int-1-0-0', '150') === '150', 'cota de cajón'); ok(await cota('zocalo', '100') === '100', 'cota de zócalo'); ok(await cota('fondo', '580') === '580', 'cota general');
+    ok(await cota('col-0', '5000') === '700' && /No se ha cambiado/.test(await p.textContent('#msg')), 'medida imposible rechazada'); await p.click('button[data-k="alto"]'); await p.fill('input.cota3', '999'); await p.press('input.cota3', 'Escape'); ok(await p.inputValue('#m_alto') === '2080', 'Escape cancela'); await foto('10-cotas');
+    await p.click('#nuevo'); await p.waitForTimeout(200); await p.selectOption('#v_cotas', '1');
     await p.click('#visor canvas', { position: { x: 480, y: 330 } }); ok(await p.locator('#ficha h3').count(), 'pulsar en 3D elige: ' + await p.textContent('#ficha h3')); await foto('2-pieza');
     const c0 = await p.locator('.canto.si').count(); await p.locator('[data-canto="u0"]').press('Enter'); ok(await p.locator('.canto.si').count() !== c0, 'canto individual');
     await p.click('#giraVeta'); await p.waitForTimeout(300); await foto('3-veta-girada'); await p.click('#restaura');
@@ -29,7 +34,7 @@ s.listen(0, async () => {
     await p.click('#catBase'); await p.click('#ajCierra'); await p.selectOption('#d_frente', 'nogal-slow');
     const enl = await p.evaluate(() => localStorage.getItem('aislantech-muebles')); const h = Buffer.from(enl).toString('base64url');
     const q = await b.newPage({ viewport: { width: 390, height: 844 } }); await q.route(/fonts\.g/, r => r.abort()); await q.goto(u + '#c=' + h); await q.waitForSelector('#visor canvas'); await q.waitForTimeout(500);
-    ok(await q.inputValue('#m_ancho') === '2400', 'el enlace reproduce el diseño'); ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'móvil sin desbordar'); out && await q.screenshot({ path: `${out}/8-movil.png`, fullPage: true });
+    ok(await q.inputValue('#m_ancho') === '2400', 'el enlace reproduce el diseño'); out && await q.screenshot({ path: `${out}/11-movil-cotas.png` }); ok(await q.locator('button.cota3:visible').count() === await q.locator('button.cota3').count(), 'en el móvil también se ven todas las cotas'); ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'móvil sin desbordar'); out && await q.screenshot({ path: `${out}/8-movil.png`, fullPage: true });
     await p.fill('#m_ancho', '5000'); await p.locator('#m_ancho').press('Tab'); ok(/no sale de ninguna plancha/.test(await p.textContent('#avisos')), 'avisa si no cabe en plancha');
     ok(!err.length, 'sin errores de consola ' + err.join(' | '));
   } catch (e) { fallo = 1; console.error(e.message); } finally { await b.close(); s.close(); process.exitCode = fallo; }
