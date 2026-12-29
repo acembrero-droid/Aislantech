@@ -167,7 +167,7 @@ export class Estancia3D {
       g.position.set(x * M, y * M, z * M); g.rotation.y = giro * Math.PI / 180; g.userData.abrir?.(A.abrir, ab);
     }
     for (const [id, g] of this.objs) if (!vivos.has(id)) { vacia(g); this.e.remove(g); this.objs.delete(id); }
-    for (const p in MUROS) this.muro(p, A); this.suelo(A); this.luz(A);
+    for (const p in MUROS) this.muro(p, A); this.suelo(A); this.luz(A); this.ocultos = null;
   }
   armario(o, A) { const R = resDe(o), g = new THREE.Group(), mu = mueble(R, this.cat, kit.metal, kit.negro); if (A.ropa) { const ro = ropa(R, kit.tela, kit.metal); ro.traverse(x => { x.userData.ropa = true; }); mu.add(ro); } mu.position.set(-R.W * M / 2, 0, -R.D * M / 2); g.add(mu); g.userData.abrir = mu.userData.abrir; return g; }
   objeto(o, A, noche) {
@@ -206,8 +206,8 @@ export class Estancia3D {
   }
   /** Quita lo que queda entre la cámara y la estancia. Devuelve si ha cambiado algo. */
   mira(cam) {
-    const A = this.A, S = A.ancho * M, F = A.fondo * M, T = A.techo * M, c = cam.position, m = -.03, no = []; if (c.x < m) no.push('izq'); if (c.x > S - m) no.push('der'); if (c.z < m) no.push('fondo'); if (c.z > F - m) no.push('frente'); if (c.y > T - .02) no.push('techo'); const k = no.join(); if (k === this.ocultos) return false; this.ocultos = k;
-    const alto = no.includes('techo'); for (const p in MUROS) { const f = no.includes(p); this.muros[p].visible = this.porMuro[p].visible = !f; this.fuera[p].visible = f && !alto; } this.techo.visible = !alto; for (const o of A.objs) if (o.t === 'viga') this.objs.get(o.id).visible = !alto;
+    const A = this.A, S = A.ancho * M, F = A.fondo * M, T = A.techo * M, c = cam.position, m = -.03, no = []; if (c.x < m) no.push('izq'); if (c.x > S - m) no.push('der'); if (c.z < m) no.push('fondo'); if (c.z > F - m) no.push('frente'); if (c.y > T - .02) no.push('techo'); const dentro = A.objs.filter(o => { if (o.p || op(o).alta || c.y > (o.y + altura(o, A)) * M + .05) return false; const H = huella(o, A), dx = c.x / M - H.x, dz = c.z / M - H.z; return Math.abs(dx * Math.cos(H.a) - dz * Math.sin(H.a)) < H.w + 60 && Math.abs(dx * Math.sin(H.a) + dz * Math.cos(H.a)) < H.d + 60; }).map(o => o.id), k = [...no, ...dentro].join(); if (k === this.ocultos) return false; this.ocultos = k;
+    const alto = no.includes('techo'); for (const p in MUROS) { const f = no.includes(p); this.muros[p].visible = this.porMuro[p].visible = !f; this.fuera[p].visible = f && !alto; } this.techo.visible = !alto; for (const o of A.objs) if (!o.p) this.objs.get(o.id).visible = !dentro.includes(o.id) && !(alto && o.t === 'viga');      // tampoco se ve un mueble desde dentro
     if (this.sol) {                                            // el sol entra por la ventana más grande de las que se ven
       const v = A.objs.filter(o => o.t === 'ventana' && !no.includes(o.p)).sort((a, b) => b.w * b.h - a.w * a.h)[0]; this.sol.visible = !!v && !alto; if (v) { const H = huella(v, A, 0), [nx, nz] = INTERIOR[v.p], ar = A.objs.find(o => o.t === 'armario'), enX = v.p === 'fondo' || v.p === 'frente', t = ar && (enX ? H.x < ar.x : H.z < ar.z) ? -1 : 1, d = new V(-nx + (enX ? t * this.L.sol[3] : 0), this.L.sol[2], -nz + (enX ? 0 : t * this.L.sol[3])).normalize(); this.sol.target.position.set(S / 2, T / 2, F / 2); this.sol.position.copy(this.sol.target.position).addScaledVector(d, 2 * this.R + 1); }
     }

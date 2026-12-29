@@ -6,7 +6,7 @@ import { construir, sanear, mm, ROLES } from './modelo.js';
 import { esc as txt, num } from './vistas.js';
 import { num as leeNum } from './ajustes.js';
 import { Seleccion } from './seleccion.js';
-import { Plano, svgPlano } from './plano.js';
+import { Plano, svgPlano, carrilesDe, escalaPara, margenes } from './plano.js';
 import { CLAVE, CLAVE_AJ, CLAVE_AMB, codificar, descodificar, guardado, ajustesCon, disenoInicial } from './estado.js';
 import { leerPresupuesto, guardarPresupuesto, nuevaLinea, MAX_LINEAS } from './presupuesto.js';
 import { Limpieza } from './limpieza.js';
@@ -160,7 +160,7 @@ $('#enlace').onclick = async () => { let u; try { u = `${location.origin}${locat
 const bajaImagen = (c, n) => new Promise(ok => c.toBlob(b => { if (!b) return aviso('No se ha podido crear la imagen.'); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = n; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); ok(); }, 'image/jpeg', .94));
 $('#descarga').onclick = async () => {
   if (!esc) return; const n = `estancia-${A.ancho}x${A.fondo}`;
-  if (enPlano) { const k = 2400 / (Math.max(A.ancho, A.fondo) + 1240), w = Math.round((A.ancho + 1240) * k), h = Math.round((A.fondo + 1240) * k), im = new Image(); im.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgPlano(A, N, { u: 1 / k * 2, medidas: true }).replace('<svg ', `<svg width="${w}" height="${h}" `))}`; await im.decode(); const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0); return bajaImagen(c, `${n}-plano.jpg`); }
+  if (enPlano) { const lado = 1240, car = carrilesDe(A), u = escalaPara(A, lado, lado, car), { m } = margenes(u, car), k = 2 / u, w = Math.round((A.ancho + 2 * m) * k), h = Math.round((A.fondo + 2 * m) * k), im = new Image(); im.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgPlano(A, N, { u, medidas: true, carriles: car }).replace('<svg ', `<svg width="${w}" height="${h}" `))}`; await im.decode(); const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0); return bajaImagen(c, `${n}-plano.jpg`); }
   if (!modo) { rapida(esc, cam); sucio = true; } bajaImagen(r.domElement, `${n}.jpg`); if (!modo && PT !== false) aviso('Descargada la vista rápida. Para la imagen realista, pulsa antes «Renderizar».'); else if (modo && !hecho) aviso('Descargada tal como está ahora. Si esperas a que termine tendrá menos grano.');
 };
 
@@ -168,13 +168,13 @@ $('#descarga').onclick = async () => {
 $('#render').onclick = renderizar;
 function gesto(girar) { ctl.mouseButtons.LEFT = girar ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; ctl.mouseButtons.RIGHT = girar ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE; ctl.touches.ONE = girar ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN; $('#m_gira').setAttribute('aria-pressed', girar); $('#m_mueve').setAttribute('aria-pressed', !girar); }
 $('#m_gira').onclick = () => gesto(true); $('#m_mueve').onclick = () => gesto(false);
-function planta(si) { enPlano = si; $('#plano').hidden = !si; $('#planta').setAttribute('aria-pressed', si); $('#planta').textContent = si ? 'Ver en 3D' : 'Ver plano'; $('.gestos').hidden = si; mover(); resaltar(); }
+function planta(si) { enPlano = si; $('#plano').hidden = !si; el.classList.toggle('en-plano', si); $('#planta').setAttribute('aria-pressed', si); $('#planta').textContent = si ? 'Ver en 3D' : 'Ver plano'; $('.gestos').hidden = si; mover(); resaltar(); }
 $('#planta').onclick = () => planta(!enPlano);
 let cogido = null;
 function agarrar(id, p) { const o = A.objs.find(q => q.id === id); if (!o) return; const H = huella(o, A, 0); cogido = { id, antes: A, dx: o.p ? 0 : H.x - p.x, dz: o.p ? 0 : H.z - p.z }; if (o.p) { cogido.ds = o.s - (o.p === 'fondo' || o.p === 'frente' ? p.x : p.z); cogido.p = o.p; } }
 function llevar(p, libre) {
   if (!cogido || !p) return; const o = cogido.antes.objs.find(q => q.id === cogido.id); let x = p.x + cogido.dx, z = p.z + cogido.dz; if (o.p) { if (cogido.p === 'fondo' || cogido.p === 'frente') x += cogido.ds; else z += cogido.ds; }
-  const actual = A.objs.find(q => q.id === o.id), n = arrastrar({ ...o, ...(o.p ? { p: actual.p } : { giro: actual.giro }) }, A, x, z, libre ? 0 : 80); if (o.p && n.p !== cogido.p) { cogido.p = n.p; cogido.ds = 0; } A = { ...A, objs: A.objs.map(q => (q.id === n.id ? n : q)) }; if (enPlano) plano.pinta(); else { E3.pon(A); ver++; r.shadowMap.needsUpdate = true; } resaltar();
+  const actual = A.objs.find(q => q.id === o.id), n = arrastrar({ ...o, ...(o.p ? { p: actual.p } : { giro: actual.giro }) }, A, x, z, libre ? 0 : 80); if (o.p && n.p !== cogido.p) { cogido.p = n.p; cogido.ds = 0; } A = { ...A, objs: A.objs.map(q => (q.id === n.id ? n : q)) }; if (!enPlano) { E3.pon(A); ver++; r.shadowMap.needsUpdate = true; } resaltar();
 }
 /** En 3D: lo del suelo va por su plano; lo de la pared, por la pared a la que se apunta. */
 function llevar3D(p, rayo) {
@@ -187,7 +187,7 @@ function elegir(id, pz = null) { if (cogido) return; sel = id ? { id, pz } : nul
 // Distancias alrededor del objeto elegido: se pulsan y se escriben, en 3D y en el plano
 let cotas = [];
 function resaltar() {
-  const o = obj(), caja = $('#cotas'); cotas = o && !modo ? cotasDe(o, A).filter(c => c.v >= 1).map(c => ({ ...c, y: o.p ? alturas(o, A).reduce((a, b) => a + b) / 2 : op(o).alta ? A.techo - o.h : 20 })) : []; if (enPlano && !modo) { const c = 330; cotas.push({ k: 'ancho', v: A.ancho, p: [[0, -c], [A.ancho, -c]], sala: 1 }, { k: 'fondo', v: A.fondo, p: [[-c, 0], [-c, A.fondo]], sala: 1 }); }
+  const o = obj(), caja = $('#cotas'); if (enPlano) plano.pinta(); cotas = o && !modo ? cotasDe(o, A).filter(c => c.v >= 1).map(c => ({ ...c, y: o.p ? alturas(o, A).reduce((a, b) => a + b) / 2 : op(o).alta ? A.techo - o.h : 20 })) : []; if (enPlano && !modo) { const c = plano.total; cotas.push({ k: 'ancho', v: A.ancho, p: [[0, -c], [A.ancho, -c]], sala: 1 }, { k: 'fondo', v: A.fondo, p: [[-c, 0], [-c, A.fondo]], sala: 1 }); }
   if (esc) { marca.marcar(modo ? null : esc, sel?.id, sel?.pz); marca.lineas(cotas.filter(c => !c.sala).flatMap(c => c.p.map(([x, z]) => new THREE.Vector3(x / 1000, c.y / 1000, z / 1000)))); } if (enPlano) plano.pinta();
   caja.hidden = modo; if (!caja.querySelector('input')) caja.innerHTML = cotas.map((c, i) => `<button type="button" class="cota3${c.sala ? ' n2' : ''}" data-i="${i}" aria-label="${{ ancho: 'Ancho de la estancia', fondo: 'Fondo de la estancia', x0: 'Distancia por la izquierda', x1: 'Distancia por la derecha', z0: 'Distancia hacia el fondo', z1: 'Distancia hacia delante' }[c.k] || 'Distancia sobre la pared'}: ${num(c.v)} mm">${num(c.v)}</button>`).join(''); sucio = true; if (enPlano) situar();
 }
@@ -239,6 +239,6 @@ function acabado(o, rol, d) {
 const alDia = () => { const P = leerPresupuesto(catalogo), g = guardado(CLAVE); let n = 0; const objs = A.objs.map(o => { const e = o.lin ? P.lineas.find(l => l.id === o.lin)?.e : o.act && g ? sanear(g, catalogo) : null; if (!e || JSON.stringify(e) === JSON.stringify(o.e)) return o; n++; return { ...o, e }; }); if (n) { A = sanearEstancia({ ...A, objs }); guardar(); montar(false); } pintar(); };
 addEventListener('storage', alDia); addEventListener('pageshow', e => { if (e.persisted) alDia(); });
 
-plano = new Plano($('#plano'), { datos: () => ({ A, N, sel: sel?.id, malos: new Set(avisos.filter(a => a.malo).flatMap(a => a.ids)), cotas: cotas.filter(c => !c.sala) }), elegir, agarrar, llevar, soltar }); new ResizeObserver(() => { if (enPlano) resaltar(); }).observe($('#plano'));
+plano = new Plano($('#plano'), { datos: () => ({ A, N, sel: sel?.id, malos: new Set(avisos.filter(a => a.malo).flatMap(a => a.ids)), cotas: cotas.filter(c => !c.sala), quieto: !!cogido }), elegir, agarrar, llevar, soltar }); new ResizeObserver(() => { if (enPlano) resaltar(); }).observe($('#plano'));
 if (nuevos) guardar(); if (sinSitio) aviso(`${sinSitio === 1 ? 'Un armario no tiene' : `${sinSitio} armarios no tienen`} hueco libre contra la pared: está${sinSitio === 1 ? '' : 'n'} en el centro.`);
 try { arrancar(); gesto(true); pintar(); montar(true).catch(e => { console.error(e); $('#estado').textContent = 'No se ha podido preparar la escena. Recarga la página.'; }); } catch (e) { console.error(e); $('#cotas').remove(); el.querySelector('#plano').hidden || el.insertAdjacentHTML('beforeend', '<p class="vacio">Tu navegador no puede mostrar 3D (WebGL desactivado).</p>'); }

@@ -85,6 +85,17 @@ export function cotasDe(o, A) {
   let i = l.x0, d = l.x1, f = l.z0, g = l.z1; for (const q of otros) { if (enZ(q)) { if (q.x1 <= m.x0 + TOCA) i = Math.max(i, q.x1); if (q.x0 >= m.x1 - TOCA) d = Math.min(d, q.x0); } if (enX(q)) { if (q.z1 <= m.z0 + TOCA) f = Math.max(f, q.z1); if (q.z0 >= m.z1 - TOCA) g = Math.min(g, q.z0); } }
   return [{ k: 'x0', v: r1(m.x0 - i), p: [[i, cz], [m.x0, cz]] }, { k: 'x1', v: r1(d - m.x1), p: [[m.x1, cz], [d, cz]] }, { k: 'z0', v: r1(m.z0 - f), p: [[cx, f], [cx, m.z0]] }, { k: 'z1', v: r1(g - m.z1), p: [[cx, m.z1], [cx, g]] }];
 }
+const acotable = o => o.t === 'armario' || op(o).obra;
+/** Cotas en cadena de una pared: cada carril la recorre entera, [{ a, b, id }] con `id` null en los huecos. Lo que se solapa va a otro carril. */
+export function cadenas(A, p) {
+  const L = largo(A, p), enX = p === 'fondo' || p === 'frente', it = []; for (const o of A.objs) { if (!acotable(o)) continue; if (o.p) { if (o.p === p) it.push([o.s - o.w / 2, o.s + o.w / 2, o]); continue; } const m = marco(huella(o, A)); if (Math.abs({ fondo: m.z0, izq: m.x0, frente: A.fondo - m.z1, der: A.ancho - m.x1 }[p]) < 1.5) it.push([...(enX ? [m.x0, m.x1] : [m.z0, m.z1]), o]); }
+  const peso = o => (op(o).hueco ? 0 : o.t === 'armario' ? 2 : 1), car = []; for (const q of it.sort((a, b) => peso(a[2]) - peso(b[2]) || a[0] - b[0])) { q[0] = Math.max(0, q[0]); q[1] = Math.min(L, q[1]); if (q[1] - q[0] < 1) continue; let c = car.find(l => l.every(k => k[1] <= q[0] + 1 || k[0] >= q[1] - 1)); if (!c) car.push(c = []); c.push(q); }
+  return car.map(l => { const out = []; let s = 0; for (const [a, b, o] of l.sort((x, y) => x[0] - y[0])) { if (a - s >= 1) out.push({ a: s, b: a, id: null }); out.push({ a, b, id: o.id }); s = b; } if (L - s >= 1) out.push({ a: s, b: L, id: null }); return out.map(q => ({ ...q, a: r1(q.a), b: r1(q.b) })); });
+}
+/** Armarios y obra que no tocan ninguna pared: distancia a la más cercana en cada sentido. */
+export function sueltos(A) {
+  return A.objs.filter(o => !o.p && acotable(o)).flatMap(o => { const m = marco(huella(o, A)), i = [m.x0, A.ancho - m.x1], f = [m.z0, A.fondo - m.z1]; if ([...i, ...f].some(v => v < 1.5)) return []; const cx = (m.x0 + m.x1) / 2, cz = (m.z0 + m.z1) / 2; return [{ id: o.id, v: r1(Math.min(...i)), p: i[0] <= i[1] ? [[0, cz], [m.x0, cz]] : [[m.x1, cz], [A.ancho, cz]] }, { id: o.id, v: r1(Math.min(...f)), p: f[0] <= f[1] ? [[cx, 0], [cx, m.z0]] : [[cx, m.z1], [cx, A.fondo]] }]; });
+}
 /** Mueve el objeto para que esa distancia valga `v`. */
 export function ponerCota(o, A, k, v) { const c = cotasDe(o, A).find(q => q.k === k), e = v - c.v; return k === 'a' ? { ...o, s: r1(o.s + e) } : k === 'b' ? { ...o, s: r1(o.s - e) } : k[0] === 'x' ? { ...o, x: r1(o.x + (k === 'x0' ? e : -e)) } : { ...o, z: r1(o.z + (k === 'z0' ? e : -e)) }; }
 
