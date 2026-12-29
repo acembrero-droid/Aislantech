@@ -1,0 +1,17 @@
+# Configurador de muebles (armarios)
+
+https://aislantech.es/configurador-muebles/ · Página estática, sin compilación y sin servidor.
+
+- `config/tarifas.js`: catálogo, precios de referencia sin IVA y parámetros de taller (sierra, refilo, canto). Es público.
+- `js/modelo.js`: geometría, uniones, taladros y avisos. Sin DOM.
+- `js/despiece.js`: medidas de corte, optimización de planchas y coste.
+- `js/dxf.js`, `js/ficha.js`, `js/visor.js`, `js/app.js`: DXF, planos SVG, 3D e interfaz.
+
+Fotos de acabado: guárdalas en `images/acabados/` y añade `textura: 'images/acabados/nombre.jpg'` al acabado en `tarifas.js`
+(veta en vertical). Sin foto se dibuja una veta con el color del acabado.
+
+Pruebas: `node --test pruebas/modelo.test.mjs` y `node pruebas/e2e.cjs [carpeta de capturas]` (necesita Playwright).
+
+Convenciones: el LARGO sigue la veta. L1/L2 son los cantos a lo largo (L1 delantero o derecho), A1/A2 a lo ancho.
+La cara A mira a la derecha, hacia arriba o al frente. El DXF va en medidas acabadas, con el canto ya pegado.
+La página lleva `noindex` y no está enlazada desde la portada: quítalo cuando la tarifa esté revisada.

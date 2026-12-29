@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Armarios a medida · Configurador 3D · AISLANTECH</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Diseña un armario a medida en 3D: medidas, baldas, cajones, zócalo, veta, cantos y taladros. Con despiece, plano de corte y DXF.">
+<link rel="icon" href="../images/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
+</head>
+<body>
+<header class="top"><div class="cab"><a class="logo" href="../">AISLAN<b>TECH</b></a><h1>Armarios a medida</h1>
+  <div class="btns"><button type="button" id="enlace">Copiar enlace</button><button type="button" id="guardar">Guardar</button><label class="boton">Abrir<input type="file" id="abrir" accept=".json"></label><button type="button" id="nuevo">Empezar de nuevo</button></div></div></header>
+<p id="msg" role="status" hidden></p>
+<main class="layout">
+  <aside class="side">
+    <section class="card"><h2>Medidas</h2>
+      <div class="g3"><div class="row"><label for="m_ancho">Ancho</label><input id="m_ancho" type="number"></div><div class="row"><label for="m_alto">Alto</label><input id="m_alto" type="number"></div><div class="row"><label for="m_fondo">Fondo</label><input id="m_fondo" type="number"></div></div>
+      <p class="muted">Medidas totales en mm, con puertas y zócalo.</p></section>
+    <section class="card"><h2>Distribución</h2><div class="cols" id="cols" role="tablist" aria-label="Columnas"></div><div id="colBox"></div></section>
+    <section class="card"><h2>Paneles y acabados</h2><div id="mats"></div><button type="button" id="igualar">Todo el interior como los laterales</button></section>
+    <details class="card" open><summary>Zócalo y construcción</summary>
+      <div class="g3"><div class="row"><label for="z_alto">Zócalo alto</label><input id="z_alto" type="number" min="0" max="300"></div><div class="row"><label for="z_ret">Remetido</label><input id="z_ret" type="number" min="0" max="100"></div><div class="row"><label for="z_tipo">Apoyo</label><select id="z_tipo"><option value="lateral">Laterales</option><option value="patas">Patas</option></select></div></div>
+      <div class="g2"><div class="row"><label for="techo">Techo</label><select id="techo"><option value="entre">Entre laterales</option><option value="sobre">Sobre laterales</option></select></div>
+      <div class="row"><label for="trasera">Trasera</label><select id="trasera"><option value="ranura">En ranura</option><option value="superpuesta">Superpuesta</option><option value="sin">Sin trasera</option></select></div>
+      <div class="row"><label for="union">Unión</label><select id="union"><option value="confirmat">Confirmat 7×50</option><option value="excentrica">Excéntrica y espiga</option><option value="tirafondo">Tirafondo 4×50</option></select></div>
+      <div class="row"><label for="tirador">Apertura</label><select id="tirador"><option value="barra">Tirador 128 mm</option><option value="push">Push (sin tirador)</option></select></div></div>
+      <p class="muted" id="unionNota"></p></details>
+    <details class="card"><summary>Veta y cantos por grupo</summary><p class="muted">Marca los cantos que llevan PVC de 1 mm. Para cambiar una sola pieza, púlsala en el visor.</p><div id="grupos"></div></details>
+  </aside>
+  <section class="work">
+    <div class="view"><div id="visor"></div>
+      <div class="ctl"><label>Abrir <input type="range" id="v_abrir" min="0" max="100" value="0"></label><label>Separar piezas <input type="range" id="v_explotar" min="0" max="100" value="0"></label>
+        <label><input type="checkbox" id="v_frentes" checked> Frentes</label><label><input type="checkbox" id="v_mec"> Taladros</label><label><input type="checkbox" id="v_cotas" checked> Cotas</label><button type="button" id="v_enc">Encuadrar</button></div></div>
+    <img id="fotoImp" alt="">
+    <div id="avisos" aria-live="polite"></div>
+    <div class="card">
+      <div id="tabs" role="tablist"><button type="button" role="tab" data-t="ficha" class="on" aria-selected="true">Pieza</button><button type="button" role="tab" data-t="despiece" aria-selected="false">Despiece</button><button type="button" role="tab" data-t="corte" aria-selected="false">Plano de corte</button><button type="button" role="tab" data-t="precio" aria-selected="false">Material: <span id="pTitular"></span></button></div>
+      <section class="tab on" id="t_ficha"><div id="ficha"></div></section>
+      <section class="tab" id="t_despiece"><p class="muted" id="resumen"></p><div class="scroll"><table id="despiece"><thead><tr><th>Ref.</th><th>Pieza</th><th>Uds</th><th>Acabada</th><th>Corte</th><th>Grueso</th><th>Material</th><th>Cantos</th></tr></thead><tbody></tbody></table></div>
+        <p class="muted">Primero el largo, que sigue la veta. L1 y L2 son los cantos a lo largo (L1, el delantero o derecho); A1 y A2, a lo ancho. «Corte» ya descuenta el canto de 1 mm.</p>
+        <div class="btns"><button type="button" id="dCsv">Despiece CSV</button><button type="button" id="dDxf">Piezas y taladros DXF</button><button type="button" id="dPdf">Imprimir o PDF</button><button type="button" id="dFoto">Imagen 3D</button></div></section>
+      <section class="tab" id="t_corte"><div id="corte"></div><div class="btns"><button type="button" id="dCorte">Plano de corte DXF</button></div></section>
+      <section class="tab" id="t_precio"><p class="av aviso" id="noIncluye"></p><div class="scroll"><table id="precio"><thead><tr><th>Concepto</th><th>Cantidad</th><th>Importe</th></tr></thead><tbody></tbody></table></div>
+        <dl class="totals"><dt>Material y corte, sin IVA</dt><dd id="pBase"></dd><dt>IVA 21 %</dt><dd id="pIva"></dd><dt>Total orientativo</dt><dd id="pTotal"></dd></dl>
+        <p class="muted">Precios de referencia de mercado consultados el <span id="fecha"></span>, por planchas enteras. No son una oferta.</p><button type="button" class="primary" id="pedir">Pedir presupuesto por email</button></section>
+    </div>
+  </section>
+</main>
+<footer class="foot">Revisa los planos antes de cortar. Comprueba taladros de bisagras y guías con la plantilla del herraje que compres. <a href="../aviso-legal.html">Aviso legal</a> · <a href="../politica-privacidad.html">Privacidad</a></footer>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
