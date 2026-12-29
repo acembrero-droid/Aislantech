@@ -1,5 +1,6 @@
 // Diseño y ajustes guardados: lo comparten el configurador y la vista en ambiente.
 import { sanear, porDefecto } from './modelo.js';
+import { esRemates } from './remates.js';
 import { sanearAjustes, catalogoACsv, csvACatalogo } from './ajustes.js';
 import { CATALOGO as CAT_BASE } from '../config/tarifas.js';
 
@@ -15,6 +16,6 @@ export function ajustesCon(a) {
 /** Enlace (#c=…) > última sesión > ejemplo. `alMal` avisa si el enlace no vale; `antes` puede revisar el diseño. */
 export function disenoInicial(catalogo, alMal = () => {}, antes = o => o) {
   const h = location.hash.match(/^#c=([\w-]+)(?:&a=[\w-]+)?$/);
-  try { if (h) return sanear(antes(descodificar(h[1])), catalogo); } catch { alMal(); }
-  const g = guardado(CLAVE); return sanear(g || porDefecto(), catalogo);
+  try { if (h) { const o = descodificar(h[1]); if (esRemates(o)) throw new Error('no es un armario'); return sanear(antes(o), catalogo); } } catch { alMal(); }
+  const g = guardado(CLAVE); return sanear(g && !esRemates(g) ? g : porDefecto(), catalogo);
 }

@@ -1,6 +1,7 @@
 // Estancia: medidas, obra, mobiliario y armarios colocados. Sin DOM ni 3D.
 // Planta en mm: x de izquierda a derecha y z desde la pared del fondo hacia delante. `x`,`z` es el centro del objeto; a 0° mira hacia delante.
 import { sanear, construir, porDefecto, mm } from './modelo.js';
+import { REMATE } from './remates.js';
 
 export const LUCES = { dia: 'Día', tarde: 'Atardecer', noche: 'Noche, luz interior' };
 export const SUELOS = { madera: 'Madera', cemento: 'Microcemento', claro: 'Porcelánico claro' };
@@ -33,6 +34,7 @@ export function sanearObjeto(o, sala) {
   if (!o || typeof o !== 'object' || !Object.hasOwn(OBJ, o.t)) return null; const [, w0, d0, h0, y0, p] = OBJ[o.t], n = { id: /^[a-z]\d{1,5}$/.test(o.id) ? o.id : '', t: o.t }, T = sala.techo;
   if (o.t === 'armario') {
     if (!o.e || !Array.isArray(o.e.columnas)) return null; n.e = sanear(o.e, CAT); const R = resDe(n); Object.assign(n, { w: R.W, d: R.D, h: R.H, y: 0 });
+    if (o.rem && typeof o.rem === 'object') { const m = Object.fromEntries(['izq', 'der', 'sup'].filter(k => o.rem[k]).map(k => [k, true])); if (Object.keys(m).length) { if (CAT.some(d => d.id === o.rem.d)) m.d = o.rem.d; if (/^[a-z0-9]{4,30}$/.test(o.rem.lin)) m.lin = o.rem.lin; n.rem = m; } }
     if (/^[a-z0-9]{4,30}$/.test(o.lin)) n.lin = o.lin; if (o.act) n.act = true; const ab = Object.entries(o.ab && typeof o.ab === 'object' ? o.ab : {}).filter(([k]) => R.piezas.some(q => q.id === k && (q.bisagra || q.corre) || q.movil === k)); if (ab.length) n.ab = Object.fromEntries(ab.map(([k, v]) => [k, lim(v, 0, 100, 0)]));
   } else {
     n.w = r1(lim(o.w, 40, 15000, w0)); n.d = p.hueco ? 0 : r1(lim(o.d, 10, 15000, d0)); n.y = p.alta ? 0 : r1(lim(o.y, 0, T - 50, y0)); n.h = r1(h0 || o.h ? lim(o.h, 10, 4500, h0) : 0);      // 0: hasta el techo
@@ -134,6 +136,35 @@ export function medirSala(A, k, v) {
   n.objs = A.objs.map(o => { if (o.p) return muros.includes(o.p) && A[k] - o.s - o.w / 2 < 5 && o.s - o.w / 2 > 5 ? { ...o, s: o.s + e } : o; const m = marco(huella(o, A)); return Math.abs(A[k] - m[a1]) < 5 && m[a0] > 5 ? { ...o, [i]: o[i] + e } : o; }); return n;
 }
 
+// --- Remates de un conjunto: armarios pegados, con los frentes a ras ---
+const local = (H, x, z) => [(x - H.x) * Math.cos(H.a) - (z - H.z) * Math.sin(H.a), (x - H.x) * Math.sin(H.a) + (z - H.z) * Math.cos(H.a)];
+/** Armarios pegados a `o` a uno y otro lado, de izquierda a derecha según se miran, con su sitio [a, b] visto desde `o`. */
+export function grupoDe(o, A) {
+  const H = huella(o, A), l = A.objs.filter(q => q.t === 'armario' && q.giro === o.giro).map(q => { const [u, v] = local(H, q.x, q.z); return { o: q, a: r1(u - q.w / 2), b: r1(u + q.w / 2), v: v + q.d / 2 }; }).filter(q => Math.abs(q.v - o.d / 2) < 2).sort((p, q) => p.a - q.a);
+  const i = l.findIndex(q => q.o.id === o.id), junto = (p, q) => q && p && q.a - p.b > -2 && q.a - p.b <= 5; let a = i, b = i; while (junto(l[a - 1], l[a])) a--; while (junto(l[b], l[b + 1])) b++; return l.slice(a, b + 1);
+}
+/** Hueco alrededor del grupo de `o` y, con lo que pida `rem`, el diseño de sus remates. Todo sale de las medidas de la estancia. */
+export function conjuntoDe(o, A, rem = o.rem || {}) {
+  const g = grupoDe(o, A), H = huella(o, A), vF = o.d / 2, a = g[0].a, b = g.at(-1).b, ids = g.map(q => q.o.id), avisos = [], sal = { ids, avisos, hueco: null, e: null }; if (o.giro % 90) { avisos.push('Los remates solo se calculan con los armarios paralelos a las paredes.'); return sal; }
+  const N = nombres(A), pu = u => local(H, ...u), esq = [pu([0, 0]), pu([A.ancho, A.fondo])], muro = [Math.min(esq[0][0], esq[1][0]), Math.max(esq[0][0], esq[1][0])], R0 = resDe(g[0].o), d0 = rem.d || g[0].o.e.mat.frente.d, tf = g[0].o.e.mat.frente.g;
+  const otros = A.objs.filter(q => !q.p && !ids.includes(q.id) && solido(q)).map(q => { const e = esquinas(huella(q, A)).map(pu), us = e.map(p => p[0]), vs = e.map(p => p[1]); return { q, a: Math.min(...us), b: Math.max(...us), v0: Math.min(...vs), v1: Math.max(...vs) }; }).filter(q => cruza([q.v0, q.v1], [vF - tf, vF]));
+  const topa = otros.filter(q => /^(columna|tabique|armario)$/.test(q.q.t)), vigas = otros.filter(q => q.q.t === 'viga'), arriba = (x, y) => Math.min(A.techo, ...vigas.filter(q => cruza([q.a, q.b], [x, y])).map(q => A.techo - q.q.h));
+  let L = { x: muro[0], n: 'la pared' }, D = { x: muro[1], n: 'la pared' }; for (const q of topa) { if (q.b <= a + TOCA && q.b > L.x) L = { x: q.b, n: N[q.q.id] }; if (q.a >= b - TOCA && q.a < D.x) D = { x: q.a, n: N[q.q.id] }; }
+  // Los tramos se cortan en cada armario y donde empieza o acaba una viga
+  const tr = []; g.forEach((q, i) => { const x0 = i ? g[i - 1].fin : q.a, x1 = q.fin = i < g.length - 1 ? g[i + 1].a : q.b, c = [x0, ...vigas.flatMap(k => [r1(k.a), r1(k.b)]).filter(x => x > x0 + 1 && x < x1 - 1).sort((m, n) => m - n), x1], f = r1(resDe(q.o).D - (resDe(q.o).zFrente ?? resDe(q.o).D)); for (let k = 0; k + 1 < c.length; k++) if (c[k + 1] - c[k] >= 1) tr.push({ w: r1(c[k + 1] - c[k]), h: q.o.h, t: r1(arriba(c[k], c[k + 1])), f, n: N[q.o.id] }); });
+  const hi = r1(a - L.x), hd = r1(D.x - b), hs = tr.map(t => r1(t.t - t.h)); sal.hueco = { izq: hi, der: hd, sup: [Math.min(...hs), Math.max(...hs)], hasta: { izq: L.n, der: D.n } };
+  const vale = (v, donde) => { if (v >= REMATE.min && v <= REMATE.max) return true; if (v > 1) avisos.push(`${donde}: el hueco es de ${med(v)} mm y un remate va de ${REMATE.min} a ${REMATE.max}.`); else avisos.push(`${donde}: no hay hueco que tapar.`); return false; };
+  const sup = hs.map((v, i) => !!rem.sup && vale(v, `Arriba de ${tr[i].n}`)), lado = (k, v, t, i, x, y) => { if (!rem[k] || !vale(v, k === 'izq' ? 'Izquierda' : 'Derecha')) return null; const top = r1(arriba(x, y)); return { w: v, t: sup[i] ? top : Math.min(t.h, top) }; };
+  const izq = lado('izq', hi, tr[0], 0, L.x, a), der = lado('der', hd, tr.at(-1), tr.length - 1, b, D.x), piso = k => (k === 'izq' ? [L.x, a] : [b, D.x]);
+  for (const [k, q] of [['izq', izq], ['der', der]]) if (q) { const m = otros.find(x => !topa.includes(x) && !vigas.includes(x) && cruza([x.a, x.b], piso(k)) && cruza(alturas(x.q, A), [0, q.t])); if (m) avisos.push(`${N[m.q.id]} está donde va el remate ${k === 'izq' ? 'izquierdo' : 'derecho'}.`); }
+  if (g.some(q => q.o.e.remates && Object.values(q.o.e.remates).some(v => v > 0))) avisos.push('Algún armario del conjunto ya lleva remates propios en su diseño. Quítaselos en el configurador si van a ser comunes.');
+  if (!izq && !der && !sup.some(Boolean)) return sal; const m0 = g[0].o.e.mat;
+  sal.e = sanear({ tipo: 'remates', mat: { frente: { d: d0, g: m0.frente.g }, cuerpo: m0.cuerpo }, tramos: tr.map((t, i) => ({ w: t.w, h: t.h, t: sup[i] ? t.t : 0, f: t.f })), izq, der }, CAT);
+  const [x, z] = aPlanta(H, a - (izq?.w || 0) + sal.e.ancho / 2, vF - sal.e.fondo / 2); return Object.assign(sal, { res: resDe({ e: sal.e }), x, z, giro: o.giro });
+}
+/** Los conjuntos con remates de la estancia. Si dos se han juntado, manda el primero. */
+export function conjuntos(A) { const ya = new Set(), l = []; for (const o of A.objs) if (o.t === 'armario' && o.rem && !ya.has(o.id)) { const c = conjuntoDe(o, A); c.ids.forEach(i => ya.add(i)); l.push({ o, ...c }); } return l; }
+
 // --- Comprobaciones ---
 export function nombres(A, lineas = []) { const n = {}, tot = {}, i = {}; for (const o of A.objs) tot[o.t] = (tot[o.t] || 0) + 1; for (const o of A.objs) { i[o.t] = (i[o.t] || 0) + 1; n[o.id] = tipo(o.t) + (tot[o.t] > 1 ? ` ${i[o.t]}` : ''); } return n; }
 const med = v => String(mm(v)).replace('.', ',');
@@ -159,6 +190,7 @@ export function revisar(A) {
     const s = solape(huella(a, A), huella(b, A)); if (s > TOCA) di(`${N[a.id]} y ${N[b.id]} se pisan ${med(s)} mm.`, [a.id, b.id]);
   }
   for (const o of arm) { const m = delante(o, A); if (!m.length) continue; const p = m.reduce((a, b) => (b.pide - b.hay > a.pide - a.hay ? b : a)); di(`${N[o.id]}: ${p.n} no abre del todo. Necesita ${med(Math.ceil(p.pide))} mm y hay ${med(Math.floor(p.hay))}${p.q ? ` hasta ${N[p.q.id]}` : ' hasta la pared'}${m.length > 1 ? `. Hay ${m.length - 1} más así` : ''}.`, [o.id, ...(p.q ? [p.q.id] : [])], false); }
+  for (const c of conjuntos(A)) for (const t of new Set(c.avisos)) di(`Remates del conjunto. ${t}`, [c.o.id], false);
   for (const o of A.objs) if (o.t === 'puerta' && !o.fuera) { const q = A.objs.find(k => k.id !== o.id && solido(k) && !op(k).alta && cruza([20, o.h], alturas(k, A)) && solape(barrido(o, A), huella(k, A)) > TOCA); if (q) di(`${N[o.id]}: puede chocar con ${N[q.id]} al abrir.`, [o.id, q.id], false); }
   return out;
 }

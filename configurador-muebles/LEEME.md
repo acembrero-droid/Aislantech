@@ -18,6 +18,9 @@ Cotas del 3D: `res.cotas` y `editarCota()` en `js/modelo.js`. Todas se editan; l
 Correderas, LED y remates (`corredera`, `led`, `remates` del diseño): todo en `armar()` de `js/modelo.js`. Los remates van dentro de las medidas totales: el cuerpo se calcula con lo que queda y `construir()` lo desplaza.
 Las medidas `CORR_*` son orientativas, no de una ficha de fabricante: se cambian en «Ajustes del taller». La ranura LED (17,1 × 7) sí coincide con perfiles comerciales. Una ranura puede ser parcial (`desde`/`hasta`); usa `rectRanura()`.
 
+Remates de un conjunto (`js/remates.js`): los piden los armarios pegados y con los frentes a ras, en la estancia. `conjuntoDe()` de `js/estancia.js` mide el hueco hasta pared, columna, techo o viga y crea un diseño `tipo: 'remates'`,
+que `sanear()` y `construir()` tratan como uno más: línea de presupuesto, corte, DXF y etiquetas. La línea enlazada (`rem.lin`) se actualiza al cambiar la estancia.
+
 Presupuesto (`presupuesto.html`): `js/presupuesto.js` guarda las líneas, corta todas juntas y reparte el coste; `js/pagina-presupuesto.js` es la página y `js/vistas.js` lo común con el configurador.
 Se guarda en el navegador (localStorage). `?linea=ID` abre el configurador editando esa línea.
 

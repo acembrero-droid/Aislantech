@@ -1,5 +1,5 @@
 // Plano en planta de la estancia: se dibuja en SVG, en mm, y se arrastra con ratón o dedo.
-import { huella, esquinas, aPlanta, op, resDe, cadenas, sueltos, largo, MUROS, GIRO, SUELOS } from './estancia.js';
+import { huella, esquinas, aPlanta, op, resDe, cadenas, sueltos, conjuntos, largo, MUROS, GIRO, SUELOS } from './estancia.js';
 import { esc, num } from './vistas.js';
 
 const GR = 160, MARGEN = 620, PASO = 24;
@@ -23,6 +23,7 @@ export function svgPlano(A, N, { sel = null, malos = new Set(), cotas = [], u = 
     else if (o.t === 'cama') d += rot(H, `<path d="M${x} ${y + 520}H${-x}" stroke="#7b8a96" fill="none" pointer-events="none"/>`); else if (/^(sofa|butaca|silla)$/.test(o.t)) d += rot(H, `<path d="M${x} ${y + o.d * .2}H${-x}" stroke="#7b8a96" fill="none" pointer-events="none"/>`);
     out.push(g(o, d)); if (!op(o).alta) rot2.push(rotulo(o, H)); else if (medidas) rot2.push(`<text x="${H.x}" y="${H.z}" font-size="${9 * u}"${Math.abs(Math.sin(H.a)) > .7 ? ` transform="rotate(-90 ${H.x} ${H.z})"` : ''}>${esc(N[o.id])}: descuelga ${num(o.h)}</text>`);
   }
+  for (const c of conjuntos(A)) if (c.e) for (const p of c.res.piezas) if (/^conj-(izq|der)/.test(p.id)) { const q = { x: c.x, z: c.z, a: c.giro * Math.PI / 180 }; out.push(`<g data-id="${c.o.id}" stroke-width="${t}">${rot(q, `<rect class="armario rem" x="${p.pos[0] - c.res.W / 2}" y="${p.pos[2] - c.res.D / 2}" width="${p.dim[0]}" height="${p.dim[2]}"/>`)}</g>`); }
   out.push(...rot2);
   for (const o of A.objs.filter(q => q.p)) {
     const h = op(o).hueco, H = huella(o, A, h ? GR : Math.max(o.d, 60)); if (h) { const n = huella(o, A, -GR); H.x = n.x; H.z = n.z; } let d = `<polygon class="${cl(o, h ? (o.t === 'ventana' ? 'ven' : 'hue') : 'mueble')}" points="${pts(esquinas(H))}"/>`; const q = huella(o, A, 0), w = o.w;

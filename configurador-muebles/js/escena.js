@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { EJES } from './modelo.js';
-import { resDe, huella, marco, largo, altura, op, GIRO, MUROS } from './estancia.js';
+import { resDe, huella, marco, largo, altura, op, GIRO, MUROS, conjuntos } from './estancia.js';
 import { CONSTRUYE } from './mobiliario.js';
 
 const M = 0.001, V = THREE.Vector3;
@@ -161,15 +161,18 @@ export class Estancia3D {
   constructor(cat) { this.cat = cat; this.e = new THREE.Scene(); this.objs = new Map(); this.muros = {}; this.claves = {}; this.ocultos = ''; for (const p in MUROS) { this.muros[p] = new THREE.Group(); this.e.add(this.muros[p]); } this.base = new THREE.Group(); this.techo = new THREE.Group(); this.luces = new THREE.Group(); this.fuera = Object.fromEntries(Object.keys(MUROS).map(p => [p, new THREE.Group()])); this.e.add(this.base, this.techo, this.luces, ...Object.values(this.fuera)); }
   /** Carga lo que falte (texturas de acabados) y pone la escena como dice `A`. Si no falta nada, lo hace en el acto. */
   async aplica(A) {
-    const t = this.turno = (this.turno || 0) + 1; if (!kit) kit = await herramientas(); const faltan = new Map(); for (const o of A.objs) if (o.t === 'armario') for (const d of decsDe(resDe(o), this.cat)) if (!mats.has(claveDec(d))) faltan.set(claveDec(d), d); if (faltan.size) await Promise.all([...faltan.values()].map(material)); if (t !== this.turno) return false;
+    const t = this.turno = (this.turno || 0) + 1; if (!kit) kit = await herramientas(); const faltan = new Map(); for (const o of A.objs) if (o.t === 'armario') for (const d of decsDe(resDe(o), this.cat)) if (!mats.has(claveDec(d))) faltan.set(claveDec(d), d); for (const c of conjuntos(A)) if (c.e) for (const d of decsDe(c.res, this.cat)) if (!mats.has(claveDec(d))) faltan.set(claveDec(d), d); if (faltan.size) await Promise.all([...faltan.values()].map(material)); if (t !== this.turno) return false;
     this.pon(A); return true;
   }
   pon(A) {
     const k = kit, noche = A.luz === 'noche'; this.A = A; k.pared.color.set(A.pared); k.visillo.emissive.set({ dia: '#fff6e6', tarde: '#ffb27a', noche: '#000000' }[A.luz]); k.visillo.emissiveIntensity = A.luz === 'dia' ? 1.1 : .6; k.pantalla.emissiveIntensity = noche ? 4 : A.luz === 'tarde' ? .9 : 0;
     const vivos = new Set(); for (const o of A.objs) {
-      if (o.p) continue; vivos.add(o.id); const { x, z, giro, ab, y, act, lin, ...forma } = o, clave = JSON.stringify([forma, o.t === 'armario' ? A.ropa : noche, altura(o, A), op(o).alta ? A.techo : 0]); let g = this.objs.get(o.id);
+      if (o.p) continue; vivos.add(o.id); const { x, z, giro, ab, y, act, lin, rem, ...forma } = o, clave = JSON.stringify([forma, o.t === 'armario' ? A.ropa : noche, altura(o, A), op(o).alta ? A.techo : 0]); let g = this.objs.get(o.id);
       if (!g || g.userData.clave !== clave) { if (g) { vacia(g); this.e.remove(g); } g = o.t === 'armario' ? this.armario(o, A) : this.objeto(o, A, noche); g.userData.clave = clave; g.traverse(m => { m.userData.obj = o.id; }); this.objs.set(o.id, g); this.e.add(g); }
       g.position.set(x * M, y * M, z * M); g.rotation.y = giro * Math.PI / 180; g.userData.abrir?.(A.abrir, ab);
+    }
+    for (const c of conjuntos(A)) if (c.e) {                  // remates comunes: piezas del conjunto, se eligen con su armario
+      const id = 'rem-' + c.o.id, clave = JSON.stringify(c.e); vivos.add(id); let g = this.objs.get(id); if (!g || g.userData.clave !== clave) { if (g) { vacia(g); this.e.remove(g); } g = new THREE.Group(); const mu = mueble(c.res, this.cat, kit.metal, kit.negro); mu.position.set(-c.res.W * M / 2, 0, -c.res.D * M / 2); g.add(mu); g.userData.clave = clave; g.traverse(m => { m.userData.obj = c.o.id; }); this.objs.set(id, g); this.e.add(g); } g.position.set(c.x * M, 0, c.z * M); g.rotation.y = c.giro * Math.PI / 180;
     }
     for (const [id, g] of this.objs) if (!vivos.has(id)) { vacia(g); this.e.remove(g); this.objs.delete(id); }
     for (const p in MUROS) this.muro(p, A); this.suelo(A); this.luz(A); this.ocultos = null;

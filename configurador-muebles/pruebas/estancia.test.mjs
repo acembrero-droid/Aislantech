@@ -35,3 +35,34 @@ test('las cadenas del plano recorren la pared entera sin solaparse', () => {
   const A = sala([arm({}, { x: 790 + 100, z: 300 }), { id: 'o2', t: 'columna', x: 3850, z: 150 }, { id: 'o3', t: 'ventana', p: 'fondo', s: 2000, w: 1000, y: 2100, h: 300 }, { id: 'o4', t: 'columna', x: 1500, z: 2500 }, { id: 'o5', t: 'cama', x: 2500, z: 1040 }]), c = S.cadenas(A, 'fondo');
   assert.equal(c.length, 1 + 1); for (const l of c) { assert.equal(l[0].a, 0); assert.equal(l.at(-1).b, 4000); l.reduce((x, y) => (assert.equal(x.b, y.a), y)); } assert.deepEqual(c[0].map(k => k.b - k.a), [1500, 1000, 1200, 300]); assert.deepEqual(c[1].map(k => k.b - k.a), [100, 1580, 2320]); assert.deepEqual(S.cadenas(A, 'der')[0].map(k => k.b - k.a), [300, 3700]); assert.deepEqual(S.sueltos(A).map(k => [k.id, k.v]), [['o4', 1350], ['o4', 1350]]);
 });
+
+// --- Remates de un conjunto ---
+import { calcularPresupuesto, sanearPresupuesto, nuevaLinea } from '../js/presupuesto.js'; import { TARIFA } from '../config/tarifas.js'; import { tarifaDe } from '../js/ajustes.js'; import { partir } from '../js/remates.js'; import { sanear, construir } from '../js/modelo.js';
+const T3 = { izq: true, der: true, sup: true };
+/** Cajas en la estancia: las piezas no se salen, no pisan armarios ni obra, ni se pisan entre ellas. */
+function encajan(A, c) {
+  const H = { x: c.x, z: c.z, a: c.giro * Math.PI / 180 }, caja = p => ({ n: p.nombre, h: { x: S.aPlanta(H, p.pos[0] + p.dim[0] / 2 - c.res.W / 2, p.pos[2] + p.dim[2] / 2 - c.res.D / 2)[0], z: S.aPlanta(H, p.pos[0] + p.dim[0] / 2 - c.res.W / 2, p.pos[2] + p.dim[2] / 2 - c.res.D / 2)[1], w: p.dim[0] / 2, d: p.dim[2] / 2, a: H.a }, y: [p.pos[1], p.pos[1] + p.dim[1]] }), P = c.res.piezas.map(caja), alto = (p, q) => Math.min(p[1], q[1]) - Math.max(p[0], q[0]) > .2;
+  for (const p of P) { const m = S.marco(p.h); assert.ok(m.x0 > -.2 && m.z0 > -.2 && m.x1 < A.ancho + .2 && m.z1 < A.fondo + .2 && p.y[1] <= A.techo + .1, `${p.n} se sale`); for (const o of A.objs) if (!o.p) assert.ok(!alto(p.y, S.alturas(o, A)) || S.solape(p.h, S.huella(o, A)) < .2, `${p.n} pisa ${o.t} ${o.id}`); }
+  P.forEach((p, i) => P.slice(i + 1).forEach(q => assert.ok(!alto(p.y, q.y) || S.solape(p.h, q.h) < .2, `${p.n} pisa ${q.n}`)));
+}
+test('remates de tres armarios juntos, en las cuatro paredes', () => {
+  for (const [p, g] of Object.entries(S.GIRO)) {
+    const w = [1200, 900, 1000], L = 3200; let s = 40; const inv = p === 'frente' || p === 'izq', objs = w.map((ancho, i) => { const c = s + ancho / 2; s += ancho; const t = inv ? L - c : c, o = arm({ ancho, alto: 2300 }, { id: 'o' + (i + 1), giro: g, ...(p === 'fondo' ? { x: t, z: 300 } : p === 'frente' ? { x: t, z: L - 300 } : p === 'izq' ? { x: 300, z: t } : { x: L - 300, z: L - t }) }); return o; });
+    if (p === 'der') objs.forEach(o => { o.z = L - o.z; });
+    objs[1].rem = T3; const A = sala(objs, { ancho: L, fondo: L }), l = S.conjuntos(A); assert.equal(l.length, 1); const c = l[0]; assert.equal(c.ids.length, 3, p); assert.deepEqual([c.hueco.izq, c.hueco.der].sort((a, b) => a - b), [40, 60], p); assert.deepEqual(c.hueco.sup, [200, 200]);
+    assert.equal(c.e.ancho, L); assert.equal(c.e.alto, 2500); const sup = c.res.piezas.filter(q => /^conj-sup/.test(q.id)); assert.equal(Math.round(sup.reduce((t, q) => t + q.U, 0)), 3100); assert.ok(sup.length > 1, 'no sale de una plancha: se parte'); assert.ok([1200, 900, 1000].some(v => Math.abs(sup[0].U - v) < 1) || Math.abs(sup[0].U - 2100) < 1 || Math.abs(sup[0].U - 1900) < 1, 'la junta cae entre armarios'); encajan(A, c);
+  }
+});
+test('remates: alturas distintas, columna, viga y huecos que no valen', () => {
+  const col = { id: 'c1', t: 'columna', x: 150, z: 150, w: 300, d: 700 }, A = sala([{ ...col, z: 350 }, arm({ ancho: 1000, alto: 2300 }, { x: 860, z: 300, rem: T3 }), arm({ ancho: 1000, alto: 2100 }, { id: 'o2', x: 1860, z: 300 }), { id: 'v1', t: 'viga', x: 2160, z: 2000, w: 250, d: 4000, h: 150 }]), c = S.conjuntos(A)[0];
+  assert.equal(c.hueco.izq, 60); assert.equal(c.hueco.hasta.izq, 'Columna'); assert.equal(c.hueco.der, 1640); assert.ok(c.avisos.some(t => /Derecha: el hueco es de 1640 mm/.test(t))); assert.equal(c.e.der, null);
+  const sup = c.res.piezas.filter(q => /^conj-sup/.test(q.id)).map(q => [Math.round(q.U), Math.round(q.V)]); assert.deepEqual(sup, [[1000, 199], [675, 399], [250, 249], [75, 399]]); encajan(A, c); assert.ok(hay(A, /Remates del conjunto/));
+  const B = sala([arm({ ancho: 1000, alto: 2490 }, { x: 500, z: 300, rem: T3 })]); assert.equal(S.conjuntos(B)[0].e, null); assert.ok(hay(B, /el hueco es de 10 mm/));
+  const D = sala([arm({}, { x: 890, z: 300, rem: { izq: true } }), arm({}, { id: 'o2', x: 890 + 1580, z: 500 })]); assert.equal(S.conjuntos(D)[0].ids.length, 1, 'frentes que no están a ras no hacen conjunto');
+});
+test('remates al presupuesto: se cortan con los armarios y no cuentan como mueble', () => {
+  const A = sala([arm({ ancho: 1200, alto: 2300 }, { x: 650, z: 300, rem: T3 })], { ancho: 1300 }), c = S.conjuntos(A)[0], aj = sanearAjustes({ montaje: 100, transporte: 0 }), tar = tarifaDe(TARIFA, aj), P = sanearPresupuesto({ lineas: [nuevaLinea(A.objs[0].e, CATALOGO), nuevaLinea(c.e, CATALOGO)] }, CATALOGO); assert.equal(P.lineas.length, 2); assert.deepEqual(P.lineas[1].e, c.e, 'guardar y leer no lo cambia'); assert.match(P.lineas[1].nombre, /^Remates de conjunto/);
+  const Q = calcularPresupuesto(P, CATALOGO, aj, tar); assert.deepEqual([Q.muebles, Q.unidades, Q.lineas.filter(l => l.malo).length, Q.C.servicios.montaje], [1, 2, 0, 100]); assert.ok(Q.lineas[1].importe > 0); assert.equal(Math.round(Q.lineas.reduce((s, l) => s + l.importe, 0) * 100), Math.round(Q.C.total * 100));
+  for (const x of [{ tipo: 'remates' }, { tipo: 'remates', tramos: [null, { w: 'x', h: -5, t: 1e9 }], izq: { w: 1e9 }, mat: { frente: { d: '<b>' } } }]) { const e = sanear(x, CATALOGO); assert.deepEqual(sanear(e, CATALOGO), e); for (const p of construir(e, CATALOGO).piezas) assert.ok([...p.pos, ...p.dim].every(Number.isFinite) && p.dim.every(v => v > 0), JSON.stringify(p.dim)); }
+  assert.deepEqual(partir(0, 5000, 2800, [1500, 2700, 4000]), [0, 2700, 5000]); assert.deepEqual(partir(0, 3000, 2800), [0, 1500, 3000]);
+});

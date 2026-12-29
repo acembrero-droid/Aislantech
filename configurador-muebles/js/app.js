@@ -18,7 +18,7 @@ const opt = (v, t, s) => `<option value="${v}"${String(v) === String(s) ? ' sele
 // --- Estado: enlace (#c=…) > última sesión > ejemplo ---
 const faltan = o => { const n = Object.values(o?.mat || {}).filter(m => !CATALOGO.some(d => d.id === m?.d)).length; if (n) avisoCorto(`${n} acabado${n > 1 ? 's' : ''} de este diseño no está${n > 1 ? 'n' : ''} en tu catálogo: se ha${n > 1 ? 'n' : ''} sustituido.`); return o; };
 // Con ?linea=… se edita un armario del presupuesto; al guardar se vuelve a él
-const LINEA = new URLSearchParams(location.search).get('linea'), lineaDe = P => P.lineas.find(l => l.id === LINEA);
+const LINEA = new URLSearchParams(location.search).get('linea'), lineaDe = P => P.lineas.find(l => l.id === LINEA && Array.isArray(l.e.columnas));
 const inicial = () => (LINEA && !/^#c=/.test(location.hash) && lineaDe(leerPresupuesto(CATALOGO))?.e) || disenoInicial(CATALOGO, () => avisoCorto('El enlace no contiene un diseño válido.'), faltan);
 let E, R, filas, mats, cants, C, visor, sel = null, col = 0, primera = true;
 function avisoCorto(t) { const m = $('#msg'); m.textContent = t; m.hidden = false; clearTimeout(avisoCorto.t); avisoCorto.t = setTimeout(() => { m.hidden = true; }, 5000); }
@@ -201,7 +201,7 @@ function eventos() {
   $('#dCsv').onclick = () => bajar(`${nombre()}-despiece.csv`, csv(), 'text/csv'); $('#dDxf').onclick = () => bajar(`${nombre()}-piezas.dxf`, dxfTodo(filas), 'application/dxf'); $('#dCorte').onclick = () => bajar(`${nombre()}-corte.dxf`, dxfCorte(mats, TARIFA.refilo), 'application/dxf');
   $('#dFoto').onclick = () => visor && bajar(`${nombre()}.png`, visor.foto()); $('#dPdf').onclick = () => { $('#fotoImp').src = visor ? visor.foto() : ''; setTimeout(() => print(), 60); };
   $('#guardar').onclick = () => bajar(`${nombre()}.json`, JSON.stringify(E), 'application/json');
-  $('#abrir').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { if (f.size > 2e5) throw 0; const o = JSON.parse(await f.text()); if (!o || !Array.isArray(o.columnas)) throw 0; E = sanear(faltan(o), CATALOGO); col = 0; cambio(true); panel(); } catch { avisoCorto('Ese archivo no es un diseño de este configurador.'); } };
+  $('#abrir').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { if (f.size > 2e5) throw 0; const o = JSON.parse(await f.text()); if (!o || !Array.isArray(o.columnas) || o.tipo) throw 0; E = sanear(faltan(o), CATALOGO); col = 0; cambio(true); panel(); } catch { avisoCorto('Ese archivo no es un diseño de este configurador.'); } };
   $('#etq').onclick = () => { const malo = R.avisos.find(a => a.nivel === 'error'); if (malo) return avisoCorto(`No hay etiquetas: ${malo.t}`); location.href = `etiquetas.html?suelto#c=${codificar(E)}`; };
   $('#ambiente').onclick = () => { location.href = `ambiente.html${location.search}#c=${codificar(E)}`; };
   $('#aPres').onclick = () => {

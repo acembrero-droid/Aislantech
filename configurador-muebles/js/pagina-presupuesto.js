@@ -6,6 +6,7 @@ import { CLAVE_AJ, guardado, ajustesCon } from './estado.js';
 import { TARIFA as TAR_BASE } from '../config/tarifas.js';
 import { eur, num, totales, esc, bajar, htmlCorte, htmlPrecio, htmlFalta, csvDespiece, notaCantos } from './vistas.js';
 import { leerPresupuesto, guardarPresupuesto, sanearPresupuesto, calcularPresupuesto, firmaCorte, CLAVE_PRES, MAX_LINEAS, MAX_UDS } from './presupuesto.js';
+import { esRemates } from './remates.js';
 import { cambiar, vigilar, MOTIVO } from './compartido.js';
 import { CLAVE_RET, retalesPara, cortar, deshacer } from './almacen.js';
 
@@ -16,19 +17,19 @@ function aviso(t) { const m = $('#msg'); m.textContent = t; m.hidden = false; cl
 const pl = (n, t, ts = t + 's') => `${n} ${n === 1 ? t : ts}`;
 
 function pinta() {
-  Q = calcularPresupuesto(P, CAT, AJ, TAR, retalesPara(P)); const hay = P.lineas.length > 0, vale = Q.muebles > 0;
+  Q = calcularPresupuesto(P, CAT, AJ, TAR, retalesPara(P)); const hay = P.lineas.length > 0, vale = Q.unidades > 0;
   $('#vacio').hidden = hay; $('#contenido').hidden = !vale; for (const b of $$('[data-req]')) b.disabled = !vale;
   for (const k of ['empresa', 'cliente', 'referencia']) if (document.activeElement !== $('#p_' + k)) $('#p_' + k).value = P[k];
   $('#lineas').innerHTML = Q.lineas.map(l => `<li data-id="${l.id}" class="${l.malo ? 'roto' : ''}"><span class="ref">${l.ref}</span>${svgFrente(l.res, CAT)}
     <div class="ldat"><input data-k="nombre" maxlength="80" aria-label="Nombre de ${l.ref}" value="${esc(l.nombre)}"><p>${num(l.e.ancho)} × ${num(l.e.alto)} × ${num(l.e.fondo)} mm · ${esc(CAT.find(d => d.id === l.e.mat.cuerpo.d).nombre)} · frentes ${esc(CAT.find(d => d.id === l.e.mat.frente.d).nombre)}</p>${l.malo ? `<p class="av error"><b>No está sumado: no se puede fabricar así.</b> ${esc(l.malo)}</p>` : ''}</div>
     <label class="uds">Unidades<input data-k="uds" type="number" min="1" max="${MAX_UDS}" value="${l.uds}"></label>
     <div class="limp">${l.malo ? '–' : `${eur(l.importe)}<small>sin IVA</small>`}</div>
-    <div class="btns noimp"><a class="boton" href="./?linea=${l.id}">Editar</a><button type="button" data-a="copia">Duplicar</button><button type="button" data-a="quita" aria-label="Quitar ${l.ref}">Quitar</button></div></li>`).join('');
+    <div class="btns noimp"><a class="boton" href="${esRemates(l.e) ? 'ambiente.html' : `./?linea=${l.id}`}">${esRemates(l.e) ? 'Ver en la estancia' : 'Editar'}</a><button type="button" data-a="copia">Duplicar</button><button type="button" data-a="quita" aria-label="Quitar ${l.ref}">Quitar</button></div></li>`).join('');
   $('#fecha').textContent = new Date().toLocaleDateString('es-ES'); for (const k of ['empresa', 'cliente', 'referencia']) $('#i_' + k).textContent = P[k]; document.body.classList.toggle('propia', !!P.empresa); if (!vale) return;
   const { C, ahorro: a } = Q;
   const tt = totales(C.total, TAR.iva); $('#pBase').textContent = eur(tt.base); $('#pIva').textContent = eur(tt.iva); $('#pTotal').textContent = eur(tt.total);
-  $('#ahorro').hidden = Q.muebles < 2; $('#ahorro').innerHTML = a.eur > .005 ? `<b>Cortar todo junto ahorra ${eur(a.eur)} sin IVA${a.planchas > 0 ? ` y ${pl(a.planchas, 'plancha')}` : ''}.</b> ${a.planchas < 0 ? `Usa ${Q.planchasSinRetal} planchas en vez de ${Q.separado.planchas}, pero de formatos más baratos.` : a.planchas > 0 ? `Por separado harían falta ${Q.separado.planchas} planchas; juntos, ${Q.planchasSinRetal}.` : 'Son las mismas planchas, pero en formatos más baratos.'}` : 'En este caso, cortar todo junto no ahorra planchas: los armarios no comparten material o ya aprovechan bien las suyas.';
-  $('#resumen').textContent = `${pl(Q.muebles, 'armario')} · ${pl(Q.filas.reduce((s, f) => s + f.piezas.length, 0), 'pieza')} · ${pl(Q.planchas, 'plancha')}${Q.usados.length ? ` y ${pl(Q.usados.length, 'retal', 'retales')}` : ''} · ${Math.round(Q.kg)} kg aprox. sin herrajes`;
+  $('#ahorro').hidden = Q.unidades < 2; $('#ahorro').innerHTML = a.eur > .005 ? `<b>Cortar todo junto ahorra ${eur(a.eur)} sin IVA${a.planchas > 0 ? ` y ${pl(a.planchas, 'plancha')}` : ''}.</b> ${a.planchas < 0 ? `Usa ${Q.planchasSinRetal} planchas en vez de ${Q.separado.planchas}, pero de formatos más baratos.` : a.planchas > 0 ? `Por separado harían falta ${Q.separado.planchas} planchas; juntos, ${Q.planchasSinRetal}.` : 'Son las mismas planchas, pero en formatos más baratos.'}` : 'En este caso, cortar todo junto no ahorra planchas: los armarios no comparten material o ya aprovechan bien las suyas.';
+  $('#resumen').textContent = `${pl(Q.muebles, 'armario')}${Q.unidades > Q.muebles ? ` y ${pl(Q.unidades - Q.muebles, 'juego de remates', 'juegos de remates')}` : ''} · ${pl(Q.filas.reduce((s, f) => s + f.piezas.length, 0), 'pieza')} · ${pl(Q.planchas, 'plancha')}${Q.usados.length ? ` y ${pl(Q.usados.length, 'retal', 'retales')}` : ''} · ${Math.round(Q.kg)} kg aprox. sin herrajes`;
   $('#precio tbody').innerHTML = htmlPrecio(Q.mats, Q.cants, C, AJ, TAR); $('#noIncluye').hidden = !C.sinPrecio.length; $('#noIncluye').innerHTML = htmlFalta(C).replace('«Ajustes del taller»', '<a href="./#ajustes">Ajustes del taller</a>'); $('#iNo').textContent = C.sinPrecio.length ? `No incluye: ${C.sinPrecio.join(', ')}.` : '';
   $('#origen').textContent = AJ.catalogo ? 'Precios de tu catálogo.' : `Tableros y cantos: precios de referencia de Fustes Pram (Argentona) consultados el ${TAR_BASE.fecha}, sin IVA ni descuento.`;
   retales();

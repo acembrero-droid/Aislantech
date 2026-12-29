@@ -13,6 +13,8 @@
 //  Las medidas son ACABADAS (con el canto ya pegado).
 // =====================================================================
 
+import { esRemates, sanearRemates, construirRemates } from './remates.js';
+
 export const EJES = { x: { u: 2, v: 1, g: 0 }, y: { u: 0, v: 2, g: 1 }, z: { u: 0, v: 1, g: 2 } };
 export const ROLES = {
   cuerpo: 'Laterales y divisiones', horizontal: 'Base y techo', balda: 'Baldas',
@@ -79,6 +81,7 @@ export const porDefecto = () => ({
 
 // Lo que llega de un enlace o un archivo no es de fiar: se reconstruye campo a campo.
 export function sanear(e, catalogo) {
+  if (esRemates(e)) return sanearRemates(e, catalogo);
   const b = porDefecto(); e = e && typeof e === 'object' ? e : {};
   const o = { v: 1 };
   for (const k of ['ancho', 'alto', 'fondo']) o[k] = lim(e[k], LIMITES[k], b[k]);
@@ -147,6 +150,7 @@ export function rectRanura(p, r) {
 
 // Los remates van dentro de las medidas totales: el cuerpo se calcula con lo que queda y luego se desplaza.
 export function construir(e, catalogo, ajustes = {}) {
+  if (esRemates(e)) return construirRemates(e, catalogo);
   const r = e.remates || { izq: 0, der: 0, sup: 0 }, res = armar({ ...e, ancho: e.ancho - r.izq - r.der, alto: e.alto - r.sup }, r, catalogo, ajustes), k = r.izq, m = v => (Array.isArray(v) ? v.map(x => x + k) : v + k);
   if (k) {
     for (const p of res.piezas) p.pos[0] += k;
