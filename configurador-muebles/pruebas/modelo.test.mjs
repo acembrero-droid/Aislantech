@@ -119,3 +119,7 @@ test('cualquier ajuste admitido deja los taladros dentro de la pieza', () => {
   for (const x of [0, 1e9]) for (const fondo of [350, 600]) { const a = sanearAjustes(Object.fromEntries(['CAZOLETA_EJE', 'CAZOLETA_PROF', 'BISAGRA_EXTREMO', 'LINEA_HERRAJE', 'GUIA_LADO', 'GUIA_1', 'GUIA_2', 'TIRADOR'].map(k => [k, x]))), r = construir(sanear({ ...porDefecto(), fondo }, K), K, a);
     for (const p of r.piezas) for (const h of p.taladros) assert.ok(h.u >= h.d / 2 && h.v >= h.d / 2 && h.u <= p.U - h.d / 2 && h.v <= p.V - h.d / 2, `${p.nombre} ${h.tipo} ${h.u};${h.v} de ${p.U}×${p.V}`); }
 });
+test('index.html lleva la versión de los archivos actuales (node version.mjs)', async () => {
+  const { conVersion } = await import('../version.mjs'), { readFileSync } = await import('node:fs');
+  assert.equal(readFileSync(new URL('../index.html', import.meta.url), 'utf8'), conVersion());
+});

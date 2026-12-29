@@ -1,6 +1,6 @@
 // =====================================================================
 //  CATÁLOGO Y TARIFA DEL CONFIGURADOR DE MUEBLES
-//  Se edita aquí y no hay que compilar nada. OJO: este archivo es PÚBLICO.
+//  Se edita aquí; después ejecuta «node version.mjs». OJO: este archivo es PÚBLICO.
 //
 //  Precios de REFERENCIA, sin IVA, copiados el 29-12-2026 de la tienda en línea de
 //  Fustes Pram (Argentona): primer tramo de cantidad, sin descuento. Cambian; revísalos.
