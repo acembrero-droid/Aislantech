@@ -13,11 +13,12 @@ const { aj, catalogo } = ajustesCon(guardado(CLAVE_AJ)), E = disenoInicial(catal
 let A = (() => { const h = location.hash.match(/&a=([\w-]+)$/); try { if (h) return sanearAmbiente(descodificar(h[1])); } catch { /* enlace dañado: valores guardados */ } return sanearAmbiente(guardado(CLAVE_AMB)); })();
 
 const movil = matchMedia('(pointer:coarse)').matches;
-let r, cam, ctl, esc, PT = null, trazador = null, limpia = null, hecho = false, sucio = true, turno = 0, lento = 0, fps0 = 0;
+let r, cam, ctl, esc, PT = null, trazador = null, limpia = null, hecho = false, sucio = true, turno = 0, lento = 0, pasos = 1, tanda = null, inicio = 0, util = false;
 
 function arrancar() {
   r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
-  r.setPixelRatio(Math.min(devicePixelRatio, movil ? 1 : 1.5)); r.toneMapping = THREE.NeutralToneMapping; r.shadowMap.enabled = true; RectAreaLightUniformsLib.init(); el.appendChild(r.domElement);
+  r.setPixelRatio(Math.min(devicePixelRatio, movil ? 1 : 1.5)); r.toneMapping = THREE.NeutralToneMapping; r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false;   // girar la cámara no cambia las sombras
+   RectAreaLightUniformsLib.init(); el.appendChild(r.domElement);
   cam = new THREE.PerspectiveCamera(42, 1, .05, 60); ctl = new OrbitControls(cam, r.domElement); Object.assign(ctl, { minPolarAngle: .75, maxPolarAngle: 1.62, minAzimuthAngle: -1.25, maxAzimuthAngle: 1.25, minDistance: .5 });
   ctl.addEventListener('change', () => { limitar(); reinicia(); });
   r.debug.onShaderError = () => sinTrazado('Este equipo no puede calcular la imagen realista: se muestra la vista rápida.');
@@ -36,7 +37,7 @@ function encuadrar() {
 
 async function montar(enc) {
   const t = ++turno; $('#estado').textContent = 'Preparando la escena…'; const n = await escena(R, catalogo, A); if (t !== turno) return n.userData.libera();
-  const vieja = esc; esc = n; if (enc) encuadrar(); limitar(); r.toneMappingExposure = 2 ** A.expo; hecho = false; sucio = true;
+  const vieja = esc; esc = n; if (enc) encuadrar(); limitar(); r.toneMappingExposure = 2 ** A.expo; hecho = false; sucio = true; r.shadowMap.needsUpdate = true;
   const s = n.userData.sala, no = []; if (s.corto) no.push('El mueble no cabe en esa sala: se ha ampliado lo justo para mostrarlo.'); else if (A.techo < R.H + 60 && R.H) no.push(`Quedan ${mm(A.techo - R.H)} mm hasta el techo: si lo montas tumbado, comprueba la diagonal al levantarlo.`);
   if (A.abrir && !R.piezas.some(p => p.bisagra || p.movil)) no.push('Este mueble no tiene puertas ni cajones que abrir.'); $('#nota').textContent = no.join(' ');
   if (PT === null) {
@@ -57,12 +58,22 @@ function crear() {
 /** La vista rápida no calcula rebotes: usa el cielo como relleno. El trazador, en cambio, ilumina con el panel del lado abierto. */
 const rapida = (e, c) => { const { cielo, frontal } = e.userData; e.environment = cielo; frontal.visible = false; r.render(e, c); e.environment = null; frontal.visible = true; };
 const reinicia = () => { trazador?.updateCamera(); if (limpia) limpia.listo = false; hecho = false; sucio = true; };
-function bucle(t) {
+function bucle() {
   requestAnimationFrame(bucle); if (!esc || document.hidden) return;
   if (!trazador) { if (sucio) { rapida(esc, cam); sucio = false; if (PT === null) $('#estado').textContent = 'Preparando la imagen realista…'; } return; }
   if (hecho) return; if (trazador.scene !== esc) { rapida(esc, cam); return; }
-  try { trazador.renderSample(); } catch (e) { console.warn(e); return sinTrazado('El cálculo realista ha fallado: se muestra la vista rápida.'); }
-  const dt = t - fps0; fps0 = t; if (dt > 180 && trazador.samples > 0) { if (++lento > 5 && trazador.tiles.x < 6) { trazador.tiles.addScalar(1); lento = 0; } } else lento = 0;   // equipo lento: porciones más pequeñas para no bloquearlo
+  // Una tanda de porciones por vez. Se mira cuánto tarda la tarjeta en acabarla y se ajusta: así va a su ritmo y no al del monitor.
+  const gl = r.getContext(), ahora = performance.now();
+  if (tanda) {
+    const ms = ahora - inicio; if (gl.getSyncParameter(tanda, gl.SYNC_STATUS) !== gl.SIGNALED && !gl.isContextLost() && ms < 10000) return; gl.deleteSync(tanda); tanda = null;
+    if (util && ms < 22) pasos = Math.min(256, Math.ceil(pasos * 1.4));
+    else if (ms > 45) { if (pasos === 1 && ms > 180 && trazador.samples > 0) { if (++lento > 3 && trazador.tiles.x < 6) { trazador.tiles.addScalar(1); lento = 0; } } else lento = 0; pasos = Math.max(1, Math.floor(pasos * Math.max(.2, 32 / ms))); }
+  }
+  try {
+    const antes = trazador.samples, porcion = 1 / (trazador.tiles.x * trazador.tiles.y); let i = 1; trazador.renderToCanvas = false; for (; i < pasos && trazador.samples > 0 && A.calidad - trazador.samples > porcion + 1e-6; i++) trazador.renderSample();   // solo la última porción se filtra y se pinta
+    trazador.renderToCanvas = true; trazador.renderSample(); util = i >= pasos && trazador.samples > antes;   // esperando o compilando no dice nada de la velocidad
+    tanda = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); inicio = ahora;
+  } catch (e) { trazador.renderToCanvas = true; console.warn(e); return sinTrazado('El cálculo realista ha fallado: se muestra la vista rápida.'); }
   const n = Math.floor(trazador.samples), b = $('#barra'); b.hidden = false; b.max = A.calidad; b.value = Math.min(n, A.calidad); $('#estado').textContent = trazador.isCompiling ? 'Preparando la tarjeta gráfica (solo la primera vez)…' : n >= A.calidad ? 'Imagen terminada' : `Calculando la luz: ${n} de ${A.calidad} pasadas`;
   el.dataset.pasadas = n; if (n >= A.calidad) hecho = true;
 }
@@ -76,8 +87,12 @@ function panel() {
 }
 const guardar = () => { try { localStorage.setItem(CLAVE_AMB, JSON.stringify(A)); } catch { /* modo privado */ } };
 function cambia(o, enc = false) { A = sanearAmbiente({ ...A, ...o }); guardar(); panel(); montar(enc); }
+/** Otro color de pared solo cambia un material: no hace falta rehacer la escena. */
+function pintarPared(c) {
+  const m = esc?.userData.pared; if (!m || (trazador && trazador.scene !== esc)) return cambia({ pared: c }); A = sanearAmbiente({ ...A, pared: c }); guardar(); panel(); m.color.set(c); limpia?.olvida(m); trazador?.updateMaterials(); reinicia();
+}
 for (const k of ['sala', 'luz', 'suelo', 'pos']) $('#a_' + k).onchange = e => cambia({ [k]: e.target.value }, k === 'sala' || k === 'pos');
-$('#a_pared').onclick = e => { const c = e.target.dataset.c; if (c) { cambia({ pared: c }); $(`#a_pared [data-c="${c}"]`).focus(); } };
+$('#a_pared').onclick = e => { const c = e.target.dataset.c; if (c) { pintarPared(c); $(`#a_pared [data-c="${c}"]`).focus(); } };
 $('#a_ancho').onchange = e => cambia({ ancho: +e.target.value || 0 }, true); $('#a_techo').onchange = e => cambia({ techo: +e.target.value || 2500 }, true); $('#a_ropa').onchange = e => cambia({ ropa: e.target.checked }); $('#a_abrir').onchange = e => cambia({ abrir: +e.target.value });
 $('#a_expo').oninput = e => { A.expo = +e.target.value; guardar(); r.toneMappingExposure = 2 ** A.expo; sucio = true; if (hecho) { trazador.pausePathTracing = true; trazador.renderSample(); trazador.pausePathTracing = false; } };
 $('#a_calidad').onchange = e => { A = sanearAmbiente({ ...A, calidad: +e.target.value }); guardar(); if (trazador && trazador.samples < A.calidad) hecho = false; };

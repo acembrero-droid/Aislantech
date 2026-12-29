@@ -42,6 +42,8 @@ export class Limpieza {
       }`);
     this.tri = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.p1); this.tri.frustumCulled = false; this.esc = new THREE.Scene(); this.esc.add(this.tri); this.cam = new THREE.Camera(); this.listo = false;
   }
+  /** Tras cambiar el color de un material. */
+  olvida(m) { this.basicos.get(m)?.dispose(); this.basicos.delete(m); this.listo = false; }
   tamano(w, h) { if (this.a.width === w && this.a.height === h) return; for (const t of [this.alb, this.geo, this.a, this.b]) t.setSize(w, h); this.listo = false; }
   dibuja(m, t) { this.tri.material = m; this.r.setRenderTarget(t); this.r.render(this.esc, this.cam); }
   /** Color de material y geometría de lo que ve la cámara; basta con repetirlo al mover la cámara o cambiar la escena. */

@@ -208,6 +208,6 @@ export async function escena(res, cat, a) {
   if (noche) { const pz = Math.max(s.D + 1.1, 1.7), w = .9; e.add(caja(w + .03, .05, w + .03, blanco, 0, T - .025, pz, .006)); const p = new THREE.RectAreaLight('#ffe6cb', 24, w, w); p.position.set(0, T - .053, pz); p.lookAt(0, 0, pz + 1e-4); e.add(p); }
   const cie = cielo(...L.cielo), frontal = new THREE.RectAreaLight(L.cielo[0], L.frente, S, T); frontal.position.set(0, T / 2, prof); e.add(frontal);
   e.background = cie; e.environmentIntensity = L.env; e.backgroundIntensity = L.fondo;
-  e.userData = { sala: s, cielo: cie, frontal, libera() { e.traverse(o => { o.geometry?.dispose(); }); cie.dispose(); } };
+  e.userData = { sala: s, cielo: cie, frontal, pared, libera() { e.traverse(o => { o.geometry?.dispose(); }); cie.dispose(); } };
   return e;
 }
