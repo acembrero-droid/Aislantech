@@ -30,5 +30,6 @@ Antes de publicar cualquier cambio (también en la tarifa): `node version.mjs`. 
 Pruebas: `node --test pruebas/modelo.test.mjs` y `node pruebas/e2e.cjs [carpeta de capturas]`, `node pruebas/ambiente.cjs [carpeta]` y `node pruebas/presupuesto.cjs [carpeta]` (necesitan Playwright).
 
 Convenciones: el LARGO sigue la veta. L1/L2 son los cantos a lo largo (L1 delantero o derecho), A1/A2 a lo ancho.
+Código alternativo (`codCantos: 'corto'` en los ajustes): Ts, 1L, 2L, 1c, 2c, 4c y sumas como 1L+1c. Ahí largo y corto van por medida, no por veta.
 La cara A mira a la derecha, hacia arriba o al frente. El DXF va en medidas acabadas, con el canto ya pegado.
 La página lleva `noindex` y no está enlazada desde la portada: quítalo cuando la tarifa esté revisada.

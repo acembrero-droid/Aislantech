@@ -1,8 +1,8 @@
 import { construir, editarCota, sanear, porDefecto, ROLES, GRUPOS, UNIONES, LIMITES, mm } from './modelo.js';
-import { despiece, optimizar, cantos, coste, medidas, ladoReal } from './despiece.js';
+import { despiece, optimizar, cantos, coste, medidas, ladoReal, CODIGOS, codigoCorto, ladosDeCodigo } from './despiece.js';
 import { dxfTodo, dxfPieza, dxfCorte } from './dxf.js';
 import { svgPieza, COLOR_TAL } from './ficha.js';
-import { eur, num, totales, bajar, htmlCorte, htmlPrecio, htmlFalta, csvDespiece } from './vistas.js';
+import { eur, num, totales, bajar, htmlCorte, htmlPrecio, htmlFalta, csvDespiece, notaCantos } from './vistas.js';
 import { leerPresupuesto, guardarPresupuesto, nuevaLinea, nombreDe } from './presupuesto.js';
 import { CAMPOS, tarifaDe, catalogoACsv, csvACatalogo } from './ajustes.js';
 import { CLAVE, CLAVE_AJ, codificar, guardado, ajustesCon, disenoInicial } from './estado.js';
@@ -71,12 +71,15 @@ function columnaInfo() {
 // --- Panel: veta y cantos por grupo ---
 const EJE_G = { lateral: 'x', division: 'x', horizontal: 'y', balda: 'y', puerta: 'z', frente: 'z', zocalo: 'z', trasera: 'z', cajon: 'z' };
 const VETA_T = { x: { v: 'Vertical', u: 'Horizontal' }, y: { u: 'A lo ancho', v: 'A lo fondo' }, z: { v: 'Vertical', u: 'Horizontal' } };
+const corto = () => AJ.codCantos === 'corto';
+// El mismo lado puede ser largo en una pieza y corto en otra: por eso el grupo se marca por lados y aquí se lee el código que sale.
+function codGrupos() { if (!filas) return; for (const g of $$('#grupos .gr')) { const c = [...new Set(filas.filter(f => f.grupo === g.dataset.g).map(f => f.canto))]; g.querySelector('.cods').textContent = corto() && c.length ? `Código: ${c.join(' · ')}` : ''; } }
 function cantosVeta() {
   $('#grupos').innerHTML = Object.entries(EJE_G).map(([g, eje]) => {
     const G = GRUPOS[g], conVeta = decor(E.mat[G.rol].d).veta, v = E.veta[g] || G.veta, cs = E.cantos[g] || G.cantos;
     return `<div class="gr" data-g="${g}"><strong>${G.nombre}</strong><select aria-label="Veta de ${G.nombre.toLowerCase()}" ${conVeta ? '' : 'disabled'}>${conVeta ? Object.entries(VETA_T[eje]).map(([k, t]) => opt(k, 'Veta: ' + t.toLowerCase(), v)).join('') : '<option>Sin veta</option>'}</select>
-      <div class="lados">${['v1', 'v0', 'u0', 'u1'].map(l => `<button type="button" data-l="${l}" aria-pressed="${cs.includes(l)}" class="${cs.includes(l) ? 'on' : ''}">${ladoReal({ eje }, l)}</button>`).join('')}</div></div>`;
-  }).join('') + (Object.keys(E.piezas).length ? `<div class="btns"><button type="button" id="limpiaPiezas">Quitar ${Object.keys(E.piezas).length} cambios de piezas sueltas</button></div>` : '');
+      <div class="lados">${['v1', 'v0', 'u0', 'u1'].map(l => `<button type="button" data-l="${l}" aria-pressed="${cs.includes(l)}" class="${cs.includes(l) ? 'on' : ''}">${ladoReal({ eje }, l)}</button>`).join('')}</div><small class="cods"></small></div>`;
+  }).join('') + (Object.keys(E.piezas).length ? `<div class="btns"><button type="button" id="limpiaPiezas">Quitar ${Object.keys(E.piezas).length} cambios de piezas sueltas</button></div>` : ''); codGrupos();
 }
 
 // --- Resultados ---
@@ -86,7 +89,7 @@ function avisos() {
   $('#avisos').innerHTML = e.map(a => `<p class="av ${a.nivel}">${a.nivel === 'error' ? '<b>No se puede fabricar así.</b> ' : ''}${a.t}</p>`).join('') + (i.length ? `<details class="av info"><summary>${i.length} nota${i.length > 1 ? 's' : ''} de montaje</summary>${i.map(a => `<p>${a.t}</p>`).join('')}</details>` : '');
 }
 function tablaDespiece() {
-  $('#despiece tbody').innerHTML = filas.map((f, i) => `<tr data-f="${i}" tabindex="0"><td>${f.ref}</td><td>${f.nombre}${f.piezas.length > 1 ? ' y otras' : ''}</td><td class="num">${f.piezas.length}</td><td class="num">${num(f.largo)} × ${num(f.ancho)}</td><td class="num"><b>${num(f.corteL)} × ${num(f.corteA)}</b></td><td class="num">${String(f.grueso).replace('.', ',')}</td><td>${f.dec.nombre}</td><td>${f.cod.join(' ') || '–'}</td></tr>`).join('');
+  $('#despiece tbody').innerHTML = filas.map((f, i) => `<tr data-f="${i}" tabindex="0"><td>${f.ref}</td><td>${f.nombre}${f.piezas.length > 1 ? ' y otras' : ''}</td><td class="num">${f.piezas.length}</td><td class="num">${num(f.largo)} × ${num(f.ancho)}</td><td class="num"><b>${num(f.corteL)} × ${num(f.corteA)}</b></td><td class="num">${String(f.grueso).replace('.', ',')}</td><td>${f.dec.nombre}</td><td>${f.canto || '–'}</td></tr>`).join(''); $('#codCantos').value = AJ.codCantos; $('#notaCantos').textContent = notaCantos(corto()); codGrupos();
   $('#resumen').textContent = `${R.piezas.length} piezas · ${Math.round(R.kg)} kg aprox. sin herrajes`; marcarFila();
 }
 function tablaCorte() { $('#corte').innerHTML = htmlCorte(mats, TARIFA); }
@@ -103,11 +106,11 @@ function ficha() {
   const p = R.piezas.find(q => q.id === sel), b = $('#ficha'); if (!p) { b.innerHTML = '<p class="vacio">Pulsa una pieza en el visor o en el despiece para ver su plano, girar la veta o cambiar cantos solo en ella.</p>'; return; }
   const d = decor(p.dec), m = medidas(p, d, TARIFA.grosorCanto), eje = p.eje;
   const t = {}; for (const h of p.taladros) { const k = `${h.tipo}|Ø${h.d}|${h.pasante ? 'pasante' : `prof. ${num(h.prof)}, cara ${h.cara > 0 ? 'A' : 'B'}`}`; (t[k] ||= []).push(`${num(h.u)}; ${num(h.v)}`); }
-  for (const h of p.cantosTal) { const k = `${h.tipo}|Ø${h.d}|canto ${m.codigoDe[h.lado]}, prof. ${num(h.prof)}`; (t[k] ||= []).push(`a ${num(h.s)}`); }
-  for (const r of p.ranuras) (t[`ranura|${num(r.ancho)} mm|prof. ${r.prof}, cara ${r.cara > 0 ? 'A' : 'B'}`] ||= []).push(`a ${num(r.pos)} del canto ${m.codigoDe[r.a === 'u' ? 'v0' : 'u0']}`);
+  for (const h of p.cantosTal) { const k = `${h.tipo}|Ø${h.d}|canto ${corto() ? ladoReal(p, h.lado) : m.codigoDe[h.lado]}, prof. ${num(h.prof)}`; (t[k] ||= []).push(`a ${num(h.s)}`); }
+  for (const r of p.ranuras) (t[`ranura|${num(r.ancho)} mm|prof. ${r.prof}, cara ${r.cara > 0 ? 'A' : 'B'}`] ||= []).push(`a ${num(r.pos)} del canto ${corto() ? ladoReal(p, r.a === 'u' ? 'v0' : 'u0') : m.codigoDe[r.a === 'u' ? 'v0' : 'u0']}`);
   b.innerHTML = `<div class="fcab"><div><h3>${p.ref} · ${p.nombre}</h3><p class="muted">${d.nombre} ${String(p.grueso).replace('.', ',')} mm · acabada ${num(m.largo)} × ${num(m.ancho)} · corte ${num(m.corteL)} × ${num(m.corteA)} · ${p.kg.toFixed(1).replace('.', ',')} kg</p></div>
-    <div class="btns">${d.veta ? `<button type="button" id="giraVeta">Veta: ${VETA_T[eje][p.veta].toLowerCase()} ⟳</button>` : ''}${E.piezas[p.id] ? '<button type="button" id="restaura">Como su grupo</button>' : ''}<button type="button" id="dxf1">DXF de la pieza</button></div></div>
-    <div class="fcuerpo"><div>${svgPieza(p, d)}<p class="muted">Vista por la cara A (la que mira ${{ x: 'a la derecha', y: 'hacia arriba', z: 'al frente' }[eje]}). Pulsa un canto para ponerlo o quitarlo. Relleno = pasante; trazo discontinuo = cara B.</p></div>
+    <div class="btns">${corto() ? `<select id="codPieza" aria-label="Código de cantos de la pieza">${Object.entries(CODIGOS).map(([k, t]) => opt(k, `${k} · ${t}`, codigoCorto(Object.keys(m.codigos).filter(c => p.cantos.includes(m.codigos[c])), m))).join('')}</select>` : ''}${d.veta ? `<button type="button" id="giraVeta">Veta: ${VETA_T[eje][p.veta].toLowerCase()} ⟳</button>` : ''}${E.piezas[p.id] ? '<button type="button" id="restaura">Como su grupo</button>' : ''}<button type="button" id="dxf1">DXF de la pieza</button></div></div>
+    <div class="fcuerpo"><div>${svgPieza(p, d, corto())}<p class="muted">Vista por la cara A (la que mira ${{ x: 'a la derecha', y: 'hacia arriba', z: 'al frente' }[eje]}). Pulsa un canto para ponerlo o quitarlo. Relleno = pasante; trazo discontinuo = cara B.</p></div>
     <div class="scroll"><table><thead><tr><th>Operación</th><th>Medida</th><th>Detalle</th><th>Uds</th><th>Posiciones desde abajo-izquierda</th></tr></thead><tbody>${Object.entries(t).map(([k, v]) => { const [a, c, e] = k.split('|'); return `<tr><td><i class="pt" style="background:${COLOR_TAL[a] || '#6d4c41'}"></i>${a}</td><td>${c}</td><td>${e}</td><td class="num">${v.length}</td><td class="num pos">${v.join(' · ')}</td></tr>`; }).join('') || '<tr><td colspan="5">Sin mecanizado.</td></tr>'}</tbody></table></div></div>`;
 }
 function elegir(id, mostrar) { sel = id; visor?.elegir(id); marcarFila(); ficha(); if (id && mostrar) pestana('ficha'); }
@@ -185,6 +188,8 @@ function eventos() {
   $('#corte').onclick = e => { const g = e.target.closest('[data-pieza]'); if (g) elegir(g.dataset.pieza, true); };
   const lado = e => { const g = e.target.closest('[data-canto]'); if (!g) return; const p = R.piezas.find(q => q.id === sel), s = new Set(p.cantos), l = g.dataset.canto; s.has(l) ? s.delete(l) : s.add(l); E.piezas[sel] = { ...E.piezas[sel], cantos: [...s] }; cambio(); cantosVeta(); $(`[data-canto="${l}"]`)?.focus(); };
   $('#ficha').onclick = e => { const p = R.piezas.find(q => q.id === sel), id = e.target.id; if (id === 'giraVeta') { E.piezas[sel] = { ...E.piezas[sel], veta: p.veta === 'u' ? 'v' : 'u' }; cambio(); cantosVeta(); } else if (id === 'restaura') { delete E.piezas[sel]; cambio(); cantosVeta(); } else if (id === 'dxf1') { const f = filas.find(q => q.piezas.includes(p)); bajar(`${f.ref}.dxf`, dxfPieza({ ...f, piezas: [p, ...f.piezas.filter(q => q !== p)] }), 'application/dxf'); } else lado(e); };
+  $('#ficha').onchange = e => { if (e.target.id !== 'codPieza') return; const p = R.piezas.find(q => q.id === sel); E.piezas[sel] = { ...E.piezas[sel], cantos: ladosDeCodigo(e.target.value, p, medidas(p, decor(p.dec), TARIFA.grosorCanto)) }; cambio(); cantosVeta(); $('#codPieza')?.focus(); };
+  $('#codCantos').onchange = e => aplicaAjustes({ ...AJ, codCantos: e.target.value });
   $('#ficha').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { if (e.target.closest('[data-canto]')) { e.preventDefault(); lado(e); } } };
   $('#v_abrir').oninput = e => visor?.aplicar({ abrir: e.target.value / 100 }); $('#v_explotar').oninput = e => visor?.aplicar({ explotar: e.target.value / 100 });
   for (const [id, k] of [['v_frentes', 'frentes'], ['v_mec', 'mecanizado']]) $('#' + id).onchange = e => visor?.aplicar({ [k]: e.target.checked });

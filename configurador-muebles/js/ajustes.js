@@ -16,6 +16,7 @@ export function sanearAjustes(a) {
   for (const [k, [, , , min, max, d]] of Object.entries(CAMPOS)) { const v = num(a[k]); o[k] = Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : d; }
   for (const [k, v] of Object.entries(a.herrajes || {}).slice(0, 100)) { const n = num(v); if (Number.isFinite(n) && n >= 0 && k.length < 60) o.herrajes[k] = n; }
   o.catalogo = Array.isArray(a.catalogo) && a.catalogo.length ? a.catalogo : null;
+  o.codCantos = a.codCantos === 'corto' ? 'corto' : 'lados';
   return o;
 }
 export const tarifaDe = (base, a) => ({ ...base, ...a, mermaCanto: a.merma / 100, herrajes: { ...base.herrajes, ...a.herrajes } });

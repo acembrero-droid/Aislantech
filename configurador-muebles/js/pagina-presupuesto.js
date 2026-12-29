@@ -4,7 +4,7 @@ import { svgFrente } from './ficha.js';
 import { tarifaDe } from './ajustes.js';
 import { CLAVE_AJ, guardado, ajustesCon } from './estado.js';
 import { TARIFA as TAR_BASE } from '../config/tarifas.js';
-import { eur, num, totales, esc, bajar, htmlCorte, htmlPrecio, htmlFalta, csvDespiece } from './vistas.js';
+import { eur, num, totales, esc, bajar, htmlCorte, htmlPrecio, htmlFalta, csvDespiece, notaCantos } from './vistas.js';
 import { leerPresupuesto, guardarPresupuesto, sanearPresupuesto, calcularPresupuesto, CLAVE_PRES, MAX_LINEAS, MAX_UDS } from './presupuesto.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -29,9 +29,10 @@ function pinta() {
   $('#resumen').textContent = `${pl(Q.muebles, 'armario')} · ${pl(Q.filas.reduce((s, f) => s + f.piezas.length, 0), 'pieza')} · ${pl(Q.planchas, 'plancha')} · ${Math.round(Q.kg)} kg aprox. sin herrajes`;
   $('#precio tbody').innerHTML = htmlPrecio(Q.mats, Q.cants, C, AJ, TAR); $('#noIncluye').hidden = !C.sinPrecio.length; $('#noIncluye').innerHTML = htmlFalta(C).replace('«Ajustes del taller»', '<a href="./#ajustes">Ajustes del taller</a>'); $('#iNo').textContent = C.sinPrecio.length ? `No incluye: ${C.sinPrecio.join(', ')}.` : '';
   $('#origen').textContent = AJ.catalogo ? 'Precios de tu catálogo.' : `Tableros y cantos: precios de referencia de Fustes Pram (Argentona) consultados el ${TAR_BASE.fecha}, sin IVA ni descuento.`;
+  $('#codCantos').value = AJ.codCantos; $('#notaCantos').textContent = notaCantos(AJ.codCantos === 'corto');
   $('#corte').innerHTML = htmlCorte(Q.mats, TAR);
   $('#sobra').innerHTML = Q.sobrantes.length ? Q.sobrantes.map(s => `<tr><td>${s.dec.nombre}</td><td class="num">${String(s.grueso).replace('.', ',')}</td><td class="num">${s.l} × ${s.a}</td></tr>`).join('') : '<tr><td colspan="3">Ninguno de más de 500 × 200 mm.</td></tr>';
-  $('#despiece tbody').innerHTML = Q.lineas.filter(l => !l.malo).map(l => `<tr><th colspan="7">${l.ref} · ${esc(l.nombre)}${l.uds > 1 ? ` · ${l.uds} unidades` : ''}</th></tr>` + l.filas.map(f => `<tr><td>${f.ref}</td><td>${f.nombre}${f.piezas.length / l.uds > 1 ? ' y otras' : ''}</td><td class="num">${f.piezas.length}</td><td class="num"><b>${num(f.corteL)} × ${num(f.corteA)}</b></td><td class="num">${String(f.grueso).replace('.', ',')}</td><td>${f.dec.nombre}</td><td>${f.cod.join(' ') || '–'}</td></tr>`).join('')).join('');
+  $('#despiece tbody').innerHTML = Q.lineas.filter(l => !l.malo).map(l => `<tr><th colspan="7">${l.ref} · ${esc(l.nombre)}${l.uds > 1 ? ` · ${l.uds} unidades` : ''}</th></tr>` + l.filas.map(f => `<tr><td>${f.ref}</td><td>${f.nombre}${f.piezas.length / l.uds > 1 ? ' y otras' : ''}</td><td class="num">${f.piezas.length}</td><td class="num"><b>${num(f.corteL)} × ${num(f.corteA)}</b></td><td class="num">${String(f.grueso).replace('.', ',')}</td><td>${f.dec.nombre}</td><td>${f.canto || '–'}</td></tr>`).join('')).join('');
 }
 function cambia() { P = sanearPresupuesto(P, CAT); if (!guardarPresupuesto(P)) aviso('Este navegador no deja guardar: descarga el presupuesto antes de cerrar.'); pinta(); }
 const archivo = () => { const t = [P.referencia, P.cliente].filter(Boolean).join('-').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '-').slice(0, 50); return `presupuesto${t ? '-' + t : ''}`; };
@@ -45,6 +46,7 @@ $('#lineas').onclick = e => {
   if (a === 'quita') { if (!confirm(`¿Quitar «${l.nombre}» del presupuesto?`)) return; P.lineas.splice(i, 1); } cambia();
 };
 $('#tabs').onclick = e => { const t = e.target.dataset.t; if (!t) return; for (const b of $$('#tabs button')) { b.classList.toggle('on', b.dataset.t === t); b.setAttribute('aria-selected', b.dataset.t === t); } for (const s of $$('.tab')) s.classList.toggle('on', s.id === 't_' + t); };
+$('#codCantos').onchange = e => { try { localStorage.setItem(CLAVE_AJ, JSON.stringify({ ...AJ, codCantos: e.target.value })); } catch { return aviso('Este navegador no deja guardar el cambio.'); } taller(); pinta(); };
 $('#dCsv').onclick = () => bajar(`${archivo()}-despiece.csv`, csvDespiece(Q.filas, Q.herrajes, TAR, true), 'text/csv'); $('#dDxf').onclick = () => bajar(`${archivo()}-piezas.dxf`, dxfTodo(Q.filas), 'application/dxf'); $('#dCorte').onclick = () => bajar(`${archivo()}-corte.dxf`, dxfCorte(Q.mats, TAR.refilo), 'application/dxf');
 $('#impCliente').onclick = () => imprime('cliente'); $('#impTaller').onclick = () => imprime('taller-imp');
 $('#guardar').onclick = () => bajar(`${archivo()}.json`, JSON.stringify({ tipo: 'presupuesto', ...P }), 'application/json');

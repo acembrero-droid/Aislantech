@@ -15,6 +15,19 @@ export function norma(p, dec) {
   return { eje, codigos: c, codigoDe: Object.fromEntries(Object.entries(c).map(([k, v]) => [v, k])) };
 }
 
+// Código corto de taller, alternativo a L1/L2/A1/A2: cuenta cantos largos (L) y cortos (c) por MEDIDA, no por veta.
+export const CODIGOS = { Ts: 'sin canto', '1L': '1 canto largo', '2L': '2 cantos largos', '1c': '1 canto corto', '2c': '2 cantos cortos', '4c': '4 cantos', '1L+1c': '1 largo y 1 corto', '2L+1c': '2 largos y 1 corto', '1L+2c': '1 largo y 2 cortos' };
+const codigoDe = (l, c) => (l + c === 4 ? '4c' : [l && `${l}L`, c && `${c}c`].filter(Boolean).join('+') || 'Ts');
+/** 'L' o 'c' según el lado mida más o menos; en una pieza cuadrada, los del sentido del largo son L. */
+export const letraCanto = (k, m) => ((k[0] === 'L') === (m.largo >= m.ancho) ? 'L' : 'c');
+export function codigoCorto(cod, m) { const l = cod.filter(k => letraCanto(k, m) === 'L').length; return codigoDe(l, cod.length - l); }
+/** Lados de la pieza para un código. Con un solo canto respeta el que ya hubiera; si no, el delantero, derecho o superior. */
+export function ladosDeCodigo(codigo, p, m) {
+  if (!Object.hasOwn(CODIGOS, codigo)) return [...p.cantos];
+  const n = t => (codigo === '4c' ? 2 : +(codigo.match(new RegExp(`(\\d)${t}`))?.[1] || 0));
+  return ['L', 'c'].flatMap(t => { const ls = Object.keys(m.codigos).filter(k => letraCanto(k, m) === t).map(k => m.codigos[k]), ya = ls.filter(l => p.cantos.includes(l)); return n(t) === 2 ? ls : n(t) === 0 ? [] : ya.length === 1 ? ya : [ls.find(l => l[1] === '1')]; });
+}
+
 const r1 = v => Math.round(v * 10) / 10;
 export function medidas(p, dec, gCanto) {
   const n = norma(p, dec), t = l => (p.cantos.includes(l) ? gCanto : 0);
@@ -34,7 +47,7 @@ export function despiece(piezas, cat, tar, prefijo = '') {
     grupos.get(k).piezas.push(p);
   }
   const filas = [...grupos.values()];
-  filas.forEach((f, i) => { f.ref = `${prefijo}P${String(i + 1).padStart(2, '0')}`; for (const p of f.piezas) p.ref = f.ref; });
+  filas.forEach((f, i) => { f.ref = `${prefijo}P${String(i + 1).padStart(2, '0')}`; f.corto = tar.codCantos === 'corto'; f.canto = f.corto ? codigoCorto(f.cod, f) : f.cod.join(' '); for (const p of f.piezas) p.ref = f.ref; });
   return filas;
 }
 

@@ -1,6 +1,7 @@
 // Trozos de interfaz que comparten el configurador y el presupuesto.
 import { mm } from './modelo.js';
 import { svgPlancha } from './ficha.js';
+import { ladoReal, CODIGOS } from './despiece.js';
 
 export const eur = v => v.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
 export const num = v => mm(v).toLocaleString('es-ES', { useGrouping: false });
@@ -23,10 +24,12 @@ export function htmlPrecio(mats, cants, C, aj, tar) {
     + (C.servicios.mecanizado != null ? f('Mecanizado', `${C.nTal} taladros × ${eur(aj.taladro)}`, eur(C.servicios.mecanizado)) : '') + (C.servicios.montaje != null ? f('Montaje', '', eur(C.servicios.montaje)) : '') + (C.servicios.transporte != null ? f('Transporte', '', eur(C.servicios.transporte)) : '')
     + C.h.map(h => f(h.nombre, `${h.n} ud${h.pu == null ? '' : ` × ${eur(h.pu)}`}`, h.pu == null ? 'sin precio' : eur(h.pu * h.n), h.pu == null ? 'sin' : '')).join('') + (C.recargo ? f('Recargo sobre coste', `${num(aj.recargo)} %`, eur(C.recargo)) : '');
 }
+export const notaCantos = corto => (corto ? `Cantos: ${Object.entries(CODIGOS).slice(0, 6).map(([k, t]) => `${k}, ${t}`).join('; ')}. Largo y corto van por la medida del lado, no por la veta. Si hay de los dos, se suman: 1L+1c.` : 'L1 y L2 son los cantos a lo largo de la veta (L1, el delantero o derecho); A1 y A2, a lo ancho.');
 /** Con `lineas` añade una primera columna con el armario al que pertenece cada pieza. */
 export function csvDespiece(filas, herrajes, tar, conMueble = false) {
+  const corto = tar.codCantos === 'corto', G = tar.grosorCanto;
   const q = v => { let t = String(v).replace(/"/g, '""'); if (/^[=+@\t\r]/.test(t) || /^-[^\d]/.test(t)) t = "'" + t; return `"${t}"`; }, m = v => (conMueble ? [v] : []);   // un nombre no puede colarse como fórmula en Excel
-  const l = [[...m('Armario'), 'Ref', 'Pieza', 'Uds', 'Largo acabado', 'Ancho acabado', 'Largo corte', 'Ancho corte', 'Grueso', 'Material', 'Veta', 'L1', 'L2', 'A1', 'A2']];
-  for (const f of filas) l.push([...m(f.mueble), f.ref, f.nombre, f.piezas.length, num(f.largo), num(f.ancho), num(f.corteL), num(f.corteA), g1(f.grueso), f.dec.nombre, f.dec.veta ? 'a lo largo' : 'sin veta', ...['L1', 'L2', 'A1', 'A2'].map(c => (f.cod.includes(c) ? tar.grosorCanto : ''))]);
+  const l = [[...m('Armario'), 'Ref', 'Pieza', 'Uds', 'Largo acabado', 'Ancho acabado', 'Largo corte', 'Ancho corte', 'Grueso', 'Material', 'Veta', ...(corto ? ['Cantos', 'Lados con canto', 'Grueso canto'] : ['L1', 'L2', 'A1', 'A2'])]];
+  for (const f of filas) l.push([...m(f.mueble), f.ref, f.nombre, f.piezas.length, num(f.largo), num(f.ancho), num(f.corteL), num(f.corteA), g1(f.grueso), f.dec.nombre, f.dec.veta ? 'a lo largo' : 'sin veta', ...(corto ? [f.canto, f.cod.map(c => ladoReal(f.piezas[0], f.codigos[c])).join(', '), f.cod.length ? G : ''] : ['L1', 'L2', 'A1', 'A2'].map(c => (f.cod.includes(c) ? G : '')))]);
   l.push([], [...m(''), 'Herrajes', '', 'Uds'], ...Object.entries(herrajes).map(([k, n]) => [...m(''), '', k, n])); return '\ufeff' + l.map(r => r.map(q).join(';')).join('\r\n');
 }

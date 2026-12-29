@@ -31,7 +31,7 @@ export function dibujarPieza(d, p, fila, ox = 0, oy = 0) {
   const cc = d.capa('CANTEADO', 30), o = 6;
   for (const l of p.cantos) { if (l === 'u0') d.linea(cc, ox - o, oy, ox - o, oy + p.V); if (l === 'u1') d.linea(cc, ox + p.U + o, oy, ox + p.U + o, oy + p.V); if (l === 'v0') d.linea(cc, ox, oy - o, ox + p.U, oy - o); if (l === 'v1') d.linea(cc, ox, oy + p.V + o, ox + p.U, oy + p.V + o); }
   if (fila.dec.veta) { const c = d.capa('VETA', 8), x = ox + p.U / 2, y = oy + p.V / 2, k = Math.min(p.U, p.V) * .3; if (p.veta === 'u') d.linea(c, x - k, y, x + k, y); else d.linea(c, x, y - k, x, y + k); }
-  d.texto(d.capa('TEXTO', 8), ox, oy + p.V + 16, 14, `${fila.ref} ${p.nombre} ${p.U.toFixed(1)}x${p.V.toFixed(1)}x${p.grueso} ${fila.dec.nombre} cantos: ${fila.cod.join(' ') || 'ninguno'} (x${fila.piezas.length})`);
+  d.texto(d.capa('TEXTO', 8), ox, oy + p.V + 16, 14, `${fila.ref} ${p.nombre} ${p.U.toFixed(1)}x${p.V.toFixed(1)}x${p.grueso} ${fila.dec.nombre} cantos: ${fila.canto || 'ninguno'} (x${fila.piezas.length})`);
 }
 export const dxfPieza = fila => { const d = new Dxf(); dibujarPieza(d, fila.piezas[0], fila); return d.toString(); };
 export function dxfTodo(filas) {

@@ -191,3 +191,13 @@ test('DXF: contorno cerrado, a medida acabada y visible sobre fondo blanco o neg
   assert.equal(v.length, f.length); v.forEach((q, i) => { const p = f[i].piezas[0]; assert.equal(q.length, 4); assert.ok(Math.abs(q[2][0] - q[0][0] - p.U) < .002 && Math.abs(q[2][1] - q[0][1] - p.V) < .002); });
   for (const x of [t, c]) { const col = [...x.matchAll(/0\nLAYER\n2\n(\w+)\n70\n0\n62\n(\d+)/g)]; assert.ok(col.length > 1); for (const [, n, k] of col) assert.ok(!['0', '2', '7', '9', '255'].includes(k), `${n} en color ${k}`); }
 });
+
+test('código corto de cantos: cuenta por medida, ida y vuelta, y no cambia precio ni corte', async () => {
+  const { codigoCorto, ladosDeCodigo, CODIGOS, medidas } = await import('../js/despiece.js'), A = { largo: 800, ancho: 500 }, B = { largo: 150, ancho: 800 };   // B: veta en el lado corto
+  for (const [cod, a, b] of [[[], 'Ts', 'Ts'], [['L1'], '1L', '1c'], [['L1', 'L2'], '2L', '2c'], [['A2'], '1c', '1L'], [['A1', 'A2'], '2c', '2L'], [['L1', 'L2', 'A1', 'A2'], '4c', '4c'], [['L1', 'A1'], '1L+1c', '1L+1c'], [['L1', 'L2', 'A1'], '2L+1c', '1L+2c']]) { assert.equal(codigoCorto(cod, A), a); assert.equal(codigoCorto(cod, B), b); }
+  const T2 = { ...T, codCantos: 'corto' }, { r } = hacer({}), f1 = despiece(r.piezas, K, T), f2 = despiece(r.piezas, K, T2);
+  assert.deepEqual(f1.map(f => [f.corteL, f.corteA]), f2.map(f => [f.corteL, f.corteA])); assert.equal(cantos(f1, T).reduce((s, c) => s + c.ml, 0), cantos(f2, T2).reduce((s, c) => s + c.ml, 0));
+  for (const p of r.piezas) for (const c of Object.keys(CODIGOS)) { const m = medidas(p, K.find(d => d.id === p.dec), 1), l = ladosDeCodigo(c, p, m); assert.equal(new Set(l).size, l.length); assert.equal(codigoCorto(Object.keys(m.codigos).filter(k => l.includes(m.codigos[k])), m), c); }
+  const p = r.piezas.find(q => q.grupo === 'lateral'), m = medidas(p, K.find(d => d.id === p.dec), 1); assert.deepEqual(ladosDeCodigo('1L', { ...p, cantos: ['u0'] }, m), ['u0']); assert.deepEqual(ladosDeCodigo('1L', { ...p, cantos: [] }, m), ['u1']);
+  assert.match(csvDespiece(f2, {}, T2), /"Cantos";"Lados con canto"[\s\S]*"1L";"delantero"/); assert.match(dxfTodo(f2), /cantos: 4c/); assert.doesNotMatch(dxfTodo(f1), /cantos: 4c/);
+});

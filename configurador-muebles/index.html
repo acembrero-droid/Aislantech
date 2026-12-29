@@ -9,8 +9,8 @@
 <link rel="icon" href="../images/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=ca22bbb4ef">
-<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/","pathtracer":"./vendor/pathtracer.module.js","./js/ajustes.js":"./js/ajustes.js?v=ca22bbb4ef","./js/despiece.js":"./js/despiece.js?v=ca22bbb4ef","./js/dxf.js":"./js/dxf.js?v=ca22bbb4ef","./js/escena.js":"./js/escena.js?v=ca22bbb4ef","./js/estado.js":"./js/estado.js?v=ca22bbb4ef","./js/etiquetas.js":"./js/etiquetas.js?v=ca22bbb4ef","./js/ficha.js":"./js/ficha.js?v=ca22bbb4ef","./js/limpieza.js":"./js/limpieza.js?v=ca22bbb4ef","./js/modelo.js":"./js/modelo.js?v=ca22bbb4ef","./js/presupuesto.js":"./js/presupuesto.js?v=ca22bbb4ef","./js/visor.js":"./js/visor.js?v=ca22bbb4ef","./js/vistas.js":"./js/vistas.js?v=ca22bbb4ef","./config/tarifas.js":"./config/tarifas.js?v=ca22bbb4ef"}}</script>
+<link rel="stylesheet" href="css/app.css?v=233851893d">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/","pathtracer":"./vendor/pathtracer.module.js","./js/ajustes.js":"./js/ajustes.js?v=233851893d","./js/despiece.js":"./js/despiece.js?v=233851893d","./js/dxf.js":"./js/dxf.js?v=233851893d","./js/escena.js":"./js/escena.js?v=233851893d","./js/estado.js":"./js/estado.js?v=233851893d","./js/etiquetas.js":"./js/etiquetas.js?v=233851893d","./js/ficha.js":"./js/ficha.js?v=233851893d","./js/limpieza.js":"./js/limpieza.js?v=233851893d","./js/modelo.js":"./js/modelo.js?v=233851893d","./js/presupuesto.js":"./js/presupuesto.js?v=233851893d","./js/visor.js":"./js/visor.js?v=233851893d","./js/vistas.js":"./js/vistas.js?v=233851893d","./config/tarifas.js":"./config/tarifas.js?v=233851893d"}}</script>
 </head>
 <body>
 <header class="top"><div class="cab"><a class="logo" href="../">AISLAN<b>TECH</b></a><h1>Armarios a medida</h1>
@@ -42,8 +42,8 @@
     <div class="card">
       <div id="tabs" role="tablist"><button type="button" role="tab" data-t="ficha" class="on" aria-selected="true">Pieza</button><button type="button" role="tab" data-t="despiece" aria-selected="false">Despiece</button><button type="button" role="tab" data-t="corte" aria-selected="false">Plano de corte</button><button type="button" role="tab" data-t="precio" aria-selected="false">Coste: <span id="pTitular"></span></button></div>
       <section class="tab on" id="t_ficha"><div id="ficha"></div></section>
-      <section class="tab" id="t_despiece"><p class="muted" id="resumen"></p><div class="scroll"><table id="despiece"><thead><tr><th>Ref.</th><th>Pieza</th><th>Uds</th><th>Acabada</th><th>Corte</th><th>Grueso</th><th>Material</th><th>Cantos</th></tr></thead><tbody></tbody></table></div>
-        <p class="muted">Primero el largo, que sigue la veta. L1 y L2 son los cantos a lo largo (L1, el delantero o derecho); A1 y A2, a lo ancho. «Corte» ya descuenta el grueso del canto.</p>
+      <section class="tab" id="t_despiece"><div class="row noimp"><label for="codCantos">Código de cantos</label><select id="codCantos"><option value="lados">Por lado: L1, L2, A1, A2</option><option value="corto">Por cantidad: Ts, 1L, 2L, 1c, 2c, 4c</option></select></div><p class="muted" id="resumen"></p><div class="scroll"><table id="despiece"><thead><tr><th>Ref.</th><th>Pieza</th><th>Uds</th><th>Acabada</th><th>Corte</th><th>Grueso</th><th>Material</th><th>Cantos</th></tr></thead><tbody></tbody></table></div>
+        <p class="muted">Primero el largo, que sigue la veta. <span id="notaCantos"></span> «Corte» ya descuenta el grueso del canto.</p>
         <div class="btns"><button type="button" id="dCsv">Despiece CSV</button><button type="button" id="dDxf">Piezas y taladros DXF</button><button type="button" id="etq">Etiquetas</button><button type="button" id="dPdf">Imprimir o PDF</button><button type="button" id="dFoto">Imagen 3D</button></div></section>
       <section class="tab" id="t_corte"><div id="corte"></div><div class="btns"><button type="button" id="dCorte">Plano de corte DXF</button></div></section>
       <section class="tab" id="t_precio"><p class="av aviso" id="noIncluye"></p><div class="scroll"><table id="precio"><thead><tr><th>Concepto</th><th>Cantidad</th><th>Importe</th></tr></thead><tbody></tbody></table></div>
@@ -59,6 +59,6 @@
   <div class="btns"><button type="button" id="catBaja">Descargar CSV</button><label class="boton">Subir CSV<input type="file" id="catSube" accept=".csv,text/csv"></label><button type="button" id="catBase">Volver al de referencia</button></div><p class="av error" id="catError" role="alert" hidden></p>
   <div id="ajCampos"></div></dialog>
 <footer class="foot">Revisa los planos antes de cortar. Comprueba taladros de bisagras y guías con la plantilla del herraje que compres. <a href="../aviso-legal.html">Aviso legal</a> · <a href="../politica-privacidad.html">Privacidad</a></footer>
-<script type="module" src="js/app.js?v=ca22bbb4ef"></script>
+<script type="module" src="js/app.js?v=233851893d"></script>
 </body>
 </html>

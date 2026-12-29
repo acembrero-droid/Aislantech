@@ -1,4 +1,5 @@
 // Etiquetas por pieza. Sin DOM. Medidas en mm.
+import { letraCanto } from './despiece.js';
 import { num, esc } from './vistas.js';
 
 // Hojas A4 precortadas: [texto, ancho, alto, columnas, filas, margen izquierdo, margen superior, separación horizontal]
@@ -30,12 +31,12 @@ export function paginar(lista, o, inicio = 1) {
 export function ladosDibujo(fila) { return fila.eje === 'u' ? { arriba: 'L1', abajo: 'L2', izq: 'A1', der: 'A2' } : { arriba: 'L1', abajo: 'L2', izq: 'A2', der: 'A1' }; }
 export function svgEtiqueta(fila) {
   const W = 100, H = Math.min(62, Math.max(22, 100 * fila.ancho / fila.largo)), y = 20, d = ladosDibujo(fila), si = c => fila.cod.includes(c), b = (c, x1, y1, x2, y2) => (si(c) ? `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="#000" stroke-width="7"/>` : '');
-  const t = (c, x, yy) => `<text x="${x}" y="${yy}" ${si(c) ? 'font-weight="800"' : 'fill="#777"'}>${c}</text>`, m = y + H / 2;
+  const t = (c, x, yy) => `<text x="${x}" y="${yy}" ${si(c) ? 'font-weight="800"' : 'fill="#777"'}>${fila.corto ? letraCanto(c, fila) : c}</text>`, m = y + H / 2;
   return `<svg viewBox="0 0 146 ${H + 40}" aria-hidden="true"><rect x="23" y="${y}" width="${W}" height="${H}" fill="none" stroke="#000" stroke-width="1.5"/>${b(d.arriba, 23, y, 123, y)}${b(d.abajo, 23, y + H, 123, y + H)}${b(d.izq, 23, y, 23, y + H)}${b(d.der, 123, y, 123, y + H)}
     ${fila.dec.veta ? `<path d="M45 ${m}H101m-9 -5l9 5l-9 5M54 ${m - 5}l-9 5l9 5" fill="none" stroke="#000" stroke-width="2"/>` : ''}<g font-size="13" text-anchor="middle" dominant-baseline="central">${t(d.arriba, 73, 8)}${t(d.abajo, 73, y + H + 13)}${t(d.izq, 9, m)}${t(d.der, 137, m)}</g></svg>`;
 }
 export function htmlEtiqueta({ e, x, y, w, h }, pie = '') {
   const { p, fila: f, linea: l } = e, fs = Math.min((h - 4) / 8.6, w / 23, 4.6), pies = [l?.uds > 1 ? `Unidad ${p.ud} de ${l.uds}` : '', l?.nombre, pie].filter(Boolean).join(' · ');
   return `<article class="etq" style="left:${+x.toFixed(2)}mm;top:${+y.toFixed(2)}mm;width:${w}mm;height:${h}mm;font-size:${fs.toFixed(2)}mm"><div class="e1"><b>${esc(f.ref)}</b><span>Plancha ${e.plancha}</span></div>
-    <div class="e2"><div><p>${esc(p.nombre)}</p><p class="em">${num(f.corteL)} × ${num(f.corteA)}</p><p>${String(f.grueso).replace('.', ',')} mm · ${esc(f.dec.nombre)}</p><p>Canto: ${f.cod.join(' ') || 'ninguno'}</p></div>${svgEtiqueta(f)}</div><p class="e3">${esc(pies)}</p></article>`;
+    <div class="e2"><div><p>${esc(p.nombre)}</p><p class="em">${num(f.corteL)} × ${num(f.corteA)}</p><p>${String(f.grueso).replace('.', ',')} mm · ${esc(f.dec.nombre)}</p><p>Canto: ${f.canto || 'ninguno'}</p></div>${svgEtiqueta(f)}</div><p class="e3">${esc(pies)}</p></article>`;
 }
