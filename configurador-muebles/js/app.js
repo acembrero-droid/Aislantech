@@ -2,33 +2,22 @@ import { construir, editarCota, sanear, porDefecto, ROLES, GRUPOS, UNIONES, LIMI
 import { despiece, optimizar, cantos, coste, medidas, ladoReal } from './despiece.js';
 import { dxfTodo, dxfPieza, dxfCorte } from './dxf.js';
 import { svgPieza, svgPlancha, COLOR_TAL } from './ficha.js';
-import { CAMPOS, sanearAjustes, tarifaDe, catalogoACsv, csvACatalogo } from './ajustes.js';
+import { CAMPOS, tarifaDe, catalogoACsv, csvACatalogo } from './ajustes.js';
+import { CLAVE, CLAVE_AJ, codificar, guardado, ajustesCon, disenoInicial } from './estado.js';
 import { CATALOGO as CAT_BASE, TARIFA as TAR_BASE } from '../config/tarifas.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-const CLAVE = 'aislantech-muebles', CLAVE_AJ = 'aislantech-muebles-taller';
 let AJ, CATALOGO, TARIFA;
-function ajustar(a) {
-  AJ = sanearAjustes(a);
-  if (AJ.catalogo) { const r = csvACatalogo(catalogoACsv(AJ.catalogo), CAT_BASE); AJ.catalogo = r.errores.length ? null : r.catalogo; }   // misma validación venga de donde venga
-  CATALOGO = AJ.catalogo || CAT_BASE; TARIFA = tarifaDe(TAR_BASE, AJ);
-}
-try { ajustar(JSON.parse(localStorage.getItem(CLAVE_AJ))); } catch { ajustar(null); }
+function ajustar(a) { ({ aj: AJ, catalogo: CATALOGO } = ajustesCon(a)); TARIFA = tarifaDe(TAR_BASE, AJ); }
+ajustar(guardado(CLAVE_AJ));
 const eur = v => v.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
 const num = v => mm(v).toLocaleString('es-ES', { useGrouping: false });
 const decor = id => CATALOGO.find(d => d.id === id);
 const opt = (v, t, s) => `<option value="${v}"${String(v) === String(s) ? ' selected' : ''}>${t}</option>`;
 
 // --- Estado: enlace (#c=…) > última sesión > ejemplo ---
-const codificar = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const descodificar = t => JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/')))));
 const faltan = o => { const n = Object.values(o?.mat || {}).filter(m => !CATALOGO.some(d => d.id === m?.d)).length; if (n) avisoCorto(`${n} acabado${n > 1 ? 's' : ''} de este diseño no está${n > 1 ? 'n' : ''} en tu catálogo: se ha${n > 1 ? 'n' : ''} sustituido.`); return o; };
-function inicial() {
-  const h = location.hash.match(/^#c=([\w-]+)$/);
-  try { if (h) return sanear(faltan(descodificar(h[1])), CATALOGO); } catch { avisoCorto('El enlace no contiene un diseño válido.'); }
-  try { const g = localStorage.getItem(CLAVE); if (g) return sanear(JSON.parse(g), CATALOGO); } catch { /* almacenamiento no disponible */ }
-  return sanear(porDefecto(), CATALOGO);
-}
+const inicial = () => disenoInicial(CATALOGO, () => avisoCorto('El enlace no contiene un diseño válido.'), faltan);
 let E, R, filas, mats, cants, C, visor, sel = null, col = 0, primera = true;
 function avisoCorto(t) { const m = $('#msg'); m.textContent = t; m.hidden = false; clearTimeout(avisoCorto.t); avisoCorto.t = setTimeout(() => { m.hidden = true; }, 5000); }
 
@@ -213,6 +202,7 @@ function eventos() {
   $('#dFoto').onclick = () => visor && bajar(`${nombre()}.png`, visor.foto()); $('#dPdf').onclick = () => { $('#fotoImp').src = visor ? visor.foto() : ''; setTimeout(() => print(), 60); };
   $('#guardar').onclick = () => bajar(`${nombre()}.json`, JSON.stringify(E), 'application/json');
   $('#abrir').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { if (f.size > 2e5) throw 0; const o = JSON.parse(await f.text()); if (!o || !Array.isArray(o.columnas)) throw 0; E = sanear(faltan(o), CATALOGO); col = 0; cambio(true); panel(); } catch { avisoCorto('Ese archivo no es un diseño de este configurador.'); } };
+  $('#ambiente').onclick = () => { location.href = `ambiente.html#c=${codificar(E)}`; };
   $('#enlace').onclick = async () => { const u = enlace(); try { await navigator.clipboard.writeText(u); avisoCorto('Enlace copiado. Quien lo abra verá este mismo mueble.'); } catch { prompt('Copia este enlace:', u); } };
   $('#nuevo').onclick = () => { if (!confirm('¿Volver al armario de ejemplo? Se pierde el diseño actual si no lo has guardado.')) return; E = sanear(porDefecto(), CATALOGO); col = 0; sel = null; history.replaceState(null, '', location.pathname); cambio(true); panel(); };
   $('#pedir').onclick = () => { const t = `Hola:\n\nQuiero presupuesto de este mueble.\n\nMedidas: ${num(E.ancho)} × ${num(E.alto)} × ${num(E.fondo)} mm\nCuerpo: ${decor(E.mat.cuerpo.d).nombre} ${E.mat.cuerpo.g} mm\nFrentes: ${decor(E.mat.frente.d).nombre} ${E.mat.frente.g} mm\nPiezas: ${R.piezas.length}\n\nDiseño: ${enlace()}\n`; location.href = `mailto:info@aislantech.es?subject=${encodeURIComponent(`Presupuesto armario ${num(E.ancho)}×${num(E.alto)}×${num(E.fondo)}`)}&body=${encodeURIComponent(t)}`; };

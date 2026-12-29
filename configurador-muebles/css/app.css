@@ -25,6 +25,7 @@ button.primary { background:var(--primary); border-color:var(--primary); color:#
 .btns { display:flex; flex-wrap:wrap; gap:8px; } .card .btns { margin-top:10px; }
 .muted { font-size:.78rem; color:#666; } p.muted { margin:4px 0 8px; }
 #msg { position:fixed; z-index:9; left:50%; bottom:20px; transform:translateX(-50%); background:#333; color:#fff; padding:10px 16px; border-radius:8px; max-width:90vw; }
+#ambiente { background:var(--primary); border-color:var(--primary); color:#222; }
 /* distribución */
 .cols { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; } .cols button { width:40px; padding:0; } .cols .on { background:var(--primary); border-color:var(--primary); color:#222; }
 .secs { list-style:none; border:1px solid #ddd; border-radius:6px; overflow:hidden; } .secs li { padding:8px; } .secs li + li { border-top:4px solid #d9cfbd; }
@@ -58,3 +59,7 @@ button.primary { background:var(--primary); border-color:var(--primary); color:#
 @media (max-width:1100px) { .layout { grid-template-columns:minmax(0,1fr); padding:0 12px; } .work { order:-1; } .fcuerpo { grid-template-columns:minmax(0,1fr); } #visor { height:52vh; } }
 @media (max-width:560px) { .ctl button { margin:0; } .planchas { grid-template-columns:minmax(0,1fr); } }
 @media print { @page { size:A4 landscape; margin:10mm; } body { background:#fff; } .side,.view,#tabs,.btns,.foot,button,#t_ficha,dialog,.top .btns { display:none !important; } .layout { display:block; } .tab { display:block !important; break-before:page; } #t_despiece { break-before:auto; } #fotoImp { display:block; max-height:95mm; margin:0 auto; } .card { box-shadow:none; border:0; padding:0; } tr,.plancha { break-inside:avoid; } }
+/* ambiente */
+.amb #visor { height:min(74vh,820px); background:#ddd; } .amb button.primary { margin:0; } .amb a.boton { text-decoration:none; } .amb #a_abrir,.amb #a_expo { width:100%; }
+#a_pared { display:flex; gap:8px; } #a_pared button { width:38px; padding:0; } #a_pared [aria-pressed=true] { outline:3px solid var(--primary-dark); outline-offset:2px; } #barra { width:150px; height:8px; accent-color:var(--primary-dark); } #estado { font-size:.8rem; }
+@media (max-width:1100px) { .amb #visor { height:56vh; } }

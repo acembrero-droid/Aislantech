@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tu armario en su ambiente · AISLANTECH</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Mira el armario que has diseñado dentro de una habitación, con luz calculada de forma realista.">
+<link rel="icon" href="../images/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" href="css/app.css?v=c290a88884">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/","pathtracer":"./vendor/pathtracer.module.js","./js/ajustes.js":"./js/ajustes.js?v=c290a88884","./js/despiece.js":"./js/despiece.js?v=c290a88884","./js/dxf.js":"./js/dxf.js?v=c290a88884","./js/escena.js":"./js/escena.js?v=c290a88884","./js/estado.js":"./js/estado.js?v=c290a88884","./js/ficha.js":"./js/ficha.js?v=c290a88884","./js/limpieza.js":"./js/limpieza.js?v=c290a88884","./js/modelo.js":"./js/modelo.js?v=c290a88884","./js/visor.js":"./js/visor.js?v=c290a88884","./config/tarifas.js":"./config/tarifas.js?v=c290a88884"}}</script>
+</head>
+<body class="amb">
+<header class="top"><div class="cab"><a class="logo" href="../">AISLAN<b>TECH</b></a><h1>Tu armario en su ambiente</h1>
+  <div class="btns"><a class="boton" id="volver" href="./">Volver al configurador</a><button type="button" id="enlace">Copiar enlace</button><button type="button" id="descarga" class="primary">Descargar imagen</button></div></div></header>
+<p id="msg" role="status" hidden></p>
+<main class="layout">
+  <aside class="side">
+    <section class="card"><h2>Ambiente</h2>
+      <div class="g2"><div class="row"><label for="a_sala">Estancia</label><select id="a_sala"></select></div><div class="row"><label for="a_luz">Luz</label><select id="a_luz"></select></div></div>
+      <div class="row"><label for="a_suelo">Suelo</label><select id="a_suelo"></select></div>
+      <div class="row"><label id="l_pared">Color de pared</label><div id="a_pared" role="group" aria-labelledby="l_pared"></div></div>
+    </section>
+    <section class="card"><h2>Sala y mueble</h2>
+      <div class="row"><label for="a_pos">Posición del armario</label><select id="a_pos"></select></div>
+      <div class="g2"><div class="row"><label for="a_ancho">Ancho de la sala (mm)</label><input type="number" id="a_ancho" min="1000" max="12000" step="10"></div><div class="row"><label for="a_techo">Altura del techo (mm)</label><input type="number" id="a_techo" min="2000" max="4500" step="10"></div></div>
+      <div class="row"><label for="a_abrir">Abrir puertas y cajones</label><input type="range" id="a_abrir" min="0" max="100" step="5"></div>
+      <label><input type="checkbox" id="a_ropa"> Con ropa dentro</label>
+      <p class="muted" id="nota" role="status"></p>
+    </section>
+    <section class="card"><h2>Imagen</h2>
+      <div class="row"><label for="a_calidad">Calidad</label><select id="a_calidad"><option value="150">Rápida</option><option value="400">Buena</option><option value="1200">Máxima</option></select></div>
+      <div class="row"><label for="a_expo">Más oscura o más clara</label><input type="range" id="a_expo" min="-2" max="2" step="0.1"></div>
+    </section>
+  </aside>
+  <div class="work">
+    <div class="view"><div id="visor"></div><div class="ctl"><progress id="barra" value="0" max="1" aria-label="Progreso de la imagen" hidden></progress><span id="estado">Cargando…</span><button type="button" id="encuadra">Encuadrar</button></div></div>
+    <p class="muted"><strong id="medidas"></strong><br>Arrastra para girar. Al parar, la imagen se va afinando sola.</p>
+    <p class="muted">Imagen orientativa: los colores y las vetas imitan el acabado, no son fotos de la muestra. Decide siempre con la muestra física.</p>
+  </div>
+</main>
+<script type="module" src="js/ambiente.js?v=c290a88884"></script>
+</body>
+</html>

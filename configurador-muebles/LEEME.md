@@ -15,9 +15,14 @@ Fotos de acabado: guárdalas en `images/acabados/` y añade `textura: 'images/ac
 
 Cotas del 3D: `res.cotas` y `editarCota()` en `js/modelo.js`. Todas se editan; las que quedan vacías vuelven a automático.
 
+Vista en ambiente (`ambiente.html`): `js/escena.js` monta la sala y el mueble, `js/limpieza.js` quita el grano y `js/ambiente.js` es la página.
+Trazado de rayos con three-gpu-pathtracer 0.0.28 + three-mesh-bvh 0.9.17 (MIT), empaquetados con esbuild en `vendor/pathtracer.module.js`.
+Es la última rama con WebGL (las siguientes exigen WebGPU): no actualizar three sin volver a pasar `pruebas/ambiente.cjs`. Admite un solo material por malla.
+Las texturas son propias: `python3 images/ambiente/generar.py`.
+
 Antes de publicar cualquier cambio (también en la tarifa): `node version.mjs`. Sin eso Cloudflare sirve hasta 4 horas archivos viejos mezclados.
 
-Pruebas: `node --test pruebas/modelo.test.mjs` y `node pruebas/e2e.cjs [carpeta de capturas]` (necesita Playwright).
+Pruebas: `node --test pruebas/modelo.test.mjs` y `node pruebas/e2e.cjs [carpeta de capturas]` y `node pruebas/ambiente.cjs [carpeta]` (necesitan Playwright).
 
 Convenciones: el LARGO sigue la veta. L1/L2 son los cantos a lo largo (L1 delantero o derecho), A1/A2 a lo ancho.
 La cara A mira a la derecha, hacia arriba o al frente. El DXF va en medidas acabadas, con el canto ya pegado.
