@@ -185,3 +185,9 @@ test('etiquetas: una por pieza, dentro de la hoja, sin pisarse y sin espejo', ()
   for (const f of q.filas) { const d = ladosDibujo(f), c = ['izq', 'abajo', 'der', 'arriba'].map(k => f.codigos[d[k]]), o = ['u0', 'v0', 'u1', 'v1'], i = o.indexOf(c[0]); assert.deepEqual(c, [0, 1, 2, 3].map(k => o[(i + k) % 4])); }
   const e = listaEtiquetas(q.mats)[0]; assert.doesNotMatch(htmlEtiqueta({ e: { ...e, linea: { ref: 'A1', nombre: '<img>', uds: 1 } }, x: 0, y: 0, w: 70, h: 37 }, '<b>'), /<img>|<b>·|undefined|NaN/);
 });
+
+test('DXF: contorno cerrado, a medida acabada y visible sobre fondo blanco o negro', () => {
+  const { r } = hacer({}), f = despiece(r.piezas, K, T), t = dxfTodo(f), c = dxfCorte(optimizar(f, T), 10), v = [...t.matchAll(/POLYLINE\n8\nCONTORNO\n[\s\S]*?SEQEND/g)].map(m => [...m[0].matchAll(/VERTEX\n8\nCONTORNO\n10\n(.*)\n20\n(.*)\n/g)].map(q => [+q[1], +q[2]]));
+  assert.equal(v.length, f.length); v.forEach((q, i) => { const p = f[i].piezas[0]; assert.equal(q.length, 4); assert.ok(Math.abs(q[2][0] - q[0][0] - p.U) < .002 && Math.abs(q[2][1] - q[0][1] - p.V) < .002); });
+  for (const x of [t, c]) { const col = [...x.matchAll(/0\nLAYER\n2\n(\w+)\n70\n0\n62\n(\d+)/g)]; assert.ok(col.length > 1); for (const [, n, k] of col) assert.ok(!['0', '2', '7', '9', '255'].includes(k), `${n} en color ${k}`); }
+});
