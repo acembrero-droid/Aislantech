@@ -18,6 +18,9 @@ Cotas del 3D: `res.cotas` y `editarCota()` en `js/modelo.js`. Todas se editan; l
 Correderas, LED y remates (`corredera`, `led`, `remates` del diseño): todo en `armar()` de `js/modelo.js`. Los remates van dentro de las medidas totales: el cuerpo se calcula con lo que queda y `construir()` lo desplaza.
 Las medidas `CORR_*` son orientativas, no de una ficha de fabricante: se cambian en «Ajustes del taller». La ranura LED (17,1 × 7) sí coincide con perfiles comerciales. Una ranura puede ser parcial (`desde`/`hasta`); usa `rectRanura()`.
 
+Render: la luz se traza a la mitad de resolución que la imagen y `js/limpieza.js` la reconstruye con vetas y contornos a resolución completa. Los puntos por calidad están en `PUNTOS` (`js/ambiente.js`). `js/muestreo.js` cambia, al crear el trazador,
+cómo elige las luces: menos grano con la misma iluminación. Al actualizar `vendor/pathtracer.module.js`, pasar las pruebas: avisan si el ajuste ya no encaja.
+
 Remates de un conjunto (`js/remates.js`): los piden los armarios pegados y con los frentes a ras, en la estancia. `conjuntoDe()` de `js/estancia.js` mide el hueco hasta pared, columna, techo o viga y crea un diseño `tipo: 'remates'`,
 que `sanear()` y `construir()` tratan como uno más: línea de presupuesto, corte, DXF y etiquetas. Sobremedida para obra (`SOBRA`, 10 mm, en «Ajustes del taller»): alarga solo `U`/`V`, lo que se corta, en los cantos de pared y techo; `pos`/`dim` son el remate ya ajustado.
 La línea enlazada (`rem.lin`) se actualiza al cambiar la estancia.
