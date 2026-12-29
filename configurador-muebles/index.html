@@ -9,13 +9,14 @@
 <link rel="icon" href="../images/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=c290a88884">
-<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/","pathtracer":"./vendor/pathtracer.module.js","./js/ajustes.js":"./js/ajustes.js?v=c290a88884","./js/despiece.js":"./js/despiece.js?v=c290a88884","./js/dxf.js":"./js/dxf.js?v=c290a88884","./js/escena.js":"./js/escena.js?v=c290a88884","./js/estado.js":"./js/estado.js?v=c290a88884","./js/ficha.js":"./js/ficha.js?v=c290a88884","./js/limpieza.js":"./js/limpieza.js?v=c290a88884","./js/modelo.js":"./js/modelo.js?v=c290a88884","./js/visor.js":"./js/visor.js?v=c290a88884","./config/tarifas.js":"./config/tarifas.js?v=c290a88884"}}</script>
+<link rel="stylesheet" href="css/app.css?v=8534768729">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/","pathtracer":"./vendor/pathtracer.module.js","./js/ajustes.js":"./js/ajustes.js?v=8534768729","./js/despiece.js":"./js/despiece.js?v=8534768729","./js/dxf.js":"./js/dxf.js?v=8534768729","./js/escena.js":"./js/escena.js?v=8534768729","./js/estado.js":"./js/estado.js?v=8534768729","./js/ficha.js":"./js/ficha.js?v=8534768729","./js/limpieza.js":"./js/limpieza.js?v=8534768729","./js/modelo.js":"./js/modelo.js?v=8534768729","./js/presupuesto.js":"./js/presupuesto.js?v=8534768729","./js/visor.js":"./js/visor.js?v=8534768729","./js/vistas.js":"./js/vistas.js?v=8534768729","./config/tarifas.js":"./config/tarifas.js?v=8534768729"}}</script>
 </head>
 <body>
 <header class="top"><div class="cab"><a class="logo" href="../">AISLAN<b>TECH</b></a><h1>Armarios a medida</h1>
-  <div class="btns"><button type="button" id="ambiente" class="on">Ver en ambiente</button><button type="button" id="abreAj">Ajustes del taller</button><button type="button" id="enlace">Copiar enlace</button><button type="button" id="guardar">Guardar</button><label class="boton">Abrir<input type="file" id="abrir" accept=".json"></label><button type="button" id="nuevo">Empezar de nuevo</button></div></div></header>
+  <div class="btns"><button type="button" id="aPres">Añadir al presupuesto</button><a class="boton" id="verPres" href="presupuesto.html">Presupuesto</a><button type="button" id="ambiente">Ver en ambiente</button><button type="button" id="abreAj">Ajustes del taller</button><button type="button" id="enlace">Copiar enlace</button><button type="button" id="guardar">Guardar</button><label class="boton">Abrir<input type="file" id="abrir" accept=".json"></label><button type="button" id="nuevo">Empezar de nuevo</button></div></div></header>
 <p id="msg" role="status" hidden></p>
+<p id="editando" class="av info" hidden></p>
 <main class="layout">
   <aside class="side">
     <section class="card"><h2>Medidas</h2>
@@ -58,6 +59,6 @@
   <div class="btns"><button type="button" id="catBaja">Descargar CSV</button><label class="boton">Subir CSV<input type="file" id="catSube" accept=".csv,text/csv"></label><button type="button" id="catBase">Volver al de referencia</button></div><p class="av error" id="catError" role="alert" hidden></p>
   <div id="ajCampos"></div></dialog>
 <footer class="foot">Revisa los planos antes de cortar. Comprueba taladros de bisagras y guías con la plantilla del herraje que compres. <a href="../aviso-legal.html">Aviso legal</a> · <a href="../politica-privacidad.html">Privacidad</a></footer>
-<script type="module" src="js/app.js?v=c290a88884"></script>
+<script type="module" src="js/app.js?v=8534768729"></script>
 </body>
 </html>

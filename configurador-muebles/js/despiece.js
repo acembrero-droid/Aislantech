@@ -23,7 +23,7 @@ export function medidas(p, dec, gCanto) {
   return { largo: r1(a[0]), ancho: r1(a[1]), corteL: r1(a[2]), corteA: r1(a[3]), ...n };
 }
 
-export function despiece(piezas, cat, tar) {
+export function despiece(piezas, cat, tar, prefijo = '') {
   const grupos = new Map();
   for (const p of piezas) {
     const dec = cat.find(d => d.id === p.dec), m = medidas(p, dec, tar.grosorCanto);
@@ -34,7 +34,7 @@ export function despiece(piezas, cat, tar) {
     grupos.get(k).piezas.push(p);
   }
   const filas = [...grupos.values()];
-  filas.forEach((f, i) => { f.ref = `P${String(i + 1).padStart(2, '0')}`; for (const p of f.piezas) p.ref = f.ref; });
+  filas.forEach((f, i) => { f.ref = `${prefijo}P${String(i + 1).padStart(2, '0')}`; for (const p of f.piezas) p.ref = f.ref; });
   return filas;
 }
 
@@ -63,25 +63,43 @@ function empaquetar(items, PL, PA, kerf, gira, criterio, corte) {
   return planchas;
 }
 const ORDENES = [(a, b) => b.A - a.A || b.L - a.L, (a, b) => b.L - a.L || b.A - a.A, (a, b) => b.L * b.A - a.L * a.A];
+const CORTES = ['l', 'a', 'x'];
+export const claveMat = (dec, grueso) => dec.id + '|' + grueso;
 
-export function optimizar(filas, tar) {
-  const mats = new Map();
+/** Agrupa las planchas iguales de un material: [{ formato, eur, plazo, n }]. */
+export function formatosDe(planchas) {
+  const g = new Map(); for (const p of planchas) { const k = p.formato.join('x') + p.eur; if (!g.has(k)) g.set(k, { formato: p.formato, eur: p.eur, plazo: p.plazo, n: 0 }); g.get(k).n++; } return [...g.values()];
+}
+/**
+ * Reparte las piezas en planchas buscando lo más barato, contando material y corte; a igual coste, el que deja el sobrante entero más grande.
+ * `intentos`: ordenaciones extra que se prueban (siempre las mismas: el resultado se repite). `previas`: Map clave → planchas ya resueltas que hay que mejorar.
+ */
+export function optimizar(filas, tar, { intentos = 0, previas = null } = {}) {
+  const mats = new Map(), refilo = tar.refilo * 2, dto = 1 - (tar.dto || 0) / 100;
   for (const f of filas) {
-    const k = f.dec.id + '|' + f.grueso;
-    if (!mats.has(k)) mats.set(k, { dec: f.dec, grueso: f.grueso, items: [] });
+    const k = claveMat(f.dec, f.grueso); if (!mats.has(k)) mats.set(k, { dec: f.dec, grueso: f.grueso, items: [] });
     for (const p of f.piezas) mats.get(k).items.push({ L: f.corteL, A: f.corteA, p, fila: f });
   }
-  const sal = [];
-  for (const m of mats.values()) {
-    const formatos = m.dec.gruesos[m.grueso] || [], refilo = tar.refilo * 2; let mejor = null;
-    for (const [L, A, eur, plazo] of formatos) for (const o of ORDENES) for (const corte of ['l', 'a', 'x']) {
-      const pl = empaquetar(m.items, L - refilo, A - refilo, tar.kerf, !m.dec.veta, o, corte); if (!pl) continue;
-      const coste = pl.length * eur, total = coste + pl.length * tar.cortePlancha;   // gana lo más barato contando el corte
-      if (!mejor || total < mejor.total - 1e-9) mejor = { total, formato: [L, A], planchas: pl, m2: pl.length * L * A / 1e6, coste, eur, plazo };
+  const sal = [], precio = pl => pl.reduce((s, p) => s + p.eur * dto + tar.cortePlancha, 0), sobrante = pl => Math.max(0, ...pl.flatMap(p => p.libres.map(r => r.l * r.a)));
+  for (const [clave, m] of mats) {
+    const formatos = m.dec.gruesos[m.grueso] || [], gira = !m.dec.veta; let mejor = null;
+    const pon = pl => { const total = precio(pl), libre = sobrante(pl); if (!mejor || total < mejor.total - 1e-6 || (total < mejor.total + 1e-6 && libre > mejor.libre + 1)) mejor = { total, libre, planchas: pl }; };
+    // Una plancha medio vacía puede salir de un formato más barato
+    const rebaja = pl => pl.map(q => {
+      const it = q.piezas.map(z => ({ L: z.girada ? z.a : z.l, A: z.girada ? z.l : z.a, p: z.p, fila: z.fila })), area = it.reduce((t, i) => t + i.L * i.A, 0);
+      for (const [L, A, eur, plazo] of [...formatos].sort((x, y) => x[2] - y[2])) { if (eur >= q.eur) break; if (area > (L - refilo) * (A - refilo)) continue; for (const o of ORDENES) for (const c of CORTES) { const r = empaquetar(it, L - refilo, A - refilo, tar.kerf, gira, o, c); if (r?.length === 1) return { ...r[0], formato: [L, A], eur, plazo }; } }
+      return q;
+    });
+    const prueba = (items, [L, A, eur, plazo], o, corte) => { const pl = empaquetar(items, L - refilo, A - refilo, tar.kerf, gira, o, corte); if (pl) pon(rebaja(pl.map(q => ({ ...q, formato: [L, A], eur, plazo })))); };
+    const previa = previas?.get(clave); if (previa) pon(previa);
+    for (const f of formatos) for (const o of ORDENES) for (const corte of CORTES) prueba(m.items, f, o, corte);
+    if (mejor && mejor.planchas.length > 1) {
+      let h = 20261229; const azar = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) + 0x9e3779b9 | 0) >>> 0) / 4294967296;
+      for (let i = 0; i < intentos; i++) { const ruido = new Map(m.items.map(x => [x, 1 + (azar() - .5) * (.15 + .5 * (i % 4) / 3)])), k = i % 3, peso = x => (k === 0 ? x.A * 1e4 + x.L : k === 1 ? x.L * 1e4 + x.A : x.L * x.A) * ruido.get(x); prueba(m.items, formatos[i % formatos.length], (a, b) => peso(b) - peso(a), CORTES[Math.floor(i / 3) % 3]); }
     }
     const neto = m.items.reduce((s, i) => s + i.L * i.A, 0) / 1e6;
-    if (!mejor) sal.push({ ...m, neto, error: true, no: m.items.filter(i => !formatos.some(([L, A]) => (i.L <= L - refilo && i.A <= A - refilo) || (!m.dec.veta && i.A <= L - refilo && i.L <= A - refilo))).map(i => i.p) });
-    else sal.push({ ...m, ...mejor, neto, uso: neto / mejor.m2 });
+    if (!mejor) sal.push({ ...m, neto, error: true, no: m.items.filter(i => !formatos.some(([L, A]) => (i.L <= L - refilo && i.A <= A - refilo) || (gira && i.A <= L - refilo && i.L <= A - refilo))).map(i => i.p) });
+    else { const m2 = mejor.planchas.reduce((s, p) => s + p.formato[0] * p.formato[1] / 1e6, 0); sal.push({ ...m, ...mejor, m2, neto, uso: neto / m2, coste: mejor.planchas.reduce((s, p) => s + p.eur, 0), formatos: formatosDe(mejor.planchas) }); }
   }
   return sal;
 }
@@ -97,14 +115,14 @@ export function cantos(filas, tar) {
 }
 
 // Solo suma lo que tiene precio; lo demás se devuelve en «sinPrecio» para enseñarlo, nunca se inventa.
-export function coste(mats, cants, herrajes, tar, nTal = 0) {
+export function coste(mats, cants, herrajes, tar, nTal = 0, muebles = 1) {
   const dto = 1 - (tar.dto || 0) / 100;
   const sinPrecio = []; let tableros = 0, canto = 0, herr = 0, corte = 0, pegado = 0;
   for (const m of mats) if (m.error) sinPrecio.push(`${m.dec.nombre} ${m.grueso} mm`); else { tableros += m.coste * dto; corte += m.planchas.length * tar.cortePlancha; }
   for (const c of cants) if (c.coste == null) sinPrecio.push(`canto ${c.dec.nombre}`); else { canto += c.coste; if (!c.pegado) { if (tar.pegado != null) pegado += c.ml / (1 + tar.mermaCanto) * tar.pegado; else if (!sinPrecio.includes('pegado del canto')) sinPrecio.push('pegado del canto'); } }
   const h = Object.entries(herrajes).map(([k, n]) => { const pu = tar.herrajes[k.replace(/ \d+ mm$/, '')] ?? null; if (pu != null) herr += pu * n; return { nombre: k, n, pu }; });
   if (h.some(x => x.pu == null)) sinPrecio.push('herrajes');
-  const s = { mecanizado: tar.taladro == null ? null : tar.taladro * nTal, montaje: tar.montaje ?? null, transporte: tar.transporte ?? null };
+  const s = { mecanizado: tar.taladro == null ? null : tar.taladro * nTal, montaje: tar.montaje == null ? null : tar.montaje * muebles, transporte: tar.transporte == null ? null : tar.transporte * muebles };
   for (const [k, v] of Object.entries(s)) if (v == null) sinPrecio.push(k);
   const base = tableros + canto + corte + pegado + herr + s.mecanizado + s.montaje + s.transporte, recargo = base * (tar.recargo || 0) / 100;
   return { tableros, canto, corte, pegado, herr, h, servicios: s, nTal, base, recargo, total: base + recargo, sinPrecio };

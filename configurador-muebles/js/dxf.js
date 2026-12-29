@@ -36,12 +36,12 @@ export function dxfTodo(filas) {
   for (const f of filas) { const p = f.piezas[0]; if (x > 0 && x + p.U > 8000) { x = 0; y += alto + 120; alto = 0; } dibujarPieza(d, p, f, x, y); x += Math.max(p.U, 900) + 120; alto = Math.max(alto, p.V); }
   return d.toString();
 }
-export function dxfCorte(mats) {
+export function dxfCorte(mats, refilo = 10) {
   const d = new Dxf(); let y = 0;
   for (const m of mats) if (!m.error) m.planchas.forEach((pl, i) => {
-    d.rect(d.capa('PLANCHA', 8), 0, y, ...m.formato); d.texto(d.capa('TEXTO', 9), 0, y + m.formato[1] + 20, 30, `${m.dec.nombre} ${m.grueso} mm - plancha ${i + 1} de ${m.planchas.length}`);
-    for (const q of pl.piezas) { d.rect(d.capa('CORTE', 1), 10 + q.x, y + 10 + q.y, q.l, q.a); d.texto(d.capa('TEXTO', 9), 20 + q.x, y + 20 + q.y, 16, `${q.fila.ref} ${q.l}x${q.a}`); }
-    y += m.formato[1] + 200;
+    d.rect(d.capa('PLANCHA', 8), 0, y, ...pl.formato); d.texto(d.capa('TEXTO', 9), 0, y + pl.formato[1] + 20, 30, `${m.dec.nombre} ${m.grueso} mm - plancha ${i + 1} de ${m.planchas.length}`);
+    for (const q of pl.piezas) { d.rect(d.capa('CORTE', 1), refilo + q.x, y + refilo + q.y, q.l, q.a); d.texto(d.capa('TEXTO', 9), refilo + 10 + q.x, y + refilo + 10 + q.y, 16, `${q.fila.ref} ${q.l}x${q.a}`); }
+    y += pl.formato[1] + 200;
   });
   return d.toString();
 }

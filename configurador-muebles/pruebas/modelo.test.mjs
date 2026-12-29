@@ -3,6 +3,8 @@ import { construir, editarCota, sanear, porDefecto, UNIONES, EJES } from '../js/
 import { despiece, optimizar, cantos, coste } from '../js/despiece.js';
 import { dxfTodo, dxfCorte } from '../js/dxf.js';
 import { sanearAjustes, tarifaDe, catalogoACsv, csvACatalogo } from '../js/ajustes.js';
+import { calcularPresupuesto, sanearPresupuesto, nuevaLinea, repartirEuros } from '../js/presupuesto.js';
+import { csvDespiece, totales } from '../js/vistas.js';
 import { CATALOGO as K, TARIFA as T0 } from '../config/tarifas.js';
 
 const T = tarifaDe(T0, sanearAjustes(null));
@@ -71,7 +73,7 @@ test('el corte no solapa piezas, no se sale y no gira las que tienen veta', () =
   for (const c of [{}, { ancho: 2700, columnas: Array.from({ length: 5 }, () => porDefecto().columnas[1]) }]) {
     const { r } = hacer(c), f = despiece(r.piezas, K, T), ms = optimizar(f, T); let n = 0;
     for (const m of ms) { assert.ok(!m.error, m.dec.nombre); for (const pl of m.planchas) { n += pl.piezas.length; pl.piezas.forEach((a, i) => {
-      assert.ok(a.x + a.l <= m.formato[0] - 20 + .01 && a.y + a.a <= m.formato[1] - 20 + .01); if (m.dec.veta) assert.ok(!a.girada);
+      assert.ok(a.x + a.l <= pl.formato[0] - 20 + .01 && a.y + a.a <= pl.formato[1] - 20 + .01); if (m.dec.veta) assert.ok(!a.girada);
       pl.piezas.slice(i + 1).forEach(b => assert.ok(a.x + a.l + 3.9 <= b.x || b.x + b.l + 3.9 <= a.x || a.y + a.a + 3.9 <= b.y || b.y + b.a + 3.9 <= a.y)); }); } }
     assert.equal(n, r.piezas.length);
     const co = coste(ms, cantos(f, T), r.herrajes, T); assert.ok(co.total > 0 && Number.isFinite(co.total)); assert.ok(co.sinPrecio.includes('herrajes'));
@@ -142,3 +144,31 @@ test('cota vacía vuelve a automático; ediciones encadenadas conservan las ante
   pon('int-1-0-0', null); pon('int-1-0-2', null); assert.equal(e.columnas[1].secciones[0].h, undefined);
   pon('col-0', 600); assert.equal(e.columnas[0].ancho, 600); pon('col-1', 700); assert.equal(e.columnas[0].ancho, null); assert.equal(e.ancho, 1580);
 });
+
+const linea = (m, uds = 1) => ({ ...nuevaLinea(sanear({ ...porDefecto(), ...m }, K), K), uds });
+const AJ0 = sanearAjustes(null);
+test('presupuesto: el corte conjunto lleva todas las piezas, sin solapes, y nunca sale peor que por separado', () => {
+  const col = porDefecto().columnas, casos = [[linea({}, 3)], [linea({}), linea({ ancho: 900, columnas: [col[1]] }, 2), linea({ alto: 2400, ancho: 1200 })], [linea({}), linea({ mat: { ...porDefecto().mat, frente: { d: 'nogal-slow', g: 19 } } })]];
+  for (const lineas of casos) for (const aj of [AJ0, sanearAjustes({ dto: 30, recargo: 40, montaje: 50, taladro: .1, cortePlancha: 25 })]) {
+    const TT = tarifaDe(T0, aj), q = calcularPresupuesto(sanearPresupuesto({ lineas }, K), K, aj, TT), uds = lineas.reduce((s, l) => s + l.uds, 0);
+    assert.equal(q.muebles, uds); assert.ok(q.lineas.every(l => !l.malo));
+    const ids = q.mats.flatMap(m => m.planchas.flatMap(p => p.piezas.map(z => z.p.id))), esp = q.lineas.reduce((s, l) => s + l.uds * l.res.piezas.length, 0); assert.equal(ids.length, esp); assert.equal(new Set(ids).size, esp);
+    for (const m of q.mats) for (const pl of m.planchas) { assert.ok(m.dec.gruesos[m.grueso].some(f => f[0] === pl.formato[0] && f[1] === pl.formato[1] && f[2] === pl.eur)); pl.piezas.forEach((a, i) => {
+      assert.equal(a.fila.dec.id, m.dec.id); assert.ok(a.fila.piezas.includes(a.p)); const w = a.girada ? [a.a, a.l] : [a.l, a.a]; assert.deepEqual(w, [a.fila.corteL, a.fila.corteA]); if (m.dec.veta) assert.ok(!a.girada);
+      assert.ok(a.x + a.l <= pl.formato[0] - 20 + .01 && a.y + a.a <= pl.formato[1] - 20 + .01); pl.piezas.slice(i + 1).forEach(b => assert.ok(a.x + a.l + 3.9 <= b.x || b.x + b.l + 3.9 <= a.x || a.y + a.a + 3.9 <= b.y || b.y + b.a + 3.9 <= a.y)); }); }
+    assert.ok(q.ahorro.eur >= -1e-6, `ahorro ${q.ahorro.eur}`); assert.ok(Math.abs(q.lineas.reduce((s, l) => s + l.importe, 0) - q.C.total) < .006);
+    assert.equal(q.herrajes.Tirador, q.lineas.reduce((s, l) => s + l.uds * (l.res.herrajes.Tirador || 0), 0)); assert.match(dxfCorte(q.mats, 10), /EOF\n$/);
+    if (aj.montaje) assert.equal(q.C.servicios.montaje, 50 * uds);
+  }
+});
+test('presupuesto: una línea imposible se aparta y no se suma', () => {
+  const q = calcularPresupuesto(sanearPresupuesto({ lineas: [linea({}), linea({ ancho: 4000 })] }, K), K, AJ0, T), s = calcularPresupuesto(sanearPresupuesto({ lineas: [linea({})] }, K), K, AJ0, T);
+  assert.ok(q.lineas[1].malo); assert.equal(q.muebles, 1); assert.ok(Math.abs(q.C.total - s.C.total) < 1e-6);
+});
+test('presupuesto: datos absurdos, céntimos exactos y CSV sin fórmulas', () => {
+  for (const x of [null, 3, { lineas: 5 }, { lineas: [null, {}, { e: { columnas: 'x' } }] }]) assert.deepEqual(sanearPresupuesto(x, K).lineas, []);
+  const r = sanearPresupuesto({ lineas: [{ ...linea({}), id: 'aaaa', uds: 1e9 }, { ...linea({}), id: 'aaaa', uds: -3, nombre: '' }] }, K); assert.equal(r.lineas[0].uds, 50); assert.equal(r.lineas[1].uds, 1); assert.notEqual(r.lineas[0].id, r.lineas[1].id); assert.ok(r.lineas[1].nombre);
+  const v = repartirEuros(100, [1, 1, 1]); assert.equal(Math.round(v.reduce((a, b) => a + b, 0) * 100), 10000);
+  const l = { ...linea({}), nombre: '=SUMA(A1)' }, q = calcularPresupuesto(sanearPresupuesto({ lineas: [l] }, K), K, AJ0, T); q.filas.forEach(f => { f.mueble = l.nombre; }); assert.match(csvDespiece(q.filas, q.herrajes, T, true), /"'=SUMA/);
+});
+test('base e IVA suman el total al céntimo', () => { for (let i = 0; i < 3000; i++) { const t = totales(i * 1.2345, .21); assert.equal(Math.round(t.base * 100) + Math.round(t.iva * 100), Math.round(t.total * 100)); } });

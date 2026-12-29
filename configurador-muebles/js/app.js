@@ -1,7 +1,9 @@
 import { construir, editarCota, sanear, porDefecto, ROLES, GRUPOS, UNIONES, LIMITES, mm } from './modelo.js';
 import { despiece, optimizar, cantos, coste, medidas, ladoReal } from './despiece.js';
 import { dxfTodo, dxfPieza, dxfCorte } from './dxf.js';
-import { svgPieza, svgPlancha, COLOR_TAL } from './ficha.js';
+import { svgPieza, COLOR_TAL } from './ficha.js';
+import { eur, num, totales, bajar, htmlCorte, htmlPrecio, htmlFalta, csvDespiece } from './vistas.js';
+import { leerPresupuesto, guardarPresupuesto, nuevaLinea, nombreDe } from './presupuesto.js';
 import { CAMPOS, tarifaDe, catalogoACsv, csvACatalogo } from './ajustes.js';
 import { CLAVE, CLAVE_AJ, codificar, guardado, ajustesCon, disenoInicial } from './estado.js';
 import { CATALOGO as CAT_BASE, TARIFA as TAR_BASE } from '../config/tarifas.js';
@@ -10,14 +12,14 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 let AJ, CATALOGO, TARIFA;
 function ajustar(a) { ({ aj: AJ, catalogo: CATALOGO } = ajustesCon(a)); TARIFA = tarifaDe(TAR_BASE, AJ); }
 ajustar(guardado(CLAVE_AJ));
-const eur = v => v.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
-const num = v => mm(v).toLocaleString('es-ES', { useGrouping: false });
 const decor = id => CATALOGO.find(d => d.id === id);
 const opt = (v, t, s) => `<option value="${v}"${String(v) === String(s) ? ' selected' : ''}>${t}</option>`;
 
 // --- Estado: enlace (#c=…) > última sesión > ejemplo ---
 const faltan = o => { const n = Object.values(o?.mat || {}).filter(m => !CATALOGO.some(d => d.id === m?.d)).length; if (n) avisoCorto(`${n} acabado${n > 1 ? 's' : ''} de este diseño no está${n > 1 ? 'n' : ''} en tu catálogo: se ha${n > 1 ? 'n' : ''} sustituido.`); return o; };
-const inicial = () => disenoInicial(CATALOGO, () => avisoCorto('El enlace no contiene un diseño válido.'), faltan);
+// Con ?linea=… se edita un armario del presupuesto; al guardar se vuelve a él
+const LINEA = new URLSearchParams(location.search).get('linea'), lineaDe = P => P.lineas.find(l => l.id === LINEA);
+const inicial = () => (LINEA && !/^#c=/.test(location.hash) && lineaDe(leerPresupuesto(CATALOGO))?.e) || disenoInicial(CATALOGO, () => avisoCorto('El enlace no contiene un diseño válido.'), faltan);
 let E, R, filas, mats, cants, C, visor, sel = null, col = 0, primera = true;
 function avisoCorto(t) { const m = $('#msg'); m.textContent = t; m.hidden = false; clearTimeout(avisoCorto.t); avisoCorto.t = setTimeout(() => { m.hidden = true; }, 5000); }
 
@@ -25,7 +27,7 @@ function avisoCorto(t) { const m = $('#msg'); m.textContent = t; m.hidden = fals
 function calcular(encuadrar) {
   E = sanear(E, CATALOGO); R = construir(E, CATALOGO, AJ); filas = despiece(R.piezas, CATALOGO, TARIFA); mats = optimizar(filas, TARIFA); cants = cantos(filas, TARIFA); C = coste(mats, cants, R.herrajes, TARIFA, R.piezas.reduce((s, p) => s + p.taladros.length + p.cantosTal.length, 0));
   for (const m of mats) if (m.error) for (const p of m.no.length ? m.no : [{ nombre: 'Material' }]) R.avisos.unshift({ nivel: 'error', t: `${p.nombre}: ${p.U ? `${num(p.U)} × ${num(p.V)} mm ` : ''}no sale de ninguna plancha de ${m.dec.nombre} ${m.grueso} mm. Cambia de acabado, gira la veta o divide el mueble en dos módulos.` });
-  try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch { /* modo privado */ }
+  if (!LINEA) try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch { /* modo privado */ }       // editando una línea no se pisa el diseño suelto
   if (!R.piezas.some(p => p.id === sel)) sel = null;
   visor?.cargar(R, CATALOGO, encuadrar || primera); primera = false;
   avisos(); columnaInfo(); tablaDespiece(); tablaCorte(); precio(); ficha();
@@ -87,22 +89,13 @@ function tablaDespiece() {
   $('#despiece tbody').innerHTML = filas.map((f, i) => `<tr data-f="${i}" tabindex="0"><td>${f.ref}</td><td>${f.nombre}${f.piezas.length > 1 ? ' y otras' : ''}</td><td class="num">${f.piezas.length}</td><td class="num">${num(f.largo)} × ${num(f.ancho)}</td><td class="num"><b>${num(f.corteL)} × ${num(f.corteA)}</b></td><td class="num">${String(f.grueso).replace('.', ',')}</td><td>${f.dec.nombre}</td><td>${f.cod.join(' ') || '–'}</td></tr>`).join('');
   $('#resumen').textContent = `${R.piezas.length} piezas · ${Math.round(R.kg)} kg aprox. sin herrajes`; marcarFila();
 }
-function tablaCorte() {
-  $('#corte').innerHTML = mats.map(m => m.error ? `<h3>${m.dec.nombre} ${m.grueso} mm</h3><p class="av error">Hay piezas que no caben en las planchas disponibles.</p>` : `<h3>${m.dec.nombre} ${String(m.grueso).replace('.', ',')} mm</h3><p class="muted">${m.planchas.length} plancha${m.planchas.length > 1 ? 's' : ''} de ${m.formato.join(' × ')} mm · aprovechamiento ${Math.round(m.uso * 100)} %${m.plazo ? ` · disponibilidad: ${m.plazo}` : ''}</p><div class="planchas">${m.planchas.map(p => svgPlancha(p, m, TARIFA.refilo)).join('')}</div>`).join('');
-}
+function tablaCorte() { $('#corte').innerHTML = htmlCorte(mats, TARIFA); }
 function precio() {
   const roto = R.avisos.some(a => a.nivel === 'error');
-  const f = (a, b, c, d = '') => `<tr class="${d}"><td>${a}</td><td class="num">${b}</td><td class="num">${c}</td></tr>`;
-  $('#precio tbody').innerHTML = mats.filter(m => !m.error).map(m => f(`${m.dec.nombre} ${String(m.grueso).replace('.', ',')} mm, plancha ${m.formato.join(' × ')}`, `${m.planchas.length} × ${eur(m.eur)}`, eur(m.coste))).join('')
-    + cants.map(c => f(`Canto PVC ${c.dec.nombre}${c.tramo === 'grueso' ? ' ancho' : ''} <small>${c.eur == null ? '' : c.pegado ? '(pegado incluido)' : '(solo material)'}</small>`, `${c.ml.toLocaleString('es-ES', { maximumFractionDigits: 1 })} m × ${c.eur == null ? '?' : eur(c.eur)}`, c.coste == null ? 'sin precio' : eur(c.coste))).join('')
-    + (C.corte ? f(`Corte en seccionadora <small>(mínimo, hasta ${TARIFA.cortesIncluidos} cortes por plancha)</small>`, `${C.corte / TARIFA.cortePlancha} × ${eur(TARIFA.cortePlancha)}`, eur(C.corte)) : '')
-    + (AJ.dto && C.tableros ? f(`Tu descuento en tableros`, `${num(AJ.dto)} %`, eur(C.tableros - C.tableros / (1 - AJ.dto / 100))) : '')
-    + (C.pegado ? f('Pegado de canto', `${eur(AJ.pegado)}/m`, eur(C.pegado)) : '')
-    + (C.servicios.mecanizado != null ? f('Mecanizado', `${C.nTal} taladros × ${eur(AJ.taladro)}`, eur(C.servicios.mecanizado)) : '') + (C.servicios.montaje != null ? f('Montaje', '', eur(C.servicios.montaje)) : '') + (C.servicios.transporte != null ? f('Transporte', '', eur(C.servicios.transporte)) : '')
-    + C.h.map(h => f(h.nombre, `${h.n} ud${h.pu == null ? '' : ` × ${eur(h.pu)}`}`, h.pu == null ? 'sin precio' : eur(h.pu * h.n), h.pu == null ? 'sin' : '')).join('') + (C.recargo ? f('Recargo sobre coste', `${num(AJ.recargo)} %`, eur(C.recargo)) : '');
-  $('#pBase').textContent = eur(C.total); $('#pIva').textContent = eur(C.total * TARIFA.iva); $('#pTotal').textContent = eur(C.total * (1 + TARIFA.iva));
-  $('#pTitular').textContent = roto ? '–' : eur(C.total * (1 + TARIFA.iva));
-  $('#noIncluye').hidden = !C.sinPrecio.length; $('#noIncluye').innerHTML = `<b>No es el precio del mueble acabado.</b> Falta sumar: ${C.sinPrecio.join(', ')}. Ponlos en «Ajustes del taller».`;
+  $('#precio tbody').innerHTML = htmlPrecio(mats, cants, C, AJ, TARIFA);
+  const tt = totales(C.total, TARIFA.iva); $('#pBase').textContent = eur(tt.base); $('#pIva').textContent = eur(tt.iva); $('#pTotal').textContent = eur(tt.total);
+  $('#pTitular').textContent = roto ? '–' : eur(tt.total);
+  $('#noIncluye').hidden = !C.sinPrecio.length; $('#noIncluye').innerHTML = htmlFalta(C);
   $('#origen').textContent = AJ.catalogo ? 'Precios de tu catálogo.' : `Tableros y cantos: precios de referencia de Fustes Pram (Argentona) consultados el ${TAR_BASE.fecha}, sin IVA ni descuento.`;
 }
 function marcarFila() { for (const tr of $$('#despiece tbody tr')) tr.classList.toggle('sel', filas[tr.dataset.f].piezas.some(p => p.id === sel)); }
@@ -121,14 +114,9 @@ function elegir(id, mostrar) { sel = id; visor?.elegir(id); marcarFila(); ficha(
 function pestana(t) { for (const b of $$('#tabs button')) { const on = b.dataset.t === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); } for (const s of $$('.tab')) s.classList.toggle('on', s.id === 't_' + t); }
 
 // --- Descargas ---
-function bajar(nombre, datos, tipo) { const a = document.createElement('a'); a.href = datos.startsWith?.('data:') ? datos : URL.createObjectURL(new Blob([datos], { type: tipo })); a.download = nombre; a.click(); if (a.href.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 const nombre = () => `armario-${Math.round(E.ancho)}x${Math.round(E.alto)}x${Math.round(E.fondo)}`;
 const enlace = () => `${location.origin}${location.pathname}#c=${codificar(E)}`;
-function csv() {
-  const q = v => `"${String(v).replace(/"/g, '""')}"`, l = [['Ref', 'Pieza', 'Uds', 'Largo acabado', 'Ancho acabado', 'Largo corte', 'Ancho corte', 'Grueso', 'Material', 'Veta', 'L1', 'L2', 'A1', 'A2']];
-  for (const f of filas) l.push([f.ref, f.nombre, f.piezas.length, num(f.largo), num(f.ancho), num(f.corteL), num(f.corteA), String(f.grueso).replace('.', ','), f.dec.nombre, f.dec.veta ? 'a lo largo' : 'sin veta', ...['L1', 'L2', 'A1', 'A2'].map(c => (f.cod.includes(c) ? TARIFA.grosorCanto : ''))]);
-  l.push([], ['Herrajes', '', 'Uds'], ...Object.entries(R.herrajes).map(([k, n]) => ['', k, n])); return '\ufeff' + l.map(r => r.map(q).join(';')).join('\r\n');
-}
+const csv = () => csvDespiece(filas, R.herrajes, TARIFA);
 
 // --- Cotas editables desde el 3D ---
 function cambiaCota(c, t) {
@@ -167,6 +155,10 @@ function eventosAjustes() {
 
 // --- Eventos ---
 const vNum = (i, d) => { const v = parseFloat(i.value); return Number.isFinite(v) ? v : d; };
+function pintaPres() {
+  const P = leerPresupuesto(CATALOGO), l = LINEA && lineaDe(P), n = P.lineas.reduce((t, x) => t + x.uds, 0); $('#verPres').textContent = l ? 'Volver sin guardar' : `Presupuesto (${n})`; $('#aPres').textContent = l ? 'Guardar en el presupuesto' : 'Añadir al presupuesto';
+  $('#editando').hidden = !l; if (l) $('#editando').textContent = `Editas «${l.nombre}» del presupuesto${l.uds > 1 ? ` (${l.uds} unidades iguales)` : ''}. Los cambios no se aplican hasta que pulses «Guardar en el presupuesto».`;
+}
 function eventos() {
   for (const k of ['ancho', 'alto', 'fondo']) $('#m_' + k).addEventListener('change', e => { E[k] = vNum(e.target, E[k]); cambio(true); e.target.value = E[k]; });
   $('#z_alto').onchange = e => { E.zocalo.alto = vNum(e.target, 0); cambio(); e.target.value = E.zocalo.alto; }; $('#z_ret').onchange = e => { E.zocalo.retranqueo = vNum(e.target, 0); cambio(); e.target.value = E.zocalo.retranqueo; }; $('#z_tipo').onchange = e => { E.zocalo.tipo = e.target.value; cambio(); };
@@ -198,17 +190,25 @@ function eventos() {
   for (const [id, k] of [['v_frentes', 'frentes'], ['v_mec', 'mecanizado']]) $('#' + id).onchange = e => visor?.aplicar({ [k]: e.target.checked });
   $('#v_cotas').onchange = e => visor?.aplicar({ cotas: +e.target.value });
   $('#v_enc').onclick = () => visor?.encuadrar();
-  $('#dCsv').onclick = () => bajar(`${nombre()}-despiece.csv`, csv(), 'text/csv'); $('#dDxf').onclick = () => bajar(`${nombre()}-piezas.dxf`, dxfTodo(filas), 'application/dxf'); $('#dCorte').onclick = () => bajar(`${nombre()}-corte.dxf`, dxfCorte(mats), 'application/dxf');
+  $('#dCsv').onclick = () => bajar(`${nombre()}-despiece.csv`, csv(), 'text/csv'); $('#dDxf').onclick = () => bajar(`${nombre()}-piezas.dxf`, dxfTodo(filas), 'application/dxf'); $('#dCorte').onclick = () => bajar(`${nombre()}-corte.dxf`, dxfCorte(mats, TARIFA.refilo), 'application/dxf');
   $('#dFoto').onclick = () => visor && bajar(`${nombre()}.png`, visor.foto()); $('#dPdf').onclick = () => { $('#fotoImp').src = visor ? visor.foto() : ''; setTimeout(() => print(), 60); };
   $('#guardar').onclick = () => bajar(`${nombre()}.json`, JSON.stringify(E), 'application/json');
   $('#abrir').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { if (f.size > 2e5) throw 0; const o = JSON.parse(await f.text()); if (!o || !Array.isArray(o.columnas)) throw 0; E = sanear(faltan(o), CATALOGO); col = 0; cambio(true); panel(); } catch { avisoCorto('Ese archivo no es un diseño de este configurador.'); } };
-  $('#ambiente').onclick = () => { location.href = `ambiente.html#c=${codificar(E)}`; };
+  $('#ambiente').onclick = () => { location.href = `ambiente.html${location.search}#c=${codificar(E)}`; };
+  $('#aPres').onclick = () => {
+    const malo = R.avisos.find(a => a.nivel === 'error'); if (malo) return avisoCorto(`No se puede añadir: ${malo.t}`);
+    const P = leerPresupuesto(CATALOGO), l = LINEA && lineaDe(P); if (l) l.e = structuredClone(E); else { if (P.lineas.length >= 60) return avisoCorto('El presupuesto ya tiene 60 líneas, el máximo.'); P.lineas.push(nuevaLinea(E, CATALOGO)); }
+    if (!guardarPresupuesto(P)) return avisoCorto('Este navegador no deja guardar el presupuesto.'); if (LINEA) { location.href = 'presupuesto.html'; return; }
+    pintaPres(); avisoCorto(`Añadido: ${nombreDe(E, CATALOGO)}. Cambia lo que quieras y añade otro, o abre el presupuesto.`);
+  };
+  addEventListener('storage', pintaPres); addEventListener('pageshow', pintaPres);
   $('#enlace').onclick = async () => { const u = enlace(); try { await navigator.clipboard.writeText(u); avisoCorto('Enlace copiado. Quien lo abra verá este mismo mueble.'); } catch { prompt('Copia este enlace:', u); } };
-  $('#nuevo').onclick = () => { if (!confirm('¿Volver al armario de ejemplo? Se pierde el diseño actual si no lo has guardado.')) return; E = sanear(porDefecto(), CATALOGO); col = 0; sel = null; history.replaceState(null, '', location.pathname); cambio(true); panel(); };
+  $('#nuevo').onclick = () => { if (!confirm('¿Volver al armario de ejemplo? Se pierde el diseño actual si no lo has guardado.')) return; E = sanear(porDefecto(), CATALOGO); col = 0; sel = null; history.replaceState(null, '', location.pathname + location.search); cambio(true); panel(); };
   $('#pedir').onclick = () => { const t = `Hola:\n\nQuiero presupuesto de este mueble.\n\nMedidas: ${num(E.ancho)} × ${num(E.alto)} × ${num(E.fondo)} mm\nCuerpo: ${decor(E.mat.cuerpo.d).nombre} ${E.mat.cuerpo.g} mm\nFrentes: ${decor(E.mat.frente.d).nombre} ${E.mat.frente.g} mm\nPiezas: ${R.piezas.length}\n\nDiseño: ${enlace()}\n`; location.href = `mailto:info@aislantech.es?subject=${encodeURIComponent(`Presupuesto armario ${num(E.ancho)}×${num(E.alto)}×${num(E.fondo)}`)}&body=${encodeURIComponent(t)}`; };
   addEventListener('hashchange', () => { if (/^#c=/.test(location.hash)) { E = inicial(); col = 0; cambio(true); panel(); } });
 }
 
-E = inicial(); panel(); eventos(); eventosAjustes();
+E = inicial(); panel(); eventos(); eventosAjustes(); pintaPres();
 try { const { Visor } = await import('./visor.js'); visor = new Visor($('#visor'), id => elegir(id, false), cambiaCota); } catch (e) { console.error(e); $('#visor').innerHTML = '<p class="vacio">Este navegador no puede mostrar 3D (WebGL desactivado). El despiece, el corte y los planos funcionan igual.</p>'; }
 calcular(true); columnas();
+if (location.hash === '#ajustes') $('#abreAj').click();

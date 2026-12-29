@@ -82,7 +82,7 @@ $('#a_ancho').onchange = e => cambia({ ancho: +e.target.value || 0 }, true); $('
 $('#a_expo').oninput = e => { A.expo = +e.target.value; guardar(); r.toneMappingExposure = 2 ** A.expo; sucio = true; if (hecho) { trazador.pausePathTracing = true; trazador.renderSample(); trazador.pausePathTracing = false; } };
 $('#a_calidad').onchange = e => { A = sanearAmbiente({ ...A, calidad: +e.target.value }); guardar(); if (trazador && trazador.samples < A.calidad) hecho = false; };
 $('#encuadra').onclick = () => encuadrar();
-$('#volver').href = `./#c=${codificar(E)}`;
+$('#volver').href = `./${location.search}#c=${codificar(E)}`;
 $('#enlace').onclick = async () => { const u = `${location.origin}${location.pathname}#c=${codificar(E)}&a=${codificar(A)}`; try { await navigator.clipboard.writeText(u); aviso('Enlace copiado: abre este mueble en este mismo ambiente.'); } catch { prompt('Copia este enlace:', u); } };
 $('#descarga').onclick = () => { r.domElement.toBlob(b => { if (!b) return aviso('No se ha podido crear la imagen.'); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `armario-${R.W}x${R.H}x${R.D}-${A.sala}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); if (trazador && !hecho) aviso('Descargada tal como está ahora. Si esperas a que termine tendrá menos grano.'); }, 'image/jpeg', .94); };
 $('#medidas').textContent = `Armario de ${mm(R.W)} × ${mm(R.H)} × ${mm(R.D)} mm · ${catalogo.find(d => d.id === E.mat.frente.d).nombre}`;

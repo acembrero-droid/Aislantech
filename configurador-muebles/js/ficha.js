@@ -17,10 +17,16 @@ export function svgPieza(p, dec) {
   return `<svg viewBox="0 0 ${W + 2 * m} ${H + 2 * m}" class="plano" role="group" aria-label="Plano de ${p.nombre}">${o.join('')}<text x="${m + W / 2}" y="${m + H + 50}" text-anchor="middle" class="cota">${n1(p.U)}</text><text transform="translate(${m - 52} ${m + H / 2}) rotate(-90)" text-anchor="middle" class="cota">${n1(p.V)}</text></svg>`;
 }
 export function svgPlancha(pl, mat, refilo) {
-  const [L, A] = mat.formato, o = [`<rect width="${L}" height="${A}" fill="#e6e0d6"/>`];
+  const [L, A] = pl.formato, o = [`<rect width="${L}" height="${A}" fill="#e6e0d6"/>`];
   for (const q of pl.piezas) {
-    const g = Math.min(q.l / 5.2, q.a / 1.9, 70);
+    const g = Math.min(q.l / Math.max(5.2, q.fila.ref.length * .95), q.a / 1.9, 70);
     o.push(`<g data-pieza="${q.p.id}" class="pz"><title>${q.fila.ref} ${q.p.nombre}: corte ${n1(q.l)} × ${n1(q.a)}</title><rect x="${refilo + q.x}" y="${refilo + q.y}" width="${q.l}" height="${q.a}" fill="${mat.dec.color}"/><text x="${refilo + q.x + q.l / 2}" y="${refilo + q.y + q.a / 2 - (g > 24 && q.a > g * 2.4 ? g * .5 : 0)}" font-size="${g}">${q.fila.ref}</text>${g > 24 && q.a > g * 2.4 ? `<text x="${refilo + q.x + q.l / 2}" y="${refilo + q.y + q.a / 2 + g * .6}" font-size="${g * .7}">${n1(q.l)}×${n1(q.a)}</text>` : ''}</g>`);
   }
   return `<svg viewBox="-8 -8 ${L + 16} ${A + 16}" class="plancha" role="img" aria-label="Plancha de ${L} × ${A} mm con ${pl.piezas.length} piezas">${o.join('')}</svg>`;
+}
+/** Alzado del mueble en miniatura, para reconocer cada línea del presupuesto. */
+export function svgFrente(res, cat, abierto = false) {
+  const { W, H } = res, ps = res.piezas.filter(p => !(abierto && /^(puerta|frente)$/.test(p.grupo))).sort((a, b) => a.pos[2] + a.dim[2] - b.pos[2] - b.dim[2]);
+  const t = res.accesorios.filter(a => a.t === 'tirador' && !abierto).map(a => { const [A, B = A] = a.pts; return `<path d="M${A[0]} ${H - A[1]}L${B[0]} ${H - B[1]}" stroke="#222" stroke-width="16" stroke-linecap="round"/>`; }).join('');
+  return `<svg viewBox="-20 -20 ${W + 40} ${H + 40}" class="mini" role="img" aria-label="Alzado del armario"><g stroke="#555" stroke-width="7">${ps.map(p => `<rect x="${p.pos[0]}" y="${H - p.pos[1] - p.dim[1]}" width="${p.dim[0]}" height="${p.dim[1]}" fill="${cat.find(d => d.id === p.dec).color}"/>`).join('')}</g>${t}</svg>`;
 }
