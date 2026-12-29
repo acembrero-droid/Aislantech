@@ -11,6 +11,7 @@ export const CAMPOS = {
   LINEA_HERRAJE: ['Herrajes', 'Base de bisagra a frente', 'mm', 25, 60, 37], GUIA_LADO: ['Herrajes', 'Hueco por lado de la guía', 'mm', 5, 30, 13],
   GUIA_1: ['Herrajes', 'Guía: 1.er taladro a frente', 'mm', 20, 120, 37], GUIA_2: ['Herrajes', 'Guía: separación al 2.º', 'mm', 64, 480, 224], TIRADOR: ['Herrajes', 'Tirador entre ejes', 'mm', 32, 480, 128],
   LED_ANCHO: ['Herrajes', 'LED: ancho de ranura', 'mm', 6, 30, 17.1], LED_PROF: ['Herrajes', 'LED: profundidad', 'mm', 3, 15, 7], UNERO_D: ['Herrajes', 'Uñero: diámetro', 'mm', 20, 80, 35], UNERO_PROF: ['Herrajes', 'Uñero: profundidad', 'mm', 5, 16, 10],
+  SOBRA: ['Máquina', 'Remates: sobremedida para obra', 'mm', 0, 50, 10],
   CORR_HUECO: ['Herrajes', 'Corredera: hueco al cuerpo', 'mm', 2, 40, 8], CORR_ENTRE: ['Herrajes', 'Corredera: hueco entre hojas', 'mm', 2, 40, 8], CORR_SOLAPE: ['Herrajes', 'Corredera: solape', 'mm', 10, 100, 30], CORR_CARRIL: ['Herrajes', 'Corredera: alto para el carril', 'mm', 0, 120, 60], CORR_KG: ['Herrajes', 'Corredera: peso por hoja', 'kg', 10, 200, 50],
 };
 export function sanearAjustes(a) {

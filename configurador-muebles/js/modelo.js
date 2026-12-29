@@ -13,7 +13,7 @@
 //  Las medidas son ACABADAS (con el canto ya pegado).
 // =====================================================================
 
-import { esRemates, sanearRemates, construirRemates } from './remates.js';
+import { esRemates, sanearRemates, construirRemates, conSobra, textoSobra } from './remates.js';
 
 export const EJES = { x: { u: 2, v: 1, g: 0 }, y: { u: 0, v: 2, g: 1 }, z: { u: 0, v: 1, g: 2 } };
 export const ROLES = {
@@ -48,7 +48,7 @@ export const TECNICA = {
   // Perfil LED de empotrar: ranura de 17,1 × 7 (Würth y similares), con aletas que tapan 3 mm a cada lado
   LED_ANCHO: 17.1, LED_PROF: 7, LED_ALA: 3, LED_AIRE: 5, CABLE: 8,
   // Correderas suspendidas: valores ORIENTATIVOS, cada herraje tiene los suyos (se cambian en Ajustes del taller)
-  CORR_HUECO: 8, CORR_ENTRE: 8, CORR_SOLAPE: 30, CORR_CARRIL: 60, CORR_KG: 50, UNERO_D: 35, UNERO_PROF: 10,
+  CORR_HUECO: 8, CORR_ENTRE: 8, CORR_SOLAPE: 30, CORR_CARRIL: 60, CORR_KG: 50, SOBRA: 10, UNERO_D: 35, UNERO_PROF: 10,
   GUIA_1: 37, GUIA_2: 224, TIRADOR: 128, UNERO: 28,  // UNERO: hueco para meter los dedos sobre un cajón interior sin tirador
 };
 export const LIMITES = { ancho: [250, 6000], alto: [300, 2800], fondo: [200, 1000], zocalo: [0, 300], columnas: 8, secciones: 8, anchoCol: 150, remate: [30, 400], led: [6, 300] };
@@ -150,7 +150,7 @@ export function rectRanura(p, r) {
 
 // Los remates van dentro de las medidas totales: el cuerpo se calcula con lo que queda y luego se desplaza.
 export function construir(e, catalogo, ajustes = {}) {
-  if (esRemates(e)) return construirRemates(e, catalogo);
+  if (esRemates(e)) return construirRemates(e, catalogo, ajustes);
   const r = e.remates || { izq: 0, der: 0, sup: 0 }, res = armar({ ...e, ancho: e.ancho - r.izq - r.der, alto: e.alto - r.sup }, r, catalogo, ajustes), k = r.izq, m = v => (Array.isArray(v) ? v.map(x => x + k) : v + k);
   if (k) {
     for (const p of res.piezas) p.pos[0] += k;
@@ -486,15 +486,15 @@ function armar(e, rem, catalogo, ajustes) {
   if (rem.izq || rem.der || rem.sup) {
     const zr = D - tf, zl = zFrente - 60, fl = zr - zl, junta = 1.5;
     for (const [k, n2, x, xl, an, canto] of [['izq', 'izquierdo', -rem.izq, -tc, rem.izq, 'u1'], ['der', 'derecho', W + junta, W, rem.der, 'u0']]) if (an) {
-      pieza(`remate-${k}`, 'remate', `Remate ${n2}`, 'z', [x, 0, zr], [an - junta, H + rem.sup, tf], { cara: 1, cantosDef: [canto] });
+      conSobra(pieza(`remate-${k}`, 'remate', `Remate ${n2}`, 'z', [x, 0, zr], [an - junta, H + rem.sup, tf], { cara: 1, cantosDef: [canto] }), C.SOBRA, [k === 'izq' ? 'u0' : 'u1', ...(rem.sup ? ['v1'] : [])]);
       pieza(`liston-${k}`, 'soporte', `Listón de remate ${n2}`, 'x', [xl, 0, zl], [tc, H, fl], { cara: 1 }); herraje('Tirafondo 4×30', 2 * Math.ceil(H / 400));
     }
     if (rem.sup) {
-      pieza('remate-sup', 'remate', 'Remate superior', 'z', [0, H + junta, zr], [W, rem.sup - junta, tf], { cara: 1, cantosDef: ['v0'] });
+      conSobra(pieza('remate-sup', 'remate', 'Remate superior', 'z', [0, H + junta, zr], [W, rem.sup - junta, tf], { cara: 1, cantosDef: ['v0'] }), C.SOBRA, ['v1']);
       pieza('liston-sup', 'soporte', 'Listón de remate superior', 'y', [0, H, zl], [W, th, fl], { cara: 1, rol: 'horizontal' }); herraje('Tirafondo 4×30', 2 * Math.ceil(W / 400));
       info(`Con remate superior el cuerpo mide ${mm(H)} mm de alto. Si se monta tumbado, comprueba que gira bajo el techo.`);
     }
-    info('Los remates salen a la medida exacta que has puesto. Si la pared o el techo no van rectos, mide el punto más ancho y recórtalos en obra; el lado de la pared va sin canto.');
+    info(textoSobra(C.SOBRA));
   }
 
   function tirador(p, donde) {
