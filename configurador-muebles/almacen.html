@@ -9,8 +9,8 @@
 <link rel="icon" href="../images/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=4206c098d5">
-<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/","pathtracer":"./vendor/pathtracer.module.js","./js/ajustes.js":"./js/ajustes.js?v=4206c098d5","./js/almacen.js":"./js/almacen.js?v=4206c098d5","./js/despiece.js":"./js/despiece.js?v=4206c098d5","./js/dxf.js":"./js/dxf.js?v=4206c098d5","./js/escena.js":"./js/escena.js?v=4206c098d5","./js/estado.js":"./js/estado.js?v=4206c098d5","./js/etiquetas.js":"./js/etiquetas.js?v=4206c098d5","./js/ficha.js":"./js/ficha.js?v=4206c098d5","./js/limpieza.js":"./js/limpieza.js?v=4206c098d5","./js/modelo.js":"./js/modelo.js?v=4206c098d5","./js/presupuesto.js":"./js/presupuesto.js?v=4206c098d5","./js/visor.js":"./js/visor.js?v=4206c098d5","./js/vistas.js":"./js/vistas.js?v=4206c098d5","./config/tarifas.js":"./config/tarifas.js?v=4206c098d5"}}</script>
+<link rel="stylesheet" href="css/app.css?v=42efe48f60">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/","pathtracer":"./vendor/pathtracer.module.js","./js/ajustes.js":"./js/ajustes.js?v=42efe48f60","./js/almacen.js":"./js/almacen.js?v=42efe48f60","./js/compartido.js":"./js/compartido.js?v=42efe48f60","./js/despiece.js":"./js/despiece.js?v=42efe48f60","./js/dxf.js":"./js/dxf.js?v=42efe48f60","./js/escena.js":"./js/escena.js?v=42efe48f60","./js/estado.js":"./js/estado.js?v=42efe48f60","./js/etiquetas.js":"./js/etiquetas.js?v=42efe48f60","./js/ficha.js":"./js/ficha.js?v=42efe48f60","./js/limpieza.js":"./js/limpieza.js?v=42efe48f60","./js/modelo.js":"./js/modelo.js?v=42efe48f60","./js/presupuesto.js":"./js/presupuesto.js?v=42efe48f60","./js/visor.js":"./js/visor.js?v=42efe48f60","./js/vistas.js":"./js/vistas.js?v=42efe48f60","./config/tarifas.js":"./config/tarifas.js?v=42efe48f60"}}</script>
 </head>
 <body>
 <header class="top"><div class="cab"><a class="logo" href="../">AISLAN<b>TECH</b></a><h1>Almacén de retales</h1>
@@ -20,11 +20,14 @@
   <section class="card"><h2>Añadir retal</h2><form id="alta"><div class="g3">
     <div class="row"><label for="r_dec">Acabado</label><select id="r_dec"></select></div><div class="row"><label for="r_g">Grueso</label><select id="r_g"></select></div><div class="row"><label for="r_uds">Unidades</label><input id="r_uds" type="number" min="1" max="999" value="1" required></div>
     <div class="row"><label for="r_l">Largo, siguiendo la veta (mm)</label><input id="r_l" type="number" min="40" max="6000" required></div><div class="row"><label for="r_a">Ancho (mm)</label><input id="r_a" type="number" min="40" max="6000" required></div><div class="row"><label for="r_s">Dónde está</label><input id="r_s" maxlength="40" autocomplete="off"></div></div>
-    <button class="primary">Añadir</button></form><p class="muted">Se guarda solo en este navegador. Descarga el CSV para tener una copia o llevarlo a otro equipo.</p></section>
+    <button class="primary">Añadir</button></form><p class="muted" id="dondeGuarda"></p></section>
+  <section class="card"><h2>Varios equipos</h2><p class="av aviso" id="estado" role="status"></p>
+    <div id="propio"><p>Este almacén es solo de este equipo.</p><div class="btns"><button type="button" id="compartir">Compartir este almacén</button></div><div class="row" style="max-width:560px;margin-top:12px"><label for="pega">¿Ya hay uno compartido? Pega su enlace</label><div style="display:flex;gap:8px"><input id="pega" autocomplete="off"><button type="button" id="unir">Unir</button></div></div></div>
+    <div id="comun" hidden><div class="row" style="max-width:560px"><label for="enlace">Enlace para los otros equipos</label><div style="display:flex;gap:8px"><input id="enlace" readonly><button type="button" id="copia">Copiar</button></div></div><p class="muted">Quien tenga este enlace puede ver y cambiar los retales. Guárdalo: sin él no se puede recuperar el almacén.</p><div class="btns"><button type="button" id="rota">Cambiar la clave</button><button type="button" id="salir">Dejar de compartir en este equipo</button></div></div></section>
   <section class="card"><h2>Retales</h2><div class="row" style="max-width:340px"><label for="busca">Buscar</label><input id="busca" type="search" autocomplete="off"></div><p class="muted" id="cuenta" role="status"></p><p class="av error" id="mal" role="alert" hidden></p>
     <div class="scroll"><table><thead><tr><th>Ref.</th><th>Material</th><th>Medida</th><th>Unidades</th><th>Dónde está</th><th></th></tr></thead><tbody id="lista"></tbody></table></div>
     <p class="muted">Escribe la referencia en el retal: es la que sale en el plano de corte y en las etiquetas.</p></section>
 </main>
-<script type="module" src="js/pagina-almacen.js?v=4206c098d5"></script>
+<script type="module" src="js/pagina-almacen.js?v=42efe48f60"></script>
 </body>
 </html>

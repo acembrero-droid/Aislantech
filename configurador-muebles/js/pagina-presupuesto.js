@@ -6,7 +6,8 @@ import { CLAVE_AJ, guardado, ajustesCon } from './estado.js';
 import { TARIFA as TAR_BASE } from '../config/tarifas.js';
 import { eur, num, totales, esc, bajar, htmlCorte, htmlPrecio, htmlFalta, csvDespiece, notaCantos } from './vistas.js';
 import { leerPresupuesto, guardarPresupuesto, sanearPresupuesto, calcularPresupuesto, firmaCorte, CLAVE_PRES, MAX_LINEAS, MAX_UDS } from './presupuesto.js';
-import { CLAVE_RET, leerAlmacen, guardarAlmacen, retalesPara, cortar, deshacer } from './almacen.js';
+import { cambiar, vigilar, MOTIVO } from './compartido.js';
+import { CLAVE_RET, retalesPara, cortar, deshacer } from './almacen.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 let AJ, CAT, TAR, P, Q;
@@ -58,12 +59,14 @@ $('#tabs').onclick = e => { const t = e.target.dataset.t; if (!t) return; for (c
 $('#codCantos').onchange = e => { try { localStorage.setItem(CLAVE_AJ, JSON.stringify({ ...AJ, codCantos: e.target.value })); } catch { return aviso('Este navegador no deja guardar el cambio.'); } taller(); pinta(); };
 $('#dCsv').onclick = () => bajar(`${archivo()}-despiece.csv`, csvDespiece(Q.filas, Q.herrajes, TAR, true), 'text/csv'); $('#dDxf').onclick = () => bajar(`${archivo()}-piezas.dxf`, dxfTodo(Q.filas), 'application/dxf'); $('#dCorte').onclick = () => bajar(`${archivo()}-corte.dxf`, dxfCorte(Q.mats, TAR.refilo), 'application/dxf');
 $('#usaRet').onchange = e => { P.sinRetales = !e.target.checked; cambia(); };
-$('#cortado').onclick = () => {
+const ocupa = v => { $('#cortado').disabled = $('#descorta').disabled = v; };
+$('#cortado').onclick = async () => {
   const stock = retalesPara(P), n = Q.usados.length, s = Q.sobrantes.length; if (!confirm(`¿Ya está cortado? Se quita${n === 1 ? '' : 'n'} del almacén ${pl(n, 'retal usado', 'retales usados')} y se guarda${s === 1 ? '' : 'n'} ${pl(s, 'sobrante')}.`)) return;
-  const r = cortar(leerAlmacen(), Q.usados, Q.sobrantes.map(x => ({ dec: x.dec.id, nombre: x.dec.nombre, grueso: x.grueso, largo: x.l, ancho: x.a, uds: 1, sitio: '' }))); if (!r) { pinta(); return aviso('No se ha guardado: el almacén ha cambiado o está lleno. Revisa el plano.'); }
-  if (!guardarAlmacen(r.almacen)) return aviso('Este navegador no deja guardar el almacén.'); P.corte = { fecha: new Date().toLocaleDateString('es-ES'), firma: firmaCorte(Q.mats), stock, uso: r.uso, dejo: r.dejo }; cambia(); aviso('Almacén actualizado.');
+  let r = null; const q = Q, firma = firmaCorte(Q.mats), sobr = Q.sobrantes.map(x => ({ dec: x.dec.id, nombre: x.dec.nombre, grueso: x.grueso, largo: x.l, ancho: x.a, uds: 1, sitio: '' })); ocupa(true); const v = await cambiar(A => (r = cortar(A, q.usados, sobr))?.almacen); ocupa(false);
+  if (v.rechazado) { pinta(); return aviso('No se ha guardado: ya no quedan algunos retales de este plano o el almacén está lleno. Revisa el plano nuevo.'); } if (v.error) return aviso(MOTIVO[v.error]);
+  P.corte = { fecha: new Date().toLocaleDateString('es-ES'), firma, stock, uso: r.uso, dejo: r.dejo }; cambia(); aviso('Almacén actualizado.');
 };
-$('#descorta').onclick = () => { if (!confirm('¿Deshacer? Los retales usados vuelven al almacén y se quitan los sobrantes de este pedido.')) return; const r = deshacer(leerAlmacen(), P.corte); if (!guardarAlmacen(r.almacen)) return aviso('Este navegador no deja guardar el almacén.'); P.corte = null; cambia(); aviso(r.faltan ? `Deshecho. ${pl(r.faltan, 'sobrante')} ya no estaba${r.faltan === 1 ? '' : 'n'} en el almacén.` : 'Deshecho.'); };
+$('#descorta').onclick = async () => { if (!confirm('¿Deshacer? Los retales usados vuelven al almacén y se quitan los sobrantes de este pedido.')) return; let r; const c = P.corte; ocupa(true); const v = await cambiar(A => (r = deshacer(A, c)).almacen); ocupa(false); if (v.error) return aviso(MOTIVO[v.error]); P.corte = null; cambia(); aviso(r.faltan ? `Deshecho. ${pl(r.faltan, 'sobrante')} ya no estaba${r.faltan === 1 ? '' : 'n'} en el almacén.` : 'Deshecho.'); };
 $('#impCliente').onclick = () => imprime('cliente'); $('#impTaller').onclick = () => imprime('taller-imp');
 $('#guardar').onclick = () => bajar(`${archivo()}.json`, JSON.stringify({ tipo: 'presupuesto', ...P }), 'application/json');
 $('#abrir').onchange = async e => {
@@ -73,3 +76,4 @@ $('#abrir').onchange = async e => {
 $('#nuevo').onclick = () => { if (P.lineas.length && !confirm('¿Empezar un presupuesto nuevo? Se borra el actual si no lo has guardado.')) return; P = { empresa: P.empresa, lineas: [] }; cambia(); };
 addEventListener('storage', e => { if ([CLAVE_PRES, CLAVE_AJ, CLAVE_RET].includes(e.key)) { taller(); P = leerPresupuesto(CAT); pinta(); } }); addEventListener('pageshow', e => { if (e.persisted) { taller(); P = leerPresupuesto(CAT); pinta(); } });
 taller(); P = leerPresupuesto(CAT); pinta();
+vigilar(r => { if (r.error) return aviso(r.error === 'clave' ? MOTIVO.clave : 'Sin conexión con el almacén compartido: se calcula con la última copia.'); if (!r.cambio || P.corte || P.sinRetales) return; const f = Q.mats && firmaCorte(Q.mats); pinta(); if (P.lineas.length && firmaCorte(Q.mats) !== f) aviso('El almacén ha cambiado: se ha recalculado el plano de corte.'); });

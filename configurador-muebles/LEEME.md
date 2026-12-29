@@ -18,6 +18,8 @@ Cotas del 3D: `res.cotas` y `editarCota()` en `js/modelo.js`. Todas se editan; l
 Presupuesto (`presupuesto.html`): `js/presupuesto.js` guarda las líneas, corta todas juntas y reparte el coste; `js/pagina-presupuesto.js` es la página y `js/vistas.js` lo común con el configurador.
 Se guarda en el navegador (localStorage). `?linea=ID` abre el configurador editando esa línea.
 
+Almacén compartido: `servidor/` es un Worker de Cloudflare aparte (`aislantech-retales`, base D1 del mismo nombre) en `aislantech.es/api/retales`. Solo guarda retales y la huella de la clave. Desplegar: `npx wrangler deploy` dentro de `servidor/`. `js/compartido.js` aplica cada cambio sobre la última versión y lo repite si otro equipo se adelantó. Prueba: `wrangler dev` y `node pruebas/compartido.cjs http://127.0.0.1:8787`.
+
 Almacén de retales (`almacen.html`, `js/almacen.js`): `optimizar(…, { retales })` los usa solo si abaratan el pedido. Al marcar un presupuesto como cortado se guarda la foto del almacén para que el plano no cambie. Solo se usan en el presupuesto, no en el armario suelto.
 
 Etiquetas (`etiquetas.html`, o `?suelto#c=…` para un solo armario): formatos y dibujo en `js/etiquetas.js`. Cada plancha lleva un número corrido (`num`), igual en plano, DXF y etiqueta.

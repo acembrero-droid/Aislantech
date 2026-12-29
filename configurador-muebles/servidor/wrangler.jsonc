@@ -1,0 +1,15 @@
+{
+  // Almacén de retales compartido. Va aparte del Worker de pagos.
+  "name": "aislantech-retales",
+  "main": "retales.js",
+  "compatibility_date": "2026-12-29",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "aislantech.es/api/retales*", "zone_name": "aislantech.es" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "aislantech-retales", "database_id": "7075c8de-23cc-4290-8eeb-a905e94f776d" }],
+  "ratelimits": [
+    { "name": "ALTAS", "namespace_id": "7301", "simple": { "limit": 3, "period": 60 } },
+    { "name": "USO", "namespace_id": "7302", "simple": { "limit": 120, "period": 60 } }
+  ],
+  "observability": { "enabled": true, "traces": { "enabled": true } }
+}
