@@ -9,8 +9,8 @@
 <link rel="icon" href="../images/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=8534768729">
-<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/","pathtracer":"./vendor/pathtracer.module.js","./js/ajustes.js":"./js/ajustes.js?v=8534768729","./js/despiece.js":"./js/despiece.js?v=8534768729","./js/dxf.js":"./js/dxf.js?v=8534768729","./js/escena.js":"./js/escena.js?v=8534768729","./js/estado.js":"./js/estado.js?v=8534768729","./js/ficha.js":"./js/ficha.js?v=8534768729","./js/limpieza.js":"./js/limpieza.js?v=8534768729","./js/modelo.js":"./js/modelo.js?v=8534768729","./js/presupuesto.js":"./js/presupuesto.js?v=8534768729","./js/visor.js":"./js/visor.js?v=8534768729","./js/vistas.js":"./js/vistas.js?v=8534768729","./config/tarifas.js":"./config/tarifas.js?v=8534768729"}}</script>
+<link rel="stylesheet" href="css/app.css?v=3965dd442a">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/","pathtracer":"./vendor/pathtracer.module.js","./js/ajustes.js":"./js/ajustes.js?v=3965dd442a","./js/despiece.js":"./js/despiece.js?v=3965dd442a","./js/dxf.js":"./js/dxf.js?v=3965dd442a","./js/escena.js":"./js/escena.js?v=3965dd442a","./js/estado.js":"./js/estado.js?v=3965dd442a","./js/etiquetas.js":"./js/etiquetas.js?v=3965dd442a","./js/ficha.js":"./js/ficha.js?v=3965dd442a","./js/limpieza.js":"./js/limpieza.js?v=3965dd442a","./js/modelo.js":"./js/modelo.js?v=3965dd442a","./js/presupuesto.js":"./js/presupuesto.js?v=3965dd442a","./js/visor.js":"./js/visor.js?v=3965dd442a","./js/vistas.js":"./js/vistas.js?v=3965dd442a","./config/tarifas.js":"./config/tarifas.js?v=3965dd442a"}}</script>
 </head>
 <body>
 <header class="top"><div class="cab"><a class="logo" href="../">AISLAN<b>TECH</b></a><h1>Armarios a medida</h1>
@@ -44,7 +44,7 @@
       <section class="tab on" id="t_ficha"><div id="ficha"></div></section>
       <section class="tab" id="t_despiece"><p class="muted" id="resumen"></p><div class="scroll"><table id="despiece"><thead><tr><th>Ref.</th><th>Pieza</th><th>Uds</th><th>Acabada</th><th>Corte</th><th>Grueso</th><th>Material</th><th>Cantos</th></tr></thead><tbody></tbody></table></div>
         <p class="muted">Primero el largo, que sigue la veta. L1 y L2 son los cantos a lo largo (L1, el delantero o derecho); A1 y A2, a lo ancho. «Corte» ya descuenta el grueso del canto.</p>
-        <div class="btns"><button type="button" id="dCsv">Despiece CSV</button><button type="button" id="dDxf">Piezas y taladros DXF</button><button type="button" id="dPdf">Imprimir o PDF</button><button type="button" id="dFoto">Imagen 3D</button></div></section>
+        <div class="btns"><button type="button" id="dCsv">Despiece CSV</button><button type="button" id="dDxf">Piezas y taladros DXF</button><button type="button" id="etq">Etiquetas</button><button type="button" id="dPdf">Imprimir o PDF</button><button type="button" id="dFoto">Imagen 3D</button></div></section>
       <section class="tab" id="t_corte"><div id="corte"></div><div class="btns"><button type="button" id="dCorte">Plano de corte DXF</button></div></section>
       <section class="tab" id="t_precio"><p class="av aviso" id="noIncluye"></p><div class="scroll"><table id="precio"><thead><tr><th>Concepto</th><th>Cantidad</th><th>Importe</th></tr></thead><tbody></tbody></table></div>
         <dl class="totals"><dt>Total sin IVA</dt><dd id="pBase"></dd><dt>IVA 21 %</dt><dd id="pIva"></dd><dt>Total con IVA</dt><dd id="pTotal"></dd></dl>
@@ -59,6 +59,6 @@
   <div class="btns"><button type="button" id="catBaja">Descargar CSV</button><label class="boton">Subir CSV<input type="file" id="catSube" accept=".csv,text/csv"></label><button type="button" id="catBase">Volver al de referencia</button></div><p class="av error" id="catError" role="alert" hidden></p>
   <div id="ajCampos"></div></dialog>
 <footer class="foot">Revisa los planos antes de cortar. Comprueba taladros de bisagras y guías con la plantilla del herraje que compres. <a href="../aviso-legal.html">Aviso legal</a> · <a href="../politica-privacidad.html">Privacidad</a></footer>
-<script type="module" src="js/app.js?v=8534768729"></script>
+<script type="module" src="js/app.js?v=3965dd442a"></script>
 </body>
 </html>

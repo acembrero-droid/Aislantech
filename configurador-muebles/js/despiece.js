@@ -101,6 +101,7 @@ export function optimizar(filas, tar, { intentos = 0, previas = null } = {}) {
     if (!mejor) sal.push({ ...m, neto, error: true, no: m.items.filter(i => !formatos.some(([L, A]) => (i.L <= L - refilo && i.A <= A - refilo) || (gira && i.A <= L - refilo && i.L <= A - refilo))).map(i => i.p) });
     else { const m2 = mejor.planchas.reduce((s, p) => s + p.formato[0] * p.formato[1] / 1e6, 0); sal.push({ ...m, ...mejor, m2, neto, uso: neto / m2, coste: mejor.planchas.reduce((s, p) => s + p.eur, 0), formatos: formatosDe(mejor.planchas) }); }
   }
+  let n = 0; for (const m of sal) for (const p of m.planchas || []) p.num = ++n;                      // numeración corrida: la misma en plano, DXF y etiquetas
   return sal;
 }
 

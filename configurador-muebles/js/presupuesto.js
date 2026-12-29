@@ -36,7 +36,7 @@ export function calcularPresupuesto(P, cat, aj, tar) {
   const buenas = lineas.filter(l => !l.malo), filas = [], herrajes = {}, previas = new Map();
   for (const l of buenas) {
     const uds = Array.from({ length: l.uds }, (_, u) => new Map(l.res.piezas.map(p => [p.id, { ...p, id: `${l.ref}.${u + 1}.${p.id}`, ud: u + 1 }])));
-    l.filas = despiece(uds.flatMap(m => [...m.values()]), cat, tar, `${l.ref}-`); for (const f of l.filas) f.mueble = `${l.ref} ${l.nombre}`; filas.push(...l.filas);
+    l.filas = despiece(uds.flatMap(m => [...m.values()]), cat, tar, `${l.ref}-`); for (const f of l.filas) { f.mueble = `${l.ref} ${l.nombre}`; f.linea = { ref: l.ref, nombre: l.nombre, uds: l.uds }; } filas.push(...l.filas);
     const filaDe = new Map(l.filas.flatMap(f => f.piezas.map(p => [p, f])));
     for (const u of uds) for (const m of l.sola) { const k = claveMat(m.dec, m.grueso); if (!previas.has(k)) previas.set(k, []); previas.get(k).push(...m.planchas.map(q => ({ ...q, piezas: q.piezas.map(z => { const p = u.get(z.p.id); return { ...z, p, fila: filaDe.get(p) }; }) }))); }
     for (const [k, n] of Object.entries(l.res.herrajes)) herrajes[k] = (herrajes[k] || 0) + n * l.uds;

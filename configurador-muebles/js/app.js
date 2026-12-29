@@ -194,6 +194,7 @@ function eventos() {
   $('#dFoto').onclick = () => visor && bajar(`${nombre()}.png`, visor.foto()); $('#dPdf').onclick = () => { $('#fotoImp').src = visor ? visor.foto() : ''; setTimeout(() => print(), 60); };
   $('#guardar').onclick = () => bajar(`${nombre()}.json`, JSON.stringify(E), 'application/json');
   $('#abrir').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { if (f.size > 2e5) throw 0; const o = JSON.parse(await f.text()); if (!o || !Array.isArray(o.columnas)) throw 0; E = sanear(faltan(o), CATALOGO); col = 0; cambio(true); panel(); } catch { avisoCorto('Ese archivo no es un diseño de este configurador.'); } };
+  $('#etq').onclick = () => { const malo = R.avisos.find(a => a.nivel === 'error'); if (malo) return avisoCorto(`No hay etiquetas: ${malo.t}`); location.href = `etiquetas.html?suelto#c=${codificar(E)}`; };
   $('#ambiente').onclick = () => { location.href = `ambiente.html${location.search}#c=${codificar(E)}`; };
   $('#aPres').onclick = () => {
     const malo = R.avisos.find(a => a.nivel === 'error'); if (malo) return avisoCorto(`No se puede añadir: ${malo.t}`);

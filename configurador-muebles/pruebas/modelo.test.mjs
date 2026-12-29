@@ -4,6 +4,7 @@ import { despiece, optimizar, cantos, coste } from '../js/despiece.js';
 import { dxfTodo, dxfCorte } from '../js/dxf.js';
 import { sanearAjustes, tarifaDe, catalogoACsv, csvACatalogo } from '../js/ajustes.js';
 import { calcularPresupuesto, sanearPresupuesto, nuevaLinea, repartirEuros } from '../js/presupuesto.js';
+import { FORMATOS, sanearEtq, listaEtiquetas, paginar, ladosDibujo, htmlEtiqueta } from '../js/etiquetas.js';
 import { csvDespiece, totales } from '../js/vistas.js';
 import { CATALOGO as K, TARIFA as T0 } from '../config/tarifas.js';
 
@@ -172,3 +173,15 @@ test('presupuesto: datos absurdos, céntimos exactos y CSV sin fórmulas', () =>
   const l = { ...linea({}), nombre: '=SUMA(A1)' }, q = calcularPresupuesto(sanearPresupuesto({ lineas: [l] }, K), K, AJ0, T); q.filas.forEach(f => { f.mueble = l.nombre; }); assert.match(csvDespiece(q.filas, q.herrajes, T, true), /"'=SUMA/);
 });
 test('base e IVA suman el total al céntimo', () => { for (let i = 0; i < 3000; i++) { const t = totales(i * 1.2345, .21); assert.equal(Math.round(t.base * 100) + Math.round(t.iva * 100), Math.round(t.total * 100)); } });
+
+test('etiquetas: una por pieza, dentro de la hoja, sin pisarse y sin espejo', () => {
+  const q = calcularPresupuesto(sanearPresupuesto({ lineas: [linea({}, 2), linea({ ancho: 1200 })] }, K), K, AJ0, T), n = q.filas.reduce((s, f) => s + f.piezas.length, 0);
+  const nums = q.mats.flatMap(m => m.planchas.map(p => p.num)); assert.deepEqual(nums, nums.map((_, i) => i + 1));
+  for (const orden of ['plancha', 'armario']) { const l = listaEtiquetas(q.mats, orden); assert.equal(l.length, n); assert.equal(new Set(l.map(e => e.p.id)).size, n); for (const e of l) assert.ok(q.mats.some(m => m.planchas.some(p => p.num === e.plancha && p.piezas.some(z => z.p === e.p)))); }
+  assert.equal(listaEtiquetas(q.mats, 'armario', 'A2').length, q.lineas[1].res.piezas.length);
+  for (const formato of Object.keys(FORMATOS)) for (const inicio of [1, 5, 999]) { const g = paginar(listaEtiquetas(q.mats), sanearEtq({ formato }), inicio); assert.equal(g.hojas.flat().length, n);
+    for (const h of g.hojas) h.forEach((a, i) => { assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= g.w + .01 && a.y + a.h <= g.h + .01, formato); h.slice(i + 1).forEach(b => assert.ok(a.x + a.w <= b.x + .01 || b.x + b.w <= a.x + .01 || a.y + a.h <= b.y + .01 || b.y + b.h <= a.y + .01)); }); }
+  // recorrido antihorario por la cara A (u0 → v0 → u1 → v1) igual en la pieza y en el dibujo: no hay espejo
+  for (const f of q.filas) { const d = ladosDibujo(f), c = ['izq', 'abajo', 'der', 'arriba'].map(k => f.codigos[d[k]]), o = ['u0', 'v0', 'u1', 'v1'], i = o.indexOf(c[0]); assert.deepEqual(c, [0, 1, 2, 3].map(k => o[(i + k) % 4])); }
+  const e = listaEtiquetas(q.mats)[0]; assert.doesNotMatch(htmlEtiqueta({ e: { ...e, linea: { ref: 'A1', nombre: '<img>', uds: 1 } }, x: 0, y: 0, w: 70, h: 37 }, '<b>'), /<img>|<b>·|undefined|NaN/);
+});

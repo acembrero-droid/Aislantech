@@ -18,6 +18,8 @@ Cotas del 3D: `res.cotas` y `editarCota()` en `js/modelo.js`. Todas se editan; l
 Presupuesto (`presupuesto.html`): `js/presupuesto.js` guarda las líneas, corta todas juntas y reparte el coste; `js/pagina-presupuesto.js` es la página y `js/vistas.js` lo común con el configurador.
 Se guarda en el navegador (localStorage). `?linea=ID` abre el configurador editando esa línea.
 
+Etiquetas (`etiquetas.html`, o `?suelto#c=…` para un solo armario): formatos y dibujo en `js/etiquetas.js`. Cada plancha lleva un número corrido (`num`), igual en plano, DXF y etiqueta.
+
 Vista en ambiente (`ambiente.html`): `js/escena.js` monta la sala y el mueble, `js/limpieza.js` quita el grano y `js/ambiente.js` es la página.
 Trazado de rayos con three-gpu-pathtracer 0.0.28 + three-mesh-bvh 0.9.17 (MIT), empaquetados con esbuild en `vendor/pathtracer.module.js`.
 Es la última rama con WebGL (las siguientes exigen WebGPU): no actualizar three sin volver a pasar `pruebas/ambiente.cjs`. Admite un solo material por malla.
