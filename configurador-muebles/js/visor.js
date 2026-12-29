@@ -113,7 +113,7 @@ export class Visor {
       if (fin) return; fin = true; const t = i.value.trim(); this.editando = null; i.remove(); b.style.visibility = ''; this.pintar();
       if (guardar && t !== etiqueta(c.v)) this.alEditar(c, t); if (foco) this.capa.querySelector(`[data-k="${c.k}"]`)?.focus({ preventScroll: true });
     };
-    i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') cerrar(true, true); if (e.key === 'Escape') cerrar(false, true); }; i.onblur = () => cerrar(true, false); this.colocar();
+    i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); cerrar(e.key === 'Enter', true); } }; i.onblur = () => cerrar(true, false); this.colocar();
   }
   colocar() {                                                  // si dos etiquetas se pisan, la más particular se aparta al hueco libre más cercano
     if (!this.lista) return; const w = this.el.clientWidth, h = this.el.clientHeight, puestas = [], v = new THREE.Vector3(), detras = this.cam.position.z < this.res.D;
