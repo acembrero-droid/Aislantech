@@ -9,11 +9,11 @@ export const LUCES = { dia: 'Día', tarde: 'Atardecer', noche: 'Noche, luz inter
 export const SUELOS = { madera: 'Madera', cemento: 'Microcemento', claro: 'Porcelánico claro' };
 export const PAREDES = { '#efece6': 'Blanco roto', '#d9d2c5': 'Arena', '#b9c0b4': 'Salvia', '#a9b4bd': 'Azul gris', '#6f6a66': 'Gris topo' };
 export const POSICIONES = { centro: 'Centrado', izquierda: 'En la esquina izquierda', derecha: 'En la esquina derecha' };
-export const AMB_DEFECTO = { sala: 'dormitorio', luz: 'dia', suelo: 'madera', pared: '#efece6', pos: 'izquierda', ancho: 0, techo: 2500, ropa: true, abrir: 0, expo: 0, calidad: 400 };
+export const AMB_DEFECTO = { sala: 'dormitorio', luz: 'dia', suelo: 'madera', pared: '#efece6', pos: 'izquierda', ancho: 0, techo: 2500, ropa: true, abrir: 0, abiertas: {}, expo: 0, calidad: 400 };
 const dentro = (v, a, b, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(b, Math.max(a, n)) : d; };
 export function sanearAmbiente(o) {
   const d = AMB_DEFECTO, x = o && typeof o === 'object' ? o : {}, de = (k, t) => Object.hasOwn(t, x[k]) ? x[k] : d[k];
-  return { sala: de('sala', AMBIENTES), luz: de('luz', LUCES), suelo: de('suelo', SUELOS), pared: de('pared', PAREDES), pos: de('pos', POSICIONES), ancho: x.ancho ? dentro(x.ancho, 1000, 12000, 0) : 0, techo: dentro(x.techo, 2000, 4500, d.techo), ropa: x.ropa !== false, abrir: dentro(x.abrir, 0, 100, 0), expo: dentro(x.expo, -2, 2, 0), calidad: [150, 400, 1200].includes(x.calidad) ? x.calidad : d.calidad };
+  return { sala: de('sala', AMBIENTES), luz: de('luz', LUCES), suelo: de('suelo', SUELOS), pared: de('pared', PAREDES), pos: de('pos', POSICIONES), ancho: x.ancho ? dentro(x.ancho, 1000, 12000, 0) : 0, techo: dentro(x.techo, 2000, 4500, d.techo), ropa: x.ropa !== false, abrir: dentro(x.abrir, 0, 100, 0), abiertas: Object.fromEntries(Object.entries(x.abiertas && typeof x.abiertas === 'object' ? x.abiertas : {}).filter(([k]) => /^[\w.-]{1,40}$/.test(k)).slice(0, 200).map(([k, v]) => [k, dentro(v, 0, 100, 0)])), expo: dentro(x.expo, -2, 2, 0), calidad: [150, 400, 1200].includes(x.calidad) ? x.calidad : d.calidad };
 }
 
 const M = 0.001, V = THREE.Vector3;
@@ -92,22 +92,24 @@ async function mueble(res, cat, amb3) {
     if (!cara.map && dec.veta) cara.map = await vetaDe(dec); if (!cara.map) cara.color.set(dec.color);
     mats.set(id, { cara, crudo: new THREE.MeshStandardMaterial({ roughness: 1, color: /MDF/.test(n) ? 0xa9855c : /ontrachapado|listonado/.test(n) ? 0xd2b48c : 0xb18a5c }) });
   }
-  const metal = new THREE.MeshStandardMaterial({ color: 0xc8cacc, metalness: 1, roughness: .25 }), negro = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, metalness: .5, roughness: .42 }), grupos = new Map(), ab = amb3.abrir / 100;
+  const metal = new THREE.MeshStandardMaterial({ color: 0xc8cacc, metalness: 1, roughness: .25 }), negro = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, metalness: .5, roughness: .42 }), grupos = new Map(), marca = (o, id) => { o.traverse(x => { if (x.isMesh) x.userData.sel = 'pieza:' + id; }); return o; };
   for (const p of res.piezas) {
     const a = EJES[p.eje], m = mats.get(p.dec), r = azar(p.id), dim = p.dim.map(v => v * M), base = new RoundedBoxGeometry(...dim, 1, Math.min(.0008, ...dim.map(v => v / 2.1))), gs = base.groups.map(x => ({ ...x })), geo = uvMetrico(base, [.6, 1.2], a[p.veta], [r(), r()]);
     const caras = { cara: [], crudo: [] }; for (const q of gs) { const ax = q.materialIndex >> 1, l = (ax === a.u ? 'u' : 'v') + (q.materialIndex % 2 ? '0' : '1'); caras[ax === a.g || p.cantos.includes(l) ? 'cara' : 'crudo'].push(q); }   // el trazador admite un solo material por malla
     let padre = g; const c = p.pos.map((v, i) => (v + p.dim[i] / 2) * M);
-    if (p.bisagra) { padre = new THREE.Group(); padre.position.set((p.bisagra === 'izquierda' ? p.pos[0] : p.pos[0] + p.U) * M, 0, p.pos[2] * M); padre.rotation.y = (p.bisagra === 'izquierda' ? -1 : 1) * ab * 1.75; g.add(padre); grupos.set(p.id, padre); }
+    if (p.bisagra) { padre = new THREE.Group(); padre.position.set((p.bisagra === 'izquierda' ? p.pos[0] : p.pos[0] + p.U) * M, 0, p.pos[2] * M); padre.userData.giro = (p.bisagra === 'izquierda' ? -1 : 1) * 1.75; g.add(padre); grupos.set(p.id, padre); }
     else if (p.movil) { padre = grupos.get(p.movil); if (!padre) { padre = new THREE.Group(); padre.position.z = 0; g.add(padre); grupos.set(p.movil, padre); } }
-    for (const k of ['cara', 'crudo']) if (caras[k].length) padre.add(pon(caras[k].length === 6 ? geo : recorte(geo, caras[k]), m[k], c[0] - padre.position.x, c[1], c[2] - padre.position.z));
+    for (const k of ['cara', 'crudo']) if (caras[k].length) padre.add(marca(pon(caras[k].length === 6 ? geo : recorte(geo, caras[k]), m[k], c[0] - padre.position.x, c[1], c[2] - padre.position.z), p.id));
   }
   for (const a of res.accesorios) {
     if (a.t === 'barra') { const m = cil(.0125, .0125, (a.x[1] - a.x[0]) * M, metal, (a.x[0] + a.x[1]) / 2 * M, a.y * M, a.z * M); m.rotation.z = Math.PI / 2; g.add(m); }
     if (a.t === 'pata') g.add(cil(.016, .022, a.alto * M, negro, a.x * M, a.alto * M / 2, a.z * M));
-    if (a.t === 'tirador') { const [A, B = A] = a.pts, l = (Math.hypot(B[0] - A[0], B[1] - A[1]) + 24) * M, v = A[0] === B[0] && A !== B, pa = grupos.get(a.movil || a.puerta) || g, x = (A[0] + B[0]) / 2 * M - pa.position.x, y = (A[1] + B[1]) / 2 * M, z = a.z * M - pa.position.z; pa.add(caja(v ? .01 : l, v ? l : .01, .01, negro, x, y, z + .03, .0025)); for (const q of A === B ? [A] : [A, B]) { const t = cil(.004, .004, .026, negro, q[0] * M - pa.position.x, q[1] * M, z + .013, 16); t.rotation.x = Math.PI / 2; pa.add(t); } }
+    if (a.t === 'tirador') { const [A, B = A] = a.pts, l = (Math.hypot(B[0] - A[0], B[1] - A[1]) + 24) * M, v = A[0] === B[0] && A !== B, pa = grupos.get(a.movil || a.puerta) || g, x = (A[0] + B[0]) / 2 * M - pa.position.x, y = (A[1] + B[1]) / 2 * M, z = a.z * M - pa.position.z; const de = a.puerta || res.piezas.find(p => p.movil === a.movil)?.id, une = o => pa.add(de ? marca(o, de) : o); une(caja(v ? .01 : l, v ? l : .01, .01, negro, x, y, z + .03, .0025)); for (const q of A === B ? [A] : [A, B]) { const t = cil(.004, .004, .026, negro, q[0] * M - pa.position.x, q[1] * M, z + .013, 16); t.rotation.x = Math.PI / 2; une(t); } }
   }
-  let i = 0; for (const [id, gr] of grupos) if (!res.piezas.find(p => p.id === id)?.bisagra) gr.position.z = Math.max(0, ab - .35) / .65 * Math.max(.12, .34 - (i++ % 5) * .06);
-  return g;
+  let i = 0; for (const gr of grupos.values()) if (!gr.userData.giro) gr.userData.sale = Math.max(.12, .34 - (i++ % 5) * .06);
+  // Abrir solo mueve grupos: no hay que rehacer la escena. Con el mando general los cajones salen después de las puertas; sueltos, desde el principio.
+  g.userData.abrir = a => { for (const [id, gr] of grupos) { const solo = a.abiertas[id], v = (solo ?? a.abrir) / 100; if (gr.userData.giro) gr.rotation.y = gr.userData.giro * v; else gr.position.z = (solo == null ? Math.max(0, v - .35) / .65 : v) * gr.userData.sale; } };
+  g.userData.abrir(amb3); return g;
 }
 /** Huecos abiertos del mueble (sin cajones), para colgar y apilar ropa. */
 export function huecosLibres(res) {
@@ -159,6 +161,7 @@ export async function escena(res, cat, a) {
   const suelo = a.suelo === 'madera' ? new THREE.MeshStandardMaterial({ map: tMad, normalMap: tMadN, roughness: .42 }) : a.suelo === 'cemento' ? new THREE.MeshStandardMaterial({ map: tCem, roughness: .5 }) : null, G = .16, larg = prof + 3;
   if (suelo) e.add(pon(uvMetrico(new THREE.BoxGeometry(S + 2 * G, .1, larg), [2.4, 2.4]), suelo, 0, -.05, larg / 2 - G));
   else { e.add(caja(S + 2 * G, .1, larg, liso('#b9b5ac', .9), 0, -.0525, larg / 2 - G)); const L = .8, b = liso('#dedad1', .22); for (let x = -S / 2; x < S / 2; x += L) for (let z = 0; z < larg - .2; z += L) { const w = Math.min(L, S / 2 - x) - .002; if (w > .02) e.add(caja(w, .01, L - .002, b, x + w / 2, -.005, z + L / 2, .0008)); } }
+  const deSuelo = new Set(e.children);
   const bloque = (w, h, d, m, x, y, z) => { if (w > 1e-3 && h > 1e-3 && d > 1e-3) e.add(pon(uvMetrico(new THREE.BoxGeometry(w, h, d)), m, x, y, z)); };
   bloque(S + 2 * G, .12, prof + G, techo, 0, T + .06, prof / 2 - G / 2); bloque(S + 2 * G, T, G, pared, 0, T / 2, -G / 2); bloque(G, T, prof, pared, S / 2 + G / 2, T / 2, prof / 2);
   const v0 = Math.max(s.D + .75, 1.35), v1 = Math.min(prof - .35, v0 + 1.7), b0 = .25, b1 = Math.min(T - .22, 2.25), X = -S / 2 - G / 2;
@@ -169,7 +172,7 @@ export async function escena(res, cat, a) {
   const zi = s.izq < .05 ? s.D : 0, zd = s.der < .05 ? s.D : 0; e.add(caja(.014, .08, prof - zi, blanco, -S / 2 + .007, .04, (prof + zi) / 2, .003), caja(.014, .08, prof - zd, blanco, S / 2 - .007, .04, (prof + zd) / 2, .003));
   if (a.sala !== 'vacio') { const lin = tela('#e4dfd5').clone(), hc = Math.min(T - .06, 2.42), c1 = pon(cortina(.5, hc - .02), lin, -S / 2 + .09, .01, v1 - .08), c0 = pon(cortina(.42, hc - .02), lin, -S / 2 + .09, .01, v0 - .36); lin.emissive.set({ dia: '#fff6e6', tarde: '#ffb27a', noche: '#000000' }[a.luz]); lin.emissiveMap = tTej; lin.emissiveIntensity = a.luz === 'dia' ? 1.1 : .6; e.add(c1, c0); const b = cil(.011, .011, v1 - v0 + 1, negro, -S / 2 + .09, hc, zc); b.rotation.x = Math.PI / 2; e.add(b); }
 
-  const mu = await mueble(res, cat, a); mu.position.set(s.x, 0, 0); e.add(mu); if (a.ropa) { const ro = ropa(res, tela, metal); mu.add(ro); }
+  const mu = await mueble(res, cat, a); mu.position.set(s.x, 0, 0); e.add(mu); if (a.ropa) { const ro = ropa(res, tela, metal); ro.traverse(x => { x.userData.sel = 'ropa'; }); mu.add(ro); }
 
   // decoración, en el lado con más sitio
   const lado = s.der >= s.izq ? 1 : -1, hueco = Math.max(s.der, s.izq), dx0 = lado > 0 ? s.x + s.W : -S / 2, cx = dx0 + hueco / 2, noche = a.luz === 'noche';
@@ -208,6 +211,7 @@ export async function escena(res, cat, a) {
   if (noche) { const pz = Math.max(s.D + 1.1, 1.7), w = .9; e.add(caja(w + .03, .05, w + .03, blanco, 0, T - .025, pz, .006)); const p = new THREE.RectAreaLight('#ffe6cb', 24, w, w); p.position.set(0, T - .053, pz); p.lookAt(0, 0, pz + 1e-4); e.add(p); }
   const cie = cielo(...L.cielo), frontal = new THREE.RectAreaLight(L.cielo[0], L.frente, S, T); frontal.position.set(0, T / 2, prof); e.add(frontal);
   e.background = cie; e.environmentIntensity = L.env; e.backgroundIntensity = L.fondo;
-  e.userData = { sala: s, cielo: cie, frontal, pared, libera() { e.traverse(o => { o.geometry?.dispose(); }); cie.dispose(); } };
+  e.traverse(x => { if (x.isMesh && x.material === pared) x.userData.sel = 'pared'; else if (x.isMesh && deSuelo.has(x)) x.userData.sel = 'suelo'; });
+  e.userData = { sala: s, cielo: cie, frontal, pared, abrir: mu.userData.abrir, libera() { e.traverse(o => { o.geometry?.dispose(); }); cie.dispose(); } };
   return e;
 }

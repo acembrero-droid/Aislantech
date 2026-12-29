@@ -82,3 +82,6 @@ figure { break-inside:avoid; } figcaption { font:700 .78rem Montserrat,sans-seri
 @media print { .etqs .top,.etqs .pres > .card,.etqs .foot,.etqs #msg { display:none !important; } .etqs .pres,.etqs #hojas { padding:0; margin:0; max-width:none; display:block; overflow:visible; } .hoja { margin:0; box-shadow:none; break-after:page; break-inside:avoid; } .hoja:last-child { break-after:auto; } .etq { outline:0; } }
 .cods { display:block; margin-top:4px; color:#555; } #codPieza { width:auto; } #t_despiece .row { max-width:340px; } @media print { .noimp { display:none !important; } }
 #estado:empty { display:none; }
+.amb .view { position:relative; } .amb #ficha { position:absolute; top:12px; left:12px; width:min(300px,calc(100% - 24px)); margin:0; z-index:2; } .amb #ficha .fcab { align-items:center; } .amb #ficha h2 { margin:0; } .amb #ficha .fcab button { min-width:40px; }
+.colores { display:flex; gap:8px; } .colores button { width:38px; padding:0; } .colores [aria-pressed=true] { outline:3px solid var(--primary-dark); outline-offset:2px; } .gestos { display:inline-flex; gap:4px; } .gestos [aria-pressed=true] { background:#fff3b0; border-color:var(--primary-dark); } .amb #visor { cursor:grab; } .amb #visor.fija { cursor:default; }
+@media (max-width:700px) { .amb #ficha { position:static; width:auto; border-radius:0; } }

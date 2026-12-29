@@ -9,12 +9,12 @@
 <link rel="icon" href="../images/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=547b6a31cb">
-<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/","pathtracer":"./vendor/pathtracer.module.js","./js/ajustes.js":"./js/ajustes.js?v=547b6a31cb","./js/almacen.js":"./js/almacen.js?v=547b6a31cb","./js/compartido.js":"./js/compartido.js?v=547b6a31cb","./js/despiece.js":"./js/despiece.js?v=547b6a31cb","./js/dxf.js":"./js/dxf.js?v=547b6a31cb","./js/escena.js":"./js/escena.js?v=547b6a31cb","./js/estado.js":"./js/estado.js?v=547b6a31cb","./js/etiquetas.js":"./js/etiquetas.js?v=547b6a31cb","./js/ficha.js":"./js/ficha.js?v=547b6a31cb","./js/limpieza.js":"./js/limpieza.js?v=547b6a31cb","./js/modelo.js":"./js/modelo.js?v=547b6a31cb","./js/presupuesto.js":"./js/presupuesto.js?v=547b6a31cb","./js/visor.js":"./js/visor.js?v=547b6a31cb","./js/vistas.js":"./js/vistas.js?v=547b6a31cb","./config/tarifas.js":"./config/tarifas.js?v=547b6a31cb"}}</script>
+<link rel="stylesheet" href="css/app.css?v=f016fc69f1">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/","pathtracer":"./vendor/pathtracer.module.js","./js/ajustes.js":"./js/ajustes.js?v=f016fc69f1","./js/almacen.js":"./js/almacen.js?v=f016fc69f1","./js/compartido.js":"./js/compartido.js?v=f016fc69f1","./js/despiece.js":"./js/despiece.js?v=f016fc69f1","./js/dxf.js":"./js/dxf.js?v=f016fc69f1","./js/escena.js":"./js/escena.js?v=f016fc69f1","./js/estado.js":"./js/estado.js?v=f016fc69f1","./js/etiquetas.js":"./js/etiquetas.js?v=f016fc69f1","./js/ficha.js":"./js/ficha.js?v=f016fc69f1","./js/limpieza.js":"./js/limpieza.js?v=f016fc69f1","./js/modelo.js":"./js/modelo.js?v=f016fc69f1","./js/presupuesto.js":"./js/presupuesto.js?v=f016fc69f1","./js/seleccion.js":"./js/seleccion.js?v=f016fc69f1","./js/visor.js":"./js/visor.js?v=f016fc69f1","./js/vistas.js":"./js/vistas.js?v=f016fc69f1","./config/tarifas.js":"./config/tarifas.js?v=f016fc69f1"}}</script>
 </head>
 <body class="amb">
 <header class="top"><div class="cab"><a class="logo" href="../">AISLAN<b>TECH</b></a><h1>Tu armario en su ambiente</h1>
-  <div class="btns"><a class="boton" id="volver" href="./">Volver al configurador</a><button type="button" id="enlace">Copiar enlace</button><button type="button" id="descarga" class="primary">Descargar imagen</button></div></div></header>
+  <div class="btns"><a class="boton" id="volver" href="./">Volver al configurador</a><button type="button" id="enlace">Copiar enlace</button><button type="button" id="descarga">Descargar imagen</button></div></div></header>
 <p id="msg" role="status" hidden></p>
 <main class="layout">
   <aside class="side">
@@ -36,11 +36,11 @@
     </section>
   </aside>
   <div class="work">
-    <div class="view"><div id="visor"></div><div class="ctl"><progress id="barra" value="0" max="1" aria-label="Progreso de la imagen" hidden></progress><span id="estado">Cargando…</span><button type="button" id="encuadra">Encuadrar</button></div></div>
-    <p class="muted"><strong id="medidas"></strong><br>Arrastra para girar. Al parar, la imagen se va afinando sola.</p>
+    <div class="view"><div id="visor"></div><div id="ficha" class="card" hidden></div><div class="ctl"><progress id="barra" value="0" max="1" aria-label="Progreso de la imagen" hidden></progress><span id="estado" role="status">Cargando…</span><span class="gestos" role="group" aria-label="Al arrastrar"><button type="button" id="m_gira" aria-pressed="true">Girar</button><button type="button" id="m_mueve" aria-pressed="false">Desplazar</button></span><button type="button" id="render" class="primary">Renderizar</button><button type="button" id="encuadra">Encuadrar</button></div></div>
+    <p class="muted"><strong id="medidas"></strong><br>Arrastra para mover la vista y usa la rueda o dos dedos para acercarte. Pulsa una pieza, la pared o el suelo para cambiarlos.</p>
     <p class="muted">Imagen orientativa: los colores y las vetas imitan el acabado, no son fotos de la muestra. Decide siempre con la muestra física.</p>
   </div>
 </main>
-<script type="module" src="js/ambiente.js?v=547b6a31cb"></script>
+<script type="module" src="js/ambiente.js?v=f016fc69f1"></script>
 </body>
 </html>
