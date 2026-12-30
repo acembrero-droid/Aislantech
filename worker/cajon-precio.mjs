@@ -88,7 +88,25 @@ window.AISLANTECH_TARIFAS = {
     recSup: 0,
     recInt: 0,
     recExt: 0,
+    marco: "pvc",
+    revoco: 15,
+    cartelas: "auto",
     muro: true
+  },
+  // Flecha del cajón y cartelas al forjado (src/flecha.js). ESTIMACIÓN sin ensayo; hipótesis a confirmar por un técnico:
+  //  · cp: coeficiente de presión del viento sobre el cajón (el de la persiana, 0,18, es otro y está en datos/persianas-viento.js)
+  //  · parteExt: % del viento que recibe la pared exterior; el resto, la interior · limite: flecha admisible = ancho / limite
+  //  · marcos: rigidez EI del marco de la ventana en kN·m², ESTIMADA: sustituir por la de los perfiles reales
+  //  · cartela_ud: PVP en € por cartela, sin IVA y sin coeficiente de venta. null = sin precio: se avisa y NO se suma al importe.
+  //    Al ponerle precio hay que ejecutar «npm run version» y «node worker/cajon/empaquetar.mjs», y desplegar el Worker ANTES que la web.
+  flecha: {
+    cp: 0.8,
+    parteExt: 50,
+    limite: 500,
+    cartela_ud: null,
+    revocoE: 5e3,
+    revocoResistencia: 0.4,
+    marcos: { pvc: { nombre: "PVC con refuerzo de acero", EI: 5 }, aluminio: { nombre: "Aluminio", EI: 12 }, nd: { nombre: "No lo s\xE9 (no se cuenta)", EI: 0 } }
   },
   // Obra de referencia que se dibuja en el 3D (no entra en el cálculo térmico ni en el precio)
   obra: { muro: 300, holgura: 20, canto: 250 }
@@ -2433,8 +2451,10 @@ function presupuesto(sec, cfg, tar) {
   const coste = lineas.reduce((s2, l2) => s2 + l2.importe, 0);
   const recargo = !sec.catalogo && tar.recargoPersonalizada > 0 ? tar.recargoPersonalizada : 0;
   const unidad = redondear(coste * tar.coeficienteVenta * (1 + recargo));
-  const base = redondear(unidad * q);
-  return { medidas: m, lineas, coste, recargo, unidad, cantidad: q, base, moneda: tar.moneda };
+  const nc = Math.max(0, Math.min(6, Math.floor(Number(cfg.nCartelas) || 0))), pc = (tar.flecha || {}).cartela_ud, conPrecio = typeof pc === "number" && pc >= 0;
+  const cartelas = { porCajon: nc, total: nc * q, unidad: conPrecio ? pc : null, importe: conPrecio ? redondear(nc * q * pc) : 0, pendiente: nc > 0 && !conPrecio };
+  const base = redondear(unidad * q + cartelas.importe);
+  return { medidas: m, lineas, coste, recargo, unidad, cantidad: q, base, cartelas, moneda: tar.moneda };
 }
 function aplicarPreciosPanel(tar, p2) {
   const n2 = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? v2 : void 0;
@@ -2945,8 +2965,8 @@ function fichaCajon(sec, c2, tar) {
 var BASE = JSON.parse(JSON.stringify(globalThis.window.AISLANTECH_TARIFAS));
 if (globalThis.window && !globalThis.window.document) delete globalThis.window;
 var tarifaCajon = (panel) => aplicarPreciosPanel(JSON.parse(JSON.stringify(BASE)), panel);
-var NUM = ["ancho", "alto", "apoyoIzq", "apoyoDer", "P", "L", "H", "testero", "cantidad", "lamina", "recSup", "recInt", "recExt", "pylCapas", "pylEspesor"];
-var TXT = ["material", "premarco", "referencia", "camara", "pylTipo"];
+var NUM = ["ancho", "alto", "apoyoIzq", "apoyoDer", "P", "L", "H", "testero", "cantidad", "lamina", "recSup", "recInt", "recExt", "pylCapas", "pylEspesor", "revoco", "nCartelas"];
+var TXT = ["material", "premarco", "referencia", "camara", "pylTipo", "marco", "cartelas"];
 function limpiarCfg(c2) {
   const o2 = {};
   for (const k of NUM) if (c2[k] !== void 0 && c2[k] !== null && c2[k] !== "") o2[k] = Number(c2[k]);
@@ -2964,7 +2984,7 @@ function lineaCajon(cfgCliente, tar, premarcos = {}) {
   const r3 = calcular(cfgCliente, tar, premarcos, { dxf: true });
   if (r3.error) return { error: r3.error };
   const { cfg, sec, pre, dxf, mat } = r3;
-  return { cfg, sec: { P: sec.P, L: sec.L, H: sec.H, grande: sec.grande }, unidad: pre.unidad, base: pre.base, cantidad: pre.cantidad, longitud: pre.medidas.longitud, material: mat.nombre, dxf };
+  return { cfg, sec: { P: sec.P, L: sec.L, H: sec.H, grande: sec.grande }, unidad: pre.unidad, base: pre.base, cantidad: pre.cantidad, longitud: pre.medidas.longitud, cartelas: pre.cartelas, material: mat.nombre, dxf };
 }
 function calcular(cfgCliente, tar, premarcos = {}, { dxf: conDxf = false } = {}) {
   const cfg = limpiarCfg(cfgCliente || {});

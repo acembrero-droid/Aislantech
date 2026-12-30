@@ -1,0 +1,37 @@
+// Flecha en la página. Uso: node pruebas/e2e_flecha.cjs <url> <carpeta de salida>
+const { chromium } = require('playwright');
+const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process.exitCode = 1; };
+(async () => {
+  const [, , url, out] = process.argv; require('fs').mkdirSync(out, { recursive: true });
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const p = await b.newPage({ viewport: { width: 1440, height: 1000 } });
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.route(/fonts\.(googleapis|gstatic)|cloudflareinsights|workers\.dev/, r => r.abort());
+  p.on('dialog', d => d.accept());
+  const fin = () => p.waitForFunction(() => { const t = document.getElementById('flecha').innerText; return t && !/Calculando/.test(t); }, null, { timeout: 40000 });
+  const pon = async f => { await f(); await p.waitForTimeout(100); await fin(); return (await p.innerText('#flecha')).replace(/\s+/g, ' '); };
+  await p.goto(url); await p.waitForTimeout(800); await fin();
+  ok(/Cumple sin cartelas/.test(await p.innerText('#flecha')), '1000 mm: cumple sin cartelas');
+  ok(await p.isEnabled('#vientoZona') && !(await p.isChecked('#vientoOn')), 'zona eólica editable sin comprobar la persiana');
+  const u0 = await p.evaluate(() => PRESUPUESTADOR.estado().pre.unidad);
+  let t = await pon(() => p.fill('#ancho', '2000')); ok(/Cumple con 2 cartelas/.test(t), t);
+  ok(/precio aparte, a consultar/.test(await p.innerText('#precioLinea')), 'cartelas sin precio: a consultar');
+  await p.screenshot({ path: out + '/flecha.png', fullPage: true });
+  await p.click('#btnAnadir'); await p.waitForTimeout(200);
+  ok(/2 cartelas · cumple/.test(await p.innerText('#lineas')) && /no incluye 2 cartelas/.test(await p.innerText('#msgPedido')), 'línea y pedido avisan de las cartelas');
+  await p.selectOption('#vientoZona', 'A'); await p.waitForFunction(() => !/calculando/i.test(document.getElementById('lineas').innerText), null, { timeout: 40000 }); await fin();
+  ok((await p.evaluate(() => JSON.parse(PRESUPUESTADOR.lineas()[0].flecha.clave).viento.zona)) === 'A', 'al cambiar el viento se recalcula la línea guardada');
+  await p.selectOption('#vientoZona', 'C'); t = await pon(() => p.fill('#ancho', '3000')); ok(/Pendiente de revisión técnica/.test(t), t);
+  await p.click('#btnAnadir'); await p.waitForTimeout(300);
+  ok(/revisión técnica por flecha: línea 2/.test(await p.innerText('#msgPedido')), 'el pedido indica la línea a revisar');
+  t = await pon(() => p.fill('#recSup', '30')); ok(/no se calcula con recrecidos/.test(t), t);
+  await p.fill('#recSup', ''); await p.fill('#ancho', '1500'); await p.waitForTimeout(100); await fin();
+  const h = await p.evaluate(() => location.hash); ok(/marco=pvc/.test(h) && /revoco=15/.test(h) && /cartelas=auto/.test(h), 'enlace con los datos nuevos');
+  t = await pon(() => p.selectOption('#cartelas', '3')); ok(/3 cartelas/.test(t), 'número fijado a mano: ' + t.slice(-40));
+  await p.evaluate(() => { window.AISLANTECH_TARIFAS.flecha.cartela_ud = 10; PRESUPUESTADOR.actualizar(); });
+  const pre = await p.evaluate(() => PRESUPUESTADOR.estado().pre); ok(Math.abs(pre.base - pre.unidad - 30) < 0.01, `con precio de prueba: ${pre.unidad} + 30 = ${pre.base}`);
+  await p.setViewportSize({ width: 390, height: 800 }); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => { const r = document.getElementById('flecha').closest('.card').getBoundingClientRect(); return r.right <= 391; }), 'cabe en 390 px');
+  await (await p.$('section:has(#flecha)')).screenshot({ path: out + '/flecha_movil.png' });
+  ok(!errs.length, 'sin errores de página ' + errs.join(' | ')); await b.close();
+})().catch(e => { console.log('FALLO ' + e.message); process.exit(1); });

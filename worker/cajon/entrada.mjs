@@ -19,8 +19,8 @@ if (globalThis.window && !globalThis.window.document) delete globalThis.window;
 export { ENTREGAS_CAJON, ENTREGAS_PAGO_ONLINE, problemaEntrega };
 export const tarifaCajon = (panel) => aplicarPreciosPanel(JSON.parse(JSON.stringify(BASE)), panel);
 
-const NUM = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'P', 'L', 'H', 'testero', 'cantidad', 'lamina', 'recSup', 'recInt', 'recExt', 'pylCapas', 'pylEspesor'];
-const TXT = ['material', 'premarco', 'referencia', 'camara', 'pylTipo'];
+const NUM = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'P', 'L', 'H', 'testero', 'cantidad', 'lamina', 'recSup', 'recInt', 'recExt', 'pylCapas', 'pylEspesor', 'revoco', 'nCartelas'];
+const TXT = ['material', 'premarco', 'referencia', 'camara', 'pylTipo', 'marco', 'cartelas'];
 // Configuración de una línea, solo con los campos conocidos y del tipo esperado
 export function limpiarCfg(c) {
   const o = {};
@@ -38,7 +38,7 @@ export function lineaCajon(cfgCliente, tar, premarcos = {}) {
   const r = calcular(cfgCliente, tar, premarcos, { dxf: true });
   if (r.error) return { error: r.error };
   const { cfg, sec, pre, dxf, mat } = r;
-  return { cfg, sec: { P: sec.P, L: sec.L, H: sec.H, grande: sec.grande }, unidad: pre.unidad, base: pre.base, cantidad: pre.cantidad, longitud: pre.medidas.longitud, material: mat.nombre, dxf };
+  return { cfg, sec: { P: sec.P, L: sec.L, H: sec.H, grande: sec.grande }, unidad: pre.unidad, base: pre.base, cantidad: pre.cantidad, longitud: pre.medidas.longitud, cartelas: pre.cartelas, material: mat.nombre, dxf };
 }
 // Cálculo común de una línea: { cfg, sec, pre, mat, dxf, errores } o { error, errores }.
 function calcular(cfgCliente, tar, premarcos = {}, { dxf: conDxf = false } = {}) {

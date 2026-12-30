@@ -8,7 +8,7 @@
 <link rel="alternate" type="application/json" href="https://pagos.aislantech.es/api/v1/cajon/opciones" title="API de consulta del cajón túnel">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilo.css?v=9f446aaf5d">
+<link rel="stylesheet" href="css/estilo.css?v=e7e2a6ec89">
 </head>
 <body>
 <div class="wrap">
@@ -108,7 +108,16 @@
         <div id="persianaRes" class="persiana-res"></div>
       </section>
       <section class="card">
-        <h2>5 · Línea del presupuesto</h2>
+        <h2>5 · Fijación a la obra <span class="h-note">para estimar la flecha</span></h2>
+        <label class="l" for="marco">Marco de la ventana, fijado al cajón</label><select id="marco"></select>
+        <div class="g2 mt-s">
+          <div><label class="l" for="revoco">Revoco exterior con malla</label><div class="ud"><input id="revoco" type="number" inputmode="decimal" min="0" max="40" step="0.5"><span>mm</span></div></div>
+          <div><label class="l" for="cartelas">Cartelas al forjado</label><select id="cartelas"></select></div>
+        </div>
+        <p class="note">Cartela: pieza de acero de 4 mm que une la pared interior del cajón al forjado de hormigón macizo, con dos anclajes M8.</p>
+      </section>
+      <section class="card">
+        <h2>6 · Línea del presupuesto</h2>
         <div class="g2">
           <div><label class="l" for="cantidad">Cantidad</label><input id="cantidad" name="cantidad" type="number" min="1" step="1"></div>
           <div><label class="l" for="referencia">Referencia / ventana</label><input id="referencia" name="referencia" type="text" maxlength="60" placeholder="Ej.: Vivienda 3B · salón"></div>
@@ -181,6 +190,13 @@
       </div>
 
       <section class="card">
+        <h2>Deformación del cajón <span class="h-note">estimación, sin ensayo</span></h2>
+        <div id="flecha" aria-live="polite"></div>
+        <div class="flecha-g" id="flechaDetalle" hidden><canvas id="flechaDib" role="img" aria-label="Sección del cajón deformada por el viento"></canvas><div class="tabla-scroll"><table class="t" id="flechaDatos"></table></div></div>
+        <p class="note" id="flechaNota"></p>
+      </section>
+
+      <section class="card">
         <h2>Atenuación acústica a ruido aéreo <span class="h-note">estimación de referencia</span></h2>
         <div id="acustica" class="kpis acustica"></div>
       </section>
@@ -245,7 +261,7 @@
 <div id="toast" class="toast"></div>
 
 <script src="../datos/persianas-viento.js?v=8b167cd6b4"></script>
-<script src="config/tarifas.js?v=0e894cfa7b"></script>
-<script src="js/app.js?v=5c92913610"></script>
+<script src="config/tarifas.js?v=35260263d9"></script>
+<script src="js/app.js?v=627cf73dce"></script>
 </body>
 </html>

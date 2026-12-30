@@ -168,3 +168,10 @@ select, input { max-width:100%; min-width:0; }
 #msgPedido.ko { color:var(--red); font-weight:600; }
 @media (max-width:760px) { .pedido-g, .pedido .cliente { grid-template-columns:1fr; } }
 @media print { .pedido { display:none !important; } }
+/* Deformación del cajón */
+.flecha-g { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:16px; margin-top:12px; align-items:start; }
+#flechaDib { width:100%; display:block; background:#f7f8fa; border:1px solid #eee; border-radius:6px; }
+@media (max-width:760px) { .flecha-g { grid-template-columns:1fr; } }
+.fle-chip { margin-top:4px; font-size:.75rem; color:#555; }
+.fle-chip.ok::before { content:'✓ '; color:#2e7d32; font-weight:700; }
+.fle-chip.ko { color:#c62828; } .fle-chip.ko::before { content:'✗ '; }

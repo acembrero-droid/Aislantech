@@ -56,8 +56,11 @@ export function presupuesto(sec, cfg, tar) {
   const coste = lineas.reduce((s, l) => s + l.importe, 0);
   const recargo = !sec.catalogo && tar.recargoPersonalizada > 0 ? tar.recargoPersonalizada : 0;
   const unidad = redondear(coste * tar.coeficienteVenta * (1 + recargo));
-  const base = redondear(unidad * q);
-  return { medidas: m, lineas, coste, recargo, unidad, cantidad: q, base, moneda: tar.moneda };
+  // Cartelas al forjado: concepto aparte, a PVP por unidad. Sin precio en la tarifa no se suman y quedan pendientes.
+  const nc = Math.max(0, Math.min(6, Math.floor(Number(cfg.nCartelas) || 0))), pc = (tar.flecha || {}).cartela_ud, conPrecio = typeof pc === 'number' && pc >= 0;
+  const cartelas = { porCajon: nc, total: nc * q, unidad: conPrecio ? pc : null, importe: conPrecio ? redondear(nc * q * pc) : 0, pendiente: nc > 0 && !conPrecio };
+  const base = redondear(unidad * q + cartelas.importe);
+  return { medidas: m, lineas, coste, recargo, unidad, cantidad: q, base, cartelas, moneda: tar.moneda };
 }
 
 // Precios del panel /admin/cajon (Worker): sustituyen a los de config/tarifas.js. Mismo código en la web y en el

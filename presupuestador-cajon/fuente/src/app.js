@@ -11,6 +11,7 @@ import { svgSeccion } from './svg.js';
 import { Visor3D } from './vista3d.js';
 import { VENTANA_POR_DEFECTO, enrollado } from './ventana.js';
 import { datosViento, comprobarPersiana, VIENTO_POR_DEFECTO, ENTORNOS, LIMITES_PERSIANA, altoValido } from './viento.js';
+import { opcionesFlecha, motivoNoCalculada, datosFlecha, calcularFlecha, textoMotivos, textoCartelas, pintarDeformada, LIMITES_FLECHA, CARTELA } from './flecha.js';
 import { modeloTermico, parametrosSolver, calcular, resumen, pintarCampo, proyectoAislantherm, CAMARA, VERSION_NUCLEO } from './termico.js';
 
 const TAR = window.AISLANTECH_TARIFAS;
@@ -28,9 +29,9 @@ const URL_AISLANTHERM = '../Aislantherm%20v2.html?importar=presupuestador';
 const fechaHoy = () => new Date().toLocaleDateString('es-ES');
 
 // =========================== ESTADO ===========================
-const CLAVES = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'personalizada', 'grande', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'pylCapas', 'pylEspesor', 'pylTipo', 'lamina', 'premarco', 'recSup', 'recInt', 'recExt', 'referencia'];
-const BOOL = ['personalizada', 'grande', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo', 'premarco'];
-const defecto = () => ({ alto: 1200, lamina: 0, premarco: '', recSup: 0, recInt: 0, recExt: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
+const CLAVES = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'personalizada', 'grande', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'pylCapas', 'pylEspesor', 'pylTipo', 'lamina', 'premarco', 'recSup', 'recInt', 'recExt', 'marco', 'revoco', 'cartelas', 'referencia'];
+const BOOL = ['personalizada', 'grande', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo', 'premarco', 'marco', 'cartelas'];
+const defecto = () => ({ alto: 1200, lamina: 0, premarco: '', recSup: 0, recInt: 0, recExt: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', marco: 'pvc', revoco: 15, cartelas: 'auto', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
 const LAMINA = TAR.laminaAcustica = { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, precio_m2: {}, ...(TAR.laminaAcustica || {}) };
 let cfg = leerHash() || defecto();
 let lineas = [];        // [{ id, cfg, termico }]
@@ -118,6 +119,10 @@ const MAT_REC = materialRecrecido(TAR);
 const hayRec = c => !!(c.recSup || c.recInt || c.recExt);
 const textoRec = c => [c.recSup && `sup. ${num(c.recSup)}`, c.recInt && `int. ${num(c.recInt)}`, c.recExt && `ext. ${num(c.recExt)}`].filter(Boolean).join(' · ');
 
+const OPF = opcionesFlecha(TAR);
+$('marco').innerHTML = Object.entries(OPF.marcos).map(([k, m]) => `<option value="${esc(k)}">${esc(m.nombre)}</option>`).join('');
+$('cartelas').innerHTML = '<option value="auto">Las necesarias</option><option value="0">Ninguna</option>' + Array.from({ length: LIMITES_FLECHA.cartelasMax }, (_, i) => `<option>${i + 1}</option>`).join('');
+
 function volcarFormulario() {
   for (const k of ['ancho', 'apoyoIzq', 'apoyoDer', 'cantidad', 'referencia', 'material', 'camara']) $(k).value = cfg[k] ?? '';
   $('alto').value = Number.isFinite(cfg.alto) && cfg.alto > 0 ? cfg.alto : '';
@@ -125,6 +130,7 @@ function volcarFormulario() {
   $('pylCapas').value = String(cfg.pylCapas || 1); $('pylEspesor').value = String(cfg.pylEspesor || 12.5); $('pylTipo').value = cfg.pylTipo || 'estandar';
   marcarPlaca();
   $('lamina').value = String(cfg.lamina || 0);
+  $('marco').value = OPF.marcos[cfg.marco] ? cfg.marco : 'nd'; $('revoco').value = Number.isFinite(cfg.revoco) ? cfg.revoco : ''; $('cartelas').value = String(cfg.cartelas ?? 'auto');
   opcionesPremarco(); $('premarco').value = cfg.premarco || '';
   for (const k of RECRECIDO.claves) $(k).value = cfg[k] > 0 ? cfg[k] : '';
   document.querySelector(`input[name="tipoSec"][value="${cfg.grande ? 'gran' : cfg.personalizada ? 'per' : 'cat'}"]`).checked = true;
@@ -144,6 +150,7 @@ function leerFormulario() {
   cfg = {
     ancho: v('ancho'), alto: v('alto'), apoyoIzq: v('apoyoIzq'), apoyoDer: v('apoyoDer'), cantidad: v('cantidad'),
     referencia: $('referencia').value.trim(), pyl: $('pyl').checked, pylCapas: Number($('pylCapas').value) || 1, pylEspesor: Number($('pylEspesor').value) || 12.5, pylTipo: $('pylTipo').value || 'estandar', lamina: Number($('lamina').value) || 0, premarco: $('premarco').value || '', material: $('material').value, camara: $('camara').value,
+    marco: $('marco').value, revoco: v('revoco'), cartelas: $('cartelas').value,
     personalizada: per, grande: tipo === 'gran', testero: radio('testero'),
     P: per ? v('Pp') : radio('P'), L: per ? v('Lp') : radio('L'), H: per ? v('Hp') : H0,
   };
@@ -239,10 +246,10 @@ function actualizar({ reencuadrar = false } = {}) {
   $('errores').innerHTML = errores.length ? '<b>Revisa:</b><ul>' + errores.map(e => `<li>${esc(e)}</li>`).join('') + '</ul>' : '';
   document.body.classList.toggle('invalido', errores.length > 0);
   $('btnDxf').disabled = $('btnIfc').disabled = $('btnCO2').disabled = $('btnAnadir').disabled = errores.length > 0;
-  if (errores.length) { ultimo = null; $('precioLinea').textContent = ''; $('acustica').innerHTML = ''; $('persianaRes').innerHTML = ''; pintarTermico(); return; }
+  if (errores.length) { ultimo = null; $('precioLinea').textContent = ''; $('acustica').innerHTML = ''; $('persianaRes').innerHTML = ''; pintarTermico(); pintarFlecha(); return; }
 
   const sec = seccion(cfg);
-  const pre = presupuesto(sec, cfg, TAR);
+  const pre = presupuesto(sec, conCartelas(cfg), TAR);
   ultimo = { sec, pre, cfg: { ...cfg } };
   const clave = `${pre.medidas.longitud}|${sec.envolvente.ancho}|${sec.envolvente.alto}`;
   if (clave !== actualizar.clave) { reencuadrar = true; actualizar.clave = clave; }
@@ -251,11 +258,91 @@ function actualizar({ reencuadrar = false } = {}) {
   pintarPersiana(sec);
   pintarAcustica(sec);
   $('seccion').innerHTML = svgSeccion(sec, cfg, PLACAS);
-  $('precioLinea').innerHTML = `${sec.catalogo ? '' : `<span class="badge">${textoSerie(cfg)}</span> `}Precio de esta línea: <b>${eur(pre.unidad)}</b> /ud × ${pre.cantidad} = <b>${eur(pre.base)}</b> + IVA`;
+  $('precioLinea').innerHTML = `${sec.catalogo ? '' : `<span class="badge">${textoSerie(cfg)}</span> `}Precio de esta línea: <b>${eur(pre.unidad)}</b> /ud × ${pre.cantidad} = <b>${eur(pre.base)}</b> + IVA${textoPrecioCartelas(pre)}`;
   pintarDatos(sec, pre);
   pintarTermico();
+  pintarFlecha();
+  programarFlecha();
   escribirHash();
 }
+
+// =========================== FLECHA DEL CAJÓN ===========================
+// Se calcula sola en un Web Worker al cambiar los datos. Cada línea guarda su resumen; el número de cartelas entra en el
+// presupuesto como concepto aparte.
+const flechas = new Map();   // clave → { resumen, dibujo } | { error }
+const enCurso = new Map();
+const vientoFlecha = () => ({ zona: persiana.zona, entorno: persiana.entorno, altura: persiana.altura });
+const completa = c => ({ ...defecto(), ...c });
+const claveFlecha = c => JSON.stringify(datosFlecha(completa(c), vientoFlecha(), TAR));
+function flechaDe(c) {   // resumen, { error } o null si falta calcularla
+  const k = claveFlecha(c), m = flechas.get(k);
+  if (m) return m.error ? m : m.resumen;
+  const l = lineas.find(x => x.flecha && x.flecha.clave === k);
+  return l ? l.flecha : null;
+}
+const flechaGuardada = c => { const r = motivoNoCalculada(completa(c)) ? null : flechaDe(c); return r && !r.error ? { ...r, clave: claveFlecha(c) } : null; };
+const flechaPendiente = c => !motivoNoCalculada(completa(c)) && !flechaDe(c);
+const conCartelas = c => { const r = flechaGuardada(c); return { ...c, nCartelas: r ? r.N : 0 }; };
+async function flecha(c) {
+  const k = claveFlecha(c);
+  if (flechas.has(k)) return;
+  if (!enCurso.has(k)) enCurso.set(k, calcularFlecha(JSON.parse(k)).then(r => { flechas.set(k, r); }, e => { flechas.set(k, { error: e.message }); }).finally(() => enCurso.delete(k)));
+  await enCurso.get(k);
+  while (flechas.size > 60) flechas.delete(flechas.keys().next().value);
+}
+let esperaFlecha;
+function programarFlecha() {
+  clearTimeout(esperaFlecha);
+  if (!ultimo || motivoNoCalculada(completa(ultimo.cfg)) || flechas.has(claveFlecha(ultimo.cfg))) return;
+  esperaFlecha = setTimeout(async () => { if (!ultimo) return; const k = claveFlecha(ultimo.cfg); await flecha(ultimo.cfg); if (ultimo && claveFlecha(ultimo.cfg) === k) actualizar(); }, 500);
+}
+let revisando = false;
+async function revisarFlechas() {   // líneas sin resultado, o calculadas con otro viento
+  if (revisando) return; revisando = true;
+  let hechas = false;
+  try {
+    for (let l; (l = lineas.find(x => flechaPendiente(x.cfg)));) { const k = claveFlecha(l.cfg); await flecha(l.cfg); const m = flechas.get(k); if (m && m.resumen) l.flecha = { ...m.resumen, clave: k }; hechas = true; }
+    let cambio = hechas;
+    for (const l of lineas) { const g = flechaGuardada(l.cfg); if (JSON.stringify(g) !== JSON.stringify(l.flecha || null)) { l.flecha = g; cambio = true; } }
+    revisando = false;
+    if (cambio) { guardar(); pintarLineas(); }
+  } finally { revisando = false; }
+}
+function textoFlecha(c) {
+  const no = motivoNoCalculada(completa(c)); if (no) return `no calculada: ${esc(no)}`;
+  const r = flechaDe(c); if (!r) return 'calculando…';
+  if (r.error) return `no calculada: ${esc(r.error)}`;
+  return `hacia la vivienda ${num(r.dentro, 1)} mm · hacia abajo ${num(r.abajo, 1)} mm · admisible ${num(r.lim, 1)} mm · ${textoCartelas(r.N)} · ${r.cumple ? 'cumple' : '<b class="ko">pendiente de revisión técnica</b>'}`;
+}
+function chipFlecha(c) {
+  const r = motivoNoCalculada(completa(c)) ? null : flechaDe(c), cl = !r || r.error ? '' : r.cumple ? 'ok' : 'ko';
+  return `<div class="fle-chip ${cl}">Flecha: ${textoFlecha(c)}</div>`;
+}
+const textoPrecioCartelas = pre => !pre.cartelas.porCajon ? '' : pre.cartelas.pendiente ? `<br>${textoCartelas(pre.cartelas.total)} al forjado: <b>precio aparte, a consultar</b>` : `<br>Incluye ${textoCartelas(pre.cartelas.total)} × ${eur(pre.cartelas.unidad)}`;
+const celdaCartelas = pre => !pre.cartelas.porCajon ? '' : `<br><small>${pre.cartelas.pendiente ? `+ ${textoCartelas(pre.cartelas.total)}, a consultar` : `+ ${textoCartelas(pre.cartelas.total)} × ${eur(pre.cartelas.unidad)}`}</small>`;
+function avisoPedidoFlecha(calc) {
+  const sinPrecio = calc.reduce((s, x) => s + (x.pre && x.pre.cartelas.pendiente ? x.pre.cartelas.total : 0), 0);
+  const rev = lineas.map((l, i) => { const g = flechaGuardada(l.cfg); return g && !g.cumple ? i + 1 : 0; }).filter(Boolean);
+  return [sinPrecio && `El importe no incluye ${textoCartelas(sinPrecio)} al forjado: te enviamos su precio aparte.`, rev.length && `Pendiente de revisión técnica por flecha: línea${rev.length > 1 ? 's' : ''} ${rev.join(', ')}.`].filter(Boolean).join(' ');
+}
+const notaFlecha = () => `Flecha del cajón: estimación por cálculo, sin contrastar con ensayo; no es una garantía. Viento sobre el cajón con C<sub>p</sub> ${num(OPF.cp, 2)}, ${num(OPF.parteExt)} % en la pared exterior y ${num(100 - OPF.parteExt)} % en la interior. Es distinto del C<sub>p</sub> ${num(DV.CP_PERSIANA, 2)} de la persiana, que sirve para elegir su clase según UNE-EN 13659. Admisible: ancho / ${num(OPF.limite)}. Supone el revoco sin fisurar y adherido, la rigidez del marco estimada y forjado de hormigón macizo. Hay que confirmarlo antes de ejecutar la obra.`;
+function pintarFlecha() {
+  $('flechaNota').innerHTML = notaFlecha();
+  const caja = $('flecha'), no = ultimo && motivoNoCalculada(completa(ultimo.cfg)), r = ultimo && !no ? flechaDe(ultimo.cfg) : null;
+  $('flechaDetalle').hidden = !r || !!r.error;
+  if (!ultimo) { caja.innerHTML = ''; return; }
+  if (no || !r || r.error) { caja.innerHTML = `<p class="note">${no ? `Flecha no calculada: ${esc(no)}.` : r ? `Flecha no calculada: ${esc(r.error)}.` : 'Calculando la flecha…'}</p>`; return; }
+  const k = (t, v, s, c) => `<div class="kpi ${c}"><div class="kpi-l">${t}</div><div class="kpi-v">${v}</div><div class="kpi-s">${s}</div></div>`, adm = `admisible ${num(r.lim, 1)} mm`;
+  const mot = textoMotivos(r, num(ultimo.cfg.L));
+  caja.innerHTML = `<div class="kpis">${k('Hacia la vivienda, por viento', `${num(r.dentro, 1)} <small>mm</small>`, adm, r.dentro <= r.lim ? 'ok' : 'bad')}${k('Hacia abajo, a largo plazo', `${num(r.abajo, 1)} <small>mm</small>`, adm, r.abajo <= r.lim ? 'ok' : 'bad')}${k('Cartelas al forjado', r.N, r.N ? `${CARTELA.espesor} mm, dos M8 cada una` : 'ninguna', '')}</div>
+    <div class="per-res mt-s ${r.cumple ? '' : 'ko'}"><b>${r.cumple ? `Cumple ${r.N ? 'con ' : ''}${textoCartelas(r.N)}${r.N ? ' al forjado' : ''}` : 'Pendiente de revisión técnica'}</b>${r.cumple ? '' : `<br>${esc(mot.charAt(0).toUpperCase() + mot.slice(1))}.`}</div>`;
+  $('flechaDatos').innerHTML = [['Presión de viento sobre el cajón', `${num(r.presion)} Pa`], ['Si todo el viento fuera a la pared exterior', `${num(r.exterior, 1)} mm`], ['Si todo el viento fuera a la pared interior', `${num(r.interior, 1)} mm`],
+    ['Hacia abajo, inicial', `${num(r.inicial, 1)} mm`], ...(ultimo.cfg.revoco > 0 ? [['Tracción en el revoco', `${num(r.revoco, 2)} de ${num(OPF.revocoResistencia, 1)} MPa`]] : []),
+    ...(r.N ? [['Cartela', `${CARTELA.ancho} × ${num(r.fondo, 1)} × ${num(ultimo.cfg.H + CARTELA.saliente)} mm, acero S235`], ['Tensión en la cartela', `${num(r.tension)} de ${num(r.admisible)} MPa`], ['Tracción por anclaje M8', `${num(r.traccion, 1)} de ${num(r.Nrd, 1)} kN`]] : [])].map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
+  const m = flechas.get(claveFlecha(ultimo.cfg));
+  $('flechaDib').hidden = !m; if (m) pintarDeformada($('flechaDib'), m.dibujo, r.dentro);
+}
+window.addEventListener('resize', () => { const m = ultimo && flechas.get(claveFlecha(ultimo.cfg)); if (m && m.dibujo) pintarDeformada($('flechaDib'), m.dibujo, m.resumen.dentro); });
 
 // =========================== PERSIANA Y VIENTO ===========================
 // Comprobación orientativa (src/viento.js, con las tablas de datos/persianas-viento.js): el rollo cabe en la cámara
@@ -272,8 +359,8 @@ function volcarPersiana() {
   marcarViento();
 }
 function marcarViento() {
-  $('vientoOpciones').classList.toggle('off', !$('vientoOn').checked);
-  for (const id of ['vientoZona', 'vientoEntorno', 'vientoAltura']) $(id).disabled = !$('vientoOn').checked;
+  // La zona, el entorno y la altura sirven también para la flecha del cajón: siempre editables
+  $('vientoOpciones').classList.remove('off');
 }
 function leerPersiana() {
   const antes = JSON.stringify(persiana);
@@ -326,7 +413,7 @@ function pintarPersiana(sec) {
   $('persianaRes').innerHTML = h;
   $('vientoNota').textContent = persiana.on
     ? 'Zona según el mapa de la Figura D.1 del CTE (por ejemplo, Bilbao, A Coruña y Barcelona: C; Zaragoza, Murcia y Vigo: B; Madrid, Sevilla y València: A). Ancho máximo por paño según las tablas del sistema.'
-    : 'Sin el viento solo se comprueba que el rollo cabe en la cámara.';
+    : 'Sin marcar la casilla, de la persiana solo se comprueba que el rollo cabe. La zona, el entorno y la altura se usan siempre para la flecha del cajón.';
 }
 function notaPersiana() {
   const v = persiana;
@@ -390,6 +477,7 @@ function pintarDatos(sec, p) {
     ['Atenuación acústica (referencia, no ensayada)', (() => { const a = atenuacion(sec, c, opcAcustica(c)); return a.fiable ? `D<sub>n,e,A</sub> ≈ ${dB(a.Dne)} dB (estimación por ley de masa)` : 'no estimable sin placa de yeso ni lámina'; })()],
     ['Huella de CO₂ (A1-A3, por cajón)', (() => { try { const h = huellaCajon(sec, c, TAR); return `≈ ${num(h.co2, 1)} kg CO₂e · ${num(h.kg, 2)} kg de material (${h.filas.map(f => `${esc(f.nombre.split(' (')[0])} ${num(f.kg, 2)} kg`).join(' · ')}). Factores genéricos; detalle y fuentes en la Calculadora de CO₂`; } catch { return '—'; } })()],
     ...filasPersiana(perDe(c, sec), c),
+    ['Flecha del cajón (estimación, sin ensayo)', textoFlecha(c)],
     ['Cara interior', placa(c) ? `placa de yeso ${placa(c).texto} · ${num(placa(c).masa, 1)} kg/m² · λ ${num(placa(c).lambda, 2)} (obra; solo para el cálculo, no se suministra)` : 'sin placa'],
   ];
   $('datos').innerHTML = filas.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
@@ -398,10 +486,10 @@ function pintarDatos(sec, p) {
 function descripcion(c, per) {
   const mat = material(TAR, c.material);
   return `${c.personalizada ? `<span class="badge">${textoSerie(c)}</span> ` : ''}P ${num(c.P, 1)} · H ${num(c.H, 1)} · pared int. ${num(c.L, 1)} mm<br>
-    <small>L ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm (hueco ${c.ancho}${altoValido(c.alto) ? ` × ${c.alto}` : ''} + ${c.apoyoIzq}/${c.apoyoDer}) · ${esc(mat.nombre)} · testeros ${c.testero} mm${hayRec(c) ? ` · recrecidos ${textoRec(c)} mm` : ''}${c.lamina ? ` · lámina acústica ${c.lamina} mm` : ''}${c.premarco ? ` · sobre premarco ${esc(nombrePremarco(c.premarco))}` : ''}${placa(c) ? ` · PYL ${placa(c).texto} (cálculo)` : ''}</small>${per === undefined ? '' : chipPersiana(per)}`;
+    <small>L ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm (hueco ${c.ancho}${altoValido(c.alto) ? ` × ${c.alto}` : ''} + ${c.apoyoIzq}/${c.apoyoDer}) · ${esc(mat.nombre)} · testeros ${c.testero} mm${hayRec(c) ? ` · recrecidos ${textoRec(c)} mm` : ''}${c.lamina ? ` · lámina acústica ${c.lamina} mm` : ''}${c.premarco ? ` · sobre premarco ${esc(nombrePremarco(c.premarco))}` : ''}${placa(c) ? ` · PYL ${placa(c).texto} (cálculo)` : ''}</small>${per === undefined ? '' : chipPersiana(per)}${chipFlecha(c)}`;
 }
 function calcLinea(l) {
-  try { const sec = seccion(l.cfg); return { sec, pre: presupuesto(sec, l.cfg, TAR), err: validar(l.cfg, TAR.limites), per: perDe(l.cfg, sec) }; }
+  try { const sec = seccion(l.cfg); return { sec, pre: presupuesto(sec, conCartelas(l.cfg), TAR), err: validar(l.cfg, TAR.limites), per: perDe(l.cfg, sec) }; }
   catch (e) { return { err: [e.message] }; }
 }
 function pintarLineas() {
@@ -419,7 +507,7 @@ function pintarLineas() {
     const s = l.termico && claveTermica(l.cfg) === l.termico.clave ? l.termico : (resumenGuardado(l.cfg) || null);
     const term = s ? `<span class="${s.cumpleFRsi ? '' : 'ko'}">U ${dec(s.U, 3)}<br>f<sub>Rsi</sub> ${dec(s.fRsi, 3)}</span>` : `<button class="btn btn-out btn-xs" data-acc="term" data-i="${i}" type="button">Calcular</button>`;
     h += `<tr class="${editando === i ? 'editando' : ''}"><td>${i + 1}</td><td>${esc(l.cfg.referencia) || '—'}</td><td>${descripcion(l.cfg, per)}${err.length ? `<div class="ko">${esc(err.join(' · '))}</div>` : ''}</td>
-      <td class="term">${term}</td><td class="term">${ac ? celdaAcusticaCO2(ac) : '—'}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${pre ? eur(pre.unidad) : '—'}</td><td class="r"><b>${pre ? eur(pre.base) : '—'}</b></td>
+      <td class="term">${term}</td><td class="term">${ac ? celdaAcusticaCO2(ac) : '—'}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${pre ? eur(pre.unidad) + celdaCartelas(pre) : '—'}</td><td class="r"><b>${pre ? eur(pre.base) : '—'}</b></td>
       <td class="acc"><button class="btn btn-out btn-xs" data-acc="editar" data-i="${i}" type="button">Editar</button><button class="btn btn-out btn-xs" data-acc="dup" data-i="${i}" type="button">Duplicar</button><button class="btn btn-out btn-xs" data-acc="dxf" data-i="${i}" type="button">DXF</button><button class="btn btn-out btn-xs" data-acc="ifc" data-i="${i}" type="button">BIM</button><button class="btn btn-out btn-xs" data-acc="informe" data-i="${i}" type="button">Informe</button><button class="btn btn-out btn-xs del" data-acc="borrar" data-i="${i}" type="button" aria-label="Eliminar línea ${i + 1}">✕</button></td></tr>`;
   });
   const T = totalPresupuesto(bases, TAR);
@@ -429,13 +517,14 @@ function pintarLineas() {
         ${notaCO2(co2Total, co2Completo)}`;
   $('lineas').innerHTML = h;
   pintarPedido();
+  revisarFlechas();
 }
 
 // =========================== LÍNEAS ===========================
 function anadirOGuardar() {
   if (!ultimo) return;
   const s = resumenGuardado(ultimo.cfg);
-  const datos = { cfg: { ...ultimo.cfg }, termico: s ? { ...s, clave: claveTermica(ultimo.cfg) } : null };
+  const datos = { cfg: { ...ultimo.cfg }, termico: s ? { ...s, clave: claveTermica(ultimo.cfg) } : null, flecha: flechaGuardada(ultimo.cfg) };
   if (editando !== null) { lineas[editando] = { ...lineas[editando], ...datos }; aviso(`Línea ${editando + 1} actualizada`); salirEdicion(); }
   else { lineas.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...datos }); aviso(`Línea ${lineas.length} añadida al presupuesto`); $('referencia').value = ''; }
   guardar(); pintarLineas(); actualizar();
@@ -561,7 +650,7 @@ function imprimirPresupuesto() {
     const s = resumenGuardado(l.cfg), ac = !err.length ? acusticaCO2(sec, l.cfg) : null;
     if (ac && Number.isFinite(ac.co2)) co2Total += ac.co2 * l.cfg.cantidad; else co2Completo = false;
     filas += `<tr><td>${i + 1}</td><td class="mini">${svgSeccion(sec, l.cfg, PLACAS)}</td><td><b>${esc(l.cfg.referencia) || '—'}</b><br>${descripcion(l.cfg, per)}</td>
-      <td>${s ? `U ${dec(s.U, 3)}<br>fRsi ${dec(s.fRsi, 3)}` : '—'}</td><td>${ac ? celdaAcusticaCO2(ac) : '—'}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${eur(pre.unidad)}</td><td class="r">${eur(pre.base)}</td></tr>`;
+      <td>${s ? `U ${dec(s.U, 3)}<br>fRsi ${dec(s.fRsi, 3)}` : '—'}</td><td>${ac ? celdaAcusticaCO2(ac) : '—'}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${eur(pre.unidad)}${celdaCartelas(pre)}</td><td class="r">${eur(pre.base)}</td></tr>`;
   });
   const T = totalPresupuesto(bases, TAR);
   imprimir(`${cabecera('Presupuesto · cajón túnel a medida')}
@@ -569,7 +658,7 @@ function imprimirPresupuesto() {
     <tr class="subt"><td colspan="7">Base imponible</td><td class="r">${eur(T.base)}</td></tr><tr class="subt"><td colspan="7">IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(T.iva)}</td></tr>
     <tr class="total"><td colspan="7">TOTAL</td><td class="r">${eur(T.total)}</td></tr></table>
     ${notaCO2(co2Total, co2Completo)}
-    <p class="note">${TAR.ejemplo ? '<b>TARIFA DE EJEMPLO, sin validez comercial.</b> ' : ''}Precio orientativo sujeto a revisión técnica. U y fRsi: cajón aislado, cálculo Aislantherm v2 (Rsi 0,13 / 0,25; θi ${TERM.ti} °C, θe ${TERM.te} °C). Las líneas personalizadas requieren revisión técnica antes de fabricar.</p>${notaPersiana()}`, 'presupuesto');
+    <p class="note">${TAR.ejemplo ? '<b>TARIFA DE EJEMPLO, sin validez comercial.</b> ' : ''}Precio orientativo sujeto a revisión técnica. U y fRsi: cajón aislado, cálculo Aislantherm v2 (Rsi 0,13 / 0,25; θi ${TERM.ti} °C, θe ${TERM.te} °C). Las líneas personalizadas requieren revisión técnica antes de fabricar.</p><p class="note">${notaFlecha()}</p>${notaPersiana()}`, 'presupuesto');
 }
 
 // =========================== GUARDAR / ABRIR ===========================
@@ -583,7 +672,7 @@ function importar(fich) {
     try {
       const d = JSON.parse(rd.result);
       if (d.formato !== 'aislantech-presupuesto-cajon' || !Array.isArray(d.lineas)) throw new Error('no es un presupuesto de cajón túnel');
-      const nuevas = d.lineas.filter(l => l && l.cfg).map(l => ({ id: l.id || Date.now().toString(36), cfg: { ...defecto(), ...l.cfg }, termico: l.termico || null }));
+      const nuevas = d.lineas.filter(l => l && l.cfg).map(l => ({ id: l.id || Date.now().toString(36), cfg: { ...defecto(), ...l.cfg }, termico: l.termico || null, flecha: l.flecha || null }));
       if (lineas.length && !confirm(`¿Sustituir las ${lineas.length} líneas actuales por las ${nuevas.length} del archivo?`)) return;
       lineas = nuevas;
       if (d.persiana) { persiana = sanearPersiana(d.persiana); guardarPersiana(); volcarPersiana(); }
@@ -687,7 +776,7 @@ function estadoPedido() {
 // Entrega: envío gratuito a la provincia de Barcelona desde el mínimo (cajones, sin IVA); si no, recogida en taller
 // o transporte a consultar, que no se paga online: se envía la consulta por email con el resumen del pedido.
 function pintarPedido() {
-  const { validas, t } = estadoPedido(), entrega = $('entrega').value, taller = entrega === 'taller', consultar = entrega === 'consultar';
+  const { calc, validas, t } = estadoPedido(), entrega = $('entrega').value, taller = entrega === 'taller', consultar = entrega === 'consultar';
   const min = minimoEnvioBarcelona(TAR), falta = Math.max(0, min - t.subtotal), minTxt = eur(min).replace(/,00(?=\s*€)/, '');
   document.querySelectorAll('.pedido .envio').forEach(e => e.classList.toggle('off', taller));
   $('entregaNota').textContent = entrega === 'barcelona' ? `Envío gratuito a la provincia de Barcelona (CP 08xxx) en pedidos desde ${minTxt} sin IVA.` + (falta > 0 && lineas.length ? ` Te faltan ${eur(falta)}.` : '')
@@ -698,13 +787,15 @@ function pintarPedido() {
     <tr><td>Base imponible${consultar ? ' (sin transporte)' : ''}</td><td class="r">${eur(t.base)}</td></tr><tr><td>IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(t.iva)}</td></tr>
     <tr class="total"><td>Total${consultar ? ' sin transporte' : ''}</td><td class="r">${eur(t.total)}</td></tr>`;
   const pe = lineas.length && validas ? problemaEntrega(entrega, t.subtotal, undefined, TAR) : '';
-  const motivo = !lineas.length ? 'Añade al menos un cajón al presupuesto.' : !validas ? 'Corrige las líneas marcadas en rojo.' : pe ? pe + ' Elige recogida en taller o consulta el transporte.'
+  const avisoFlecha = avisoPedidoFlecha(calc);
+  const motivo = !lineas.length ? 'Añade al menos un cajón al presupuesto.' : !validas ? 'Corrige las líneas marcadas en rojo.' : lineas.some(l => flechaPendiente(l.cfg)) ? 'Calculando la flecha de las líneas…' : pe ? pe + ' Elige recogida en taller o consulta el transporte.'
     : !consultar && !TAR.preciosServidor ? 'No se han podido cargar los precios vigentes: recarga la página.' : '';
   $('btnPedido').textContent = consultar ? 'Consultar transporte por email' : 'Pagar con tarjeta';
   $('btnPedido').disabled = !!motivo || enviandoPedido;
   if (!enviandoPedido) {
     $('msgPedido').className = 'note' + (motivo && lineas.length ? ' ko' : '');
     $('msgPedido').textContent = motivo || (consultar ? 'Se abre tu correo con el resumen del pedido para info@aislantech.es. Te respondemos con el precio del transporte. Plazo de entrega: 2 semanas desde el pago.' : 'Pago seguro con tarjeta a través de Redsys. Plazo de entrega: 2 semanas desde la confirmación del pago. Te enviamos la confirmación por email.');
+    if (avisoFlecha && lineas.length) $('msgPedido').textContent += ' ' + avisoFlecha;
   }
 }
 // Consulta de transporte: email a Aislantech con el resumen del pedido (no se paga online)
@@ -745,7 +836,7 @@ $('btnPedido').addEventListener('click', async () => {
   const subidos = premarcosSubidos(), premarcos = {};
   for (const l of lineas) if (l.cfg.premarco && subidos[l.cfg.premarco]) premarcos[l.cfg.premarco] = subidos[l.cfg.premarco];
   const fd = new FormData();
-  fd.append('items', JSON.stringify(lineas.map((l, i) => ({ cfg: l.cfg, base: calc[i].pre.base }))));
+  fd.append('items', JSON.stringify(lineas.map((l, i) => ({ cfg: conCartelas(l.cfg), base: calc[i].pre.base }))));
   fd.append('premarcos', JSON.stringify(premarcos));
   fd.append('cliente', JSON.stringify({
     nombre: c.nombre, email: c.email, telefono: c.telefono,

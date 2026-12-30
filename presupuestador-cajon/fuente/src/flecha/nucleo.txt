@@ -1,0 +1,405 @@
+// Copia de solver.js y cartela.js del repositorio flecha-maxima-de-cajones-multimaterial: no editar aquí.
+// Motor de cálculo de la flecha del cajón túnel (unidades internas: N, mm, MPa).
+// Sección 2D en elementos finitos × serie de senos a lo largo del cajón (método semianalítico).
+// Los testeros sujetan la sección en su plano en los dos extremos; todas las piezas trabajan pegadas.
+// x = 0 es la cara de la vivienda, x = P la de la calle; y = 0 es la cara inferior.
+(function (g) {
+  const FORMATOS = {
+    estandar: { ext: 15, sup: 22, tapa: 40, P: [180, 280], L: [20, 100], H: [200, 280] },
+    grande: { ext: 22.5, sup: 33, tapa: 60, P: [280, 380], L: [20, 100], H: [280, 380] },
+  };
+  const VACIO = 0, EPS = 1, OSB = 2, ANGULO = 3, PERFIL_T = 4, REVOCO = 5;
+  const NU_REV = 0.2, E_ACERO = 210000, E_OSB = 3500;
+  const RHO = { EPS: 32, OSB: 600, ACERO: 7850, REVOCO: 1800 };
+  // El dibujo reserva 1 mm para el perfil T; la chapa real es de 0,5 mm.
+  const CHAPA_T = 0.5;
+
+  function geometria({ P, L, H, grande, revoco }) {
+    const f = FORMATOS[grande ? 'grande' : 'estandar'];
+    for (const [k, n] of [['P', 'Profundidad'], ['L', 'Pared interior'], ['H', 'Altura']]) {
+      const v = { P, L, H }[k];
+      if (!(v >= f[k][0] && v <= f[k][1])) throw new Error(`${n}: entre ${f[k][0]} y ${f[k][1]} mm.`);
+    }
+    const r = (P - L - f.ext) / 2, S = L + r, cy = H - f.sup - r, a = L + 9, b = P - f.ext - 9, M = H - f.tapa;
+    const d = Math.hypot(a - S, 20 - cy);
+    if (r < 50) throw new Error('Cámara del rollo menor de 100 mm: aumenta la profundidad o reduce la pared interior.');
+    if (d <= r + 1) throw new Error('La cámara invade el arranque de las paredes: aumenta la altura.');
+    const G = Math.atan2(20 - cy, a - S) - Math.acos(r / d);
+    const tx = S + r * Math.cos(G), ty = cy + r * Math.sin(G);   // punto de tangencia pared-cámara
+    if (ty <= 21) throw new Error('Geometría no válida: aumenta la altura.');
+    const enCamara = (x, y) => {
+      if ((x - S) ** 2 + (y - cy) ** 2 < r * r) return true;   // el rollo entra en la tapa: mínimo f.sup de EPS
+      if (y >= M) return false;
+      if (x > a && x < b) return true;
+      if (y > 20 && y < ty) { const c = a + (tx - a) * (y - 20) / (ty - 20); return x > c && x < 2 * S - c; }
+      return false;
+    };
+    const enT = (u, y) => {
+      if (y < 1) return u < 24 ? 1 : 0;
+      if (u > 10.7 && u < 13.3 && y < 28.1) return 1;
+      if (u > 8.35 && u < 15.65 && y > 28.1 && y < 39.5) return u > 9 && u < 15 && y > 28.75 && y < 38.85 ? 2 : 1;
+      return 0;
+    };
+    const mat = (x, y) => {
+      if (x > P) return REVOCO;
+      const u = P - x, v = H - y;
+      if ((v < 0.5 && u < 25) || (u < 0.5 && v < 25) || (u < 1 && v > 20 && v < 25) || (v < 1 && u > 20 && u < 25)) return ANGULO;
+      const t = enT(x, y) || enT(u, y);
+      if (t) return t === 1 ? PERFIL_T : VACIO;
+      if (x < 9 && v < 40) return OSB;
+      return enCamara(x, y) ? VACIO : EPS;
+    };
+    return { P, L, H, eRev: revoco ? revoco.e : 0, r, S, cy, a, b, M, mat, D: 2 * r };
+  }
+
+  function rejilla(cortes, h) {
+    const c = [...new Set(cortes)].sort((p, q) => p - q), s = [c[0]];
+    for (const v of c.slice(1)) if (v - s[s.length - 1] > 0.6) s.push(v);
+    s[s.length - 1] = c[c.length - 1];
+    const o = [s[0]];
+    for (let i = 1; i < s.length; i++) {
+      const n = Math.ceil((s[i] - s[i - 1]) / h - 1e-9);
+      for (let j = 1; j <= n; j++) o.push(s[i - 1] + (s[i] - s[i - 1]) * j / n);
+    }
+    return o;
+  }
+
+  function malla(geo, h) {
+    const { P, L, H, a, b, M } = geo, t = [8.35, 10.7, 13.3, 15.65, 24];
+    const xs = rejilla([0, ...t, a, b, ...t.map(v => P - v), P - 1, P], h);
+    const ys = rejilla([0, 1, 20, 28.1, 39.5, M, H - 25, H - 1, H], h);
+    if (geo.eRev > 0) { const n = Math.max(2, Math.ceil(geo.eRev / h)); for (let i = 1; i <= n; i++) xs.push(P + geo.eRev * i / n); }   // capa adherida a la cara exterior
+    const nx = xs.length - 1, ny = ys.length - 1, celdas = [], id = new Int32Array((nx + 1) * (ny + 1)).fill(-1);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const hx = xs[i + 1] - xs[i], hy = ys[j + 1] - ys[j], mx = Math.ceil(hx / 0.25), my = Math.ceil(hy / 0.25), f = [0, 0, 0, 0, 0, 0];
+      for (let q = 0; q < my; q++) for (let p = 0; p < mx; p++) f[geo.mat(xs[i] + hx * (p + .5) / mx, ys[j] + hy * (q + .5) / my)]++;
+      for (let k = 0; k < 6; k++) f[k] /= mx * my;
+      f[PERFIL_T] *= CHAPA_T;
+      if (f[EPS] + f[OSB] + f[ANGULO] + f[PERFIL_T] + f[REVOCO] < 0.02) continue;
+      const n = [j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i];
+      n.forEach(k => { id[k] = 1; });
+      celdas.push({ n, hx, hy, eps: f[EPS], osb: f[OSB], acero: f[ANGULO] + f[PERFIL_T], revoco: f[REVOCO] });
+    }
+    const X = [], Y = [];
+    for (let k = 0; k < id.length; k++) if (id[k] === 1) { id[k] = X.length; X.push(xs[k % (nx + 1)]); Y.push(ys[Math.floor(k / (nx + 1))]); }
+    for (const c of celdas) c.n = c.n.map(k => id[k]);
+    return { X, Y, celdas, nn: X.length, Erev: 0 };
+  }
+
+  // Rigidez de una celda por unidad de E. Desplazamientos: u, v ~ sen(kz); w ~ cos(kz).
+  function rigidez(hx, hy, k, nu) {
+    const lam = nu / ((1 + nu) * (1 - 2 * nu)), mu = 1 / (2 * (1 + nu)), K = new Float64Array(144), gp = [.5 - .5 / Math.sqrt(3), .5 + .5 / Math.sqrt(3)];
+    for (const s of gp) for (const t of gp) {
+      const N = [(1 - s) * (1 - t), s * (1 - t), s * t, (1 - s) * t];
+      const dx = [-(1 - t), 1 - t, t, -t].map(v => v / hx), dy = [-(1 - s), -s, s, 1 - s].map(v => v / hy);
+      const B = Array.from({ length: 6 }, () => new Float64Array(12));
+      for (let i = 0; i < 4; i++) {
+        B[0][3 * i] = dx[i]; B[1][3 * i + 1] = dy[i]; B[2][3 * i + 2] = -k * N[i];
+        B[3][3 * i] = dy[i]; B[3][3 * i + 1] = dx[i];
+        B[4][3 * i + 1] = k * N[i]; B[4][3 * i + 2] = dy[i];
+        B[5][3 * i] = k * N[i]; B[5][3 * i + 2] = dx[i];
+      }
+      const w = hx * hy / 4;
+      for (let p = 0; p < 12; p++) for (let q = 0; q < 12; q++) {
+        let v = lam * (B[0][p] + B[1][p] + B[2][p]) * (B[0][q] + B[1][q] + B[2][q]);
+        for (let m = 0; m < 3; m++) v += 2 * mu * B[m][p] * B[m][q] + mu * B[m + 3][p] * B[m + 3][q];
+        K[12 * p + q] += v * w;
+      }
+    }
+    return K;
+  }
+
+  // Matriz simétrica en perfil (envolvente) por filas, Cholesky y sustitución. La usa también cartela.js.
+  function perfil(N, grupos) {   // grupos: listas de grados de libertad acoplados
+    const ini = new Int32Array(N), pos = new Int32Array(N + 1);
+    for (let i = 0; i < N; i++) ini[i] = i;
+    for (const q of grupos) { let mn = N; for (const i of q) if (i < mn) mn = i; for (const i of q) if (mn < ini[i]) ini[i] = mn; }
+    for (let i = 0; i < N; i++) pos[i + 1] = pos[i] + i - ini[i] + 1;
+    return { N, ini, pos, A: new Float64Array(pos[N]) };
+  }
+  const sumar = (K, i, j, v) => { if (j <= i) K.A[K.pos[i] + j - K.ini[i]] += v; };
+  function factorizar({ N, ini, pos, A }, desde = 0) {   // las filas anteriores a «desde» ya vienen factorizadas
+    for (let i = desde; i < N; i++) {
+      const pi = pos[i] - ini[i];
+      for (let j = ini[i]; j <= i; j++) {
+        const pj = pos[j] - ini[j]; let s = A[pi + j];
+        for (let q = Math.max(ini[i], ini[j]); q < j; q++) s -= A[pi + q] * A[pj + q];
+        if (j < i) A[pi + j] = s / A[pj + j];
+        else { if (!(s > 0)) throw new Error('El modelo no es estable con estos datos.'); A[pi + i] = Math.sqrt(s); }
+      }
+    }
+  }
+  function sustituir({ N, ini, pos, A }, F) {
+    const u = Float64Array.from(F);
+    for (let i = 0; i < N; i++) { const pi = pos[i] - ini[i]; let s = u[i]; for (let q = ini[i]; q < i; q++) s -= A[pi + q] * u[q]; u[i] = s / A[pi + i]; }
+    for (let i = N - 1; i >= 0; i--) { const pi = pos[i] - ini[i], v = u[i] /= A[pi + i]; for (let q = ini[i]; q < i; q++) u[q] -= A[pi + q] * v; }
+    return u;
+  }
+
+  function resolver(m, k, Eeps, Eosb, cargas, vigas = []) {
+    const M = perfil(3 * m.nn, m.celdas.map(c => c.n.flatMap(n => [3 * n, 3 * n + 1, 3 * n + 2]))), cache = new Map();
+    const Ke = (hx, hy, nu) => { const q = hx.toFixed(5) + '|' + hy.toFixed(5) + '|' + nu; let v = cache.get(q); if (!v) cache.set(q, v = rigidez(hx, hy, k, nu)); return v; };
+    for (const c of m.celdas) {
+      const K1 = Ke(c.hx, c.hy, .1), K2 = Ke(c.hx, c.hy, .3), e1 = Eeps * c.eps, e2 = Eosb * c.osb + E_ACERO * c.acero;
+      if (c.revoco) { const K3 = Ke(c.hx, c.hy, NU_REV); for (let p = 0; p < 12; p++) for (let q = 0; q < 12; q++) sumar(M, 3 * c.n[p / 3 | 0] + p % 3, 3 * c.n[q / 3 | 0] + q % 3, m.Erev * K3[12 * p + q]); continue; }
+      for (let p = 0; p < 12; p++) for (let q = 0; q < 12; q++) sumar(M, 3 * c.n[p / 3 | 0] + p % 3, 3 * c.n[q / 3 | 0] + q % 3, e1 * K1[12 * p + q] + e2 * K2[12 * p + q]);
+    }
+    for (const v of vigas) sumar(M, v.gdl, v.gdl, v.EI * k ** 4);   // viga: EI·k⁴ por armónico
+    factorizar(M);
+    return cargas.map(F => sustituir(M, F));
+  }
+
+  // Armónico n de una carga uniforme, y de la trapecial que deja una ventana (rampa c en cada extremo, máximo 1).
+  const uniforme = n => 4 / (n * Math.PI);
+  const trapecio = (c, luz) => n => 4 * luz / (n * n * Math.PI ** 2 * c) * Math.sin(n * Math.PI * c / luz);
+
+  // formas[i]: reparto a lo largo del cajón del caso i (uniforme si falta). vigas: [{ gdl, EI }], vigas pegadas a un nodo.
+  function centroVano(m, luz, Eeps, Eosb, cargas, formas = [], vigas = []) {
+    const tot = cargas.map(() => new Float64Array(3 * m.nn));
+    tot.forEach(t => { t.ez = new Float64Array(m.nn); });   // deformación longitudinal en el centro del vano
+    for (const n of [1, 3, 5]) {
+      resolver(m, n * Math.PI / luz, Eeps, Eosb, cargas, vigas).forEach((u, c) => { const fac = (formas[c] || uniforme)(n) * (n === 3 ? -1 : 1); for (let i = 0; i < u.length; i++) tot[c][i] += fac * u[i]; for (let i = 0; i < m.nn; i++) tot[c].ez[i] -= fac * n * Math.PI / luz * u[3 * i + 2]; });
+    }
+    return tot;
+  }
+
+  // Reparte sobre una cara (x = x0) una fuerza total por metro lineal de cajón (N/mm), uniforme en altura.
+  // Tracción principal máxima en las dos caras del revoco, en el centro del vano (tensión plana). us: campos que se suman.
+  function traccionRevoco(m, us) {
+    let max = 0;
+    for (const c of m.celdas) if (c.revoco) for (const [p, q] of [[0, 3], [1, 2]]) {
+      let ey = 0, ez = 0;
+      for (const u of us) { ey += (u[3 * c.n[q] + 1] - u[3 * c.n[p] + 1]) / c.hy; ez += (u.ez[c.n[p]] + u.ez[c.n[q]]) / 2; }
+      const f = m.Erev / (1 - NU_REV ** 2); max = Math.max(max, f * (ey + NU_REV * ez), f * (ez + NU_REV * ey));
+    }
+    return max;
+  }
+  function enCara(m, F, x0, H, total, d) {
+    for (const c of m.celdas) for (const [p, q] of [[0, 3], [1, 2]])
+      if (Math.abs(m.X[c.n[p]] - x0) < 1e-6 && Math.abs(m.X[c.n[q]] - x0) < 1e-6)
+        for (const n of [c.n[p], c.n[q]]) F[3 * n + d] += total * c.hy / H / 2;
+  }
+  function enTapa(m, F, H, P, total) {
+    for (const c of m.celdas) if (Math.abs(m.Y[c.n[3]] - H) < 1e-6) for (const n of [c.n[2], c.n[3]]) F[3 * n + 1] -= total * c.hx / P / 2;
+  }
+  const maximo = (u, d, s) => { let i = 0; for (let k = 0; k < u.length / 3; k++) if (s * u[3 * k + d] > s * u[3 * i + d]) i = k; return { nodo: i, valor: Math.max(0, s * u[3 * i + d]) }; };
+
+  // Viento con N cartelas iguales y equidistantes (método de las fuerzas). Cada cartela es un muelle horizontal k
+  // en el perfil T inferior, repartido en su ancho. Por simetría solo intervienen armónicos impares.
+  // casos: [[cargas], [formas]]; nudos: nodos con cartela. Devuelve, por caso, la sección de flecha máxima y las reacciones.
+  function vientoConCartelas(m, luz, Eeps, casos, nudos, vigas, cart) {
+    const arm = []; for (let n = 1; n <= (cart.nmax || 15); n += 2) arm.push(n);
+    const cargas = casos.flatMap(c => c.cargas), formas = casos.flatMap(c => c.formas);
+    const unit = nudos.map(v => { const F = new Float64Array(3 * m.nn); F[3 * v] = 1; return F; });
+    const sol = arm.map(n => resolver(m, n * Math.PI / luz, Eeps, E_OSB, [...cargas, ...unit], vigas));
+    const zs = Array.from({ length: cart.N }, (_, j) => luz * (j + 1) / (cart.N + 1)), nq = cargas.length;
+    const ap = nudos.flatMap((v, a) => zs.map(z => ({ v, a, z })));
+    const w = n => { const t = n * Math.PI * cart.ancho / 2 / luz; return Math.sin(t) / t; };
+    const sn = (n, z) => Math.sin(n * Math.PI * z / luz);
+    const C = ap.map((p, i) => ap.map((q, j) => (i === j ? 1 / cart.k : 0) + arm.reduce((s, n, h) => s + sol[h][nq + q.a][3 * p.v] * 2 / luz * w(n) ** 2 * sn(n, p.z) * sn(n, q.z), 0)));
+    let ic = 0;
+    return casos.map(c => {
+      const amp = arm.map((n, h) => { const u = new Float64Array(3 * m.nn); c.cargas.forEach((_, i) => { const f = c.formas[i](n), s = sol[h][ic + i]; for (let q = 0; q < u.length; q++) u[q] += f * s[q]; }); return u; });
+      ic += c.cargas.length;
+      const R = gauss(C.map(f => [...f]), ap.map(p => arm.reduce((s, n, h) => s + amp[h][3 * p.v] * w(n) * sn(n, p.z), 0)));   // > 0: hacia la calle; se cambia de signo abajo
+      arm.forEach((n, h) => ap.forEach((q, j) => { const f = R[j] * 2 / luz * w(n) * sn(n, q.z), s = sol[h][nq + q.a]; for (let i = 0; i < s.length; i++) amp[h][i] -= f * s[i]; }));
+      const medio = new Float64Array(3 * m.nn); medio.ez = new Float64Array(m.nn);
+      arm.forEach((n, h) => { const f = sn(n, luz / 2); for (let i = 0; i < medio.length; i++) medio[i] += f * amp[h][i]; for (let i = 0; i < m.nn; i++) medio.ez[i] -= f * n * Math.PI / luz * amp[h][3 * i + 2]; });
+      let mejor = null;
+      for (let t = 1; t <= 24; t++) {
+        const z = luz * t / 48, u = new Float64Array(3 * m.nn);
+        arm.forEach((n, h) => { const f = sn(n, z); for (let i = 0; i < u.length; i++) u[i] += f * amp[h][i]; });
+        const x = maximo(u, 0, -1); if (!mejor || x.valor > mejor.valor) mejor = { ...x, z, u };
+      }
+      const borde = v => { let b = 0; for (let t = 1; t <= 24; t++) b = Math.max(b, -arm.reduce((s, n, h) => s + amp[h][3 * v] * sn(n, luz * t / 48), 0)); return b; };
+      return { ...mejor, medio, borde: borde(nudos.base ?? nudos[0]), R: R.map(v => -v) };
+    });
+  }
+  function gauss(A, b) {
+    const n = b.length;
+    for (let i = 0; i < n; i++) for (let r = i + 1; r < n; r++) { const f = A[r][i] / A[i][i]; for (let c = i; c < n; c++) A[r][c] -= f * A[i][c]; b[r] -= f * b[i]; }
+    for (let i = n - 1; i >= 0; i--) { for (let c = i + 1; c < n; c++) b[i] -= A[i][c] * b[c]; b[i] /= A[i][i]; }
+    return b;
+  }
+
+  // Tubo rectangular: B horizontal (resiste el viento), A alto, e espesor (mm). EI en kN·m², kg por metro. Sin radios de esquina.
+  function propiedadesTubo({ B, A, e }) {
+    const I = (b, h) => (b * h ** 3 - (b - 2 * e) * (h - 2 * e) ** 3) / 12;
+    return { EIh: E_ACERO * I(A, B) / 1e9, EIv: E_ACERO * I(B, A) / 1e9, kg: (A * B - (A - 2 * e) * (B - 2 * e)) * RHO.ACERO / 1e6 };
+  }
+  // Holgura entre el tubo, apoyado en la esquina inferior exterior de la cámara, y el rollo de diámetro máximo (mm)
+  const holguraTubo = (geo, { B, A }) => Math.hypot(Math.max(0, geo.b - B - geo.S, geo.S - geo.b), geo.cy - A) - geo.r;
+
+  /** datos: P, L, H, grande, luz (mm); Eeps (MPa); fluencia (φ);
+   *  revExt, revInt (kg/m²); extra (kg/m); viento (Pa, presión neta hacia la vivienda);
+   *  altoVentana (mm, 0 = la ventana no carga en el cajón); EImarco (kN·m², rigidez del marco superior y premarco);
+   *  tubo: { B, A, e } (mm), tubo de acero continuo en el borde inferior de la pared exterior, fijado en los dos extremos;
+   *  cartelas: { N, donde: 'interior' | 'exterior' | 'ambas', ancho (mm), k (N/mm, de CartelaForjado) }; reparto: 'peor' | 'exterior' | 'interior' | 'repartido' (parteExt % en la exterior, resto en la interior);
+   *  revoco: { e (mm), E (MPa) }, capa adherida a la cara exterior, sujeta solo en los testeros */
+  function calcular(o) {
+    const geo = geometria(o), m = malla(geo, o.h || 3), g0 = 9.81, cara = o.P + geo.eRev;
+    m.Erev = o.revoco ? o.revoco.E : 0;
+    const peso = new Float64Array(3 * m.nn), vExt = new Float64Array(3 * m.nn), vInt = new Float64Array(3 * m.nn);
+    let pp = 0, pr = 0;
+    for (const c of m.celdas) {
+      const w = (RHO.EPS * c.eps + RHO.OSB * c.osb + RHO.ACERO * c.acero + RHO.REVOCO * c.revoco) * 1e-9 * g0 * c.hx * c.hy;
+      if (c.revoco) pr += w; else pp += w; for (const n of c.n) peso[3 * n + 1] -= w / 4;
+    }
+    const kgm = { propio: pp * 1000 / g0, exterior: pr * 1000 / g0 + o.revExt * o.H / 1000, interior: o.revInt * o.H / 1000, extra: o.extra };
+    const tubo = o.tubo ? propiedadesTubo(o.tubo) : { EIh: 0, EIv: 0, kg: 0 };
+    enCara(m, peso, cara, o.H, -o.revExt * o.H / 1000 * g0 / 1000, 1);
+    enCara(m, peso, 0, o.H, -kgm.interior * g0 / 1000, 1);
+    enTapa(m, peso, o.H, o.P, kgm.extra * g0 / 1000);
+    const q = o.viento * 1e-6 * o.H;   // N/mm de cajón
+    enCara(m, vExt, cara, o.H, -q, 0);
+    enCara(m, vInt, 0, o.H, -q, 0);     // la presión de la cámara empuja la pared interior hacia la vivienda
+    // Ventana: su marco se fija al perfil T interior (base de la pared interior) y le pasa la banda superior de su viento.
+    const cerca = x => { let v = 0; for (let i = 0; i < m.nn; i++) if (Math.hypot(m.X[i] - x, m.Y[i]) < Math.hypot(m.X[v] - x, m.Y[v])) v = i; return v; };
+    const nv = cerca(12), nx = cerca(o.P - 12);
+    const vVen = new Float64Array(3 * m.nn), c = o.altoVentana > 0 ? Math.min(o.altoVentana, o.luz) / 2 : o.luz / 2;
+    const linea = o.altoVentana > 0 ? o.viento * 1e-6 * c : 0;   // N/mm en el centro
+    vVen[3 * nv] = -linea;
+    const vigas = [[nv, o.EImarco], [nx, tubo.EIh]].filter(v => v[1] > 0).map(([n, EI]) => ({ gdl: 3 * n, EI: EI * 1e9 }));   // kN·m² → N·mm²
+    peso[3 * nx + 1] -= tubo.kg * g0 / 1000;
+    const vigasV = tubo.EIv > 0 ? [{ gdl: 3 * nx + 1, EI: tubo.EIv * 1e9 }] : [];
+    const [uG] = centroVano(m, o.luz, o.Eeps, E_OSB, [peso], [], vigasV);
+    const tr = trapecio(c, o.luz), N = o.cartelas ? o.cartelas.N : 0;
+    let ex, inn, mix;
+    const pe = (o.parteExt ?? 50) / 100, vMix = vExt.map((v, i) => pe * v + (1 - pe) * vInt[i]);
+    if (N > 0) {
+      const donde = o.cartelas.donde, nudos = donde === 'interior' ? [nv] : donde === 'exterior' ? [nx] : [nv, nx];
+      nudos.base = nv;
+      [ex, inn, mix] = vientoConCartelas(m, o.luz, o.Eeps, [vExt, vInt, vMix].map(v => ({ cargas: [v, vVen], formas: [uniforme, tr] })), nudos, vigas, o.cartelas);
+    } else {
+      const [e0, i0, x0, uV] = centroVano(m, o.luz, o.Eeps, E_OSB, [vExt, vInt, vMix, vVen], [uniforme, uniforme, uniforme, tr], vigas);
+      [ex, inn, mix] = [e0, i0, x0].map(v => { const u = v.map((q, i) => q + uV[i]); u.ez = v.ez.map((q, i) => q + uV.ez[i]); return { ...maximo(u, 0, -1), u, medio: u, z: o.luz / 2, borde: Math.max(0, -u[3 * nv]), R: [] }; });
+    }
+    const [uL] = o.fluencia > 0 ? centroVano(m, o.luz, o.Eeps / (1 + o.fluencia), E_OSB, [peso], [], vigasV) : [uG];
+    const ab = { inicial: maximo(uG, 1, -1), final: maximo(uL, 1, -1), u: uL };
+    const rige = o.reparto === 'peor' ? (ex.valor >= inn.valor ? 'exterior' : 'interior') : o.reparto, fin = { exterior: ex, interior: inn, repartido: mix }[rige];
+    const usados = o.reparto === 'peor' || o.reparto === 'repartido' ? [ex, inn] : [fin];   // cartelas y revoco: siempre con los extremos
+    return { geo, malla: m, kgm, total: kgm.propio + kgm.exterior + kgm.interior + kgm.extra + tubo.kg, abajo: ab,
+      dentro: { linea, bordeInterior: fin.borde, reaccion: Math.max(0, ...usados.flatMap(c => c.R).map(Math.abs)), exterior: ex, interior: inn, repartido: mix, rige, final: fin, u: fin.u },
+      revoco: { traccion: geo.eRev ? Math.max(...usados.map(c => traccionRevoco(m, [uG, c.medio]))) : 0 } };
+  }
+
+  // Presión dinámica del CTE DB-SE-AE, Anejo D (mismos parámetros que la herramienta de viento de la web).
+  const CTE = { I: [.156, .003, 1], II: [.17, .01, 1], III: [.19, .05, 2], IV: [.22, .3, 5], V: [.24, 1, 10] }, VB = { A: 26, B: 27, C: 29 };
+  function presionViento(zona, entorno, altura, cp) {
+    const [k, L, Z] = CTE[entorno], F = k * Math.log(Math.max(altura, Z) / L), ce = F * (F + 7 * k), qb = 0.5 * 1.25 * VB[zona] ** 2;
+    return { qb, ce, presion: qb * ce * cp };
+  }
+  g.FlechaCajon = { propiedadesTubo, holguraTubo, algebra: { perfil, sumar, factorizar, sustituir, rejilla }, calcular, trapecio, presionViento, FORMATOS };
+})(typeof globalThis !== 'undefined' ? globalThis : window);
+
+// Cartela en U de chapa plegada, colgada del forjado con dos anclajes (N, mm, MPa). Requiere solver.js.
+// Media pieza por simetría, hexaedros con modos incompatibles (una capa por chapa) y contacto unilateral con el forjado.
+// x: a lo largo del cajón; y: fondo (alma en y = 0); z: hacia abajo desde el forjado.
+(function (g) {
+  const E = 210000, NU = .3, { perfil, sumar, factorizar, sustituir, rejilla } = g.FlechaCajon.algebra;
+  const lam = E * NU / ((1 + NU) * (1 - 2 * NU)), mu = E / (2 * (1 + NU));
+  const SG = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]];
+  // Matriz de deformaciones 6×33: 24 grados nodales y 9 internos (1 − ξ²)
+  function matB(h, p) {
+    const B = Array.from({ length: 6 }, () => new Float64Array(33));
+    const pon = (c, d) => { B[0][c] = d[0]; B[1][c + 1] = d[1]; B[2][c + 2] = d[2]; B[3][c] = d[1]; B[3][c + 1] = d[0]; B[4][c + 1] = d[2]; B[4][c + 2] = d[1]; B[5][c] = d[2]; B[5][c + 2] = d[0]; };
+    SG.forEach((s, i) => { const f = s.map((v, a) => 1 + v * p[a]); pon(3 * i, [s[0] * f[1] * f[2] / 4 / h[0], f[0] * s[1] * f[2] / 4 / h[1], f[0] * f[1] * s[2] / 4 / h[2]]); });
+    for (let a = 0; a < 3; a++) { const d = [0, 0, 0]; d[a] = -4 * p[a] / h[a]; pon(24 + 3 * a, d); }
+    return B;
+  }
+  function elemento(h) {
+    const K = Array.from({ length: 33 }, () => new Float64Array(33)), q = 1 / Math.sqrt(3), w = h[0] * h[1] * h[2] / 8;
+    for (const s of SG) {
+      const B = matB(h, s.map(v => v * q));
+      for (let i = 0; i < 33; i++) { const t = lam * (B[0][i] + B[1][i] + B[2][i]); for (let j = 0; j < 33; j++) { let v = t * (B[0][j] + B[1][j] + B[2][j]); for (let m = 0; m < 3; m++) v += 2 * mu * B[m][i] * B[m][j] + mu * B[m + 3][i] * B[m + 3][j]; K[i][j] += v * w; } }
+    }
+    for (let p = 32; p >= 24; p--) for (let i = 0; i < p; i++) { const f = K[i][p] / K[p][p]; K[i].f = K[i].f || []; for (let j = 0; j < p; j++) K[i][j] -= f * K[p][j]; }
+    return K;   // las filas 24-32 permiten recuperar los modos internos
+  }
+
+  // Anclaje M8: arandela de 16 mm y taladro de 9 mm. El pliegue ocupa el espesor más un radio interior igual al espesor.
+  const ARANDELA = 16, fondoMinimo = t => 2 * t + ARANDELA;
+
+  /** Opciones solo para validar: empotrada (placa fija entera), ranuras, esquinas (carga junto a las alas).
+   *  b ancho, d fondo, t espesor, h altura desde el forjado hasta el perfil T.
+   *  Devuelve, por newton aplicado en el extremo inferior: k (N/mm), tension (MPa/N) y anclaje (N/N por anclaje). */
+  function calcular({ b, d, t, h, paso = 8, empotrada = false, ranuras = true, esquinas = false }) {
+    if (b < 70 || t < 1.5 || t > 8) throw new Error('Cartela: ancho mínimo 70 mm y espesor entre 1,5 y 8 mm.');
+    if (d < fondoMinimo(t)) throw new Error(`Con ${d.toLocaleString('es-ES')} mm de fondo no cabe la arandela del M8 (16 mm) junto al pliegue: hacen falta ${fondoMinimo(t)} mm con chapa de ${t.toLocaleString('es-ES')} mm.`);
+    const bx = b / 4, by = (t + d) / 2, ar = ARANDELA / 2, ran = 4;       // anclaje centrado en el fondo libre, media arandela y media ranura
+    const xs = rejilla([0, ran, bx - ar, bx + ar, b / 2 - t, b / 2], paso), ys = rejilla([0, t, by - ar, by - ran, by + ran, by + ar, d], paso);
+    const rz = [[.12, .35], [.58, .81]].map(v => v.map(q => q * h)), zs = rejilla([0, t, ...rz.flat(), h - 10, h], 2 * paso);
+    const nx = xs.length, ny = ys.length, id = new Int32Array(nx * ny * zs.length).fill(-1), el = [], cen = (a, i) => (a[i] + a[i + 1]) / 2;
+    for (let k = 0; k < zs.length - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const x = cen(xs, i), y = cen(ys, j), z = cen(zs, k), placa = z < t, alma = y < t, ala = x > b / 2 - t;
+      if (!placa && !alma && !ala) continue;
+      const enRan = ranuras && !placa && rz.some(v => z > v[0] && z < v[1]);
+      if (enRan && ((alma && x < ran) || (ala && !alma && Math.abs(y - by) < ran))) continue;
+      // Bajo la placa van las pestañas de las alas (40 % del ancho cada una): dos chapas sueltas = rigidez doble
+      const doble = placa && x > b * .1 && x < b / 2 - t && y > t;
+      const n = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]].map(v => ((k + v[2]) * ny + j + v[1]) * nx + i + v[0]);
+      n.forEach(q => { id[q] = 0; });
+      el.push({ n, h: [xs[i + 1] - xs[i], ys[j + 1] - ys[j], zs[k + 1] - zs[k]], c: doble ? 2 : 1, eje: placa ? 2 : alma ? 1 : 0, arandela: placa && Math.abs(x - bx) < ar && Math.abs(y - by) < ar });
+    }
+    // Numeración de abajo arriba: al cambiar el contacto solo se rehace el final de la factorización
+    const X = []; for (let k = zs.length - 1; k >= 0; k--) for (let q = k * nx * ny; q < (k + 1) * nx * ny; q++) if (id[q] === 0) { id[q] = X.length; X.push([xs[q % nx], ys[Math.floor(q / nx) % ny], zs[Math.floor(q / nx / ny)]]); }
+    for (const e of el) e.n = e.n.map(q => id[q]);
+    const N = 3 * X.length, cache = new Map(), Ke = v => { const q = v.map(a => a.toFixed(4)).join(); let K = cache.get(q); if (!K) cache.set(q, K = elemento(v)); return K; };
+    const PEN = 1e9, base = perfil(N, el.map(e => e.n.flatMap(n => [3 * n, 3 * n + 1, 3 * n + 2])));
+    for (const e of el) { const K = Ke(e.h), gd = e.n.flatMap(n => [3 * n, 3 * n + 1, 3 * n + 2]); for (let p = 0; p < 24; p++) for (let q = 0; q < 24; q++) sumar(base, gd[p], gd[q], e.c * K[p][q]); }
+    const techo = [];
+    X.forEach((p, n) => {
+      if (p[0] < 1e-6) sumar(base, 3 * n, 3 * n, PEN);
+      const fijo = empotrada ? p[2] <= t + 1e-6 : p[2] <= t + 1e-6 && Math.abs(p[0] - bx) <= ar + 1e-6 && Math.abs(p[1] - by) <= ar + 1e-6;
+      if (fijo) for (let a = 0; a < 3; a++) sumar(base, 3 * n + a, 3 * n + a, PEN);
+      else if (p[2] < 1e-6) techo.push(n);
+    });
+    const arriba = 3 * X.findIndex(p => p[2] < t + 1e-6), previo = { ...base, A: Float64Array.from(base.A) };
+    factorizar(previo);
+    // Carga unitaria repartida en los 10 mm inferiores del alma
+    const F0 = new Float64Array(N); let tot = 0;
+    for (const e of el) if (e.eje === 1 && X[e.n[0]][2] >= h - 10 - 1e-6 && (!esquinas || X[e.n[1]][0] > b / 2 - 1e-6)) { const a = e.h[0] * e.h[2]; tot += a; for (const n of e.n) F0[3 * n + 1] += a / 8; }
+    const uno = signo => {
+      const F = F0.map(v => signo * v * .5 / tot); let act = new Set(), u;
+      for (let it = 0; it < 15; it++) {
+        const K = { ...base, A: Float64Array.from(previo.A) }; K.A.set(base.A.subarray(base.pos[arriba]), base.pos[arriba]); for (const n of act) sumar(K, 3 * n + 2, 3 * n + 2, PEN);
+        factorizar(K, arriba); u = sustituir(K, F);
+        const sig = new Set(techo.filter(n => u[3 * n + 2] < 0));   // hacia arriba choca con el forjado; si tira, se suelta
+        if (sig.size === act.size && [...sig].every(n => act.has(n))) break; act = sig;
+      }
+      const flecha = 2 * u.reduce((s, v, i) => s + v * F[i], 0);
+      // Tensión de comparación: media de cada componente en un radio de 8 mm. El pico puntual junto a la arandela
+      // es una singularidad del modelo (crece sin límite al afinar la malla) y no sirve para comprobar la chapa.
+      const pts = [];
+      for (const e of el) if (!e.arandela) {
+        const K = Ke(e.h), q = new Float64Array(33); e.n.forEach((n, i) => { for (let a = 0; a < 3; a++) q[3 * i + a] = u[3 * n + a]; });
+        for (let p = 24; p < 33; p++) { let s = 0; for (let j = 0; j < p; j++) s += K[p][j] * q[j]; q[p] = -s / K[p][p]; }
+        const c = X[e.n[0]].map((v, a) => v + e.h[a] / 2), area = e.h[0] * e.h[1] * e.h[2] / e.h[e.eje];
+        for (const cara of [-1, 1]) {
+          const pt = [0, 0, 0]; pt[e.eje] = cara; const ep = matB(e.h, pt).map(f => f.reduce((s, v, i) => s + v * q[i], 0)), tr = lam * (ep[0] + ep[1] + ep[2]);
+          pts.push({ c, area, eje: e.eje, cara, s: ep.map((v, i) => i < 3 ? tr + 2 * mu * v : mu * v) });
+        }
+      }
+      let sigma = 0, donde = null;
+      for (const p of pts) {
+        const m = [0, 0, 0, 0, 0, 0]; let A = 0;
+        for (const o of pts) if (o.eje === p.eje && o.cara === p.cara && Math.hypot(o.c[0] - p.c[0], o.c[1] - p.c[1], o.c[2] - p.c[2]) <= 8) { A += o.area; for (let i = 0; i < 6; i++) m[i] += o.s[i] * o.area; }
+        const [sx, sy, sz, a, b2, c] = m.map(v => v / A), vm = Math.sqrt(.5 * ((sx - sy) ** 2 + (sy - sz) ** 2 + (sz - sx) ** 2) + 3 * (a * a + b2 * b2 + c * c));
+        if (vm > sigma) { sigma = vm; donde = p.c.map(v => Math.round(v)); }
+      }
+      return { k: 1 / flecha, tension: sigma, donde, anclaje: [...act].reduce((s, n) => s - PEN * u[3 * n + 2], 0) };
+    };
+    // El empuje puede apretar el alma contra el forjado o despegarla: se toma lo peor de cada sentido
+    const r = [uno(1), uno(-1)], peor = r[0].tension > r[1].tension ? r[0] : r[1];
+    return { k: Math.min(r[0].k, r[1].k), tension: peor.tension, donde: peor.donde, anclaje: Math.max(r[0].anclaje, r[1].anclaje), sentidos: r };
+  }
+  /** Resistencia de cálculo a tracción de cada M8 de la pareja (kN), hormigón fisurado C20/25, EN 1992-4.
+   *  hef empotramiento, c distancia al canto del forjado, s separación (mm); Nrkp extracción característica de la ETA (kN).
+   *  Cono de hormigón con kcr = 7,7 y reparto igual entre los dos anclajes. No aplica reducción por armado denso. */
+  function anclaje({ hef, c, s, Nrkp }) {
+    const ccr = 1.5 * hef, cc = Math.min(c, ccr), n0 = 7.7 * Math.sqrt(20) * hef ** 1.5 / 1000;
+    const cono = n0 * (cc + ccr) / (2 * ccr) * (2 * ccr + Math.min(s, 2 * ccr)) / (2 * ccr) * (.7 + .3 * cc / ccr) / 2;
+    return { extraccion: Nrkp / 1.5, cono: cono / 1.5, Nrd: Math.min(Nrkp, cono) / 1.5 };
+  }
+  g.CartelaForjado = { calcular, fondoMinimo, anclaje };
+})(typeof globalThis !== 'undefined' ? globalThis : window);

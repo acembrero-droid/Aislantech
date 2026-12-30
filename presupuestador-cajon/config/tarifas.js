@@ -77,7 +77,16 @@ window.AISLANTECH_TARIFAS = {
 
   // Valores con los que se abre la página
   porDefecto: { ancho: 1000, apoyoIzq: 80, apoyoDer: 80, personalizada: false, P: 250, L: 45, H: 230, testero: 15,
-    material: 'eps_g', camara: 'cav_vent', cantidad: 1, pyl: true, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', lamina: 0, recSup: 0, recInt: 0, recExt: 0, muro: true },
+    material: 'eps_g', camara: 'cav_vent', cantidad: 1, pyl: true, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', lamina: 0, recSup: 0, recInt: 0, recExt: 0, marco: 'pvc', revoco: 15, cartelas: 'auto', muro: true },
+
+  // Flecha del cajón y cartelas al forjado (src/flecha.js). ESTIMACIÓN sin ensayo; hipótesis a confirmar por un técnico:
+  //  · cp: coeficiente de presión del viento sobre el cajón (el de la persiana, 0,18, es otro y está en datos/persianas-viento.js)
+  //  · parteExt: % del viento que recibe la pared exterior; el resto, la interior · limite: flecha admisible = ancho / limite
+  //  · marcos: rigidez EI del marco de la ventana en kN·m², ESTIMADA: sustituir por la de los perfiles reales
+  //  · cartela_ud: PVP en € por cartela, sin IVA y sin coeficiente de venta. null = sin precio: se avisa y NO se suma al importe.
+  //    Al ponerle precio hay que ejecutar «npm run version» y «node worker/cajon/empaquetar.mjs», y desplegar el Worker ANTES que la web.
+  flecha: { cp: 0.8, parteExt: 50, limite: 500, cartela_ud: null, revocoE: 5000, revocoResistencia: 0.4,
+    marcos: { pvc: { nombre: 'PVC con refuerzo de acero', EI: 5 }, aluminio: { nombre: 'Aluminio', EI: 12 }, nd: { nombre: 'No lo sé (no se cuenta)', EI: 0 } } },
 
   // Obra de referencia que se dibuja en el 3D (no entra en el cálculo térmico ni en el precio)
   obra: { muro: 300, holgura: 20, canto: 250 },
