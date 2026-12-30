@@ -16,8 +16,8 @@ export const LIMITES_FLECHA = { revoco: [0, 40], cartelasMax: 6 };
 // de P250/L45/H230 (repositorio de la flecha, validacion/). Las demás medidas se llevan con cartela.js, en proporción a «ref»:
 // comprobado con fondos de 30 mm (rigidez y tiro, 2 %) y de 60 mm (rigidez 6 % alta, tiro 9 % bajo; sobra margen).
 // Con un fondo de 25 mm el cálculo no converge: fondoMin deja fuera las paredes de menos de 35 mm.
-// separacion: distancia máxima entre apoyos (mm). espuma: E prudente, estimado de la compresión al 10 % de fichas comerciales.
-export const CARTELA = { ancho: 110, espesor: 3, tapa: 5, saliente: 20, k: 208, anclaje: 6.1, empuje: 714, fondoMin: 30, separacion: 850,
+// espuma: E prudente, estimado de la compresión al 10 % de fichas comerciales.
+export const CARTELA = { ancho: 110, espesor: 3, tapa: 5, saliente: 20, k: 208, anclaje: 6.1, empuje: 714, fondoMin: 30,
   ref: { d: 40, h: 250, k: 448.7, tension: 0.3664, anclaje: 6.239 }, espuma: { E: 0.1, e: 20 } };
 
 // Cintas metálicas de serie, atornilladas a las dos T (interior y exterior) y fijadas al forjado: sujetan el peso (solo a tracción), no el viento.
@@ -64,7 +64,6 @@ export function resolver(o, FC, CF) {
     if (x.dentro > limViento) x.motivos.push('viento');
     if (x.abajo > lim) x.motivos.push('peso');
     if (N && (F > x.empujeMax || traccion > anc.Nrd)) x.motivos.push('cartela');
-    if (N && o.ancho / (N + 1) > K.separacion) x.motivos.push('separacion');
     if (o.modelo.revoco && x.revoco > o.resistencia) x.motivos.push('revoco');
     return { x, r };
   };
@@ -73,7 +72,7 @@ export function resolver(o, FC, CF) {
     for (let N = 0; N <= max; N++) {
       const n = con(N);
       // Se para si cumple todo lo que las cartelas pueden arreglar, o si una más ya no mejora la flecha
-      if (s && !s.x.motivos.some(m => m === 'cartela' || m === 'separacion') && s.x.dentro - n.x.dentro < 0.02 * n.x.dentro) break;
+      if (s && !s.x.motivos.includes('cartela') && s.x.dentro - n.x.dentro < 0.02 * n.x.dentro) break;
       s = n;
       if (!n.x.motivos.some(m => m !== 'peso')) break;
     }
@@ -101,7 +100,7 @@ export function calcularFlecha(datos) {
 }
 
 export function textoMotivos(r, L) {
-  const T = { viento: 'la flecha por viento supera el límite', peso: 'la flecha hacia abajo supera el límite aun con las cintas fijadas', cartela: 'la cartela o sus anclajes no resisten', revoco: 'el revoco se fisuraría', separacion: 'las cartelas quedan demasiado separadas',
+  const T = { viento: 'la flecha por viento supera el límite', peso: 'la flecha hacia abajo supera el límite aun con las cintas fijadas', cartela: (r.dentro <= r.limViento ? 'la flecha por viento cumple, pero ' : '') + [r.empuje > r.empujeMax && `cada cartela recibiría ${Math.round(r.empuje)} N y se admiten ${Math.round(r.empujeMax)}`, r.traccion > r.Nrd && `cada anclaje tiraría ${r.traccion.toFixed(1).replace('.', ',')} kN y se admiten ${r.Nrd.toFixed(1).replace('.', ',')}`].filter(Boolean).join('; ') + '. Pon más cartelas', revoco: 'el revoco se fisuraría',
     caben: 'no caben tantas cartelas', pared: `en la pared de ${L} mm la cartela no es viable (mínimo ${CARTELA.fondoMin + CARTELA.tapa} mm)` };
   return r.motivos.map(m => T[m]).join('; ');
 }

@@ -1,6 +1,6 @@
 // Flecha y cartelas: valores de referencia del repositorio flecha-maxima-de-cajones-multimaterial, límites y precio.
 import NUCLEO from '../src/flecha/nucleo.txt';
-import { datosFlecha, resolver, motivoNoCalculada } from '../src/flecha.js';
+import { datosFlecha, resolver, motivoNoCalculada, textoMotivos } from '../src/flecha.js';
 import { presupuesto } from '../src/precio.js';
 import { conCartelasTermico } from '../src/cartelaTermica.js';
 import { seccion } from '../src/geometria.js';
@@ -16,7 +16,7 @@ for (const [c, N, dentro, abajo, sin] of [[{ ancho: 1000 }, 0, 1.3, 0.12, 0.3], 
   ok(x.tiroCinta > 0 && x.cintas.every((z, i) => i === 0 || Math.abs(z - x.cintas[i - 1] - 800) < 1e-6) && x.cintas[0] <= 800, 'cintas cada 800 mm, a tracción');
 }
 const fino = r({ P: 210, L: 25, ancho: 2000 }); ok(!fino.cumple && fino.N === 0 && fino.motivos.includes('pared'), 'pared de 25 mm: no cabe la cartela, revisión técnica');
-const una = r({ ancho: 2000, marco: 'alu60', cartelas: '1' }); ok(!una.cumple && una.motivos.includes('separacion'), `2000 mm con 1 cartela fijada a mano: ${una.motivos.join(', ')}`);
+const una = r({ ancho: 2000, marco: 'alu60', cartelas: '1' }); ok(!una.cumple && una.motivos.join() === 'cartela', `2000 mm con 1 cartela fijada a mano: ${textoMotivos(una, 45)}`);
 const grande = r({ ancho: 2500, cartelas: '1' }); ok(!grande.cumple && grande.motivos.includes('cartela') && grande.traccion > grande.Nrd, `2500 mm con 1 cartela: ${grande.motivos.join(', ')}, ${grande.traccion.toFixed(1)} / ${grande.Nrd.toFixed(1)} kN`);
 { const { CARTELA: K } = await import('../src/flecha.js'), q = globalThis.CartelaForjado.calcular({ b: K.ancho, d: K.ref.d, t: K.espesor, h: K.ref.h });
   ok(['k', 'tension', 'anclaje'].every(i => Math.abs(q[i] / K.ref[i] - 1) < 1e-3), 'la referencia de la cartela coincide con cartela.js'); }

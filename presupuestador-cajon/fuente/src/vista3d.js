@@ -34,6 +34,14 @@ const MAT = {
 export const NOMBRE_MATERIAL = { EPS: 'EPS', OSB: 'Tablero OSB', ACERO: 'Acero galvanizado 0,5 mm', ACUSTICA: 'Lámina acústica de alta densidad', NEOPOR: 'EPS grafitado (recrecido)', PYL: 'Placa de yeso laminado (obra, solo cálculo)', MURO: 'Muro (referencia, solo 3D)', FORJADO: 'Forjado (referencia, solo 3D)', MARCO: 'Carpintería', VIDRIO: 'Vidrio', LAMA: 'Persiana', LAMA_KO: 'Persiana', GUIA: 'Guía' };
 
 // Parte del polígono con x ≥ x0
+// Escuadra de OSB a cada lado de la cartela: tramo vertical en la pared interior, rincón que sigue el rollo y brazo hasta la cara exterior
+const ESC = { e: 15, canto: 40 };
+function escuadra(sec, tapa) {
+  const { cx, cy, r } = sec.rollo, { P, L, H } = sec, yb = Math.min(H - ESC.canto, cy + r - 2), a1 = Math.asin(Math.max(0, Math.min(1, (yb - cy) / r))), pts = [[tapa, 0], [L, 0]];
+  for (let i = 0; i <= 40; i++) { const a = Math.PI + (a1 - Math.PI) * i / 40; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
+  return { yb, pts: [...pts, [P - 1, yb], [P - 1, H - 1], [P - 26, H - 1], [P - 26, H], [tapa, H]] };
+}
+const bajoDe = (pts, y) => recortar(pts.map(([x, v]) => [-v, x]), -y).map(([a, b]) => [b, -a]);   // parte de la pieza por debajo de y
 function recortar(pts, x0) {
   const o = [];
   pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length], a = p[0] >= x0, b = q[0] >= x0; if (a) o.push(p); if (a !== b) o.push([x0, p[1] + (q[1] - p[1]) * (x0 - p[0]) / (q[0] - p[0])]); });
@@ -149,16 +157,26 @@ export class Visor3D {
     // Sitio de cada cartela: la pared interior, su T y el inserto se interrumpen; la tapa se recorta
     this.mats.PYL.opacity = opciones.fijaciones ? 0.2 : MAT.PYL.opacity;
     const fj = opciones.fijaciones, zf = z => z0 + t / 2 + z, huecos = fj ? fj.cartelas.map(z => [zf(z) - 70, zf(z) + 70]) : [];
+    const osb = fj ? escuadra(sec, fj.tapa) : null;
     for (const p of sec.piezas) {
       const entre = ENTRE_TESTEROS.includes(p.id), a = entre ? z0 + t : z0, b = entre ? z1 - t : z1, info = `${p.nombre} · ${NOMBRE_MATERIAL[p.material]}`, pts = teselar(p.contorno, 0.6);
-      const x0 = Math.min(...pts.map(q => q[0])), x1 = Math.max(...pts.map(q => q[0])), toca = huecos.length && x0 < sec.L - 1, resto = toca && x1 > sec.L + 15 ? recortar(pts, sec.L) : null;
-      if (!toca) this.extruir(p.contorno, a, b, p.material, info).userData.sim = true;
+      const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const toca = huecos.length && x0 < sec.L - 1, arriba = huecos.length && x1 > sec.L + 15 && y1 > osb.yb && p.material !== 'ACERO';
+      const pinta = (c, za, zb, yaPuntos) => { this.extruir(c, za, zb, p.material, info, yaPuntos).userData.sim = true; };
+      if (!toca && !arriba) pinta(p.contorno, a, b);
       else {
-        let i = a; for (const [h0, h1] of [...huecos, [b, b]]) { this.extruir(p.contorno, i, h0, p.material, info).userData.sim = true; if (resto && h1 > h0) this.extruir(resto, h0, h1, p.material, info, true).userData.sim = true; i = h1; }
+        // Entre escuadras queda lo que no ocupa la cartela; en el grueso de cada escuadra, solo lo que pasa bajo el brazo
+        const medio = !toca ? pts : x1 > sec.L + 15 ? recortar(pts, sec.L) : null, bajo = arriba && !toca && y0 < osb.yb - 1 ? bajoDe(pts, osb.yb) : toca || arriba ? null : pts, E1 = ESC.e;
+        const tramos = []; let i = a; for (const [h0, h1] of huecos) { tramos.push([p.contorno, i, h0, false], [bajo, h0, h0 + E1, true], [medio, h0 + E1, h1 - E1, true], [bajo, h1 - E1, h1, true]); i = h1; }
+        tramos.push([p.contorno, i, b, false]);
+        for (const [c, za, zb, ya] of tramos) {
+          if (!c || zb <= za) continue;
+          pinta(c, za, zb, ya);
+          if (corte && zc >= za && zc < zb) this.caraCorte(c, zc, p.material, p.nombre, ya ? [] : p.islas, ya);
+        }
+        continue;
       }
-      const enHueco = toca && huecos.some(([h0, h1]) => zc > h0 && zc < h1);
-      if (corte && enHueco) { if (resto) this.caraCorte(resto, zc, p.material, p.nombre, [], true); }
-      else if (corte) this.caraCorte(p.contorno, zc, p.material, p.nombre, p.islas);
+      if (corte) this.caraCorte(p.contorno, zc, p.material, p.nombre, p.islas);
     }
     // Ángulo de refuerzo: también baja por las dos aristas verticales exteriores (cara exterior ∩ testero)
     const { lado, e } = ANG, P = sec.P, nA = `Ángulo de refuerzo ${lado} × ${lado} · Acero galvanizado ${e} mm (arista vertical)`;
@@ -212,10 +230,11 @@ export class Visor3D {
       const z = zf(zr), partes = [
         [L - e, y0, z - 55, L, y1, z + 55, 'CARTELA', nC], [x0, y0, z - 55, L - e, y1, z - 52, 'CARTELA', nC], [x0, y0, z + 52, L - e, y1, z + 55, 'CARTELA', nC],
         [x0, y1 - 6, z - 52, L - e, y1, z + 52, 'CARTELA', `${nC} · contra el forjado`], [x0, y0, z - 52, L - e, y0 + 6, z + 52, 'CARTELA', `${nC} · a la carpintería`],
-        [x0, 0, z - 70, L, H, z - 55, 'OSB', 'Escuadra de OSB 15 mm, atornillada a la cartela'], [x0, 0, z + 55, L, H, z + 70, 'OSB', 'Escuadra de OSB 15 mm, atornillada a la cartela'],
         [x0, y0 + 6, z - 52, L - e, y1 - 6, z + 52, 'TACO', 'Taco en T de EPS grafitado · relleno'], [0, 0, z - 70, x0, H, z + 70, 'TACO', `Taco en T de EPS grafitado · cabeza de ${x0} mm`],
       ];
       for (const p of partes) { c(...p); if (zc !== null && zc > p[2] && zc < p[5]) this.caraCorte([[p[0], p[1]], [p[3], p[1]], [p[3], p[4]], [p[0], p[4]]], zc, p[6], p[7], [], true); }
+      const nO = 'Escuadra de OSB 15 mm, atornillada a la cartela · su brazo va calzado contra el forjado', pO = escuadra(sec, x0).pts;
+      for (const za of [z - 70, z + 55]) { this.extruir(pO, za, za + ESC.e, 'OSB', nO, true).userData.fija = true; if (zc !== null && zc > za && zc < za + ESC.e) this.caraCorte(pO, zc, 'OSB', nO, [], true); }
       for (const s of [-1, 1]) {
         const g = new THREE.CylinderGeometry(4, 4, 65, 16), h = new THREE.CylinderGeometry(7.5, 7.5, 6, 6), xc = (L + e + x0) / 2 - e, zt = z + s * 27.5;
         g.translate(xc, y1 + 22, zt); h.translate(xc, y1 - 10, zt);
