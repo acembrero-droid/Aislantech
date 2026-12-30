@@ -144,7 +144,7 @@
       if (c.revoco) { const K3 = Ke(c.hx, c.hy, NU_REV); for (let p = 0; p < 12; p++) for (let q = 0; q < 12; q++) sumar(M, 3 * c.n[p / 3 | 0] + p % 3, 3 * c.n[q / 3 | 0] + q % 3, m.Erev * K3[12 * p + q]); continue; }
       for (let p = 0; p < 12; p++) for (let q = 0; q < 12; q++) sumar(M, 3 * c.n[p / 3 | 0] + p % 3, 3 * c.n[q / 3 | 0] + q % 3, e1 * K1[12 * p + q] + e2 * K2[12 * p + q]);
     }
-    for (const v of vigas) sumar(M, v.gdl, v.gdl, v.EI * k ** 4);   // viga: EI·k⁴ por armónico
+    for (const v of vigas) sumar(M, v.gdl, v.gdl, (v.EI || 0) * k ** 4 + (v.K || 0));   // viga: EI·k⁴ por armónico; muelle continuo: K (N/mm por mm de cajón)
     factorizar(M);
     return cargas.map(F => sustituir(M, F));
   }
@@ -235,6 +235,7 @@
    *  altoVentana (mm, 0 = la ventana no carga en el cajón); EImarco (kN·m², rigidez del marco superior y premarco);
    *  tubo: { B, A, e } (mm), tubo de acero continuo en el borde inferior de la pared exterior, fijado en los dos extremos;
    *  cartelas: { N, donde: 'interior' | 'exterior' | 'ambas', ancho (mm), k (N/mm, de CartelaForjado) }; reparto: 'peor' | 'exterior' | 'interior' | 'repartido' (parteExt % en la exterior, resto en la interior);
+   *  espuma: { E (MPa), e (mm) }, relleno continuo adherido a toda la tapa y al forjado; solo cuenta frente al viento;
    *  revoco: { e (mm), E (MPa) }, capa adherida a la cara exterior, sujeta solo en los testeros */
   function calcular(o) {
     const geo = geometria(o), m = malla(geo, o.h || 3), g0 = 9.81, cara = o.P + geo.eRev;
@@ -262,6 +263,11 @@
     const vigas = [[nv, o.EImarco], [nx, tubo.EIh]].filter(v => v[1] > 0).map(([n, EI]) => ({ gdl: 3 * n, EI: EI * 1e9 }));   // kN·m² → N·mm²
     peso[3 * nx + 1] -= tubo.kg * g0 / 1000;
     const vigasV = tubo.EIv > 0 ? [{ gdl: 3 * nx + 1, EI: tubo.EIv * 1e9 }] : [];
+    if (o.espuma) {   // por nodo de la tapa: normal E/e y cortante E/(2,6·e), por el ancho que le toca
+      const Kn = o.espuma.E / o.espuma.e, ancho = new Map();
+      for (const c of m.celdas) if (Math.abs(m.Y[c.n[3]] - o.H) < 1e-6) for (const n of [c.n[2], c.n[3]]) ancho.set(n, (ancho.get(n) || 0) + c.hx / 2);
+      for (const [n, a] of ancho) for (const d of [0, 1, 2]) vigas.push({ gdl: 3 * n + d, K: a * (d === 1 ? Kn : Kn / 2.6) });
+    }
     const [uG] = centroVano(m, o.luz, o.Eeps, E_OSB, [peso], [], vigasV);
     const tr = trapecio(c, o.luz), N = o.cartelas ? o.cartelas.N : 0;
     let ex, inn, mix;

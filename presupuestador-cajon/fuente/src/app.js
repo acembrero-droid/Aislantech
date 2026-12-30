@@ -12,6 +12,7 @@ import { Visor3D } from './vista3d.js';
 import { VENTANA_POR_DEFECTO, enrollado } from './ventana.js';
 import { datosViento, comprobarPersiana, VIENTO_POR_DEFECTO, ENTORNOS, LIMITES_PERSIANA, altoValido } from './viento.js';
 import { opcionesFlecha, motivoNoCalculada, datosFlecha, calcularFlecha, textoMotivos, textoCartelas, pintarDeformada, LIMITES_FLECHA, CARTELA } from './flecha.js';
+import { conCartelasTermico } from './cartelaTermica.js';
 import { modeloTermico, parametrosSolver, calcular, resumen, pintarCampo, proyectoAislantherm, CAMARA, VERSION_NUCLEO } from './termico.js';
 
 const TAR = window.AISLANTECH_TARIFAS;
@@ -193,6 +194,14 @@ async function calcularEditor() {
   finally { $('btnTermico').disabled = false; pintarTermico(); }
 }
 
+// Con cartelas, cada una es un puente térmico puntual (χ): sube U y baja el fRsi. null si no hay cartelas.
+const termCartelas = (c, s) => { const f = s && flechaGuardada(c); return f ? conCartelasTermico(s, { L: c.L, H: c.H, ancho: c.ancho, N: f.N, pl: placa(c) }) : null; };
+const celdaTermCartelas = (c, s) => { const t = termCartelas(c, s); return t ? `<br><small class="${t.cumple ? '' : 'ko'}">con cartelas: U ${dec(t.U, 3)}, f<sub>Rsi</sub> ${dec(t.fRsi, 2)}</small>` : ''; };
+function kpisCartelas(t) {
+  return !t ? '' : `
+    <div class="kpi"><div class="kpi-l">U con ${textoCartelas(t.N)}</div><div class="kpi-v">${dec(t.U, 3)} <small>W/(m²K)</small></div><div class="kpi-s">χ ${dec(t.chi, 3)} W/K cada una</div></div>
+    <div class="kpi ${t.cumple ? 'ok' : 'bad'}"><div class="kpi-l">f<sub>Rsi</sub> en la cartela</div><div class="kpi-v">${dec(t.fRsi, 2)}</div><div class="kpi-s">${t.cumple ? '✔ cumple' : '✘ riesgo de condensación:'} ≥ ${dec(t.fRsiMin, 2)}</div></div>`;
+}
 function kpisHtml(s) {
   if (!s) return '';
   const avisos = [];
@@ -208,7 +217,7 @@ function pintarTermico() {
   $('btnTermico').disabled = !ok;
   if (!ok) { $('termKpis').innerHTML = ''; $('campo').hidden = true; ['btnInforme', 'btnAislantherm', 'btnProyecto'].forEach(b => { $(b).disabled = true; }); return; }
   const c = ultimo.cfg, ent = cache.get(claveTermica(c)), s = resumenGuardado(c);
-  $('termKpis').innerHTML = kpisHtml(s);
+  $('termKpis').innerHTML = kpisHtml(s) + kpisCartelas(termCartelas(c, s));
   $('btnInforme').disabled = !s; $('btnAislantherm').disabled = $('btnProyecto').disabled = false;
   if (ent && ent.r) { $('campo').hidden = false; pintarCampo($('campo'), ent.r, ent.modelo, TERM); }
   else $('campo').hidden = true;
@@ -326,7 +335,12 @@ function avisoPedidoFlecha(calc) {
   const rev = lineas.map((l, i) => { const g = flechaGuardada(l.cfg); return g && !g.cumple ? i + 1 : 0; }).filter(Boolean);
   return [sinPrecio && `El importe no incluye ${textoCartelas(sinPrecio)} al forjado: te enviamos su precio aparte.`, rev.length && `Pendiente de revisión técnica por flecha: línea${rev.length > 1 ? 's' : ''} ${rev.join(', ')}.`].filter(Boolean).join(' ');
 }
-const notaFlecha = () => `Flecha del cajón: estimación por cálculo, sin contrastar con ensayo; no es una garantía. Viento sobre el cajón con C<sub>p</sub> ${num(OPF.cp, 2)}, ${num(OPF.parteExt)} % en la pared exterior y ${num(100 - OPF.parteExt)} % en la interior. Es distinto del C<sub>p</sub> ${num(DV.CP_PERSIANA, 2)} de la persiana, que sirve para elegir su clase según UNE-EN 13659. Admisible: ancho / ${num(OPF.limite)}. Supone el revoco sin fisurar y adherido, la rigidez del marco estimada y forjado de hormigón macizo. Hay que confirmarlo antes de ejecutar la obra.`;
+const notaFlecha = () => `Flecha del cajón: estimación por cálculo, sin contrastar con ensayo; no es una garantía. Viento sobre el cajón con C<sub>p</sub> ${num(OPF.cp, 2)}, ${num(OPF.parteExt)} % en la pared exterior y ${num(100 - OPF.parteExt)} % en la interior. Es distinto del C<sub>p</sub> ${num(DV.CP_PERSIANA, 2)} de la persiana, que sirve para elegir su clase según UNE-EN 13659. Admisible: ancho / ${num(OPF.limite)}. Supone el revoco sin fisurar y adherido, la rigidez del marco estimada y forjado de hormigón macizo. Con cartelas, cuenta con el hueco superior relleno de espuma y las escuadras calzadas. Hay que confirmarlo antes de ejecutar la obra.`;
+const MONTAJE = `<div class="note mt-s"><b>Montaje obligatorio de las cartelas</b><ol>
+  <li>Calza el extremo de cada escuadra de OSB contra el forjado con un taco rígido.</li>
+  <li>Rellena de espuma de poliuretano rígida (compresión de 20 kPa o más) todo el hueco entre el cajón y el forjado, sin zonas vacías. Deja libre solo el sitio de la cartela.</li>
+  <li>Sube la cartela por los colisos hasta pegarla al forjado, fija los dos M8 y aprieta los tornillos a las escuadras.</li>
+  <li>Si el pliegue inferior no toca la carpintería, pon un suplemento rígido antes de atornillar. La espuma no sirve ahí.</li></ol></div>`;
 function pintarFlecha() {
   $('flechaNota').innerHTML = notaFlecha();
   const caja = $('flecha'), no = ultimo && motivoNoCalculada(completa(ultimo.cfg)), r = ultimo && !no ? flechaDe(ultimo.cfg) : null;
@@ -336,10 +350,10 @@ function pintarFlecha() {
   const k = (t, v, s, c) => `<div class="kpi ${c}"><div class="kpi-l">${t}</div><div class="kpi-v">${v}</div><div class="kpi-s">${s}</div></div>`, adm = `admisible ${num(r.lim, 1)} mm`;
   const mot = textoMotivos(r, num(ultimo.cfg.L));
   caja.innerHTML = `<div class="kpis">${k('Hacia la vivienda, por viento', `${num(r.dentro, 1)} <small>mm</small>`, adm, r.dentro <= r.lim ? 'ok' : 'bad')}${k('Hacia abajo, a largo plazo', `${num(r.abajo, 1)} <small>mm</small>`, adm, r.abajo <= r.lim ? 'ok' : 'bad')}${k('Cartelas al forjado', r.N, r.N ? `${CARTELA.espesor} mm, dos M8 cada una` : 'ninguna', '')}</div>
-    <div class="per-res mt-s ${r.cumple ? '' : 'ko'}"><b>${r.cumple ? `Cumple ${r.N ? 'con ' : ''}${textoCartelas(r.N)}${r.N ? ' al forjado' : ''}` : 'Pendiente de revisión técnica'}</b>${r.cumple ? '' : `<br>${esc(mot.charAt(0).toUpperCase() + mot.slice(1))}.`}</div>`;
+    <div class="per-res mt-s ${r.cumple ? '' : 'ko'}"><b>${r.cumple ? `Cumple ${r.N ? 'con ' : ''}${textoCartelas(r.N)}${r.N ? ' al forjado' : ''}` : 'Pendiente de revisión técnica'}</b>${r.cumple ? '' : `<br>${esc(mot.charAt(0).toUpperCase() + mot.slice(1))}.`}</div>${r.N ? MONTAJE : ''}`;
   $('flechaDatos').innerHTML = [['Presión de viento sobre el cajón', `${num(r.presion)} Pa`], ['Si todo el viento fuera a la pared exterior', `${num(r.exterior, 1)} mm`], ['Si todo el viento fuera a la pared interior', `${num(r.interior, 1)} mm`],
     ['Hacia abajo, inicial', `${num(r.inicial, 1)} mm`], ...(ultimo.cfg.revoco > 0 ? [['Tracción en el revoco', `${num(r.revoco, 2)} de ${num(OPF.revocoResistencia, 1)} MPa`]] : []),
-    ...(r.N ? [['Cartela', `${CARTELA.ancho} × ${num(r.fondo, 1)} × ${num(ultimo.cfg.H + CARTELA.saliente)} mm, acero S235`], ['Tensión en la cartela', `${num(r.tension)} de ${num(r.admisible)} MPa`], ['Tracción por anclaje M8', `${num(r.traccion, 1)} de ${num(r.Nrd, 1)} kN`]] : [])].map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
+    ...(r.N ? [['Cartela', `${CARTELA.ancho} × ${num(r.fondo, 1)} × ${num(ultimo.cfg.H + CARTELA.saliente)} mm, acero S235`], ['Empuje por cartela', `${num(r.empuje)} de ${num(r.empujeMax)} N`], ['Tracción por anclaje M8', `${num(r.traccion, 1)} de ${num(r.Nrd, 1)} kN`]] : [])].map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
   const m = flechas.get(claveFlecha(ultimo.cfg));
   $('flechaDib').hidden = !m; if (m) pintarDeformada($('flechaDib'), m.dibujo, r.dentro);
 }
@@ -506,7 +520,7 @@ function pintarLineas() {
     const ac = sec && !err.length ? acusticaCO2(sec, l.cfg) : null;
     if (ac && Number.isFinite(ac.co2)) co2Total += ac.co2 * l.cfg.cantidad; else co2Completo = false;
     const s = l.termico && claveTermica(l.cfg) === l.termico.clave ? l.termico : (resumenGuardado(l.cfg) || null);
-    const term = s ? `<span class="${s.cumpleFRsi ? '' : 'ko'}">U ${dec(s.U, 3)}<br>f<sub>Rsi</sub> ${dec(s.fRsi, 3)}</span>` : `<button class="btn btn-out btn-xs" data-acc="term" data-i="${i}" type="button">Calcular</button>`;
+    const term = s ? `<span class="${s.cumpleFRsi ? '' : 'ko'}">U ${dec(s.U, 3)}<br>f<sub>Rsi</sub> ${dec(s.fRsi, 3)}</span>${celdaTermCartelas(l.cfg, s)}` : `<button class="btn btn-out btn-xs" data-acc="term" data-i="${i}" type="button">Calcular</button>`;
     h += `<tr class="${editando === i ? 'editando' : ''}"><td>${i + 1}</td><td>${esc(l.cfg.referencia) || '—'}</td><td>${descripcion(l.cfg, per)}${err.length ? `<div class="ko">${esc(err.join(' · '))}</div>` : ''}</td>
       <td class="term">${term}</td><td class="term">${ac ? celdaAcusticaCO2(ac) : '—'}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${pre ? eur(pre.unidad) + celdaCartelas(pre) : '—'}</td><td class="r"><b>${pre ? eur(pre.base) : '—'}</b></td>
       <td class="acc"><button class="btn btn-out btn-xs" data-acc="editar" data-i="${i}" type="button">Editar</button><button class="btn btn-out btn-xs" data-acc="dup" data-i="${i}" type="button">Duplicar</button><button class="btn btn-out btn-xs" data-acc="dxf" data-i="${i}" type="button">DXF</button><button class="btn btn-out btn-xs" data-acc="ifc" data-i="${i}" type="button">BIM</button><button class="btn btn-out btn-xs" data-acc="informe" data-i="${i}" type="button">Informe</button><button class="btn btn-out btn-xs del" data-acc="borrar" data-i="${i}" type="button" aria-label="Eliminar línea ${i + 1}">✕</button></td></tr>`;
@@ -651,7 +665,7 @@ function imprimirPresupuesto() {
     const s = resumenGuardado(l.cfg), ac = !err.length ? acusticaCO2(sec, l.cfg) : null;
     if (ac && Number.isFinite(ac.co2)) co2Total += ac.co2 * l.cfg.cantidad; else co2Completo = false;
     filas += `<tr><td>${i + 1}</td><td class="mini">${svgSeccion(sec, l.cfg, PLACAS)}</td><td><b>${esc(l.cfg.referencia) || '—'}</b><br>${descripcion(l.cfg, per)}</td>
-      <td>${s ? `U ${dec(s.U, 3)}<br>fRsi ${dec(s.fRsi, 3)}` : '—'}</td><td>${ac ? celdaAcusticaCO2(ac) : '—'}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${eur(pre.unidad)}${celdaCartelas(pre)}</td><td class="r">${eur(pre.base)}</td></tr>`;
+      <td>${s ? `U ${dec(s.U, 3)}<br>fRsi ${dec(s.fRsi, 3)}${celdaTermCartelas(l.cfg, s)}` : '—'}</td><td>${ac ? celdaAcusticaCO2(ac) : '—'}</td><td class="r">${l.cfg.cantidad}</td><td class="r">${eur(pre.unidad)}${celdaCartelas(pre)}</td><td class="r">${eur(pre.base)}</td></tr>`;
   });
   const T = totalPresupuesto(bases, TAR);
   imprimir(`${cabecera('Presupuesto · cajón túnel a medida')}

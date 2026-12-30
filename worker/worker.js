@@ -34,7 +34,7 @@ import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON,
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-30a';
+const VERSION_WORKER = '2026-12-30b';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -1950,7 +1950,7 @@ async function handleOrderCajon(request, env, corsHeaders) {
       return {
         ref: g.referencia || `L${i + 1}`,
         descripcion: `Cajón túnel${g.referencia ? ` «${g.referencia}»` : ''} – P ${n1(l.sec.P)} × H ${n1(l.sec.H)} · pared int. ${n1(l.sec.L)} mm · L ${l.longitud} mm`,
-        detalle: [`hueco ${g.ancho} mm + apoyos ${g.apoyoIzq}/${g.apoyoDer}`, l.material, `testeros OSB ${g.testero} mm`, rec && `recrecidos ${rec} mm`, g.lamina && `lámina acústica ${g.lamina} mm`, g.premarco && `sobre premarco ${g.premarco}`, g.nCartelas > 0 && `${g.nCartelas} cartela${g.nCartelas > 1 ? 's' : ''} al forjado por cajón (${l.cartelas && l.cartelas.pendiente ? 'precio NO incluido' : 'incluidas'})`, g.grande ? 'gran formato (tapa y pared exterior × 1,5)' : g.personalizada && 'medidas personalizadas'].filter(Boolean).join(' · '),
+        detalle: [`hueco ${g.ancho} mm + apoyos ${g.apoyoIzq}/${g.apoyoDer}`, l.material, `testeros OSB ${g.testero} mm`, rec && `recrecidos ${rec} mm`, g.lamina && `lámina acústica ${g.lamina} mm`, g.premarco && `sobre premarco ${g.premarco}`, g.nCartelas > 0 && `${g.nCartelas} cartela${g.nCartelas > 1 ? 's' : ''} al forjado por cajón, de 3 mm con doble pliegue y 2 escuadras de OSB de 15 mm cada una (${l.cartelas && l.cartelas.pendiente ? 'precio NO incluido' : 'incluidas'})`, g.grande ? 'gran formato (tapa y pared exterior × 1,5)' : g.personalizada && 'medidas personalizadas'].filter(Boolean).join(' · '),
         cantidad: l.cantidad, precioUnitario: l.unidad, subtotal: l.base,
       };
     });

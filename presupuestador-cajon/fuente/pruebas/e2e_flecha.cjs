@@ -15,14 +15,18 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   ok(await p.isEnabled('#vientoZona') && !(await p.isChecked('#vientoOn')), 'zona eólica editable sin comprobar la persiana');
   const u0 = await p.evaluate(() => PRESUPUESTADOR.estado().pre.unidad);
   let t = await pon(() => p.fill('#ancho', '2000')); ok(/Cumple con 2 cartelas/.test(t), t);
+  ok(/taco rígido/.test(t) && /espuma de poliuretano/.test(t) && /3 mm, dos M8/.test(t), 'montaje obligatorio a la vista');
   { const e = await p.evaluate(() => PRESUPUESTADOR.estado().pre); ok(/× 1 \+ 2 cartelas × 18,75/.test(await p.innerText('#precioLinea')) && Math.abs(e.base - e.unidad - 37.5) < 0.01, `2 cartelas a 18,75 €: ${e.unidad} + 37,50 = ${e.base}`); }
   ok((await p.$$eval('#marco option', o => o.map(x => x.value).join())) === 'alu60,alu70,alu85,pvc,nd', 'el cliente elige el marco');
   await p.screenshot({ path: out + '/flecha.png', fullPage: true });
+  await p.click('#btnTermico'); await p.waitForFunction(() => /en la cartela/i.test(document.getElementById('termKpis').innerText), null, { timeout: 60000 });
+  { const x = (await p.innerText('#termKpis')).replace(/\s+/g, ' '); ok(/U CON 2 CARTELAS 0,6\d+/i.test(x) && /0,58 ✘ riesgo de condensación/i.test(x), 'puente térmico de las cartelas: ' + x); }
+  await (await p.$('section:has(#termKpis)')).screenshot({ path: out + '/termico.png' });
   await p.click('#btnAnadir'); await p.waitForTimeout(200);
   ok(/2 cartelas · cumple/.test(await p.innerText('#lineas')) && /\+ 2 cartelas × 18,75/.test(await p.innerText('#lineas')), 'la línea muestra las cartelas y su precio');
   await p.selectOption('#vientoZona', 'A'); await p.waitForFunction(() => !/calculando/i.test(document.getElementById('lineas').innerText), null, { timeout: 40000 }); await fin();
   ok((await p.evaluate(() => JSON.parse(PRESUPUESTADOR.lineas()[0].flecha.clave).viento.zona)) === 'A', 'al cambiar el viento se recalcula la línea guardada');
-  await p.selectOption('#vientoZona', 'C'); t = await pon(() => p.fill('#ancho', '3000')); ok(/Pendiente de revisión técnica/.test(t), t);
+  await p.selectOption('#vientoZona', 'C'); t = await pon(() => p.fill('#ancho', '3500')); ok(/Pendiente de revisión técnica/.test(t), t);
   await p.click('#btnAnadir'); await p.waitForTimeout(300);
   ok(/revisión técnica por flecha: línea 2/.test(await p.innerText('#msgPedido')), 'el pedido indica la línea a revisar');
   t = await pon(() => p.fill('#recSup', '30')); ok(/no se calcula con recrecidos/.test(t), t);

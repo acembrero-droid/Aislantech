@@ -11,7 +11,13 @@ export const FLECHA_POR_DEFECTO = {
 };
 export const opcionesFlecha = tar => ({ ...FLECHA_POR_DEFECTO, ...(tar.flecha || {}) });
 export const LIMITES_FLECHA = { revoco: [0, 40], cartelasMax: 6 };
-export const CARTELA = { ancho: 110, espesor: 4, fraccion: 0.75, saliente: 20 };
+// Cartela de 3 mm con doble pliegue y fondo igual a la pared interior, hueco relleno de EPS, dos escuadras de OSB de 15 mm calzadas contra el forjado y el hueco relleno de espuma.
+// k (N/mm), anclaje (N de tiro por M8 y N de empuje) y empuje (N, máximo calculado) salen del cálculo con contacto y plastificación
+// de P250/L45/H230 (repositorio de la flecha, validacion/). Las demás medidas se llevan con cartela.js, en proporción a «ref»:
+// comprobado con L35/H200 y L60/H280 (tiro por anclaje, < 2 %). Con L25 el cálculo no converge: fondoMin deja fuera las paredes de menos de 35 mm.
+// separacion: distancia máxima entre apoyos (mm). espuma: E prudente, estimado de la compresión al 10 % de fichas comerciales.
+export const CARTELA = { ancho: 110, espesor: 3, fraccion: 1, saliente: 20, k: 259, anclaje: 5.32, empuje: 714, fondoMin: 35, separacion: 850,
+  ref: { d: 45, h: 250, k: 541.6, tension: 0.3208, anclaje: 4.998 }, espuma: { E: 0.1, e: 20 } };
 
 // Lo que el modelo no contempla: motivo, o '' si se puede calcular
 export function motivoNoCalculada(c) {
@@ -37,18 +43,19 @@ export function datosFlecha(c, viento, tar) {
 // Se ejecuta dentro del Worker (y en las pruebas): solo usa sus argumentos.
 export function resolver(o, FC, CF) {
   const lim = o.ancho / o.limite, K = o.cartela, d = o.modelo.L * K.fraccion, presion = FC.presionViento(o.viento.zona, o.viento.entorno, o.viento.altura, o.viento.cp).presion;
-  const cabe = d >= CF.fondoMinimo(K.espesor), max = cabe ? Math.min(o.maxCartelas, Math.floor(o.ancho * 0.8 / K.ancho)) : 0;
+  const cabe = d >= Math.max(K.fondoMin, CF.fondoMinimo(K.espesor)), max = cabe ? Math.min(o.maxCartelas, Math.floor(o.ancho * 0.8 / K.ancho)) : 0;
   let pieza = null, anc = null;
   const con = N => {
-    if (N && !pieza) { pieza = CF.calcular({ b: K.ancho, d, t: K.espesor, h: o.modelo.H + K.saliente }); anc = CF.anclaje({ hef: 45, c: 100, s: K.ancho / 2, Nrkp: 9.5 }); }
-    const r = FC.calcular({ ...o.modelo, viento: presion, cartelas: N ? { N, donde: 'interior', ancho: K.ancho, k: pieza.k, nmax: 11 } : null });
-    const F = 1.5 * r.dentro.reaccion, tension = N ? F * pieza.tension : 0, traccion = N ? F * pieza.anclaje / 1000 : 0;
+    if (N && !pieza) { const q = CF.calcular({ b: K.ancho, d, t: K.espesor, h: o.modelo.H + K.saliente }), R = K.ref; pieza = { k: K.k * q.k / R.k, anclaje: K.anclaje * q.anclaje / R.anclaje, empuje: K.empuje * R.tension / q.tension }; anc = CF.anclaje({ hef: 45, c: 100, s: K.ancho / 2, Nrkp: 9.5 }); }
+    const r = FC.calcular({ ...o.modelo, viento: presion, espuma: N ? K.espuma : null, cartelas: N ? { N, donde: 'interior', ancho: K.ancho, k: pieza.k, nmax: 11 } : null });
+    const F = 1.5 * r.dentro.reaccion, traccion = N ? F * pieza.anclaje / 1000 : 0;
     const x = { N, lim, presion, dentro: r.dentro.final.valor, exterior: r.dentro.exterior.valor, interior: r.dentro.interior.valor, abajo: r.abajo.final.valor, inicial: r.abajo.inicial.valor,
-      revoco: r.revoco.traccion, tension, admisible: 235 / 1.05, traccion, Nrd: N ? anc.Nrd : 0, fondo: d };
+      revoco: r.revoco.traccion, empuje: N ? F : 0, empujeMax: N ? pieza.empuje : 0, traccion, Nrd: N ? anc.Nrd : 0, fondo: d };
     x.motivos = [];
     if (x.dentro > lim) x.motivos.push('viento');
     if (x.abajo > lim) x.motivos.push('peso');
-    if (N && (tension > x.admisible || traccion > anc.Nrd)) x.motivos.push('cartela');
+    if (N && (F > x.empujeMax || traccion > anc.Nrd)) x.motivos.push('cartela');
+    if (N && o.ancho / (N + 1) > K.separacion) x.motivos.push('separacion');
     if (o.modelo.revoco && x.revoco > o.resistencia) x.motivos.push('revoco');
     return { x, r };
   };
@@ -57,7 +64,7 @@ export function resolver(o, FC, CF) {
     for (let N = 0; N <= max; N++) {
       const n = con(N);
       // Se para si cumple todo lo que las cartelas pueden arreglar, o si una más ya no mejora la flecha
-      if (s && !s.x.motivos.includes('cartela') && s.x.dentro - n.x.dentro < 0.02 * n.x.dentro) break;
+      if (s && !s.x.motivos.some(m => m === 'cartela' || m === 'separacion') && s.x.dentro - n.x.dentro < 0.02 * n.x.dentro) break;
       s = n;
       if (!n.x.motivos.some(m => m !== 'peso')) break;
     }
@@ -85,8 +92,8 @@ export function calcularFlecha(datos) {
 }
 
 export function textoMotivos(r, L) {
-  const T = { viento: 'la flecha por viento supera el límite', peso: 'la flecha hacia abajo supera el límite y las cartelas no la reducen', cartela: 'la cartela o sus anclajes no resisten', revoco: 'el revoco se fisuraría',
-    caben: 'no caben tantas cartelas', pared: `en la pared de ${L} mm no cabe la cartela con anclaje M8` };
+  const T = { viento: 'la flecha por viento supera el límite', peso: 'la flecha hacia abajo supera el límite y las cartelas no la reducen', cartela: 'la cartela o sus anclajes no resisten', revoco: 'el revoco se fisuraría', separacion: 'las cartelas quedan demasiado separadas',
+    caben: 'no caben tantas cartelas', pared: `en la pared de ${L} mm la cartela no es viable (mínimo ${CARTELA.fondoMin} mm)` };
   return r.motivos.map(m => T[m]).join('; ');
 }
 export const textoCartelas = n => (n ? `${n} cartela${n > 1 ? 's' : ''}` : 'sin cartelas');
