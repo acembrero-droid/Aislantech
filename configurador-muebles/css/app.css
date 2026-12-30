@@ -92,3 +92,4 @@ figure { break-inside:avoid; } figcaption { font:700 .78rem Montserrat,sans-seri
 @media (min-width:1101px) { .amb #plano { left:316px; } .amb .lienzo { background:#fafafa; } }
 #visor.en-plano { background:#fafafa; } #visor.en-plano canvas { visibility:hidden; }
 .rem { border:1px solid #ddd; border-radius:8px; padding:8px 12px 10px; margin:12px 0 0; min-width:0; } .rem legend { font-weight:700; padding:0 4px; } .rem label { display:block; margin:4px 0; }
+.en-plano #cotas button { touch-action:none; } @media (max-width:1100px) { .amb .con-plano #ficha { position:static; width:auto; max-height:none; border-radius:0; } }

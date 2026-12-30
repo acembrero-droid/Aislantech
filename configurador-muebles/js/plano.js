@@ -50,10 +50,23 @@ export function svgPlano(A, N, { sel = null, malos = new Set(), cotas = [], u = 
 export class Plano {
   /** `api`: datos() → { A, N, sel, malos, cotas } · elegir · agarrar(id, punto) · llevar(punto) · soltar */
   constructor(el, api) {
-    this.el = el; this.api = api; let ini = null; const pt = e => this.aMm(e.clientX, e.clientY);
-    el.addEventListener('pointerdown', e => { if (e.button !== 0 || ini) return; const id = e.target.closest('[data-id]')?.dataset.id || null; ini = { id, x: e.clientX, y: e.clientY, p: pt(e), k: e.pointerId, m: false }; el.setPointerCapture(e.pointerId); api.elegir(id, null); });
-    el.addEventListener('pointermove', e => { if (!ini || e.pointerId !== ini.k || !ini.id || Object.hasOwn(MUROS, ini.id) || ini.id === 'suelo') return; if (!ini.m) { if (Math.hypot(e.clientX - ini.x, e.clientY - ini.y) < 5) return; ini.m = true; api.agarrar(ini.id, ini.p); } api.llevar(pt(e)); });
-    for (const t of ['pointerup', 'pointercancel']) el.addEventListener(t, e => { if (!ini || e.pointerId !== ini.k) return; const m = ini.m; ini = null; if (m) api.soltar(); });
+    this.el = el; this.api = api; let ini = null; const pt = e => this.aMm(e.clientX, e.clientY), fijo = id => !id || Object.hasOwn(MUROS, id) || id === 'suelo';
+    const debajo = e => [...new Set(document.elementsFromPoint(e.clientX, e.clientY).map(q => el.contains(q) && q.closest('[data-id]')?.dataset.id).filter(Boolean))];
+    const fin = () => { const m = ini?.m; ini = null; if (m) api.soltar(); };
+    const baja = (e, cifra) => {
+      if (e.button !== 0 || !e.isPrimary) return; fin();                                   // si se perdió el final del gesto anterior, se cierra aquí: nunca se queda bloqueado
+      const l = debajo(e), s = api.datos().sel; ini = { id: l.find(id => id === s && !fijo(s)) || (cifra ? l.find(id => !fijo(id)) || s : l[0] || null), cifra, x: e.clientX, y: e.clientY, p: pt(e), k: e.pointerId, m: false }; if (!cifra) { const id = l[0] || null; if (id !== s && !(l.includes(s) && !fijo(s))) api.elegir(id, null); else ini.toca = id; coge(e); }
+    };
+    const coge = e => { try { el.setPointerCapture(e.pointerId); } catch { /* el puntero ya no está: los eventos llegan igual por la ventana */ } };
+    el.addEventListener('pointerdown', e => baja(e, false));
+    // Las cifras quedan encima de los objetos: pulsarlas las edita, pero arrastrar desde ellas mueve lo que hay debajo
+    api.cifras?.addEventListener('pointerdown', e => { if (!el.hidden && e.target.closest('button')) baja(e, true); });
+    addEventListener('pointermove', e => {
+      if (!ini || e.pointerId !== ini.k) return; if (e.pointerType === 'mouse' && !(e.buttons & 1)) return fin(); if (fijo(ini.id)) return;
+      if (!ini.m) { if (Math.hypot(e.clientX - ini.x, e.clientY - ini.y) < 5) return; ini.m = true; coge(e); if (api.datos().sel !== ini.id) api.elegir(ini.id, null); api.agarrar(ini.id, ini.p); } api.llevar(pt(e));
+    });
+    addEventListener('pointerup', e => { if (!ini || e.pointerId !== ini.k) return; const { m, toca } = ini; fin(); if (!m && toca !== undefined && toca !== api.datos().sel) api.elegir(toca, null); });
+    addEventListener('pointercancel', e => { if (ini && e.pointerId === ini.k) fin(); }); addEventListener('blur', fin);
   }
   /** En pantallas estrechas no hay sitio para las cadenas: solo salen en la descarga. Al arrastrar no cambia la escala. */
   pinta() { const d = this.api.datos(), w = this.el.clientWidth || 800, h = this.el.clientHeight || 600; if (!d.quieto || this.carriles == null) this.carriles = w < 560 ? 0 : carrilesDe(d.A); this.u = escalaPara(d.A, w, h, this.carriles); this.total = margenes(this.u, this.carriles).total; this.el.innerHTML = svgPlano(d.A, d.N, { ...d, u: this.u, carriles: this.carriles }); }

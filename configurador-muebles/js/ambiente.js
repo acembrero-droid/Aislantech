@@ -178,7 +178,7 @@ $('#descarga').onclick = async () => {
 $('#render').onclick = renderizar;
 function gesto(girar) { ctl.mouseButtons.LEFT = girar ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; ctl.mouseButtons.RIGHT = girar ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE; ctl.touches.ONE = girar ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN; $('#m_gira').setAttribute('aria-pressed', girar); $('#m_mueve').setAttribute('aria-pressed', !girar); }
 $('#m_gira').onclick = () => gesto(true); $('#m_mueve').onclick = () => gesto(false);
-function planta(si) { enPlano = si; $('#plano').hidden = !si; el.classList.toggle('en-plano', si); $('#planta').setAttribute('aria-pressed', si); $('#planta').textContent = si ? 'Ver en 3D' : 'Ver plano'; $('.gestos').hidden = si; mover(); resaltar(); }
+function planta(si) { enPlano = si; $('#plano').hidden = !si; el.classList.toggle('en-plano', si); el.parentElement.classList.toggle('con-plano', si); $('#planta').setAttribute('aria-pressed', si); $('#planta').textContent = si ? 'Ver en 3D' : 'Ver plano'; $('.gestos').hidden = si; mover(); resaltar(); }
 $('#planta').onclick = () => planta(!enPlano);
 let cogido = null;
 function agarrar(id, p) { const o = A.objs.find(q => q.id === id); if (!o) return; const H = huella(o, A, 0); cogido = { id, antes: A, dx: o.p ? 0 : H.x - p.x, dz: o.p ? 0 : H.z - p.z }; if (o.p) { cogido.ds = o.s - (o.p === 'fondo' || o.p === 'frente' ? p.x : p.z); cogido.p = o.p; } }
@@ -259,6 +259,6 @@ function acabado(o, rol, d) {
 const alDia = () => { const P = leerPresupuesto(catalogo), g = guardado(CLAVE); let n = 0; const objs = A.objs.map(o => { const e = o.lin ? P.lineas.find(l => l.id === o.lin)?.e : o.act && g ? sanear(g, catalogo) : null; if (!e || JSON.stringify(e) === JSON.stringify(o.e)) return o; n++; return { ...o, e }; }); if (n) { A = sanearEstancia({ ...A, objs }); sincronizar(A); guardar(); montar(false); } let suelta = false; for (const o of A.objs) if (o.rem?.lin && !P.lineas.some(l => l.id === o.rem.lin)) { delete o.rem.lin; suelta = true; } if (suelta) guardar(); pintar(); };
 addEventListener('storage', alDia); addEventListener('pageshow', e => { if (e.persisted) alDia(); });
 
-plano = new Plano($('#plano'), { datos: () => ({ A, N, sel: sel?.id, malos: new Set(avisos.filter(a => a.malo).flatMap(a => a.ids)), cotas: cotas.filter(c => !c.sala), quieto: !!cogido }), elegir, agarrar, llevar, soltar }); new ResizeObserver(() => { if (enPlano) resaltar(); }).observe($('#plano'));
+plano = new Plano($('#plano'), { datos: () => ({ A, N, sel: sel?.id, malos: new Set(avisos.filter(a => a.malo).flatMap(a => a.ids)), cotas: cotas.filter(c => !c.sala), quieto: !!cogido }), elegir, agarrar, llevar, soltar, cifras: $('#cotas') }); new ResizeObserver(() => { if (enPlano) resaltar(); }).observe($('#plano'));
 if (nuevos) guardar(); if (sinSitio) aviso(`${sinSitio === 1 ? 'Un armario no tiene' : `${sinSitio} armarios no tienen`} hueco libre contra la pared: está${sinSitio === 1 ? '' : 'n'} en el centro.`);
 sincronizar(A); try { arrancar(); gesto(true); pintar(); montar(true).catch(e => { console.error(e); $('#estado').textContent = 'No se ha podido preparar la escena. Recarga la página.'; }); } catch (e) { console.error(e); $('#cotas').remove(); el.querySelector('#plano').hidden || el.insertAdjacentHTML('beforeend', '<p class="vacio">Tu navegador no puede mostrar 3D (WebGL desactivado).</p>'); }
