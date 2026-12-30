@@ -15,7 +15,7 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   ok(await p.isEnabled('#vientoZona') && !(await p.isChecked('#vientoOn')), 'zona eólica editable sin comprobar la persiana');
   const u0 = await p.evaluate(() => PRESUPUESTADOR.estado().pre.unidad);
   let t = await pon(() => p.fill('#ancho', '2000')); ok(/Cumple con 2 cartelas/.test(t), t);
-  { const e = await p.evaluate(() => PRESUPUESTADOR.estado().pre); ok(/Incluye 2 cartelas × 18,75/.test(await p.innerText('#precioLinea')) && Math.abs(e.base - e.unidad - 37.5) < 0.01, `2 cartelas a 18,75 €: ${e.unidad} + 37,50 = ${e.base}`); }
+  { const e = await p.evaluate(() => PRESUPUESTADOR.estado().pre); ok(/× 1 \+ 2 cartelas × 18,75/.test(await p.innerText('#precioLinea')) && Math.abs(e.base - e.unidad - 37.5) < 0.01, `2 cartelas a 18,75 €: ${e.unidad} + 37,50 = ${e.base}`); }
   ok((await p.$$eval('#marco option', o => o.map(x => x.value).join())) === 'alu60,alu70,alu85,pvc,nd', 'el cliente elige el marco');
   await p.screenshot({ path: out + '/flecha.png', fullPage: true });
   await p.click('#btnAnadir'); await p.waitForTimeout(200);

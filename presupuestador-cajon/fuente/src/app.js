@@ -258,7 +258,7 @@ function actualizar({ reencuadrar = false } = {}) {
   pintarPersiana(sec);
   pintarAcustica(sec);
   $('seccion').innerHTML = svgSeccion(sec, cfg, PLACAS);
-  $('precioLinea').innerHTML = `${sec.catalogo ? '' : `<span class="badge">${textoSerie(cfg)}</span> `}Precio de esta línea: <b>${eur(pre.unidad)}</b> /ud × ${pre.cantidad} = <b>${eur(pre.base)}</b> + IVA${textoPrecioCartelas(pre)}`;
+  $('precioLinea').innerHTML = `${sec.catalogo ? '' : `<span class="badge">${textoSerie(cfg)}</span> `}Precio de esta línea: <b>${eur(pre.unidad)}</b> /ud × ${pre.cantidad}${sumaCartelas(pre)} = <b>${eur(pre.base)}</b> + IVA${textoPrecioCartelas(pre)}`;
   pintarDatos(sec, pre);
   pintarTermico();
   pintarFlecha();
@@ -318,7 +318,8 @@ function chipFlecha(c) {
   const r = motivoNoCalculada(completa(c)) ? null : flechaDe(c), cl = !r || r.error ? '' : r.cumple ? 'ok' : 'ko';
   return `<div class="fle-chip ${cl}">Flecha: ${textoFlecha(c)}</div>`;
 }
-const textoPrecioCartelas = pre => !pre.cartelas.porCajon ? '' : pre.cartelas.pendiente ? `<br>${textoCartelas(pre.cartelas.total)} al forjado: <b>precio aparte, a consultar</b>` : `<br>Incluye ${textoCartelas(pre.cartelas.total)} × ${eur(pre.cartelas.unidad)}`;
+const textoPrecioCartelas = pre => !pre.cartelas.porCajon ? '' : pre.cartelas.pendiente ? `<br>${textoCartelas(pre.cartelas.total)} al forjado: <b>precio aparte, a consultar</b>` : '';
+const sumaCartelas = pre => pre.cartelas.porCajon && !pre.cartelas.pendiente ? ` + ${textoCartelas(pre.cartelas.total)} × ${eur(pre.cartelas.unidad)}` : '';
 const celdaCartelas = pre => !pre.cartelas.porCajon ? '' : `<br><small>${pre.cartelas.pendiente ? `+ ${textoCartelas(pre.cartelas.total)}, a consultar` : `+ ${textoCartelas(pre.cartelas.total)} × ${eur(pre.cartelas.unidad)}`}</small>`;
 function avisoPedidoFlecha(calc) {
   const sinPrecio = calc.reduce((s, x) => s + (x.pre && x.pre.cartelas.pendiente ? x.pre.cartelas.total : 0), 0);
