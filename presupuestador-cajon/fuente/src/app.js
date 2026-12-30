@@ -292,7 +292,7 @@ function flechaDe(c) {   // resumen, { error } o null si falta calcularla
   return l ? l.flecha : null;
 }
 const flechaGuardada = c => { const r = motivoNoCalculada(completa(c)) ? null : flechaDe(c); return r && !r.error ? { ...r, clave: claveFlecha(c) } : null; };
-const fijacionesDe = c => { const r = $('fijaciones').checked ? flechaGuardada(c) : null; return r && r.zCartelas ? { cartelas: r.zCartelas, cintas: cintasDesplazadas(r), cintasExt: r.carasCinta === 2 ? r.cintas : [], fondo: r.fondo, tapa: CARTELA.tapa } : null; };
+const fijacionesDe = c => { const r = $('fijaciones').checked ? flechaGuardada(c) : null; return r && r.zCartelas ? { cartelas: r.zCartelas, cintas: cintasDesplazadas(r), cintasExt: r.carasCinta === 2 ? r.cintas : [], fondo: r.fondo, tapa: CARTELA.tapa, espesor: CARTELA.espesor } : null; };
 const flechaPendiente = c => !motivoNoCalculada(completa(c)) && !flechaDe(c);
 const conCartelas = c => { const r = flechaGuardada(c); return { ...c, nCartelas: r ? r.N : 0 }; };
 async function flecha(c) {
@@ -344,7 +344,7 @@ const montajeCintas = n => `<div class="note mt-s"><b>Fija las ${textoCintas(n)}
 const MONTAJE = `<div class="note mt-s"><b>Montaje obligatorio de las cartelas</b><ol>
   <li>Calza el extremo de cada escuadra de OSB contra el forjado con un taco rígido.</li>
   <li>Rellena de espuma de poliuretano rígida (compresión de 20 kPa o más) todo el hueco entre el cajón y el forjado, sin zonas vacías. Deja libre solo el sitio de la cartela.</li>
-  <li>Sube la cartela por los colisos hasta pegarla al forjado, fija los dos M8 y aprieta los tornillos a las escuadras.</li>
+  <li>Sube la cartela por los colisos hasta pegarla al forjado, fija los dos M10, con 80 mm de empotramiento, y aprieta los tornillos a las escuadras.</li>
   <li>Si el pliegue inferior no toca la carpintería, pon un suplemento rígido antes de atornillar. La espuma no sirve ahí.</li>
   <li>Pega al final el taco en T de EPS grafitado. Su cabeza de 5 mm debe tapar todo el acero y el OSB, a ras de la pared, sin huecos; después va la placa de yeso.</li></ol></div>`;
 function pintarFlecha() {
@@ -355,11 +355,11 @@ function pintarFlecha() {
   if (no || !r || r.error) { caja.innerHTML = `<p class="note">${no ? `Flecha no calculada: ${esc(no)}.` : r ? `Flecha no calculada: ${esc(r.error)}.` : 'Calculando la flecha…'}</p>`; return; }
   const k = (t, v, s, c) => `<div class="kpi ${c}"><div class="kpi-l">${t}</div><div class="kpi-v">${v}</div><div class="kpi-s">${s}</div></div>`, adm = v => `admisible ${num(v, 1)} mm`;
   const mot = textoMotivos(r, num(ultimo.cfg.L));
-  caja.innerHTML = `<div class="kpis">${k('Hacia la vivienda, por viento', `${num(r.dentro, 1)} <small>mm</small>`, adm(r.limViento), r.dentro <= r.limViento ? 'ok' : 'bad')}${k('Hacia abajo, a largo plazo', `${num(r.abajo, 1)} <small>mm</small>`, adm(r.lim), r.abajo <= r.lim ? 'ok' : 'bad')}${k('Cartelas al forjado', r.N, r.N ? `${CARTELA.espesor} mm, dos M8 cada una` : 'ninguna', '')}${k('Cintas al forjado', numCintas(r), r.cintas.length ? `${r.cintas.length} en cada T, tiro hasta ${num(r.tiroCinta)} N` : 'no hacen falta', '')}</div>
+  caja.innerHTML = `<div class="kpis">${k('Hacia la vivienda, por viento', `${num(r.dentro, 1)} <small>mm</small>`, adm(r.limViento), r.dentro <= r.limViento ? 'ok' : 'bad')}${k('Hacia abajo, a largo plazo', `${num(r.abajo, 1)} <small>mm</small>`, adm(r.lim), r.abajo <= r.lim ? 'ok' : 'bad')}${k('Cartelas al forjado', r.N, r.N ? `${CARTELA.espesor} mm, dos M10 cada una` : 'ninguna', '')}${k('Cintas al forjado', numCintas(r), r.cintas.length ? `${r.cintas.length} en cada T, tiro hasta ${num(r.tiroCinta)} N` : 'no hacen falta', '')}</div>
     <div class="per-res mt-s ${r.cumple ? '' : 'ko'}"><b>${r.cumple ? `Cumple ${r.N ? 'con ' : ''}${textoCartelas(r.N)}${r.N ? ' al forjado' : ''}` : 'Pendiente de revisión técnica'}</b>${r.cumple ? '' : `<br>${esc(mot.charAt(0).toUpperCase() + mot.slice(1))}.`}</div>${r.cintas.length ? montajeCintas(numCintas(r)) : ''}${r.N ? MONTAJE : ''}`;
   $('flechaDatos').innerHTML = [['Presión de viento sobre el cajón', `${num(r.presion)} Pa`], ['Si todo el viento fuera a la pared exterior', `${num(r.exterior, 1)} mm`], ['Si todo el viento fuera a la pared interior', `${num(r.interior, 1)} mm`],
     ['Hacia abajo, inicial', `${num(r.inicial, 2)} mm`], ['Hacia abajo, si no se fijan las cintas', `${num(r.abajoSin, 1)} mm`], ...(ultimo.cfg.revoco > 0 ? [['Tracción en el revoco', `${num(r.revoco, 2)} de ${num(OPF.revocoResistencia, 1)} MPa`]] : []),
-    ...(r.N ? [['Cartela', `${CARTELA.ancho} × ${num(r.fondo, 1)} × ${num(ultimo.cfg.H + CARTELA.saliente)} mm, acero S235`], ['Empuje por cartela', `${num(r.empuje)} de ${num(r.empujeMax)} N`], ['Tracción por anclaje M8', `${num(r.traccion, 1)} de ${num(r.Nrd, 1)} kN`]] : [])].map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
+    ...(r.N ? [['Cartela', `${CARTELA.ancho} × ${num(r.fondo, 1)} × ${num(ultimo.cfg.H + CARTELA.saliente)} mm, acero S235`], ['Empuje por cartela', `${num(r.empuje)} de ${num(r.empujeMax)} N`], ['Tracción por anclaje M10', `${num(r.traccion, 1)} de ${num(r.Nrd, 1)} kN`]] : [])].map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
   const m = flechas.get(claveFlecha(ultimo.cfg));
   $('mecanica').hidden = !m; if (m) pintarMecanica(m.dibujo, r);
 }
@@ -370,7 +370,7 @@ function pintarMecanica(d, r) {
   graficoLinea($('gPeso'), { titulo: 'Hacia abajo, a largo plazo', con: linea(f, 'peso', 1), sin: cintas.length ? linea(f, 'pesoSin', 1) : null, nombreCon: cintas.length ? 'Con cintas' : 'Sin cintas', nombreSin: 'Sin cintas', lim: r.lim, luz: f.luz, marcas: cintas, leyenda: ley(cintas.length, 'cinta', 'm-cin'), tip: $('tip') });
   graficoUso($('gUso'), [{ nombre: 'Flecha por viento', valor: r.dentro, max: r.limViento, unidad: 'mm', d: 1 }, { nombre: 'Flecha hacia abajo', valor: r.abajo, max: r.lim, unidad: 'mm', d: 1 },
     ...(ultimo.cfg.revoco > 0 ? [{ nombre: 'Tracción en el revoco', valor: r.revoco, max: OPF.revocoResistencia, unidad: 'MPa', d: 2 }] : []),
-    ...(r.N ? [{ nombre: 'Empuje en la cartela', valor: r.empuje, max: r.empujeMax, unidad: 'N', d: 0 }, { nombre: 'Tiro del anclaje M8', valor: r.traccion, max: r.Nrd, unidad: 'kN', d: 1 }] : [])]);
+    ...(r.N ? [{ nombre: 'Empuje en la cartela', valor: r.empuje, max: r.empujeMax, unidad: 'N', d: 0 }, { nombre: 'Tiro del anclaje M10', valor: r.traccion, max: r.Nrd, unidad: 'kN', d: 1 }] : [])]);
   graficoSeccion($('secViento'), d, d.u, 'Viento'); graficoSeccion($('secPeso'), d, d.uPeso, 'Peso, a largo plazo');
 }
 // La cartela interrumpe la T: la cinta que cae encima se pone a un lado

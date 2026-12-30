@@ -1,11 +1,11 @@
-// Puente térmico puntual de la cartela al forjado (3 mm, dos escuadras de OSB), con un taco en T de EPS grafitado que llena
-// su hueco y tapa con 5 mm los cantos de acero y de OSB por la cara de la vivienda. Con 3 mm en vez de 5 el fRsi baja a 0,69–0,70.
+// Puente térmico puntual de la cartela al forjado (4 mm, dos escuadras de OSB), con un taco en T de EPS grafitado que llena
+// su hueco y tapa con 5 mm los cantos de acero y de OSB por la cara de la vivienda. Con 3 mm de taco en vez de 5 el fRsi baja a 0,69–0,70.
 // χ (W/K por cartela) y fRsi local, de un cálculo 3D por volúmenes finitos (repositorio de la flecha, validacion/cartela-termica/),
 // con las hipótesis del cálculo 2D: cámara bien ventilada, base y coronación adiabáticas. Acero λ 50, EPS λ 0,031. ESTIMACIÓN.
 // Tabla a H 230: filas = pared interior L (mm); columnas = resistencia de la placa de yeso R (m²K/W).
 const LS = [35, 45, 60, 80], RS = [0, 0.05, 0.1];
-const CHI = [[0.0201, 0.0193, 0.0180], [0.0234, 0.0227, 0.0213], [0.0271, 0.0264, 0.0250], [0.0303, 0.0297, 0.0283]];
-const FRSI = [[0.538, 0.716, 0.763], [0.542, 0.724, 0.772], [0.547, 0.731, 0.780], [0.555, 0.738, 0.788]];
+const CHI = [[0.0208, 0.0199, 0.0186], [0.0242, 0.0234, 0.0219], [0.0279, 0.0272, 0.0257], [0.0312, 0.0305, 0.0291]];
+const FRSI = [[0.536, 0.713, 0.760], [0.539, 0.721, 0.768], [0.543, 0.727, 0.777], [0.550, 0.734, 0.784]];
 function tramo(xs, x) {
   const v = Math.min(xs[xs.length - 1], Math.max(xs[0], x)); let i = 0;
   while (i < xs.length - 2 && v > xs[i + 1]) i++;

@@ -225,20 +225,20 @@ export class Visor3D {
 
   // Cartelas (acero, escuadras de OSB y taco en T de EPS) y cintas de las dos T al forjado (xF: canto del forjado hacia la calle). Medidas del cálculo.
   fijaciones(sec, fj, zf, yF, zc, xF) {
-    const L = sec.L, H = sec.H, e = 3, x0 = fj.tapa, y0 = Math.max(0, yF - H - 20), y1 = yF, nC = 'Cartela · acero 3 mm con doble pliegue', c = (...a) => { const m = this.caja(...a); m.userData.fija = true; return m; };
+    const L = sec.L, H = sec.H, e = fj.espesor, q = 55 - e, x0 = fj.tapa, y0 = Math.max(0, yF - H - 20), y1 = yF, nC = `Cartela · acero ${e} mm con doble pliegue`, c = (...a) => { const m = this.caja(...a); m.userData.fija = true; return m; };
     for (const zr of fj.cartelas) {
       const z = zf(zr), partes = [
-        [L - e, y0, z - 55, L, y1, z + 55, 'CARTELA', nC], [x0, y0, z - 55, L - e, y1, z - 52, 'CARTELA', nC], [x0, y0, z + 52, L - e, y1, z + 55, 'CARTELA', nC],
-        [x0, y1 - 6, z - 52, L - e, y1, z + 52, 'CARTELA', `${nC} · contra el forjado`], [x0, y0, z - 52, L - e, y0 + 6, z + 52, 'CARTELA', `${nC} · a la carpintería`],
-        [x0, y0 + 6, z - 52, L - e, y1 - 6, z + 52, 'TACO', 'Taco en T de EPS grafitado · relleno'], [0, 0, z - 70, x0, H, z + 70, 'TACO', `Taco en T de EPS grafitado · cabeza de ${x0} mm`],
+        [L - e, y0, z - 55, L, y1, z + 55, 'CARTELA', nC], [x0, y0, z - 55, L - e, y1, z - q, 'CARTELA', nC], [x0, y0, z + q, L - e, y1, z + 55, 'CARTELA', nC],
+        [x0, y1 - 2 * e, z - q, L - e, y1, z + q, 'CARTELA', `${nC} · contra el forjado`], [x0, y0, z - q, L - e, y0 + 2 * e, z + q, 'CARTELA', `${nC} · a la carpintería`],
+        [x0, y0 + 2 * e, z - q, L - e, y1 - 2 * e, z + q, 'TACO', 'Taco en T de EPS grafitado · relleno'], [0, 0, z - 70, x0, H, z + 70, 'TACO', `Taco en T de EPS grafitado · cabeza de ${x0} mm`],
       ];
       for (const p of partes) { c(...p); if (zc !== null && zc > p[2] && zc < p[5]) this.caraCorte([[p[0], p[1]], [p[3], p[1]], [p[3], p[4]], [p[0], p[4]]], zc, p[6], p[7], [], true); }
       const nO = 'Escuadra de OSB 15 mm, atornillada a la cartela · su brazo va calzado contra el forjado', pO = escuadra(sec, x0).pts;
       for (const za of [z - 70, z + 55]) { this.extruir(pO, za, za + ESC.e, 'OSB', nO, true).userData.fija = true; if (zc !== null && zc > za && zc < za + ESC.e) this.caraCorte(pO, zc, 'OSB', nO, [], true); }
       for (const s of [-1, 1]) {
-        const g = new THREE.CylinderGeometry(4, 4, 65, 16), h = new THREE.CylinderGeometry(7.5, 7.5, 6, 6), xc = (L + e + x0) / 2 - e, zt = z + s * 27.5;
-        g.translate(xc, y1 + 22, zt); h.translate(xc, y1 - 10, zt);
-        for (const q of [g, h]) { const m = new THREE.Mesh(q, this.mats.ACERO); m.userData = { info: 'Anclaje M8 al forjado', mat: 'ACERO', fija: true }; this.grupo.add(m); }
+        const g = new THREE.CylinderGeometry(5, 5, 105, 16), h = new THREE.CylinderGeometry(9.5, 9.5, 8, 6), xc = (L + e + x0) / 2 - e, zt = z + s * 27.5;
+        g.translate(xc, y1 + 31, zt); h.translate(xc, y1 - 2 * e - 5, zt);
+        for (const w of [g, h]) { const m = new THREE.Mesh(w, this.mats.ACERO); m.userData = { info: 'Anclaje M10 al forjado', mat: 'ACERO', fija: true }; this.grupo.add(m); }
       }
     }
     const nT = 'Cinta metálica de la T al forjado · sujeta el peso', P = sec.P, v = xF - P >= 30;   // v: el forjado vuela lo bastante para doblar la cinta bajo él

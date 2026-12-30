@@ -107,7 +107,7 @@ window.AISLANTECH_TARIFAS = {
     parteExt: 50,
     limite: 500,
     limiteViento: 200,
-    cartela_ud: 29.7,
+    cartela_ud: 34.5,
     revocoE: 5e3,
     revocoResistencia: 0.4,
     marcos: { alu60: { nombre: "Aluminio, serie de 60 mm", EI: 9 }, alu70: { nombre: "Aluminio, serie de 70 mm", EI: 12 }, alu85: { nombre: "Aluminio, serie de 85 mm", EI: 18 }, pvc: { nombre: "PVC con refuerzo de acero", EI: 5 }, nd: { nombre: "No lo s\xE9 (no se cuenta)", EI: 0 } }

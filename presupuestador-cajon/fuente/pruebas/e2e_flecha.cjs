@@ -14,22 +14,22 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   ok(/Cumple sin cartelas/.test(await p.innerText('#flecha')), '1000 mm: cumple sin cartelas');
   ok(await p.isEnabled('#vientoZona') && !(await p.isChecked('#vientoOn')), 'zona eólica editable sin comprobar la persiana');
   const u0 = await p.evaluate(() => PRESUPUESTADOR.estado().pre.unidad);
-  let t = await pon(() => p.fill('#ancho', '2000')); ok(/Cumple con 2 cartelas/.test(t), t);
-  ok(/taco rígido/.test(t) && /taco en T/.test(t) && /espuma de poliuretano/.test(t) && /3 mm, dos M8/.test(t), 'montaje obligatorio a la vista');
-  { const e = await p.evaluate(() => PRESUPUESTADOR.estado().pre); ok(/× 1 \+ 2 cartelas × 29,70/.test(await p.innerText('#precioLinea')) && Math.abs(e.base - e.unidad - 59.4) < 0.01, `2 cartelas a 29,70 €: ${e.unidad} + 59,40 = ${e.base}`); }
+  let t = await pon(() => p.fill('#ancho', '2500')); ok(/Cumple con 2 cartelas/.test(t), t);
+  ok(/taco rígido/.test(t) && /taco en T/.test(t) && /espuma de poliuretano/.test(t) && /4 mm, dos M10/.test(t), 'montaje obligatorio a la vista');
+  { const e = await p.evaluate(() => PRESUPUESTADOR.estado().pre); ok(/× 1 \+ 2 cartelas × 34,50/.test(await p.innerText('#precioLinea')) && Math.abs(e.base - e.unidad - 69) < 0.01, `2 cartelas a 34,50 €: ${e.unidad} + 69,00 = ${e.base}`); }
   ok((await p.$$eval('#marco option', o => o.map(x => x.value).join())) === 'alu60,alu70,alu85,pvc,nd', 'el cliente elige el marco');
   await p.screenshot({ path: out + '/flecha.png', fullPage: true });
-  ok(/Fija las 4 cintas al forjado/.test(t) && await p.isVisible('#gPeso svg') && await p.isVisible('#gViento svg') && (await p.$$('#gUso .uso')).length === 5, 'cintas y gráficos a la vista');
+  ok(/Fija las 6 cintas al forjado/.test(t) && await p.isVisible('#gPeso svg') && await p.isVisible('#gViento svg') && (await p.$$('#gUso .uso')).length === 5, 'cintas y gráficos a la vista');
   for (const c of ['viento', 'peso']) {
     await p.click(`.sim label:has(input[value=${c}])`); const con = await p.innerText('#simMax'); await p.check('#simSin'); const sin = await p.innerText('#simMax'); await p.uncheck('#simSin');
     ok(parseFloat(sin.replace(',', '.')) > 3 * parseFloat(con.replace(',', '.')), `simulación ${c}: ${con}, sin fijaciones ${sin}`);
   }
   await p.click('.sim label:has(input[value=""])'); ok(!(await p.isVisible('#simFila')), 'vuelta al modelo');
   await p.click('#btnTermico'); await p.waitForFunction(() => /en la cartela/i.test(document.getElementById('termKpis').innerText), null, { timeout: 60000 });
-  { const x = (await p.innerText('#termKpis')).replace(/\s+/g, ' '); ok(/U CON 2 CARTELAS 0,6[23]\d/i.test(x) && /0,72 ✔ cumple/i.test(x), 'puente térmico de las cartelas: ' + x); }
+  { const x = (await p.innerText('#termKpis')).replace(/\s+/g, ' '); ok(/U CON 2 CARTELAS 0,6[012]\d/i.test(x) && /0,72 ✔ cumple/i.test(x), 'puente térmico de las cartelas: ' + x); }
   await (await p.$('section:has(#termKpis)')).screenshot({ path: out + '/termico.png' });
   await p.click('#btnAnadir'); await p.waitForTimeout(200);
-  ok(/2 cartelas · 4 cintas · cumple/.test(await p.innerText('#lineas')) && /\+ 2 cartelas × 29,70/.test(await p.innerText('#lineas')), 'la línea muestra las cartelas y su precio');
+  ok(/2 cartelas · 6 cintas · cumple/.test(await p.innerText('#lineas')) && /\+ 2 cartelas × 34,50/.test(await p.innerText('#lineas')), 'la línea muestra las cartelas y su precio');
   await p.selectOption('#vientoZona', 'A'); await p.waitForFunction(() => !/calculando/i.test(document.getElementById('lineas').innerText), null, { timeout: 40000 }); await fin();
   ok((await p.evaluate(() => JSON.parse(PRESUPUESTADOR.lineas()[0].flecha.clave).viento.zona)) === 'A', 'al cambiar el viento se recalcula la línea guardada');
   await p.selectOption('#vientoZona', 'C'); await p.selectOption('#cartelas', '1'); t = await pon(() => p.fill('#ancho', '3500')); ok(/Pendiente de revisión técnica/.test(t), t);
