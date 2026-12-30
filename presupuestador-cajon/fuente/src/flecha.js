@@ -20,6 +20,11 @@ export const LIMITES_FLECHA = { revoco: [0, 40], cartelasMax: 6 };
 export const CARTELA = { ancho: 110, espesor: 3, tapa: 5, saliente: 20, k: 208, anclaje: 6.1, empuje: 714, fondoMin: 30, separacion: 850,
   ref: { d: 40, h: 250, k: 448.7, tension: 0.3664, anclaje: 6.239 }, espuma: { E: 0.1, e: 20 } };
 
+// Cintas metálicas de serie, atornilladas a la T interior y fijadas al forjado: sujetan el peso (solo a tracción), no el viento.
+// k: rigidez de cinta, tornillo y taco (N/mm), estimada; entre 100 y 5000 la flecha cambia menos de 0,3 mm.
+export const CINTAS = { paso: 800, donde: 'interior', k: 500, ancho: 30 };
+export const SEPARACION_CINTA = 110;   // de eje de cinta a eje de cartela: la cartela interrumpe la T
+
 // Lo que el modelo no contempla: motivo, o '' si se puede calcular
 export function motivoNoCalculada(c) {
   if (c.recSup || c.recInt || c.recExt) return 'no se calcula con recrecidos';
@@ -35,7 +40,7 @@ export function datosFlecha(c, viento, tar) {
   const op = opcionesFlecha(tar), pl = placaDe(c, tar.placasYeso || {}), marco = op.marcos[c.marco] || op.marcos.nd;
   return {
     ancho: c.ancho, viento: { zona: viento.zona, entorno: viento.entorno, altura: viento.altura, cp: op.cp }, limite: op.limite, limiteViento: op.limiteViento, resistencia: op.revocoResistencia,
-    cartelas: c.cartelas === 'auto' ? 'auto' : Number(c.cartelas) || 0, cartela: CARTELA, maxCartelas: LIMITES_FLECHA.cartelasMax,
+    cartelas: c.cartelas === 'auto' ? 'auto' : Number(c.cartelas) || 0, cartela: CARTELA, cintas: { ...CINTAS, ...(op.cintas || {}) }, maxCartelas: LIMITES_FLECHA.cartelasMax,
     modelo: { P: c.P, L: c.L, H: c.H, grande: !!c.grande, luz: c.ancho + c.apoyoIzq + c.apoyoDer - c.testero, Eeps: 8.4, fluencia: 7, revExt: 0, revInt: pl ? pl.masa : 0, extra: 0, h: 4,
       reparto: 'repartido', parteExt: op.parteExt, altoVentana: c.alto, EImarco: marco.EI, revoco: c.revoco > 0 ? { e: c.revoco, E: op.revocoE } : null },
   };
@@ -46,11 +51,13 @@ export function resolver(o, FC, CF) {
   const lim = o.ancho / o.limite, limViento = o.ancho / o.limiteViento, K = o.cartela, d = o.modelo.L - K.tapa, presion = FC.presionViento(o.viento.zona, o.viento.entorno, o.viento.altura, o.viento.cp).presion;
   const cabe = d >= Math.max(K.fondoMin, CF.fondoMinimo(K.espesor)), max = cabe ? Math.min(o.maxCartelas, Math.floor(o.ancho * 0.8 / K.ancho)) : 0;
   let pieza = null, anc = null;
-  const con = N => {
+  const memo = new Map(), zs = o.cintas.paso > 0 ? FC.posicionesCintas(o.modelo.luz, o.cintas.paso) : [];
+  const con = (N, campo) => {
     if (N && !pieza) { const q = CF.calcular({ b: K.ancho, d, t: K.espesor, h: o.modelo.H + K.saliente }), R = K.ref; pieza = { k: K.k * q.k / R.k, anclaje: K.anclaje * q.anclaje / R.anclaje, empuje: K.empuje * R.tension / q.tension }; anc = CF.anclaje({ hef: 45, c: 100, s: K.ancho / 2, Nrkp: 9.5 }); }
-    const r = FC.calcular({ ...o.modelo, viento: presion, espuma: N ? K.espuma : null, cartelas: N ? { N, donde: 'interior', ancho: K.ancho, k: pieza.k, nmax: 11 } : null });
+    const r = FC.calcular({ ...o.modelo, viento: presion, memo, campo, nmax: 11, cintas: { ...o.cintas, zs }, espuma: N ? K.espuma : null, cartelas: N ? { N, donde: 'interior', ancho: K.ancho, k: pieza.k, nmax: 11 } : null });
     const F = 1.5 * r.dentro.reaccion, traccion = N ? F * pieza.anclaje / 1000 : 0;
-    const x = { N, lim, limViento, presion, dentro: r.dentro.final.valor, exterior: r.dentro.exterior.valor, interior: r.dentro.interior.valor, abajo: r.abajo.final.valor, inicial: r.abajo.inicial.valor,
+    const x = { N, lim, limViento, presion, dentro: r.dentro.final.valor, exterior: r.dentro.exterior.valor, interior: r.dentro.interior.valor, abajo: r.abajo.final.valor, inicial: r.abajo.inicial.valor, abajoSin: r.abajo.sinCintas.valor, cintas: zs, tiroCinta: Math.max(0, ...r.abajo.cintas.map(c => c.R)),
+      luz: o.modelo.luz, zCartelas: FC.posiciones(o.modelo.luz, N),
       revoco: r.revoco.traccion, empuje: N ? F : 0, empujeMax: N ? pieza.empuje : 0, traccion, Nrd: N ? anc.Nrd : 0, fondo: d };
     x.motivos = [];
     if (x.dentro > limViento) x.motivos.push('viento');
@@ -75,8 +82,8 @@ export function resolver(o, FC, CF) {
   }
   if (!cabe && s.x.motivos.length) s.x.motivos.push('pared');
   s.x.cumple = !s.x.motivos.length;
-  const m = s.r.malla, g = s.r.geo, vis = m.celdas.filter(q => q.eps + q.osb + q.acero + q.revoco > 0.4);
-  const dibujo = { X: Array.from(m.X), Y: Array.from(m.Y), u: Array.from(s.r.dentro.u), P: g.P, H: g.H, e: g.eRev, celdas: vis.map(q => ({ n: Array.from(q.n), c: q.revoco ? 3 : q.acero > 0.2 ? 2 : q.osb > 0.5 ? 1 : 0 })) };
+  const k = con(s.x.N, true).r.campo, m = s.r.malla, g = s.r.geo, vis = m.celdas.filter(q => q.eps + q.osb + q.acero + q.revoco > 0.4);
+  const dibujo = { X: Array.from(m.X), Y: Array.from(m.Y), u: Array.from(s.r.dentro.u), uPeso: Array.from(s.r.abajo.u), campo: k, P: g.P, H: g.H, e: g.eRev, celdas: vis.map(q => ({ n: Array.from(q.n), c: q.revoco ? 3 : q.acero > 0.2 ? 2 : q.osb > 0.5 ? 1 : 0 })) };
   return { resumen: s.x, dibujo };
 }
 
@@ -93,22 +100,8 @@ export function calcularFlecha(datos) {
 }
 
 export function textoMotivos(r, L) {
-  const T = { viento: 'la flecha por viento supera el límite', peso: 'la flecha hacia abajo supera el límite y las cartelas no la reducen', cartela: 'la cartela o sus anclajes no resisten', revoco: 'el revoco se fisuraría', separacion: 'las cartelas quedan demasiado separadas',
+  const T = { viento: 'la flecha por viento supera el límite', peso: 'la flecha hacia abajo supera el límite aun con las cintas fijadas', cartela: 'la cartela o sus anclajes no resisten', revoco: 'el revoco se fisuraría', separacion: 'las cartelas quedan demasiado separadas',
     caben: 'no caben tantas cartelas', pared: `en la pared de ${L} mm la cartela no es viable (mínimo ${CARTELA.fondoMin + CARTELA.tapa} mm)` };
   return r.motivos.map(m => T[m]).join('; ');
 }
 export const textoCartelas = n => (n ? `${n} cartela${n > 1 ? 's' : ''}` : 'sin cartelas');
-
-// Sección deformada por el viento
-export function pintarDeformada(cv, d, valor) {
-  const W = cv.clientWidth; if (!W) return;
-  const al = W * 0.95, dp = window.devicePixelRatio || 1, esc = [1, 2, 5, 10, 20, 50, 100].filter(e => e * valor <= 45).pop() || 1;
-  cv.style.height = al + 'px'; cv.width = W * dp; cv.height = al * dp;
-  const c = cv.getContext('2d'); c.scale(dp, dp);
-  const s = Math.min((W - 20) / (d.P + d.e + 60), (al - 80) / (d.H + 20)), px = x => 10 + s * (x + 50), py = y => al - 38 - s * y;
-  const q = (n, k) => { c.beginPath(); n.forEach((i, j) => c[j ? 'lineTo' : 'moveTo'](px(d.X[i] + k * d.u[3 * i]), py(d.Y[i] + k * d.u[3 * i + 1]))); c.closePath(); c.fill(); c.stroke(); };
-  c.lineWidth = 0.6; c.fillStyle = c.strokeStyle = '#dedcd2'; for (const x of d.celdas) q(x.n, 0);
-  for (const x of d.celdas) { c.fillStyle = c.strokeStyle = ['#868b90', '#b07a2a', '#1d1d1d', '#cdb98c'][x.c]; q(x.n, esc); }
-  c.font = '600 13px "Open Sans",sans-serif'; c.fillStyle = '#333'; c.fillText('Interior', 10, 20); c.textAlign = 'right'; c.fillText('Exterior', W - 10, 20);
-  c.textAlign = 'center'; c.fillText(`Por viento, dibujada ×${esc}`, W / 2, al - 12);
-}

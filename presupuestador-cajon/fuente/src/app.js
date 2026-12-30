@@ -11,7 +11,8 @@ import { svgSeccion } from './svg.js';
 import { Visor3D } from './vista3d.js';
 import { VENTANA_POR_DEFECTO, enrollado } from './ventana.js';
 import { datosViento, comprobarPersiana, VIENTO_POR_DEFECTO, ENTORNOS, LIMITES_PERSIANA, altoValido } from './viento.js';
-import { opcionesFlecha, motivoNoCalculada, datosFlecha, calcularFlecha, textoMotivos, textoCartelas, pintarDeformada, LIMITES_FLECHA, CARTELA } from './flecha.js';
+import { opcionesFlecha, motivoNoCalculada, datosFlecha, calcularFlecha, textoMotivos, textoCartelas, LIMITES_FLECHA, CARTELA, CINTAS, SEPARACION_CINTA } from './flecha.js';
+import { linea, graficoLinea, graficoUso, graficoSeccion, RAMPA_CSS } from './graficos.js';
 import { conCartelasTermico } from './cartelaTermica.js';
 import { modeloTermico, parametrosSolver, calcular, resumen, pintarCampo, proyectoAislantherm, CAMARA, VERSION_NUCLEO } from './termico.js';
 
@@ -262,7 +263,8 @@ function actualizar({ reencuadrar = false } = {}) {
   ultimo = { sec, pre, cfg: { ...cfg } };
   const clave = `${pre.medidas.longitud}|${sec.envolvente.ancho}|${sec.envolvente.alto}`;
   if (clave !== actualizar.clave) { reencuadrar = true; actualizar.clave = clave; }
-  visor.construir(sec, cfg, { placa: placa(cfg), muro: $('muro').checked, obra, ventana: ventanaDe(cfg), reencuadrar, corte: $('corte').checked, posCorte: $('posCorte').value / 100 });
+  visor.construir(sec, cfg, { placa: placa(cfg), muro: $('muro').checked, fijaciones: fijacionesDe(cfg), obra, ventana: ventanaDe(cfg), reencuadrar, corte: $('corte').checked, posCorte: $('posCorte').value / 100 });
+  pintarSimulacion();
   if (reencuadrar && $('corte').checked) visor.encuadrarCorte();
   pintarPersiana(sec);
   pintarAcustica(sec);
@@ -290,6 +292,7 @@ function flechaDe(c) {   // resumen, { error } o null si falta calcularla
   return l ? l.flecha : null;
 }
 const flechaGuardada = c => { const r = motivoNoCalculada(completa(c)) ? null : flechaDe(c); return r && !r.error ? { ...r, clave: claveFlecha(c) } : null; };
+const fijacionesDe = c => { const r = $('fijaciones').checked ? flechaGuardada(c) : null; return r && r.zCartelas ? { cartelas: r.zCartelas, cintas: cintasDesplazadas(r), fondo: r.fondo, tapa: CARTELA.tapa } : null; };
 const flechaPendiente = c => !motivoNoCalculada(completa(c)) && !flechaDe(c);
 const conCartelas = c => { const r = flechaGuardada(c); return { ...c, nCartelas: r ? r.N : 0 }; };
 async function flecha(c) {
@@ -297,7 +300,7 @@ async function flecha(c) {
   if (flechas.has(k)) return;
   if (!enCurso.has(k)) enCurso.set(k, calcularFlecha(JSON.parse(k)).then(r => { flechas.set(k, r); }, e => { flechas.set(k, { error: e.message }); }).finally(() => enCurso.delete(k)));
   await enCurso.get(k);
-  while (flechas.size > 60) flechas.delete(flechas.keys().next().value);
+  while (flechas.size > 25) flechas.delete(flechas.keys().next().value);
 }
 let esperaFlecha;
 function programarFlecha() {
@@ -321,7 +324,7 @@ function textoFlecha(c) {
   const no = motivoNoCalculada(completa(c)); if (no) return `no calculada: ${esc(no)}`;
   const r = flechaDe(c); if (!r) return 'calculando…';
   if (r.error) return `no calculada: ${esc(r.error)}`;
-  return `hacia la vivienda ${num(r.dentro, 1)} mm de ${num(r.limViento ?? r.lim, 1)} · hacia abajo ${num(r.abajo, 1)} mm de ${num(r.lim, 1)} · ${textoCartelas(r.N)} · ${r.cumple ? 'cumple' : '<b class="ko">pendiente de revisión técnica</b>'}`;
+  return `hacia la vivienda ${num(r.dentro, 1)} mm de ${num(r.limViento ?? r.lim, 1)} · hacia abajo ${num(r.abajo, 1)} mm de ${num(r.lim, 1)} · ${textoCartelas(r.N)}${r.cintas && r.cintas.length ? ` · ${textoCintas(r.cintas.length)}` : ''} · ${r.cumple ? 'cumple' : '<b class="ko">pendiente de revisión técnica</b>'}`;
 }
 function chipFlecha(c) {
   const r = motivoNoCalculada(completa(c)) ? null : flechaDe(c), cl = !r || r.error ? '' : r.cumple ? 'ok' : 'ko';
@@ -335,7 +338,9 @@ function avisoPedidoFlecha(calc) {
   const rev = lineas.map((l, i) => { const g = flechaGuardada(l.cfg); return g && !g.cumple ? i + 1 : 0; }).filter(Boolean);
   return [sinPrecio && `El importe no incluye ${textoCartelas(sinPrecio)} al forjado: te enviamos su precio aparte.`, rev.length && `Pendiente de revisión técnica por flecha: línea${rev.length > 1 ? 's' : ''} ${rev.join(', ')}.`].filter(Boolean).join(' ');
 }
-const notaFlecha = () => `Flecha del cajón: estimación por cálculo, sin contrastar con ensayo; no es una garantía. Viento sobre el cajón con C<sub>p</sub> ${num(OPF.cp, 2)}, ${num(OPF.parteExt)} % en la pared exterior y ${num(100 - OPF.parteExt)} % en la interior. Es distinto del C<sub>p</sub> ${num(DV.CP_PERSIANA, 2)} de la persiana, que sirve para elegir su clase según UNE-EN 13659. Admisible: ancho / ${num(OPF.limiteViento)} por viento y ancho / ${num(OPF.limite)} hacia abajo. Supone el revoco sin fisurar y adherido, la rigidez del marco estimada y forjado de hormigón macizo. Con cartelas, cuenta con el hueco superior relleno de espuma y las escuadras calzadas. Hay que confirmarlo antes de ejecutar la obra.`;
+const notaFlecha = () => `Flecha del cajón: estimación por cálculo, sin contrastar con ensayo; no es una garantía. Viento sobre el cajón con C<sub>p</sub> ${num(OPF.cp, 2)}, ${num(OPF.parteExt)} % en la pared exterior y ${num(100 - OPF.parteExt)} % en la interior. Es distinto del C<sub>p</sub> ${num(DV.CP_PERSIANA, 2)} de la persiana, que sirve para elegir su clase según UNE-EN 13659. Admisible: ancho / ${num(OPF.limiteViento)} por viento y ancho / ${num(OPF.limite)} hacia abajo. Supone el revoco sin fisurar y adherido, la rigidez del marco estimada y forjado de hormigón macizo. Hacia abajo cuenta con todas las cintas de la T interior fijadas al forjado y tensas. Con cartelas, cuenta con el hueco superior relleno de espuma y las escuadras calzadas. Hay que confirmarlo antes de ejecutar la obra.`;
+const textoCintas = n => `${n} cinta${n > 1 ? 's' : ''}`;
+const montajeCintas = n => `<div class="note mt-s"><b>Fija las ${textoCintas(n)} al forjado</b>, tensas, antes de la espuma y del revoco. Van atornilladas a la T interior, cada ${num(CINTAS.paso)} mm. Si coinciden con una cartela, desplázalas ${num(SEPARACION_CINTA)} mm. Una cinta floja no sujeta: la flecha crece lo que mida la holgura.</div>`;
 const MONTAJE = `<div class="note mt-s"><b>Montaje obligatorio de las cartelas</b><ol>
   <li>Calza el extremo de cada escuadra de OSB contra el forjado con un taco rígido.</li>
   <li>Rellena de espuma de poliuretano rígida (compresión de 20 kPa o más) todo el hueco entre el cajón y el forjado, sin zonas vacías. Deja libre solo el sitio de la cartela.</li>
@@ -350,15 +355,38 @@ function pintarFlecha() {
   if (no || !r || r.error) { caja.innerHTML = `<p class="note">${no ? `Flecha no calculada: ${esc(no)}.` : r ? `Flecha no calculada: ${esc(r.error)}.` : 'Calculando la flecha…'}</p>`; return; }
   const k = (t, v, s, c) => `<div class="kpi ${c}"><div class="kpi-l">${t}</div><div class="kpi-v">${v}</div><div class="kpi-s">${s}</div></div>`, adm = v => `admisible ${num(v, 1)} mm`;
   const mot = textoMotivos(r, num(ultimo.cfg.L));
-  caja.innerHTML = `<div class="kpis">${k('Hacia la vivienda, por viento', `${num(r.dentro, 1)} <small>mm</small>`, adm(r.limViento), r.dentro <= r.limViento ? 'ok' : 'bad')}${k('Hacia abajo, a largo plazo', `${num(r.abajo, 1)} <small>mm</small>`, adm(r.lim), r.abajo <= r.lim ? 'ok' : 'bad')}${k('Cartelas al forjado', r.N, r.N ? `${CARTELA.espesor} mm, dos M8 cada una` : 'ninguna', '')}</div>
-    <div class="per-res mt-s ${r.cumple ? '' : 'ko'}"><b>${r.cumple ? `Cumple ${r.N ? 'con ' : ''}${textoCartelas(r.N)}${r.N ? ' al forjado' : ''}` : 'Pendiente de revisión técnica'}</b>${r.cumple ? '' : `<br>${esc(mot.charAt(0).toUpperCase() + mot.slice(1))}.`}</div>${r.N ? MONTAJE : ''}`;
+  caja.innerHTML = `<div class="kpis">${k('Hacia la vivienda, por viento', `${num(r.dentro, 1)} <small>mm</small>`, adm(r.limViento), r.dentro <= r.limViento ? 'ok' : 'bad')}${k('Hacia abajo, a largo plazo', `${num(r.abajo, 1)} <small>mm</small>`, adm(r.lim), r.abajo <= r.lim ? 'ok' : 'bad')}${k('Cartelas al forjado', r.N, r.N ? `${CARTELA.espesor} mm, dos M8 cada una` : 'ninguna', '')}${k('Cintas al forjado', r.cintas.length, r.cintas.length ? `cada ${num(CINTAS.paso)} mm, tiro ${num(r.tiroCinta)} N` : 'no hacen falta', '')}</div>
+    <div class="per-res mt-s ${r.cumple ? '' : 'ko'}"><b>${r.cumple ? `Cumple ${r.N ? 'con ' : ''}${textoCartelas(r.N)}${r.N ? ' al forjado' : ''}` : 'Pendiente de revisión técnica'}</b>${r.cumple ? '' : `<br>${esc(mot.charAt(0).toUpperCase() + mot.slice(1))}.`}</div>${r.cintas.length ? montajeCintas(r.cintas.length) : ''}${r.N ? MONTAJE : ''}`;
   $('flechaDatos').innerHTML = [['Presión de viento sobre el cajón', `${num(r.presion)} Pa`], ['Si todo el viento fuera a la pared exterior', `${num(r.exterior, 1)} mm`], ['Si todo el viento fuera a la pared interior', `${num(r.interior, 1)} mm`],
-    ['Hacia abajo, inicial', `${num(r.inicial, 1)} mm`], ...(ultimo.cfg.revoco > 0 ? [['Tracción en el revoco', `${num(r.revoco, 2)} de ${num(OPF.revocoResistencia, 1)} MPa`]] : []),
+    ['Hacia abajo, inicial', `${num(r.inicial, 2)} mm`], ['Hacia abajo, si no se fijan las cintas', `${num(r.abajoSin, 1)} mm`], ...(ultimo.cfg.revoco > 0 ? [['Tracción en el revoco', `${num(r.revoco, 2)} de ${num(OPF.revocoResistencia, 1)} MPa`]] : []),
     ...(r.N ? [['Cartela', `${CARTELA.ancho} × ${num(r.fondo, 1)} × ${num(ultimo.cfg.H + CARTELA.saliente)} mm, acero S235`], ['Empuje por cartela', `${num(r.empuje)} de ${num(r.empujeMax)} N`], ['Tracción por anclaje M8', `${num(r.traccion, 1)} de ${num(r.Nrd, 1)} kN`]] : [])].map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
   const m = flechas.get(claveFlecha(ultimo.cfg));
-  $('flechaDib').hidden = !m; if (m) pintarDeformada($('flechaDib'), m.dibujo, r.dentro);
+  $('mecanica').hidden = !m; if (m) pintarMecanica(m.dibujo, r);
 }
-window.addEventListener('resize', () => { const m = ultimo && flechas.get(claveFlecha(ultimo.cfg)); if (m && m.dibujo) pintarDeformada($('flechaDib'), m.dibujo, m.resumen.dentro); });
+function pintarMecanica(d, r) {
+  const f = d.campo, marcas = r.zCartelas.map(z => ({ z, tipo: 'cartela' })), cintas = cintasDesplazadas(r).map(z => ({ z, tipo: 'cinta' }));
+  const ley = (n, t, c) => (n ? `<span><i class="${c}"></i>${t}</span>` : '');
+  graficoLinea($('gViento'), { titulo: 'Hacia la vivienda, por viento', con: linea(f, 'viento', 0), sin: r.N ? linea(f, 'vientoSin', 0) : null, nombreCon: r.N ? 'Con cartelas' : 'Sin cartelas', nombreSin: 'Sin cartelas', lim: r.limViento, luz: f.luz, marcas, leyenda: ley(r.N, 'cartela', 'm-car'), tip: $('tip') });
+  graficoLinea($('gPeso'), { titulo: 'Hacia abajo, a largo plazo', con: linea(f, 'peso', 1), sin: cintas.length ? linea(f, 'pesoSin', 1) : null, nombreCon: cintas.length ? 'Con cintas' : 'Sin cintas', nombreSin: 'Sin cintas', lim: r.lim, luz: f.luz, marcas: cintas, leyenda: ley(cintas.length, 'cinta', 'm-cin'), tip: $('tip') });
+  graficoUso($('gUso'), [{ nombre: 'Flecha por viento', valor: r.dentro, max: r.limViento, unidad: 'mm', d: 1 }, { nombre: 'Flecha hacia abajo', valor: r.abajo, max: r.lim, unidad: 'mm', d: 1 },
+    ...(ultimo.cfg.revoco > 0 ? [{ nombre: 'Tracción en el revoco', valor: r.revoco, max: OPF.revocoResistencia, unidad: 'MPa', d: 2 }] : []),
+    ...(r.N ? [{ nombre: 'Empuje en la cartela', valor: r.empuje, max: r.empujeMax, unidad: 'N', d: 0 }, { nombre: 'Tiro del anclaje M8', valor: r.traccion, max: r.Nrd, unidad: 'kN', d: 1 }] : [])]);
+  graficoSeccion($('secViento'), d, d.u, 'Viento'); graficoSeccion($('secPeso'), d, d.uPeso, 'Peso, a largo plazo');
+}
+// La cartela interrumpe la T: la cinta que cae encima se pone a un lado
+const cintasDesplazadas = r => (r.cintas || []).map(z => { const c = r.zCartelas.find(q => Math.abs(q - z) < SEPARACION_CINTA); return c === undefined ? z : c + (c > r.luz / 2 ? 1 : -1) * SEPARACION_CINTA; });
+let esperaTam; window.addEventListener('resize', () => { clearTimeout(esperaTam); esperaTam = setTimeout(() => { const m = ultimo && flechas.get(claveFlecha(ultimo.cfg)); if (m && m.dibujo) pintarMecanica(m.dibujo, m.resumen); }, 150); });
+
+// Simulación en el visor 3D
+function pintarSimulacion() {
+  const m = ultimo && !motivoNoCalculada(completa(ultimo.cfg)) ? flechas.get(claveFlecha(ultimo.cfg)) : null, ok = !!(m && m.dibujo), caso = document.querySelector('input[name=sim]:checked').value;
+  document.querySelectorAll('input[name=sim]').forEach(i => { if (i.value) i.disabled = !ok; });
+  const fijo = caso === 'viento' ? ok && m.resumen.N > 0 : ok && m.resumen.cintas.length > 0, sin = $('simSin').checked && fijo;
+  $('simSin').disabled = !fijo; $('simSinTxt').textContent = caso === 'peso' ? 'Ver sin fijar las cintas' : 'Ver sin cartelas'; $('simFila').hidden = !caso || !ok;
+  if (!caso || !ok) { visor.simular(null); return; }
+  const s = visor.simular({ campo: m.dibujo.campo, caso, sin, testero: ultimo.cfg.testero });
+  $('simMax').textContent = `${num(s.max, s.max < 1 ? 2 : 1)} mm`; $('simEsc').textContent = `Movimiento dibujado ×${num(s.escala)}`;
+}
 
 // =========================== PERSIANA Y VIENTO ===========================
 // Comprobación orientativa (src/viento.js, con las tablas de datos/persianas-viento.js): el rollo cabe en la cámara
@@ -737,6 +765,10 @@ $('corte').addEventListener('change', () => {
   if ($('corte').checked) visor.encuadrarCorte(); else visor.encuadrar();
 });
 $('posCorte').addEventListener('input', () => actualizar());
+$('fijaciones').addEventListener('change', () => actualizar());
+$('simRampa').style.background = RAMPA_CSS;
+document.querySelectorAll('input[name=sim]').forEach(i => i.addEventListener('change', () => { if (i.value && $('corte').checked) $('corte').click(); pintarSimulacion(); }));
+$('simSin').addEventListener('change', pintarSimulacion);
 $('btnEncuadrar').addEventListener('click', () => ($('corte').checked ? visor.encuadrarCorte() : visor.encuadrar()));
 $('btnReiniciar').addEventListener('click', () => { salirEdicion(); cfg = defecto(); volcarFormulario(); actualizar({ reencuadrar: true }); });
 $('btnEnlace').addEventListener('click', async () => {

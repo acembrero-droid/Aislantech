@@ -8,7 +8,7 @@
 <link rel="alternate" type="application/json" href="https://pagos.aislantech.es/api/v1/cajon/opciones" title="API de consulta del cajón túnel">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilo.css?v=e7e2a6ec89">
+<link rel="stylesheet" href="css/estilo.css?v=1ef901bd54">
 </head>
 <body>
 <div class="wrap">
@@ -115,6 +115,7 @@
           <div><label class="l" for="cartelas">Cartelas al forjado</label><select id="cartelas"></select></div>
         </div>
         <p class="note">Cartela: pieza de acero de 3 mm con doble pliegue, atornillada a dos escuadras de OSB de 15 mm. Un taco en T de EPS grafitado rellena su hueco y la tapa con 5 mm por la cara de la vivienda. Une el cajón al forjado de hormigón macizo con dos anclajes M8.</p>
+        <p class="note">Cintas metálicas: vienen con el cajón, atornilladas a la T interior cada 800 mm. Fíjalas todas al forjado: sujetan el peso. Las cartelas sujetan el viento.</p>
       </section>
       <section class="card">
         <h2>6 · Línea del presupuesto</h2>
@@ -141,8 +142,17 @@
             <input type="range" id="posCorte" min="5" max="95" step="1" value="50" aria-label="Posición del corte" disabled>
             <label class="chk"><input type="checkbox" id="muro"> Muro y forjado</label>
             <label class="chk"><input type="checkbox" id="ventana"> Ventana</label>
+            <label class="chk"><input type="checkbox" id="fijaciones" checked> Cartelas y cintas</label>
             <button class="btn btn-out btn-sm" id="btnEncuadrar" type="button">Encuadrar</button>
           </div>
+        </div>
+        <div class="sim" role="radiogroup" aria-label="Simulación">
+          <span class="obra-t">Simulación</span>
+          <label><input type="radio" name="sim" value="" checked><span>Modelo</span></label><label><input type="radio" name="sim" value="viento" disabled><span>Viento</span></label><label><input type="radio" name="sim" value="peso" disabled><span>Peso</span></label>
+        </div>
+        <div class="sim-fila" id="simFila" hidden>
+          <label class="chk"><input type="checkbox" id="simSin"> <span id="simSinTxt"></span></label>
+          <span class="sim-esc">0 <i id="simRampa"></i> <b id="simMax"></b></span><span id="simEsc"></span>
         </div>
         <div id="visor" class="visor" aria-label="Modelo 3D del cajón"></div>
         <div class="obra" id="obraFila">
@@ -190,9 +200,13 @@
       </div>
 
       <section class="card">
-        <h2>Deformación del cajón <span class="h-note">estimación, sin ensayo</span></h2>
+        <h2>Comportamiento mecánico <span class="h-note">estimación, sin ensayo</span></h2>
         <div id="flecha" aria-live="polite"></div>
-        <div class="flecha-g" id="flechaDetalle" hidden><canvas id="flechaDib" role="img" aria-label="Sección del cajón deformada por el viento"></canvas><div class="tabla-scroll"><table class="t" id="flechaDatos"></table></div></div>
+        <div id="mecanica" hidden>
+          <div class="mec-g"><div id="gViento"></div><div id="gPeso"></div></div>
+          <div class="mec-g"><canvas id="secViento" role="img" aria-label="Sección del cajón deformada por el viento"></canvas><canvas id="secPeso" role="img" aria-label="Sección del cajón deformada por el peso"></canvas></div>
+        </div>
+        <div class="mec-g" id="flechaDetalle" hidden><div id="gUso"></div><div class="tabla-scroll"><table class="t" id="flechaDatos"></table></div></div>
         <p class="note" id="flechaNota"></p>
       </section>
 
@@ -262,6 +276,6 @@
 
 <script src="../datos/persianas-viento.js?v=8b167cd6b4"></script>
 <script src="config/tarifas.js?v=2404a2fae3"></script>
-<script src="js/app.js?v=3f20acc713"></script>
+<script src="js/app.js?v=90006b835d"></script>
 </body>
 </html>

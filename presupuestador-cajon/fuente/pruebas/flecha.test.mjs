@@ -10,8 +10,10 @@ const cfg = { ancho: 1500, alto: 1200, apoyoIzq: 80, apoyoDer: 80, P: 250, L: 45
 const obra = { zona: 'C', entorno: 'IV', altura: 10 }, tar = { materiales: [{ id: 'eps_g', nombre: 'EPS', precio_m3: 110 }], osbInserto_ml: 1, perfilT_ml: 1, angulo_ml: 1, testero_m2: { 15: 18 }, manoObra_ml: 14, fijoUnidad: 25, coeficienteVenta: 1.6, iva: 0.21 };
 const r = c => resolver(datosFlecha({ ...cfg, ...c }, obra, tar), globalThis.FlechaCajon, globalThis.CartelaForjado).resumen;
 const cerca = (a, b) => Math.abs(a - b) < 0.06;
-for (const [c, N, dentro, abajo] of [[{ ancho: 1000 }, 0, 1.3, 0.3], [{}, 0, 6.3, 0.9], [{ ancho: 1700 }, 1, 1.8, 1.3], [{ ancho: 2000, marco: 'alu60' }, 2, 1.6, 2.0], [{ ancho: 2500, marco: 'alu60' }, 2, 2.2, 3.5], [{ ancho: 3000, marco: 'alu60' }, 3, 1.9, 5.5], [{ marco: 'alu70' }, 0, 2.9, 0.9]]) {
-  const x = r(c); ok(x.N === N && x.cumple && cerca(x.dentro, dentro) && cerca(x.abajo, abajo), `${JSON.stringify(c)} → ${x.N} cartelas, ${x.dentro.toFixed(2)} / ${x.abajo.toFixed(2)} mm`);
+// dentro, abajo con cintas y abajo sin ellas (igual que antes de incluirlas)
+for (const [c, N, dentro, abajo, sin] of [[{ ancho: 1000 }, 0, 1.3, 0.12, 0.3], [{}, 0, 6.3, 0.16, 0.9], [{ ancho: 1700 }, 1, 1.8, 0.15, 1.3], [{ ancho: 2000, marco: 'alu60' }, 2, 1.6, 0.15, 2.0], [{ ancho: 2500, marco: 'alu60' }, 2, 2.2, 0.28, 3.5], [{ ancho: 3000, marco: 'alu60' }, 3, 1.9, 0.49, 5.5], [{ marco: 'alu70' }, 0, 2.9, 0.16, 0.9]]) {
+  const x = r(c); ok(x.N === N && x.cumple && cerca(x.dentro, dentro) && Math.abs(x.abajo - abajo) < 0.01 && cerca(x.abajoSin, sin), `${JSON.stringify(c)} → ${x.N} cartelas, ${x.cintas.length} cintas, ${x.dentro.toFixed(2)} / ${x.abajo.toFixed(2)} mm (sin cintas ${x.abajoSin.toFixed(2)}), tiro ${x.tiroCinta.toFixed(0)} N`);
+  ok(x.tiroCinta > 0 && x.cintas.every((z, i) => i === 0 || Math.abs(z - x.cintas[i - 1] - 800) < 1e-6) && x.cintas[0] <= 800, 'cintas cada 800 mm, a tracción');
 }
 const fino = r({ P: 210, L: 25, ancho: 2000 }); ok(!fino.cumple && fino.N === 0 && fino.motivos.includes('pared'), 'pared de 25 mm: no cabe la cartela, revisión técnica');
 const una = r({ ancho: 2000, marco: 'alu60', cartelas: '1' }); ok(!una.cumple && una.motivos.includes('separacion'), `2000 mm con 1 cartela fijada a mano: ${una.motivos.join(', ')}`);

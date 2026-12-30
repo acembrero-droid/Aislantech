@@ -1,9 +1,9 @@
 // GENERADO por worker/cajon/empaquetar.mjs: no editar a mano.
 
-// ../../worker/cajon/ventana-shim.mjs
+// worker/cajon/ventana-shim.mjs
 globalThis.window = globalThis.window || {};
 
-// ../config/tarifas.js
+// presupuestador-cajon/config/tarifas.js
 window.AISLANTECH_TARIFAS = {
   ejemplo: true,
   moneda: "EUR",
@@ -116,7 +116,7 @@ window.AISLANTECH_TARIFAS = {
   obra: { muro: 300, holgura: 20, canto: 250 }
 };
 
-// ../../presupuestador-premarco/fuente/src/perfil.js
+// presupuestador-premarco/fuente/src/perfil.js
 var CATALOGO = [
   {
     id: "cor1710",
@@ -174,7 +174,7 @@ function anillo(loop) {
   return out;
 }
 
-// ../../presupuestador-premarco/fuente/node_modules/splaytree/dist/splaytree.js
+// presupuestador-premarco/fuente/node_modules/splaytree/dist/splaytree.js
 var e = class {
   constructor(e2, t2) {
     this.next = null, this.key = e2, this.data = t2, this.left = null, this.right = null;
@@ -455,7 +455,7 @@ function p(e2, t2, n2, r3, i2) {
   p(e2, t2, n2, s2, i2), p(e2, t2, s2 + 1, r3, i2);
 }
 
-// ../../presupuestador-premarco/fuente/node_modules/robust-predicates/esm/util.js
+// presupuestador-premarco/fuente/node_modules/robust-predicates/esm/util.js
 var epsilon = 11102230246251565e-32;
 var splitter = 134217729;
 var resulterrbound = (3 + 8 * epsilon) * epsilon;
@@ -539,7 +539,7 @@ function vec(n2) {
   return new Float64Array(n2);
 }
 
-// ../../presupuestador-premarco/fuente/node_modules/robust-predicates/esm/orient2d.js
+// presupuestador-premarco/fuente/node_modules/robust-predicates/esm/orient2d.js
 var ccwerrboundA = (3 + 16 * epsilon) * epsilon;
 var ccwerrboundB = (2 + 12 * epsilon) * epsilon;
 var ccwerrboundC = (9 + 64 * epsilon) * epsilon * epsilon;
@@ -704,7 +704,7 @@ function orient2d(ax, ay, bx, by, cx, cy) {
   return -orient2dadapt(ax, ay, bx, by, cx, cy, detsum);
 }
 
-// ../../presupuestador-premarco/fuente/node_modules/robust-predicates/esm/orient3d.js
+// presupuestador-premarco/fuente/node_modules/robust-predicates/esm/orient3d.js
 var o3derrboundA = (7 + 56 * epsilon) * epsilon;
 var o3derrboundB = (3 + 28 * epsilon) * epsilon;
 var o3derrboundC = (26 + 288 * epsilon) * epsilon * epsilon;
@@ -728,7 +728,7 @@ var _12 = vec(12);
 var fin = vec(192);
 var fin2 = vec(192);
 
-// ../../presupuestador-premarco/fuente/node_modules/robust-predicates/esm/incircle.js
+// presupuestador-premarco/fuente/node_modules/robust-predicates/esm/incircle.js
 var iccerrboundA = (10 + 96 * epsilon) * epsilon;
 var iccerrboundB = (4 + 48 * epsilon) * epsilon;
 var iccerrboundC = (44 + 576 * epsilon) * epsilon * epsilon;
@@ -763,7 +763,7 @@ var _64 = vec(64);
 var fin3 = vec(1152);
 var fin22 = vec(1152);
 
-// ../../presupuestador-premarco/fuente/node_modules/robust-predicates/esm/insphere.js
+// presupuestador-premarco/fuente/node_modules/robust-predicates/esm/insphere.js
 var isperrboundA = (16 + 224 * epsilon) * epsilon;
 var isperrboundB = (5 + 72 * epsilon) * epsilon;
 var isperrboundC = (71 + 1408 * epsilon) * epsilon * epsilon;
@@ -814,7 +814,7 @@ var ydet = vec(96);
 var zdet = vec(96);
 var fin4 = vec(1152);
 
-// ../../presupuestador-premarco/fuente/node_modules/polygon-clipping/dist/polygon-clipping.esm.js
+// presupuestador-premarco/fuente/node_modules/polygon-clipping/dist/polygon-clipping.esm.js
 var isInBbox = (bbox, point) => {
   return bbox.ll.x <= point.x && point.x <= bbox.ur.x && bbox.ll.y <= point.y && point.y <= bbox.ur.y;
 };
@@ -1947,7 +1947,7 @@ var Operation = class {
 };
 var operation = new Operation();
 
-// ../../presupuestador-premarco/fuente/src/geometria.js
+// presupuestador-premarco/fuente/src/geometria.js
 var NORMAL = { L: [-1, 0], R: [1, 0], T: [0, 1], B: [0, -1] };
 var areaFirmada = (r3) => {
   let s2 = 0;
@@ -2022,7 +2022,7 @@ function centro(r3) {
   return [x / r3.length, y / r3.length];
 }
 
-// src/geometria.js
+// presupuestador-cajon/fuente/src/geometria.js
 var H0 = 230;
 var OPCIONES = {
   P: [210, 250, 270],
@@ -2397,7 +2397,7 @@ function areaPieza(p2, tol = 0.2) {
   return Math.abs(area2(teselar(p2.contorno, tol)));
 }
 
-// src/precio.js
+// presupuestador-cajon/fuente/src/precio.js
 function material(tar, id) {
   return (tar.materiales || []).find((m) => m.id === id) || (tar.materiales || [])[0];
 }
@@ -2523,7 +2523,7 @@ function validar(cfg, lim) {
   return e2;
 }
 
-// src/placa.js
+// presupuestador-cajon/fuente/src/placa.js
 var PLACA_ESPESORES = [12.5, 15];
 var PLACA_CAPAS = [1, 2];
 var PLACAS_POR_DEFECTO = {
@@ -2553,7 +2553,7 @@ function placaDe(cfg, catalogo = {}) {
   };
 }
 
-// src/dxf.js
+// presupuestador-cajon/fuente/src/dxf.js
 var CAPAS = [
   // nombre, color ACI, tipo de línea
   ["EPS_PARED_INTERIOR", 1, "CONTINUOUS"],
@@ -2866,7 +2866,7 @@ function fmt2(v2) {
   return Number.isInteger(v2) ? String(v2) : v2.toFixed(1).replace(".", ",");
 }
 
-// src/acustica.js
+// presupuestador-cajon/fuente/src/acustica.js
 var ACUSTICA_POR_DEFECTO = { densidadEPS: 20, densidadOSB: 600, pyl_kg_m2: 8.6, densidadLamina: 1600, A0: 10, masaMinimaFiable: 5 };
 var raLeyMasa = (m) => Math.max(0, m <= 150 ? 16.6 * Math.log10(m) + 5 : 36.5 * Math.log10(m) - 38.5);
 function atenuacion(sec, cfg, opciones = {}) {
@@ -2884,7 +2884,7 @@ function atenuacion(sec, cfg, opciones = {}) {
 }
 var AVISO_ACUSTICA = "Valor orientativo, calculado por inferencia: ley de masa emp\xEDrica del DB-HR (RA = 16,6\xB7log m + 5) sobre la pared interior del caj\xF3n y normalizaci\xF3n a 10 m\xB2 para elementos peque\xF1os. No es un ensayo: no sustituye al Dn,e,w (C; Ctr) medido seg\xFAn UNE-EN ISO 10140-2 y UNE-EN ISO 717-1, ni sirve para justificar el DB-HR, que pide el Dn,e,Atr de ensayo. No tiene en cuenta rendijas, juntas, testeros, transmisiones por la obra ni la rigidez del EPS. En la pr\xE1ctica, la estanqueidad de las juntas suele decidir el aislamiento real.";
 
-// src/co2.js
+// presupuestador-cajon/fuente/src/co2.js
 var DENSIDAD_ACERO = 7850;
 var MATERIAL_CO2 = {
   epsGrafitado: "eps_grafitado",
@@ -2937,7 +2937,7 @@ function huellaCajon(sec, cfg, tar) {
   return { kg: ms.total, co2: filas.reduce((s2, f3) => s2 + f3.co2, 0), filas };
 }
 
-// src/ficha.js
+// presupuestador-cajon/fuente/src/ficha.js
 function opcionesAcustica(c2, tar) {
   const d2 = material(tar, c2.material).densidad, pl = placaDe(c2, tar.placasYeso || {}), lam = tar.laminaAcustica || {}, rec = materialRecrecido(tar);
   return {
@@ -2965,7 +2965,7 @@ function fichaCajon(sec, c2, tar) {
   return { acustica, co2 };
 }
 
-// ../../worker/cajon/entrada.mjs
+// worker/cajon/entrada.mjs
 var BASE = JSON.parse(JSON.stringify(globalThis.window.AISLANTECH_TARIFAS));
 if (globalThis.window && !globalThis.window.document) delete globalThis.window;
 var tarifaCajon = (panel) => aplicarPreciosPanel(JSON.parse(JSON.stringify(BASE)), panel);
