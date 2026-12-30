@@ -81,13 +81,14 @@ window.AISLANTECH_TARIFAS = {
 
   // Flecha del cajón y cartelas al forjado (src/flecha.js). ESTIMACIÓN sin ensayo; hipótesis a confirmar por un técnico:
   //  · cp: coeficiente de presión del viento sobre el cajón (el de la persiana, 0,18, es otro y está en datos/persianas-viento.js)
-  //  · parteExt: % del viento que recibe la pared exterior; el resto, la interior · limite: flecha admisible = ancho / limite
+  //  · parteExt: % del viento que recibe la pared exterior; el resto, la interior · limite: flecha admisible hacia abajo = ancho / limite
+  //  · limiteViento: flecha admisible por viento = ancho / limiteViento
   //  · marcos: rigidez EI del marco de la ventana en kN·m², ESTIMADA: sustituir por la de los perfiles reales.
   //    Aluminio: media de 4 marcos RPT de catálogo (ITESAL IT-65 23,7 cm⁴ e IT-71 29,1; Cortizo COR 70 HO 29,3; Elipse P70 17,8),
   //    llevada a 60, 70 y 85 mm con el cuadrado del fondo, E 70.000 MPa y × 0,7 por el deslizamiento de la rotura de puente térmico (supuesto).
   //  · cartela_ud: PVP en € por cartela, sin IVA y sin coeficiente de venta. null = sin precio: se avisa y NO se suma al importe.
   //    Al ponerle precio hay que ejecutar «npm run version» y «node worker/cajon/empaquetar.mjs», y desplegar el Worker ANTES que la web.
-  flecha: { cp: 0.8, parteExt: 50, limite: 500, cartela_ud: 18.75, revocoE: 5000, revocoResistencia: 0.4,
+  flecha: { cp: 0.8, parteExt: 50, limite: 500, limiteViento: 200, cartela_ud: 29.70, revocoE: 5000, revocoResistencia: 0.4,
     marcos: { alu60: { nombre: 'Aluminio, serie de 60 mm', EI: 9 }, alu70: { nombre: 'Aluminio, serie de 70 mm', EI: 12 }, alu85: { nombre: 'Aluminio, serie de 85 mm', EI: 18 }, pvc: { nombre: 'PVC con refuerzo de acero', EI: 5 }, nd: { nombre: 'No lo sé (no se cuenta)', EI: 0 } } },
 
   // Obra de referencia que se dibuja en el 3D (no entra en el cálculo térmico ni en el precio)
