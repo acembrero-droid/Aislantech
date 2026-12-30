@@ -20,9 +20,10 @@ export const LIMITES_FLECHA = { revoco: [0, 40], cartelasMax: 6 };
 export const CARTELA = { ancho: 110, espesor: 3, tapa: 5, saliente: 20, k: 208, anclaje: 6.1, empuje: 714, fondoMin: 30, separacion: 850,
   ref: { d: 40, h: 250, k: 448.7, tension: 0.3664, anclaje: 6.239 }, espuma: { E: 0.1, e: 20 } };
 
-// Cintas metálicas de serie, atornilladas a la T interior y fijadas al forjado: sujetan el peso (solo a tracción), no el viento.
+// Cintas metálicas de serie, atornilladas a las dos T (interior y exterior) y fijadas al forjado: sujetan el peso (solo a tracción), no el viento.
 // k: rigidez de cinta, tornillo y taco (N/mm), estimada; entre 100 y 5000 la flecha cambia menos de 0,3 mm.
-export const CINTAS = { paso: 800, donde: 'interior', k: 500, ancho: 30 };
+export const CINTAS = { paso: 800, donde: 'ambas', k: 500, ancho: 30 };
+export const numCintas = r => (r.cintas || []).length * (r.carasCinta || 1);
 export const SEPARACION_CINTA = 110;   // de eje de cinta a eje de cartela: la cartela interrumpe la T
 
 // Lo que el modelo no contempla: motivo, o '' si se puede calcular
@@ -56,7 +57,7 @@ export function resolver(o, FC, CF) {
     if (N && !pieza) { const q = CF.calcular({ b: K.ancho, d, t: K.espesor, h: o.modelo.H + K.saliente }), R = K.ref; pieza = { k: K.k * q.k / R.k, anclaje: K.anclaje * q.anclaje / R.anclaje, empuje: K.empuje * R.tension / q.tension }; anc = CF.anclaje({ hef: 45, c: 100, s: K.ancho / 2, Nrkp: 9.5 }); }
     const r = FC.calcular({ ...o.modelo, viento: presion, memo, campo, nmax: 11, cintas: { ...o.cintas, zs }, espuma: N ? K.espuma : null, cartelas: N ? { N, donde: 'interior', ancho: K.ancho, k: pieza.k, nmax: 11 } : null });
     const F = 1.5 * r.dentro.reaccion, traccion = N ? F * pieza.anclaje / 1000 : 0;
-    const x = { N, lim, limViento, presion, dentro: r.dentro.final.valor, exterior: r.dentro.exterior.valor, interior: r.dentro.interior.valor, abajo: r.abajo.final.valor, inicial: r.abajo.inicial.valor, abajoSin: r.abajo.sinCintas.valor, cintas: zs, tiroCinta: Math.max(0, ...r.abajo.cintas.map(c => c.R)),
+    const x = { N, lim, limViento, presion, dentro: r.dentro.final.valor, exterior: r.dentro.exterior.valor, interior: r.dentro.interior.valor, abajo: r.abajo.final.valor, inicial: r.abajo.inicial.valor, abajoSin: r.abajo.sinCintas.valor, cintas: zs, carasCinta: o.cintas.donde === 'ambas' ? 2 : 1, tiroCinta: Math.max(0, ...r.abajo.cintas.map(c => c.R)),
       luz: o.modelo.luz, zCartelas: FC.posiciones(o.modelo.luz, N),
       revoco: r.revoco.traccion, empuje: N ? F : 0, empujeMax: N ? pieza.empuje : 0, traccion, Nrd: N ? anc.Nrd : 0, fondo: d };
     x.motivos = [];

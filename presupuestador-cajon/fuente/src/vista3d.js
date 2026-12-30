@@ -189,7 +189,7 @@ export class Visor3D {
       this.caja(x0 - 350, yF, z0 - ext, x1, yF + cF, z1 + ext, 'FORJADO', `Forjado · canto ${cF} mm, a ${g} mm sobre el cajón`);
       if (v && v.on) this.caja(x0, -hm - 150, z0 - ext, x1, -hm, z1 + ext, 'MURO', `Antepecho · ${nM}`);
     }
-    if (fj) this.fijaciones(sec, fj, zf, yF, corte ? zc : null);
+    if (fj) this.fijaciones(sec, fj, zf, yF, corte ? zc : null, eM - this.tPyl);
     this.infoVentana = opciones.ventana && opciones.ventana.on ? this.ventana(sec, cfg, opciones.ventana, z0, z1, t) : null;
     // Cotas sobre la arista superior interior (por encima del forjado si se dibuja)
     const xc = E.x0 - 30, yC = (muro ? yF + cF : Ht) + 45;
@@ -205,8 +205,8 @@ export class Visor3D {
     if (!this._encuadrado || opciones.reencuadrar) { this.encuadrar(); this._encuadrado = true; }
   }
 
-  // Cartelas (acero, escuadras de OSB y taco en T de EPS) y cintas de la T interior al forjado. Medidas del cálculo.
-  fijaciones(sec, fj, zf, yF, zc) {
+  // Cartelas (acero, escuadras de OSB y taco en T de EPS) y cintas de las dos T al forjado (xF: canto del forjado hacia la calle). Medidas del cálculo.
+  fijaciones(sec, fj, zf, yF, zc, xF) {
     const L = sec.L, H = sec.H, e = 3, x0 = fj.tapa, y0 = Math.max(0, yF - H - 20), y1 = yF, nC = 'Cartela · acero 3 mm con doble pliegue', c = (...a) => { const m = this.caja(...a); m.userData.fija = true; return m; };
     for (const zr of fj.cartelas) {
       const z = zf(zr), partes = [
@@ -222,11 +222,17 @@ export class Visor3D {
         for (const q of [g, h]) { const m = new THREE.Mesh(q, this.mats.ACERO); m.userData = { info: 'Anclaje M8 al forjado', mat: 'ACERO', fija: true }; this.grupo.add(m); }
       }
     }
-    const nT = 'Cinta metálica de la T interior al forjado · sujeta el peso';
+    const nT = 'Cinta metálica de la T al forjado · sujeta el peso', P = sec.P, v = xF - P >= 30;   // v: el forjado vuela lo bastante para doblar la cinta bajo él
+    const tuerca = (x, y, z, canto) => { const g = new THREE.CylinderGeometry(6, 6, 4, 6); if (canto) g.rotateZ(Math.PI / 2); g.translate(x, y, z); const m = new THREE.Mesh(g, this.mats.ACERO); m.userData = { info: 'Fijación de la cinta al forjado', mat: 'ACERO', fija: true }; this.grupo.add(m); };
     for (const zr of fj.cintas) {
       const z = zf(zr), a = z - 12, b = z + 12;
-      c(-1.5, -1.5, a, 24, 0, b, 'CINTA', nT); c(-1.5, 0, a, 0, yF, b, 'CINTA', nT); c(-55, yF - 1.5, a, 0, yF, b, 'CINTA', nT);
-      const g = new THREE.CylinderGeometry(6, 6, 4, 6); g.translate(-32, yF - 3.5, z); const m = new THREE.Mesh(g, this.mats.ACERO); m.userData = { info: 'Fijación de la cinta al forjado', mat: 'ACERO', fija: true }; this.grupo.add(m);
+      c(-1.5, -1.5, a, 24, 0, b, 'CINTA', nT); c(-1.5, 0, a, 0, yF, b, 'CINTA', nT); c(-55, yF - 1.5, a, 0, yF, b, 'CINTA', nT); tuerca(-32, yF - 3.5, z);
+    }
+    for (const zr of fj.cintasExt || []) {
+      const z = zf(zr), a = z - 12, b = z + 12, w = Math.min(55, xF - P);
+      c(P - 24, -1.5, a, P + 1.5, 0, b, 'CINTA', nT); c(P, 0, a, P + 1.5, yF, b, 'CINTA', nT);
+      if (v) { c(P, yF - 1.5, a, P + w, yF, b, 'CINTA', nT); tuerca(P + w - 15, yF - 3.5, z); }
+      else { c(Math.min(P, xF), yF - 1.5, a, Math.max(P, xF) + 1.5, yF, b, 'CINTA', nT); c(xF, yF, a, xF + 1.5, yF + 70, b, 'CINTA', nT); tuerca(xF + 3.5, yF + 45, z, true); }
     }
   }
 
