@@ -31,7 +31,7 @@ const fechaHoy = () => new Date().toLocaleDateString('es-ES');
 // =========================== ESTADO ===========================
 const CLAVES = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'personalizada', 'grande', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'pylCapas', 'pylEspesor', 'pylTipo', 'lamina', 'premarco', 'recSup', 'recInt', 'recExt', 'marco', 'revoco', 'cartelas', 'referencia'];
 const BOOL = ['personalizada', 'grande', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo', 'premarco', 'marco', 'cartelas'];
-const defecto = () => ({ alto: 1200, lamina: 0, premarco: '', recSup: 0, recInt: 0, recExt: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', marco: 'pvc', revoco: 15, cartelas: 'auto', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
+const defecto = () => ({ alto: 1200, lamina: 0, premarco: '', recSup: 0, recInt: 0, recExt: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', marco: 'alu60', revoco: 15, cartelas: 'auto', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
 const LAMINA = TAR.laminaAcustica = { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, precio_m2: {}, ...(TAR.laminaAcustica || {}) };
 let cfg = leerHash() || defecto();
 let lineas = [];        // [{ id, cfg, termico }]

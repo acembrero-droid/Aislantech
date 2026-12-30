@@ -7,7 +7,7 @@ import { placaDe } from './placa.js';
 
 export const FLECHA_POR_DEFECTO = {
   cp: 0.8, parteExt: 50, limite: 500, cartela_ud: null, revocoE: 5000, revocoResistencia: 0.4,
-  marcos: { pvc: { nombre: 'PVC con refuerzo de acero', EI: 5 }, aluminio: { nombre: 'Aluminio', EI: 12 }, nd: { nombre: 'No lo sé (no se cuenta)', EI: 0 } },
+  marcos: { alu60: { nombre: 'Aluminio, serie de 60 mm', EI: 9 }, alu70: { nombre: 'Aluminio, serie de 70 mm', EI: 12 }, alu85: { nombre: 'Aluminio, serie de 85 mm', EI: 18 }, pvc: { nombre: 'PVC con refuerzo de acero', EI: 5 }, nd: { nombre: 'No lo sé (no se cuenta)', EI: 0 } },
 };
 export const opcionesFlecha = tar => ({ ...FLECHA_POR_DEFECTO, ...(tar.flecha || {}) });
 export const LIMITES_FLECHA = { revoco: [0, 40], cartelasMax: 6 };

@@ -15,10 +15,11 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   ok(await p.isEnabled('#vientoZona') && !(await p.isChecked('#vientoOn')), 'zona eólica editable sin comprobar la persiana');
   const u0 = await p.evaluate(() => PRESUPUESTADOR.estado().pre.unidad);
   let t = await pon(() => p.fill('#ancho', '2000')); ok(/Cumple con 2 cartelas/.test(t), t);
-  ok(/precio aparte, a consultar/.test(await p.innerText('#precioLinea')), 'cartelas sin precio: a consultar');
+  { const e = await p.evaluate(() => PRESUPUESTADOR.estado().pre); ok(/Incluye 2 cartelas × 18,75/.test(await p.innerText('#precioLinea')) && Math.abs(e.base - e.unidad - 37.5) < 0.01, `2 cartelas a 18,75 €: ${e.unidad} + 37,50 = ${e.base}`); }
+  ok((await p.$$eval('#marco option', o => o.map(x => x.value).join())) === 'alu60,alu70,alu85,pvc,nd', 'el cliente elige el marco');
   await p.screenshot({ path: out + '/flecha.png', fullPage: true });
   await p.click('#btnAnadir'); await p.waitForTimeout(200);
-  ok(/2 cartelas · cumple/.test(await p.innerText('#lineas')) && /no incluye 2 cartelas/.test(await p.innerText('#msgPedido')), 'línea y pedido avisan de las cartelas');
+  ok(/2 cartelas · cumple/.test(await p.innerText('#lineas')) && /\+ 2 cartelas × 18,75/.test(await p.innerText('#lineas')), 'la línea muestra las cartelas y su precio');
   await p.selectOption('#vientoZona', 'A'); await p.waitForFunction(() => !/calculando/i.test(document.getElementById('lineas').innerText), null, { timeout: 40000 }); await fin();
   ok((await p.evaluate(() => JSON.parse(PRESUPUESTADOR.lineas()[0].flecha.clave).viento.zona)) === 'A', 'al cambiar el viento se recalcula la línea guardada');
   await p.selectOption('#vientoZona', 'C'); t = await pon(() => p.fill('#ancho', '3000')); ok(/Pendiente de revisión técnica/.test(t), t);
@@ -26,10 +27,10 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   ok(/revisión técnica por flecha: línea 2/.test(await p.innerText('#msgPedido')), 'el pedido indica la línea a revisar');
   t = await pon(() => p.fill('#recSup', '30')); ok(/no se calcula con recrecidos/.test(t), t);
   await p.fill('#recSup', ''); await p.fill('#ancho', '1500'); await p.waitForTimeout(100); await fin();
-  const h = await p.evaluate(() => location.hash); ok(/marco=pvc/.test(h) && /revoco=15/.test(h) && /cartelas=auto/.test(h), 'enlace con los datos nuevos');
+  const h = await p.evaluate(() => location.hash); ok(/marco=alu60/.test(h) && /revoco=15/.test(h) && /cartelas=auto/.test(h), 'enlace con los datos nuevos');
   t = await pon(() => p.selectOption('#cartelas', '3')); ok(/3 cartelas/.test(t), 'número fijado a mano: ' + t.slice(-40));
-  await p.evaluate(() => { window.AISLANTECH_TARIFAS.flecha.cartela_ud = 10; PRESUPUESTADOR.actualizar(); });
-  const pre = await p.evaluate(() => PRESUPUESTADOR.estado().pre); ok(Math.abs(pre.base - pre.unidad - 30) < 0.01, `con precio de prueba: ${pre.unidad} + 30 = ${pre.base}`);
+  await p.evaluate(() => { window.AISLANTECH_TARIFAS.flecha.cartela_ud = null; PRESUPUESTADOR.actualizar(); });
+  ok(/precio aparte, a consultar/.test(await p.innerText('#precioLinea')), 'sin precio en la tarifa: a consultar');
   await p.setViewportSize({ width: 390, height: 800 }); await p.waitForTimeout(300);
   ok(await p.evaluate(() => { const r = document.getElementById('flecha').closest('.card').getBoundingClientRect(); return r.right <= 391; }), 'cabe en 390 px');
   await (await p.$('section:has(#flecha)')).screenshot({ path: out + '/flecha_movil.png' });
