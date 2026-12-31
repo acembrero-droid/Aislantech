@@ -2,6 +2,7 @@
 // herramienta interna de presupuestos); el pedido se recalcula en el servidor antes de ir a Redsys.
 import { subtotalFunda, totalesFundas } from './precio.js?v=20261226a';
 import { abrirCalculadoraCO2 } from './co2.js?v=20261226b';
+import { leerLista, estimar } from './estimacion.js?v=20261231a';
 
 const WORKER = 'https://aislantech-payment.a-cembrero.workers.dev';
 const CONDICIONES_VERSION = '2026-12d'; // mismo valor que en presupuesto-eps-grafitado.html
@@ -12,7 +13,7 @@ const eur = (v) => v.toLocaleString('es-ES', { style: 'currency', currency: 'EUR
 const entero = (v, def = 0) => { const n = Number(v); return Number.isInteger(n) ? n : def; };
 
 let catalogo = [], entregaPrecios = null;
-const S = (() => { try { return { carrito: [], cliente: {}, entrega: 'envio2m', ...JSON.parse(localStorage.getItem(CLAVE) || '{}') }; } catch { return { carrito: [], cliente: {}, entrega: 'envio2m' }; } })();
+const S = (() => { const d = { carrito: [], cliente: {}, entrega: 'envio2m', lista: { texto: '', unidad: '1', lados: '3', margen: '0' } }; try { const j = JSON.parse(localStorage.getItem(CLAVE) || '{}'); return { ...d, ...j, lista: { ...d.lista, ...(j.lista || {}) } }; } catch { return d; } })();
 const guardar = () => localStorage.setItem(CLAVE, JSON.stringify(S));
 const fundaDe = (ref) => catalogo.find((f) => f.ref === ref);
 
@@ -42,8 +43,20 @@ function tarjeta(f) {
       <div class="precios"><span class="muted">Importe:</span> <span class="subt" data-subt>–</span> <span class="muted">+ IVA</span></div>
       <button type="button" class="btn" data-anadir>Añadir al pedido</button>
       <p class="muted">Recomendado: ${fpb} fijaciones por barra y una escuadra por esquina.</p>
+      <p class="msg" data-msg></p>
     </div>
   </article>`;
+}
+// Miniatura del catálogo: imagen, referencia y precio; al pulsarla se abre la ficha completa
+function miniatura(f) {
+  const img = f.imagenes[0] ? WORKER + f.imagenes[0] : '';
+  return `<button type="button" class="mini card" data-abrir="${esc(f.ref)}" aria-label="Ver ${esc(f.nombre)}">
+    <img src="${esc(img)}" alt="" loading="lazy">
+    <span class="ref">${esc(f.ref)}</span>
+    <span class="mnom">${esc(f.nombre)}</span>
+    ${f.materialPremarco ? `<span class="metal metal-${esc(f.materialPremarco)}">${f.materialPremarco === 'aluminio' ? 'Aluminio' : 'Acero al carbono'}</span>` : ''}
+    <span class="mprecio"><b>${eur(f.precios.barra)}</b> <span class="muted">barra 2 m + IVA</span></span>
+  </button>`;
 }
 function cantidades(art) {
   const v = (c) => entero(art.querySelector(`[data-c="${c}"]`).value, -1);
@@ -93,12 +106,10 @@ async function cargar() {
   for (const [v, k] of [['envio2m', 'portes2m'], ['envio1m', 'portes1m']]) {
     const o = $('entrega').querySelector(`option[value="${v}"]`); o.textContent = o.textContent.replace(/ \(.*\)$/, '') + ` (${eur(entregaPrecios[k])} + IVA)`;
   }
-  $('catalogo').innerHTML = catalogo.length ? catalogo.map(tarjeta).join('') : '<div class="card"><p>Ahora mismo no hay fundas a la venta. Si necesitas una funda para tu premarco, escríbenos a <a href="mailto:info@aislantech.es">info@aislantech.es</a>.</p></div>';
-  document.querySelectorAll('.funda').forEach(subtotalTarjeta);
+  $('catalogo').innerHTML = catalogo.length ? `<div class="minis-cat">${catalogo.map(miniatura).join('')}</div>` : '<div class="card"><p>Ahora mismo no hay fundas a la venta. Si necesitas una funda para tu premarco, escríbenos a <a href="mailto:info@aislantech.es">info@aislantech.es</a>.</p></div>';
   const h = decodeURIComponent(location.hash.slice(1));
-  const art = h && document.getElementById(h);
-  if (art && art.classList.contains('funda')) { art.classList.add('destacada'); art.scrollIntoView({ block: 'start' }); }
-  pintarCarrito();
+  if (h && fundaDe(h)) abrir(h);
+  pintarCarrito(); calcularEstimacion();
 }
 
 // Ficha técnica en PDF: el generador (jsPDF y tipografía) solo se carga al pedirla
@@ -109,8 +120,23 @@ async function descargarFicha(boton) {
   catch (e) { alert('No se ha podido generar la ficha técnica: ' + e.message); }
   finally { boton.disabled = false; boton.textContent = texto; }
 }
-$('catalogo').addEventListener('input', (ev) => { const art = ev.target.closest('.funda'); if (art) subtotalTarjeta(art); });
-$('catalogo').addEventListener('click', (ev) => {
+// Ficha completa en una ventana
+const dlg = $('detalle');
+function abrir(ref) {
+  const f = fundaDe(ref); if (!f) return;
+  $('detalleCont').innerHTML = tarjeta(f);
+  const l = S.carrito.find((x) => x.ref === ref), art = $('detalleCont').querySelector('.funda');
+  if (l) for (const c of ['barras', 'escuadras', 'fijaciones']) art.querySelector(`[data-c="${c}"]`).value = l[c];
+  subtotalTarjeta(art);
+  if (!dlg.open) dlg.showModal();
+  history.replaceState(null, '', '#' + encodeURIComponent(ref));
+}
+window.addEventListener('hashchange', () => { const h = decodeURIComponent(location.hash.slice(1)); if (h && fundaDe(h)) abrir(h); });
+dlg.addEventListener('close', () => { history.replaceState(null, '', location.pathname + location.search); });
+dlg.addEventListener('click', (ev) => { if (ev.target === dlg || ev.target.closest('[data-cerrar]')) dlg.close(); });
+$('catalogo').addEventListener('click', (ev) => { const b = ev.target.closest('[data-abrir]'); if (b) abrir(b.dataset.abrir); });
+$('detalleCont').addEventListener('input', (ev) => { const art = ev.target.closest('.funda'); if (art) subtotalTarjeta(art); });
+$('detalleCont').addEventListener('click', (ev) => {
   const mini = ev.target.closest('[data-img]');
   if (mini) {
     const g = mini.closest('.galeria');
@@ -124,11 +150,12 @@ $('catalogo').addEventListener('click', (ev) => {
   if (fb) { descargarFicha(fb); return; }
   const b = ev.target.closest('[data-anadir]'); if (!b) return;
   const art = b.closest('.funda'), q = cantidades(art);
-  if (subtotalTarjeta(art) === null) { $('msg').textContent = 'Revisa las cantidades: barras de 1 a 2000 y accesorios en números enteros.'; return; }
+  const m = art.querySelector('[data-msg]');
+  if (subtotalTarjeta(art) === null) { m.className = 'msg'; m.textContent = 'Revisa las cantidades: barras de 1 a 2000 y accesorios en números enteros.'; return; }
   const i = S.carrito.findIndex((l) => l.ref === art.dataset.ref);
   if (i >= 0) S.carrito[i] = { ref: art.dataset.ref, ...q }; else S.carrito.push({ ref: art.dataset.ref, ...q });
   guardar(); pintarCarrito();
-  $('msg').className = 'msg ok'; $('msg').textContent = `${art.dataset.ref} ${i >= 0 ? 'actualizada' : 'añadida'} en el pedido.`;
+  m.className = 'msg ok'; m.innerHTML = `${esc(art.dataset.ref)} ${i >= 0 ? 'actualizada' : 'añadida'} en el pedido. <a href="#pedido" data-cerrar>Ver el pedido</a>`;
 });
 $('carrito').addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-quitar]'); if (!b) return;
@@ -177,6 +204,53 @@ $('pagar').addEventListener('click', async () => {
     enviando = false; $('pagar').disabled = false;
     if (/precio|venta/i.test(e.message)) cargar();
   }
+});
+
+// =================== Estimación desde una lista de premarcos ===================
+const pctx = (v) => (v * 100).toLocaleString('es-ES', { maximumFractionDigits: 0 }) + ' %';
+const n1 = (v) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 });
+let estimacion = null;
+function calcularEstimacion() {
+  const L = S.lista, out = $('estRes');
+  if (!L.texto.trim()) { out.innerHTML = ''; $('estAnadir').hidden = true; estimacion = null; return; }
+  const { filas, errores } = leerLista(L.texto, Number(L.unidad) || 1);
+  const margen = Math.max(0, Math.min(200, Number(String(L.margen).replace(',', '.')) || 0));
+  const e = estimar(filas, catalogo, { lados: L.lados === '4' ? 4 : 3, margen });
+  estimacion = e;
+  let tot = 0;
+  const filasHtml = e.refs.map((r) => {
+    const f = fundaDe(r.ref), s = f ? subtotalFunda(f.precios, Math.max(1, r.barras), r.escuadras, r.fijaciones) : null; tot += s || 0;
+    return `<tr><td><a href="#${esc(r.ref)}" data-abrir="${esc(r.ref)}">${esc(r.ref)}</a></td><td class="r">${r.ventanas}</td><td class="r">${n1(r.metros)} m</td><td class="r"><b>${r.barras}</b></td><td class="r">${pctx(r.aprovechamiento)}</td><td class="r">${r.escuadras}</td><td class="r">${r.fijaciones}</td><td class="r">${s === null ? '–' : eur(s)}</td></tr>`;
+  }).join('');
+  const avisos = [
+    ...errores.map((x) => `Línea ${x.n} («${esc(x.texto.slice(0, 60))}»): ${esc(x.motivo)}.`),
+    ...e.desconocidas.map((x) => `Línea ${x.n}: la referencia ${esc(x.ref)} no está en el catálogo.`),
+    ...e.refs.filter((r) => r.empalmes).map((r) => `${esc(r.ref)}: ${r.empalmes} tramo(s) de más de 2 m necesitan empalme.`),
+  ];
+  out.innerHTML = (e.refs.length ? `<div class="tabla-est"><table class="est"><thead><tr><th>Referencia</th><th class="r">Premarcos</th><th class="r">Funda</th><th class="r">Barras de 2 m</th><th class="r">Aprovech.</th><th class="r">Escuadras</th><th class="r">Fijaciones</th><th class="r">Importe</th></tr></thead>
+    <tbody>${filasHtml}</tbody><tfoot><tr><th colspan="7">Total referencias (sin preparación, portes ni IVA)</th><th class="r">${eur(Math.round(tot * 100) / 100)}</th></tr></tfoot></table></div>` : '<p class="muted">No hay ninguna línea válida con una referencia del catálogo.</p>')
+    + (avisos.length ? `<ul class="avisos">${avisos.map((a) => `<li>${a}</li>`).join('')}</ul>` : '');
+  $('estAnadir').hidden = !e.refs.length;
+}
+for (const [id, k] of [['estTexto', 'texto'], ['estUnidad', 'unidad'], ['estLados', 'lados'], ['estMargen', 'margen']]) {
+  $(id).value = S.lista[k];
+  $(id).addEventListener('input', () => { S.lista[k] = $(id).value; guardar(); calcularEstimacion(); });
+}
+$('estRes').addEventListener('click', (ev) => { const b = ev.target.closest('[data-abrir]'); if (b) { ev.preventDefault(); abrir(b.dataset.abrir); } });
+$('estEjemplo').addEventListener('click', () => {
+  const r = catalogo[0] ? catalogo[0].ref : 'FP-REFERENCIA';
+  S.lista.texto = `Referencia\tCantidad\tAncho\tAlto\n${r}\t6\t1200\t1500\n${r}\t4\t800\t2100\n${r}\t2\t2400\t1100`;
+  $('estTexto').value = S.lista.texto; guardar(); calcularEstimacion();
+});
+$('estAnadir').addEventListener('click', () => {
+  if (!estimacion) return;
+  for (const r of estimacion.refs) {
+    const q = { ref: r.ref, barras: Math.max(1, r.barras), escuadras: r.escuadras, fijaciones: r.fijaciones };
+    const i = S.carrito.findIndex((l) => l.ref === r.ref);
+    if (i >= 0) S.carrito[i] = q; else S.carrito.push(q);
+  }
+  guardar(); pintarCarrito();
+  $('estMsg').className = 'msg ok'; $('estMsg').innerHTML = `Añadido al pedido (${estimacion.refs.length} referencia${estimacion.refs.length > 1 ? 's' : ''}). Puedes ajustar las cantidades abriendo cada ficha. <a href="#pedido">Ver el pedido</a>`;
 });
 
 cargar();

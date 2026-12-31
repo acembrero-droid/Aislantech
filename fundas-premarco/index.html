@@ -9,7 +9,7 @@
 <link rel="alternate" type="application/json" href="https://pagos.aislantech.es/api/v1/fundas" title="Catálogo en JSON">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap">
-<link rel="stylesheet" href="css/estilo.css?v=20261226c">
+<link rel="stylesheet" href="css/estilo.css?v=20261231a">
 </head>
 <body>
 <header class="top">
@@ -27,7 +27,26 @@
   </section>
 
   <div class="tienda">
+    <div class="izq">
     <section id="catalogo" class="catalogo" aria-live="polite"><p class="muted">Cargando el catálogo…</p></section>
+
+    <section id="estimacion" class="card estimacion">
+      <h2>Estimación desde una lista de premarcos</h2>
+      <p class="muted">Pega una línea por tipo de premarco con <b>referencia, cantidad, ancho y alto</b> (medidas exteriores del premarco). Puedes copiar las columnas directamente de Excel; también vale separar con punto y coma o espacios.</p>
+      <textarea id="estTexto" rows="7" spellcheck="false" placeholder="FP-COR1710-50-20	6	1200	1500
+FP-COR1710-50-20	4	800	2100"></textarea>
+      <div class="est-op">
+        <div><label class="l" for="estUnidad">Unidades</label><select id="estUnidad"><option value="1">mm</option><option value="10">cm</option><option value="1000">m</option></select></div>
+        <div><label class="l" for="estLados">Premarco</label><select id="estLados"><option value="3">3 lados (2 jambas + dintel)</option><option value="4">4 lados (con alféizar)</option></select></div>
+        <div><label class="l" for="estMargen">Margen por tramo (mm)</label><input id="estMargen" type="number" min="0" max="200" step="1"></div>
+      </div>
+      <div class="est-btns"><button type="button" class="btn out" id="estEjemplo">Cargar un ejemplo</button></div>
+      <div id="estRes" aria-live="polite"></div>
+      <button type="button" class="btn" id="estAnadir" hidden>Añadir todo al pedido</button>
+      <p class="msg" id="estMsg"></p>
+      <p class="muted nota">Cálculo orientativo: cada lado del premarco es un tramo de funda de su longitud más el margen; los tramos se reparten en barras de 2 m empezando por los más largos, y los de más de 2 m se hacen con empalme. Una escuadra por esquina y las fijaciones recomendadas de cada referencia (mínimo 2 por tramo). No incluye roturas ni piezas de reserva.</p>
+    </section>
+    </div>
 
     <aside id="pedido" class="pedido card">
       <h2>Mi pedido</h2>
@@ -62,7 +81,12 @@
   </div>
 </main>
 
+<dialog id="detalle" class="detalle" aria-label="Ficha de la funda">
+  <button type="button" class="cerrar" data-cerrar aria-label="Cerrar">×</button>
+  <div id="detalleCont"></div>
+</dialog>
+
 <footer class="pie">AISLANTECH · Riera, 3, 08393 Caldes d'Estrac (Barcelona) · <a href="../aviso-legal.html">Aviso legal</a> · <a href="../politica-privacidad.html">Privacidad</a> · <a href="../condiciones-contratacion.html">Condiciones de contratación</a><br>Catálogo en texto para buscadores y asistentes de IA: <a href="https://pagos.aislantech.es/catalogo/fundas">HTML</a> · <a href="https://pagos.aislantech.es/api/v1/fundas">JSON</a> · <a href="../llms.txt">llms.txt</a></footer>
-<script type="module" src="js/app.js?v=20261226e"></script>
+<script type="module" src="js/app.js?v=20261231a"></script>
 </body>
 </html>
