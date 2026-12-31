@@ -239,8 +239,8 @@ export class Visor3D {
       const nO = 'Escuadra de OSB 15 mm, atornillada a la cartela · su brazo va calzado contra el forjado', pO = escuadra(sec, x0).pts;
       for (const za of [z - 70, z + 55]) { this.extruir(pO, za, za + ESC.e, 'OSB', nO, true).userData.fija = true; if (zc !== null && zc > za && zc < za + ESC.e) this.caraCorte(pO, zc, 'OSB', nO, [], true); }
       for (const s of [-1, 1]) {
-        const g = new THREE.CylinderGeometry(5, 5, 105, 16), h = new THREE.CylinderGeometry(9.5, 9.5, 8, 6), xc = (L + e + x0) / 2 - e, zt = z + s * 27.5;
-        g.translate(xc, y1 + 31, zt); h.translate(xc, y1 - 2 * e - 5, zt);
+        const g = new THREE.CylinderGeometry(5, 5, 125, 16), h = new THREE.CylinderGeometry(9.5, 9.5, 8, 6), xc = (L + e + x0) / 2 - e, zt = z + s * 35;
+        g.translate(xc, y1 + 41, zt); h.translate(xc, y1 - 2 * e - 5, zt);
         for (const w of [g, h]) { const m = new THREE.Mesh(w, this.mats.ACERO); m.userData = { info: 'Anclaje M10 al forjado', mat: 'ACERO', fija: true }; this.grupo.add(m); }
       }
     }

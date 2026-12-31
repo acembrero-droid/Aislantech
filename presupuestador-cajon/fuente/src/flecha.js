@@ -22,12 +22,12 @@ export function rigidezMarco(c, marcos) {
 // Cartela de 4 mm con doble pliegue y fondo igual a la pared interior menos los 5 mm (tapa) del taco en T de EPS, dos escuadras de OSB de 15 mm calzadas contra el forjado y el hueco relleno de espuma.
 // k (N/mm) y anclaje (N de tiro por M10 y N de empuje) salen del cálculo con contacto y plastificación de P250/L45/H230
 // (repositorio de la flecha, validacion/). Las demás medidas se llevan con cartela.js, en proporción a «ref»; con fondo 30 queda del lado seguro.
-// empuje: N admisibles por cartela (viento × 1,5). Calculada hasta 1.500 N; el tope deja margen frente al anclaje (unos 1.090 N) y al OSB.
+// empuje: N admisibles por cartela (viento × 1,5). Calculada hasta 1.100 N; el tope se mantiene por prudencia, sin ensayo.
 // altoMax: hasta esa altura (mm) vale el tope entero; por encima baja en proporción (mismo momento). Calculado con contacto hasta 400 mm; más alto, extrapolado.
-// m10: hef empotramiento, c distancia al canto (mm), Nrkp extracción característica en hormigón C20/25 fisurado (kN). Exige forjado de 120 mm o más.
+// m10: hef empotramiento, c distancia al canto (mm), Nrkp extracción característica en hormigón C20/25 fisurado (kN). 100 es el máximo homologado para M10; exige forjado de 150 mm o más. sep: separación entre los dos M10 (mm); más no cabe en 110.
 // espuma: E prudente, estimado de la compresión al 10 % de fichas comerciales.
-export const CARTELA = { ancho: 110, espesor: 4, tapa: 5, saliente: 20, k: 387, anclaje: 8.0, empuje: 950, altoMax: 300, fondoMin: 30, m10: { hef: 80, c: 100, Nrkp: 15.6 },
-  ref: { d: 40, h: 250, k: 968.05, tension: 0.19483, anclaje: 5.8642 }, espuma: { E: 0.1, e: 20 } };
+export const CARTELA = { ancho: 110, espesor: 4, tapa: 5, saliente: 20, sep: 70, k: 500, anclaje: 5.6, empuje: 950, altoMax: 300, fondoMin: 30, m10: { hef: 100, c: 100, Nrkp: 15.6 },
+  ref: { d: 40, h: 250, k: 1652.04, tension: 0.11106, anclaje: 5.3599 }, espuma: { E: 0.1, e: 20 } };
 
 // Cintas metálicas de serie, atornilladas a las dos T (interior y exterior) y fijadas al forjado: sujetan el peso (solo a tracción), no el viento.
 // k: rigidez de cinta, tornillo y taco (N/mm), estimada; entre 100 y 5000 la flecha cambia menos de 0,3 mm.
@@ -61,7 +61,7 @@ export function resolver(o, FC, CF) {
   let pieza = null, anc = null;
   const memo = new Map(), zs = o.cintas.paso > 0 ? FC.posicionesCintas(o.modelo.luz, o.cintas.paso) : [];
   const con = (N, campo) => {
-    if (N && !pieza) { const q = CF.calcular({ b: K.ancho, d, t: K.espesor, h: alto }), R = K.ref; pieza = { k: K.k * q.k / R.k, anclaje: K.anclaje * q.anclaje / R.anclaje, empuje: K.empuje * Math.min(1, K.altoMax / alto) }; anc = CF.anclaje({ ...K.m10, s: K.ancho / 2 }); }
+    if (N && !pieza) { const q = CF.calcular({ b: K.ancho, d, t: K.espesor, h: alto, sep: K.sep }), R = K.ref; pieza = { k: K.k * q.k / R.k, anclaje: K.anclaje * q.anclaje / R.anclaje, empuje: K.empuje * Math.min(1, K.altoMax / alto) }; anc = CF.anclaje({ ...K.m10, s: K.sep }); }
     const r = FC.calcular({ ...o.modelo, viento: presion, memo, campo, nmax: 11, cintas: { ...o.cintas, zs }, espuma: N ? K.espuma : null, cartelas: N ? { N, donde: 'interior', ancho: K.ancho, k: pieza.k, nmax: 11 } : null });
     const F = 1.5 * r.dentro.reaccion, traccion = N ? F * pieza.anclaje / 1000 : 0;
     const x = { N, lim, limViento, presion, dentro: r.dentro.final.valor, exterior: r.dentro.exterior.valor, interior: r.dentro.interior.valor, abajo: r.abajo.final.valor, inicial: r.abajo.inicial.valor, abajoSin: r.abajo.sinCintas.valor, cintas: zs, carasCinta: o.cintas.donde === 'ambas' ? 2 : 1, tiroCinta: Math.max(0, ...r.abajo.cintas.map(c => c.R)),

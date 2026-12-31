@@ -1,4 +1,5 @@
 // Motor de cálculo de la flecha del cajón túnel (unidades internas: N, mm, MPa).
+// Motor de cálculo de la flecha del cajón túnel (unidades internas: N, mm, MPa).
 // Sección 2D en elementos finitos × serie de senos a lo largo del cajón (método semianalítico).
 // Los testeros sujetan la sección en su plano en los dos extremos; todas las piezas trabajan pegadas.
 // x = 0 es la cara de la vivienda, x = P la de la calle; y = 0 es la cara inferior.
@@ -373,12 +374,12 @@
   const ARANDELA = 16, fondoMinimo = t => 2 * t + ARANDELA;
 
   /** Opciones solo para validar: empotrada (placa fija entera), ranuras, esquinas (carga junto a las alas).
-   *  b ancho, d fondo, t espesor, h altura desde el forjado hasta el perfil T.
+   *  b ancho, d fondo, sep separación entre anclajes, t espesor, h altura desde el forjado hasta el perfil T.
    *  Devuelve, por newton aplicado en el extremo inferior: k (N/mm), tension (MPa/N) y anclaje (N/N por anclaje). */
-  function calcular({ b, d, t, h, paso = 8, empotrada = false, ranuras = true, esquinas = false }) {
+  function calcular({ b, d, t, h, sep = b / 2, paso = 8, empotrada = false, ranuras = true, esquinas = false }) {
     if (b < 70 || t < 1.5 || t > 8) throw new Error('Cartela: ancho mínimo 70 mm y espesor entre 1,5 y 8 mm.');
     if (d < fondoMinimo(t)) throw new Error(`Con ${d.toLocaleString('es-ES')} mm de fondo no cabe la arandela del M8 (16 mm) junto al pliegue: hacen falta ${fondoMinimo(t)} mm con chapa de ${t.toLocaleString('es-ES')} mm.`);
-    const bx = b / 4, by = (t + d) / 2, ar = ARANDELA / 2, ran = 4;       // anclaje centrado en el fondo libre, media arandela y media ranura
+    const bx = sep / 2, by = (t + d) / 2, ar = ARANDELA / 2, ran = 4;       // anclaje centrado en el fondo libre, media arandela y media ranura
     const xs = rejilla([0, ran, bx - ar, bx + ar, b / 2 - t, b / 2], paso), ys = rejilla([0, t, by - ar, by - ran, by + ran, by + ar, d], paso);
     const rz = [[.12, .35], [.58, .81]].map(v => v.map(q => q * h)), zs = rejilla([0, t, ...rz.flat(), h - 10, h], 2 * paso);
     const nx = xs.length, ny = ys.length, id = new Int32Array(nx * ny * zs.length).fill(-1), el = [], cen = (a, i) => (a[i] + a[i + 1]) / 2;
