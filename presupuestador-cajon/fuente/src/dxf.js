@@ -16,6 +16,8 @@ const CAPAS = [
   ['PREMARCO', 9, 'CONTINUOUS'],
   ['LAMINA_ACUSTICA', 14, 'CONTINUOUS'],
   ['EPS_RECRECIDO', 8, 'CONTINUOUS'],
+  ['CORTE_TESTERO', 30, 'CONTINUOUS'],
+  ['CORTE_APOYO', 34, 'CONTINUOUS'],
   ['PYL_OBRA', 8, 'CONTINUOUS'],
   ['EJE_ROLLO', 4, 'DASHED'],
   ['COTAS', 2, 'CONTINUOUS'],
@@ -118,7 +120,7 @@ export function dxfVarias(items, opciones = {}) {
   const w = new Escritor(); let x = 0;
   for (const { sec, cfg, titulo } of items) {
     const E = sec.envolvente || { x0: 0, x1: sec.P };
-    w.ox = x + 20 - E.x0; dibujar(w, sec, cfg, { ...opciones, titulo }); x += E.x1 - E.x0 + 20 + 330;
+    w.ox = x + 20 - E.x0; const xF = dibujar(w, sec, cfg, { ...opciones, titulo }); x = w.ox + Math.max(xF + 80, E.x1 + 330);
   }
   return w.documento();
 }
@@ -171,6 +173,27 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = '' } = {}) {
   if (!sec.catalogo) lineas.push('CONFIGURACIÓN PERSONALIZADA - pendiente de revisión técnica');
   const yT = rec.sup || rec.int || rec.ext ? -46 : -40;
   lineas.forEach((t, i) => w.texto('TEXTO', E.x0, yT - i * 7, 4, t));
+  return piezasOSB(w, sec, cfg, E.x1 + 110, cotas);
+}
+// Piezas de OSB para cortar, en verdadera magnitud, a la derecha de la sección: testero y apoyos laterales. Devuelve la x final.
+function piezasOSB(w, sec, cfg, x0, cotas) {
+  const T = 'CORTE_TESTERO', A = 'CORTE_APOYO', { b, H } = sec, mover = (segs, dx) => segs.map(s => (s.t === 'L' ? { ...s, x0: s.x0 + dx, x1: s.x1 + dx } : { ...s, cx: s.cx + dx }));
+  w.contorno(T, mover(sec.testero, x0));
+  w.texto('TEXTO', x0, H + 10, 5, `TESTERO · OSB ${cfg.testero} mm · 2 uds. por cajón`);
+  if (cotas) { w.cota([x0, 0], [x0 + b, 0], -22, fmt(b), 'h'); w.cota([x0, 0], [x0, H], x0 - 16, fmt(H), 'v'); w.cota([x0 + b, 0], [x0 + b, APOYO.e], x0 + b + 12, fmt(APOYO.e), 'v', 3); }
+  const xA = x0 + b + 90, lados = cfg.apoyoIzq === cfg.apoyoDer ? [['2 uds. por cajón', cfg.apoyoIzq]] : [['izquierdo · 1 ud. por cajón', cfg.apoyoIzq], ['derecho · 1 ud. por cajón', cfg.apoyoDer]];
+  let y = 0;
+  for (const [n, fondo] of lados) {
+    const ap = apoyo(sec, fondo), p = ap.pts.map(([x, z]) => [xA + x - sec.a, y + fondo + z]), ymax = y + ap.largo, R = APOYO.rebaje;
+    p.forEach((q, i) => { const s = p[(i + 1) % p.length]; w.linea(A, q[0], q[1], s[0], s[1]); });
+    w.texto('TEXTO', xA, ymax + 22, 5, `APOYO ${n} · OSB ${APOYO.e} mm`);
+    if (cotas) {
+      w.cota([xA, y], [xA + ap.ancho, y], y - 14, fmt(ap.ancho), 'h'); w.cota([xA + ap.ancho, y], [xA + ap.ancho, ymax], xA + ap.ancho + 16, fmt(ap.largo), 'v');
+      if (ap.cabe) { w.cota([xA, y], [xA, y + fondo], xA - 12, fmt(fondo), 'v', 3); w.cota([xA, y + fondo], [xA + R, y + fondo], ymax + 8, fmt(R), 'h', 3); w.cota([xA + R, ymax], [xA + ap.ancho - R, ymax], ymax + 8, fmt(ap.centro), 'h', 3); w.cota([xA + ap.ancho - R, y + fondo], [xA + ap.ancho, y + fondo], ymax + 8, fmt(R), 'h', 3); }
+    }
+    y = ymax + 60;
+  }
+  return xA + (sec.b - sec.a) + 20;
 }
 
 function fmt(v) { return Number.isInteger(v) ? String(v) : v.toFixed(1).replace('.', ','); }

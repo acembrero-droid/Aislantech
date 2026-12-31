@@ -46,6 +46,12 @@ También funciona abriendo `presupuestador-cajon/index.html` con doble clic, sin
 - **Precios desde el panel** https://pagos.aislantech.es/admin/cajon (Worker `aislantech-payment`, con el mismo secreto que el panel de EPS). Al cargar, la página lee `/api/precios-cajon`. Si el panel tiene una tarifa guardada, sustituye a los precios de `config/tarifas.js` y se oculta el aviso de tarifa de ejemplo. Si el Worker no responde, se usan los de `tarifas.js`. Los detalles están en `worker/README.md`.
 - **Obra de referencia en el 3D** (casilla «Muro y forjado»). El muro tiene un grosor configurable, 300 mm por defecto, y va alineado con la cara interior acabada. El forjado se dibuja a 20 mm sobre el cajón, con un canto de 250 mm por defecto. Todo es semitransparente y **solo se dibuja**: no entra en el cálculo térmico, en Aislantherm, en el DXF ni en el precio. Los valores se guardan en el navegador y los iniciales están en `tarifas.js` → `obra`.
 
+### Altura de los cajones a medida
+
+En «Medidas personalizadas» y «Gran formato» la altura es igual a la profundidad (`alturaMedida`, mínimo 200 y 280 mm) y no se edita.
+Las líneas guardadas antes con otra altura siguen valiendo; al cambiar su profundidad pasan a la regla nueva.
+El DXF lleva, a la derecha de la sección, el testero (`CORTE_TESTERO`) y los apoyos (`CORTE_APOYO`) a escala 1:1.
+
 ### Apoyos laterales de madera y salida de la persiana (`src/apoyos.js`)
 
 Un tablero OSB de 15 mm en cada extremo, entre las dos paredes y a ras de la base, del extremo del cajón a la jamba (el testero se

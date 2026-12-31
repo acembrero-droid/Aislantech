@@ -1,4 +1,4 @@
-import { seccion, OPCIONES, combinacionValida, H0, LIMITES_PERSONALIZADA, LIMITES_GRANDE, formatoDe, LAMINA_ESPESORES, RECRECIDO, registrarPremarcos, PREMARCO } from './geometria.js';
+import { seccion, OPCIONES, combinacionValida, H0, LIMITES_PERSONALIZADA, LIMITES_GRANDE, alturaMedida, formatoDe, LAMINA_ESPESORES, RECRECIDO, registrarPremarcos, PREMARCO } from './geometria.js';
 import { CATALOGO as CATALOGO_PREMARCO } from '../../../presupuestador-premarco/fuente/src/perfil.js';
 import { dxfSeccion, dxfVarias, aBytes } from './dxf.js';
 import { ifcCajones } from './ifc.js';
@@ -10,7 +10,7 @@ import { presupuesto, totalPresupuesto, validar, material, materialRecrecido, ap
 import { svgSeccion } from './svg.js';
 import { Visor3D } from './vista3d.js';
 import { VENTANA_POR_DEFECTO, enrollado } from './ventana.js';
-import { APOYO, SALIDAS, salidaDe, apoyo, rolloMaximo, limitaApoyo, alturaLibre } from './apoyos.js';
+import { APOYO, SALIDAS, salidaDe, apoyo, rolloMaximo, limitaApoyo } from './apoyos.js';
 import { datosViento, comprobarPersiana, VIENTO_POR_DEFECTO, ENTORNOS, LIMITES_PERSIANA, altoValido } from './viento.js';
 import { MATERIALES_MARCO, inerciaValida, rigidezMarco, opcionesFlecha, motivoNoCalculada, datosFlecha, calcularFlecha, textoMotivos, textoCartelas, LIMITES_FLECHA, CARTELA, CINTAS, SEPARACION_CINTA, numCintas } from './flecha.js';
 import { linea, graficoLinea, graficoUso, graficoSeccion, RAMPA_CSS } from './graficos.js';
@@ -114,8 +114,8 @@ $('camara').innerHTML = Object.entries(CAMARA).map(([k, v]) => `<option value="$
 // Texto de límites según la serie: estándar a medida (hasta 280 mm) o gran formato (280–380 mm, pared exterior × 1,8 y tapa × 1,5)
 function textoLimites(grande) {
   const LIM = grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA, F = formatoDe(grande), n1 = v => num(v, Number.isInteger(v) ? 0 : 1);
-  return `Profundidad ${LIM.P[0]}–${LIM.P[1]} mm · pared interior ${LIM.L[0]}–${LIM.L[1]} mm · altura ${LIM.H[0]}–${LIM.H[1]} mm. Cámara del rollo Ø = profundidad − pared interior − ${n1(F.ext)} mm (mínimo 100 mm).`
-    + (grande ? ` Gran formato: tapa de ${F.tapa} mm (${F.sup} mm como mínimo sobre el rollo) y pared exterior de ${n1(F.ext)} mm como mínimo frente al rollo, 1,5 veces las del estándar.` : ' Para más profundidad o altura, usa los recrecidos o el gran formato.');
+  return `Profundidad ${LIM.P[0]}–${LIM.P[1]} mm · pared interior ${LIM.L[0]}–${LIM.L[1]} mm · altura igual a la profundidad${grande ? '' : ` (mínimo ${LIM.H[0]} mm)`}. Cámara del rollo Ø = profundidad − pared interior − ${n1(F.ext)} mm (mínimo 100 mm).`
+    + (grande ? ` Gran formato: tapa de ${F.tapa} mm (${F.sup} mm como mínimo sobre el rollo) y pared exterior de ${n1(F.ext)} mm como mínimo frente al rollo, 1,5 veces las del estándar.` : ' Para más medida, usa los recrecidos o el gran formato.');
 }
 const textoSerie = c => c.grande ? 'Gran formato' : 'Personalizada';
 const REC_LIM = [TAR.limites.recrecidoMin ?? RECRECIDO.min, TAR.limites.recrecidoMax ?? RECRECIDO.max];
@@ -519,9 +519,14 @@ function textoApoyo(sec, c) {
   const a = apoyo(sec, 0);
   return `2 × OSB ${APOYO.e} mm, ${num(a.ancho, 1)} mm de ancho y ${[...new Set([c.apoyoIzq, c.apoyoDer])].map(v => num(v + a.largo)).join(' / ')} mm de largo · ${a.cabe ? `saliente central de ${num(a.centro, 1)} × ${APOYO.saliente} mm y dos rebajes de ${APOYO.rebaje} mm para la persiana` : '<b class="ko">sin saliente: la abertura es demasiado estrecha para los dos rebajes</b>'}`;
 }
+// En catálogo (230 mm de alto), rollo máximo con la misma sección a medida, cuya altura es igual a la profundidad
+function mejoraMedida(sec) {
+  const H = alturaMedida(sec.P, sec.grande); if (!(H > sec.H)) return '';
+  try { const m = rolloMaximo(seccion({ ...cfg, H })); return ` Con medidas personalizadas la altura sube a ${num(H)} mm y admite un rollo de Ø ${num(m, 1)} mm.`; } catch { return ''; }
+}
 function notaSalida(sec) {
   const a = apoyo(sec, 0);
-  $('salidaNota').innerHTML = `Dos tableros OSB de ${APOYO.e} mm, uno en cada extremo, hacen de apoyo sobre las jambas. ${a.cabe ? `Su parte central sobresale ${APOYO.saliente} mm hacia el hueco para atornillar la tapa de registro. La pieza es la misma en las dos opciones.` : '<b>En esta sección no caben los dos rebajes y el saliente: consulta con el taller.</b>'}${limitaApoyo(sec) ? ` <b>El saliente limita el rollo a Ø ${num(rolloMaximo(sec), 1)} mm</b>, frente a los ${num(sec.rollo.D, 1)} mm de la cámara.${alturaLibre(sec) <= (sec.grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA).H[1] ? ` Con ${sec.grande ? '' : 'medidas personalizadas y '}una altura de ${num(alturaLibre(sec))} mm se aprovecharía entera.` : ''}` : ''}${salidaDe(cfg) === 'int' ? ' Con la persiana por dentro, la tapa queda en el lado de la calle: comprueba que se puede abrir.' : ''}`;
+  $('salidaNota').innerHTML = `Dos tableros OSB de ${APOYO.e} mm, uno en cada extremo, hacen de apoyo sobre las jambas. ${a.cabe ? `Su parte central sobresale ${APOYO.saliente} mm hacia el hueco para atornillar la tapa de registro. La pieza es la misma en las dos opciones.` : '<b>En esta sección no caben los dos rebajes y el saliente: consulta con el taller.</b>'}${limitaApoyo(sec) ? ` <b>El saliente limita el rollo a Ø ${num(rolloMaximo(sec), 1)} mm</b>, frente a los ${num(sec.rollo.D, 1)} mm de la cámara.${mejoraMedida(sec)}` : ''}${salidaDe(cfg) === 'int' ? ' Con la persiana por dentro, la tapa queda en el lado de la calle: comprueba que se puede abrir.' : ''}`;
 }
 function pintarDatos(sec, p) {
   const m = p.medidas, c = cfg, mat = material(TAR, c.material);
@@ -753,13 +758,16 @@ function importar(fich) {
 function aviso(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(aviso._t); aviso._t = setTimeout(() => el.classList.remove('on'), 2800); }
 
 // =========================== EVENTOS ===========================
+// La altura a medida sigue a la profundidad
+function ponerAltura() { const h = alturaMedida(Number($('Pp').value) || NaN, document.querySelector('input[name="tipoSec"]:checked').value === 'gran'); $('Hp').value = Number.isFinite(h) ? h : ''; }
+$('Pp').addEventListener('input', ponerAltura);
 $('form').addEventListener('input', e => { if (e.target.name !== 'tipoSec') actualizar(); });
 $('form').addEventListener('change', e => {
   if (e.target.name === 'tipoSec') {       // al pasar a personalizada se parte de la sección actual
-    if (e.target.value === 'per') { $('Pp').value = cfg.P; $('Lp').value = cfg.L; $('Hp').value = cfg.H || H0; }
+    if (e.target.value === 'per') { $('Pp').value = cfg.P; $('Lp').value = cfg.L; ponerAltura(); }
     else if (e.target.value === 'gran') {    // gran formato: se parte de la sección actual llevada al rango 280–380
       const G = LIMITES_GRANDE, enG = (v, k, d) => (v >= G[k][0] && v <= G[k][1] ? v : d);
-      $('Pp').value = enG(cfg.P, 'P', 320); $('Lp').value = cfg.L; $('Hp').value = enG(cfg.H, 'H', 320);
+      $('Pp').value = enG(cfg.P, 'P', 320); $('Lp').value = cfg.L; ponerAltura();
     }
     mostrarTipo();
   }

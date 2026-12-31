@@ -20,7 +20,5 @@ export function rolloMaximo(sec) {
   return apoyo(sec, 0).cabe ? Math.min(D, 2 * (cy - APOYO.e)) : D;
 }
 export const limitaApoyo = sec => rolloMaximo(sec) < sec.rollo.D - 1e-6;
-// Altura de cajón con la que el saliente ya no limita el rollo (null si ya no limita)
-export const alturaLibre = sec => (limitaApoyo(sec) ? Math.ceil(sec.H + (sec.rollo.D - rolloMaximo(sec)) / 2) : null);
 // Eje del paño y de la guía
 export const ejePersiana = (sec, salida) => (salida === 'int' ? sec.a + APOYO.guia : sec.b - APOYO.guia);

@@ -49,15 +49,16 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   await p.click('.seg label:has-text("personalizadas")'); await p.waitForTimeout(200);
   ok(await p.isVisible('#secPersonal') && !(await p.isVisible('#secCatalogo')), 'cambio a medidas personalizadas');
   ok(await p.inputValue('#Pp') === '270', 'personalizada parte de la sección actual (P=270)');
-  await p.fill('#Pp', '280'); await p.fill('#Lp', '60'); await p.fill('#Hp', '280'); await p.fill('#referencia', 'V-03 a medida'); await p.fill('#cantidad', '1');
+  await p.fill('#Pp', '280'); await p.fill('#Lp', '60'); ok(await p.inputValue('#Hp') === '280' && await p.getAttribute('#Hp', 'readonly') !== null, 'a medida: la altura sube con la profundidad (280)'); await p.fill('#referencia', 'V-03 a medida'); await p.fill('#cantidad', '1');
   await p.waitForTimeout(400);
   const e3 = await p.evaluate(() => { const e = PRESUPUESTADOR.estado(); return { P: e.sec.P, L: e.sec.L, H: e.sec.H, D: e.sec.rollo.D, cat: e.sec.catalogo }; });
   ok(e3.P === 280 && e3.L === 60 && e3.H === 280 && e3.D === 205 && e3.cat === false, 'geometría personalizada ' + JSON.stringify(e3));
   await p.screenshot({ path: out + '/personalizada.png', fullPage: true });
-  // validación: H fuera de límites
-  await p.fill('#Hp', '500'); await p.waitForTimeout(200);
-  ok(await p.isDisabled('#btnAnadir') && (await p.textContent('#errores')).length > 0, 'H=500 rechazada: ' + (await p.textContent('#errores')).replace(/\s+/g, ' ').slice(0, 90));
-  await p.fill('#Hp', '280'); await p.waitForTimeout(200);
+  // validación: profundidad fuera de límites; por debajo de 200 mm la altura se queda en el mínimo
+  await p.fill('#Pp', '190'); ok(await p.inputValue('#Hp') === '200', 'profundidad 190: altura mínima 200');
+  await p.fill('#Pp', '500'); await p.waitForTimeout(200);
+  ok(await p.isDisabled('#btnAnadir') && (await p.textContent('#errores')).length > 0, 'P=500 rechazada: ' + (await p.textContent('#errores')).replace(/\s+/g, ' ').slice(0, 90));
+  await p.fill('#Pp', '280'); await p.waitForTimeout(200);
   await p.click('#btnAnadir'); await p.waitForTimeout(300);
   let L = await lineas();
   ok(L.length === 3, '3 líneas añadidas');
@@ -130,7 +131,7 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   const res3 = (await p.textContent('#persianaRes')).replace(/\s+/g, ' ');
   ok(/Necesita 2 paños/.test(res3) && /Alternativa/.test(res3), '3000 × 1850: ' + res3.slice(0, 160));
   await p.fill('#alto', '2400'); await p.waitForTimeout(300);
-  ok(/El rollo no cabe/.test(await p.textContent('#persianaRes')) && /máximo Ø 156,0 mm/.test(await p.textContent('#persianaRes')) && /altura de 267 mm/.test(await p.textContent('#salidaNota')), 'P270/L25 con alto 2400: el apoyo de madera no deja sitio y se propone la altura');
+  ok(/El rollo no cabe/.test(await p.textContent('#persianaRes')) && /máximo Ø 156,0 mm/.test(await p.textContent('#persianaRes')) && /altura sube a 270 mm y admite un rollo de Ø 230,0 mm/.test(await p.textContent('#salidaNota')), 'P270/L25 con alto 2400: el apoyo de madera no deja sitio y se propone la altura');
   await p.check('input[name=L][value="45"]', { force: true }); await p.waitForTimeout(300);
   ok(/Consultar/.test(await p.textContent('#persianaRes')) && /fuera de la tabla/.test(await p.textContent('#persianaRes')), 'alto 2400 > 2250 ensayado: consultar al fabricante');
   ok(await p.evaluate(() => { const v = PRESUPUESTADOR.persiana(); return v.on && v.zona === 'C' && v.sistema === 'CONF-39-A' && JSON.parse(localStorage.getItem('aislantech.presupuestador.cajon.persiana')).altura === 10; }), 'ajustes de persiana y viento guardados');
@@ -199,7 +200,7 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   await p.screenshot({ path: out + '/final.png', fullPage: true });
 
   // Recrecidos (superior; después interior y exterior) y límite de 280 mm
-  ok(/altura 200–280 mm/.test(await p.textContent('#limitesPer')) && /Profundidad 180–280/.test(await p.textContent('#limitesPer')), 'límites personalizados: profundidad y altura hasta 280 mm');
+  ok(/Profundidad 180–280 mm/.test(await p.textContent('#limitesPer')) && /altura igual a la profundidad \(mínimo 200 mm\)/.test(await p.textContent('#limitesPer')), 'límites personalizados: profundidad hasta 280 mm y altura igual a la profundidad');
   await p.fill('#recSup', '60'); await p.fill('#recInt', '40'); await p.fill('#recExt', '30'); await p.waitForTimeout(400);
   const er = await p.evaluate(() => { const e = PRESUPUESTADOR.estado(); return { env: e.sec.envolvente, P: e.sec.P, H: e.sec.H, rec: e.pre.lineas.filter(l => /ecrecido/.test(l.concepto)).map(l => [l.concepto, +l.cant.toFixed(5)]), n: e.sec.piezas.filter(x => x.recrecido).length }; });
   ok(er.n === 3 && er.env.ancho === er.P + 70 && er.env.alto === er.H + 60 && er.rec.length === 2, 'recrecidos 60/40/30: 3 piezas, sección total ' + er.env.ancho + ' × ' + er.env.alto + ' · ' + JSON.stringify(er.rec));
@@ -225,7 +226,7 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   await p.click('input[name=tipoSec][value=gran] + span'); await p.waitForTimeout(300);
   const pg = [await p.inputValue('#Pp'), await p.inputValue('#Hp')].map(Number);
   ok(pg.every(v => v >= 280 && v <= 380) && /Gran formato: tapa de 60 mm/.test(await p.textContent('#limitesPer')) && /280–380/.test(await p.textContent('#limitesPer')), 'gran formato: parte de medidas dentro de 280–380 (' + pg.join(' × ') + ') y explica tapa 60 / pared exterior 27');
-  await p.fill('#Pp', '340'); await p.fill('#Lp', '45'); await p.fill('#Hp', '340'); await p.waitForTimeout(400);
+  await p.fill('#Pp', '340'); await p.fill('#Lp', '45'); await p.waitForTimeout(400); ok(await p.inputValue('#Hp') === '340', 'gran formato: altura = profundidad (340)');
   const eg = await p.evaluate(() => { const e = PRESUPUESTADOR.estado(); return { grande: e.sec.grande, D: e.sec.rollo.D, b: e.sec.b, cat: e.sec.catalogo, per: e.cfg.personalizada }; });
   ok(eg.grande && eg.D === 268 && eg.b === 304 && !eg.cat && eg.per && /Gran formato/.test(await p.textContent('#precioLinea')) && /60 mm · 33 mm/.test(await p.textContent('#datos')) && /27,0 mm/.test(await p.textContent('#datos')), 'gran formato 340/45/340: Ø 268, pared exterior 27, tapa 60 ' + JSON.stringify(eg));
   await p.fill('#Pp', '279'); await p.waitForTimeout(250);
@@ -233,7 +234,7 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   await p.fill('#Pp', '340'); await p.waitForTimeout(250);
   const [dg] = await Promise.all([p.waitForEvent('download'), p.click('#btnDxf')]);
   const fdg = out + '/' + dg.suggestedFilename(); await dg.saveAs(fdg);
-  ok(/GRAN FORMATO/.test(fs.readFileSync(fdg, 'latin1')) && /^cajon_tunel_GF_P340/.test(dg.suggestedFilename()), 'DXF de gran formato marcado: ' + dg.suggestedFilename());
+  ok(/GRAN FORMATO/.test(fs.readFileSync(fdg, 'latin1')) && /CORTE_TESTERO[\s\S]*TESTERO · OSB/.test(fs.readFileSync(fdg, 'latin1')) && /APOYO 2 uds/.test(fs.readFileSync(fdg, 'latin1')) && /^cajon_tunel_GF_P340/.test(dg.suggestedFilename()), 'DXF de gran formato marcado: ' + dg.suggestedFilename());
   await p.click('#btnTermico');
   await p.waitForFunction(() => !document.getElementById('btnTermico').disabled && document.querySelector('#termKpis .kpi'), null, { timeout: 180000 });
   ok(await p.evaluate(() => [...PRESUPUESTADOR.cache.keys()].some(k => /\|G\|/.test(k))) && !/Malla/.test(await p.textContent('#termKpis')), 'térmica de gran formato (malla < 1 %): ' + (await p.textContent('#termKpis')).replace(/\s+/g, ' ').slice(0, 50));

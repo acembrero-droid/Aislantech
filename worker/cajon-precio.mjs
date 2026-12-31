@@ -2165,6 +2165,10 @@ function esCatalogo({ P, L, H = H0 }) {
 }
 var LIMITES_PERSONALIZADA = { P: [180, 280], L: [20, 100], H: [200, 280] };
 var LIMITES_GRANDE = { P: [280, 380], L: [20, 100], H: [280, 380] };
+var alturaMedida = (P, grande = false) => {
+  const [a2, b] = (grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA).H;
+  return Number.isFinite(P) ? Math.min(b, Math.max(a2, P)) : NaN;
+};
 var EPS_MIN_PIE_LAMINA = 2;
 function validarGeometria({ P, L, H = H0, lamina = 0, grande = false }) {
   const e2 = [], LIM = grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA, F = formatoDe(grande);
@@ -2592,6 +2596,8 @@ var CAPAS = [
   ["PREMARCO", 9, "CONTINUOUS"],
   ["LAMINA_ACUSTICA", 14, "CONTINUOUS"],
   ["EPS_RECRECIDO", 8, "CONTINUOUS"],
+  ["CORTE_TESTERO", 30, "CONTINUOUS"],
+  ["CORTE_APOYO", 34, "CONTINUOUS"],
   ["PYL_OBRA", 8, "CONTINUOUS"],
   ["EJE_ROLLO", 4, "DASHED"],
   ["COTAS", 2, "CONTINUOUS"],
@@ -2890,6 +2896,39 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = "" } = {}) {
   if (!sec.catalogo) lineas.push("CONFIGURACI\xD3N PERSONALIZADA - pendiente de revisi\xF3n t\xE9cnica");
   const yT = rec.sup || rec.int || rec.ext ? -46 : -40;
   lineas.forEach((t2, i2) => w.texto("TEXTO", E.x0, yT - i2 * 7, 4, t2));
+  return piezasOSB(w, sec, cfg, E.x1 + 110, cotas);
+}
+function piezasOSB(w, sec, cfg, x0, cotas) {
+  const T = "CORTE_TESTERO", A = "CORTE_APOYO", { b, H } = sec, mover = (segs, dx) => segs.map((s2) => s2.t === "L" ? { ...s2, x0: s2.x0 + dx, x1: s2.x1 + dx } : { ...s2, cx: s2.cx + dx });
+  w.contorno(T, mover(sec.testero, x0));
+  w.texto("TEXTO", x0, H + 10, 5, `TESTERO \xB7 OSB ${cfg.testero} mm \xB7 2 uds. por caj\xF3n`);
+  if (cotas) {
+    w.cota([x0, 0], [x0 + b, 0], -22, fmt2(b), "h");
+    w.cota([x0, 0], [x0, H], x0 - 16, fmt2(H), "v");
+    w.cota([x0 + b, 0], [x0 + b, APOYO.e], x0 + b + 12, fmt2(APOYO.e), "v", 3);
+  }
+  const xA = x0 + b + 90, lados = cfg.apoyoIzq === cfg.apoyoDer ? [["2 uds. por caj\xF3n", cfg.apoyoIzq]] : [["izquierdo \xB7 1 ud. por caj\xF3n", cfg.apoyoIzq], ["derecho \xB7 1 ud. por caj\xF3n", cfg.apoyoDer]];
+  let y = 0;
+  for (const [n2, fondo] of lados) {
+    const ap = apoyo(sec, fondo), p2 = ap.pts.map(([x, z]) => [xA + x - sec.a, y + fondo + z]), ymax = y + ap.largo, R = APOYO.rebaje;
+    p2.forEach((q, i2) => {
+      const s2 = p2[(i2 + 1) % p2.length];
+      w.linea(A, q[0], q[1], s2[0], s2[1]);
+    });
+    w.texto("TEXTO", xA, ymax + 22, 5, `APOYO ${n2} \xB7 OSB ${APOYO.e} mm`);
+    if (cotas) {
+      w.cota([xA, y], [xA + ap.ancho, y], y - 14, fmt2(ap.ancho), "h");
+      w.cota([xA + ap.ancho, y], [xA + ap.ancho, ymax], xA + ap.ancho + 16, fmt2(ap.largo), "v");
+      if (ap.cabe) {
+        w.cota([xA, y], [xA, y + fondo], xA - 12, fmt2(fondo), "v", 3);
+        w.cota([xA, y + fondo], [xA + R, y + fondo], ymax + 8, fmt2(R), "h", 3);
+        w.cota([xA + R, ymax], [xA + ap.ancho - R, ymax], ymax + 8, fmt2(ap.centro), "h", 3);
+        w.cota([xA + ap.ancho - R, y + fondo], [xA + ap.ancho, y + fondo], ymax + 8, fmt2(R), "h", 3);
+      }
+    }
+    y = ymax + 60;
+  }
+  return xA + (sec.b - sec.a) + 20;
 }
 function fmt2(v2) {
   return Number.isInteger(v2) ? String(v2) : v2.toFixed(1).replace(".", ",");
@@ -3096,6 +3135,10 @@ function cfgDeConsulta(params, tar) {
     c2[k] = BOOLS.includes(k) ? SI(v2) : v2;
   }
   if (c2.grande) c2.personalizada = true;
+  if (c2.personalizada && !(params.has("H") && String(params.get("H")).trim())) {
+    const h = alturaMedida(Number(c2.P), !!c2.grande);
+    if (Number.isFinite(h)) c2.H = h;
+  }
   delete c2.muro;
   delete c2.camara;
   return { cfg: c2, desconocidos };
@@ -3189,7 +3232,7 @@ function opcionesCajon(tar) {
       longitud: `Longitud total = ancho + apoyos, m\xE1ximo ${lim.longitudMax} mm`,
       P: `Profundidad (mm). Cat\xE1logo: ${OPCIONES.P.join(", ")}. Personalizada: ${LIMITES_PERSONALIZADA.P.join("\u2013")}. Gran formato: ${LIMITES_GRANDE.P.join("\u2013")}`,
       L: `Pared interior m\xEDnima frente al rollo (mm). Cat\xE1logo: ${OPCIONES.L.join(", ")}. Personalizada / gran formato: ${LIMITES_PERSONALIZADA.L.join("\u2013")}`,
-      H: `Altura (mm). Cat\xE1logo: ${H0}. Personalizada: ${LIMITES_PERSONALIZADA.H.join("\u2013")}. Gran formato: ${LIMITES_GRANDE.H.join("\u2013")}`,
+      H: `Altura (mm). Cat\xE1logo: ${H0}. Personalizada (${LIMITES_PERSONALIZADA.H.join("\u2013")}) y gran formato (${LIMITES_GRANDE.H.join("\u2013")}): si no se indica, igual a la profundidad`,
       combinaciones_no_disponibles_catalogo: NO_VALIDAS,
       personalizada: "1 para medidas fuera de cat\xE1logo (P, L, H libres dentro de los l\xEDmites; recargo y revisi\xF3n t\xE9cnica)",
       grande: "1 para gran formato (implica personalizada)",

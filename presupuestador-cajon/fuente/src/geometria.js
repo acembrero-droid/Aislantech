@@ -119,6 +119,9 @@ export function esCatalogo({ P, L, H = H0 }) { return OPCIONES.P.includes(P) && 
 // Máximo 280 mm de profundidad y de altura: para más, recrecidos de EPS grafitado (ver RECRECIDO).
 export const LIMITES_PERSONALIZADA = { P: [180, 280], L: [20, 100], H: [200, 280] };
 export const LIMITES_GRANDE = { P: [280, 380], L: [20, 100], H: [280, 380] };
+// En los cajones a medida y de gran formato la altura es igual a la profundidad (con el mínimo de fabricación de la serie).
+// Las líneas guardadas antes con otra altura siguen siendo válidas.
+export const alturaMedida = (P, grande = false) => { const [a, b] = (grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA).H; return Number.isFinite(P) ? Math.min(b, Math.max(a, P)) : NaN; };
 // Junto al pie del perfil T (x = 24) debe quedar EPS entre el perfil y la lámina.
 export const EPS_MIN_PIE_LAMINA = 2;
 export function validarGeometria({ P, L, H = H0, lamina = 0, grande = false }) {
