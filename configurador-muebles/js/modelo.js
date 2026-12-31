@@ -67,7 +67,7 @@ export const porDefecto = () => ({
   v: 1, ancho: 1580, alto: 2080, fondo: 600, techo: 'entre',
   zocalo: { alto: 80, tipo: 'lateral', retranqueo: 40 },
   trasera: 'ranura', union: 'confirmat', tirador: 'barra',
-  corredera: 0, led: { donde: 'no', pos: 8 }, remates: { izq: 0, der: 0, sup: 0 },
+  corredera: 0, led: { donde: 'no', lado: 'ambos', pos: 8 }, remates: { izq: 0, der: 0, sup: 0 },
   mat: {
     cuerpo: { d: 'blanco-soft-3', g: 19 }, horizontal: { d: 'blanco-soft-3', g: 19 }, balda: { d: 'blanco-soft-3', g: 19 },
     frente: { d: 'roble-estai', g: 19 }, trasera: { d: 'blanco-soft-3', g: 10 }, cajon: { d: 'blanco-soft-3', g: 16 },
@@ -94,7 +94,7 @@ export function sanear(e, catalogo) {
   o.union = uno(e.union, Object.keys(UNIONES), b.union);
   o.tirador = uno(e.tirador, ['barra', 'push'], b.tirador);
   o.corredera = uno(Number(e.corredera), [0, 2, 3, 4], 0);                              // hojas suspendidas; 0 = puertas de cada columna
-  o.led = { donde: uno(e.led?.donde, ['no', 'laterales', 'todos'], 'no'), pos: lim(e.led?.pos ?? 8, LIMITES.led, 8) };
+  o.led = { donde: uno(e.led?.donde, ['no', 'laterales', 'todos'], 'no'), lado: uno(e.led?.lado, ['ambos', 'izq', 'der'], 'ambos'), pos: lim(e.led?.pos ?? 8, LIMITES.led, 8) };
   o.remates = Object.fromEntries(['izq', 'der', 'sup'].map(k => [k, Number(e.remates?.[k]) > 0 ? lim(e.remates[k], LIMITES.remate, 0) : 0]));
   o.mat = {};
   for (const r of Object.keys(ROLES)) {
@@ -292,7 +292,7 @@ function armar(e, rem, catalogo, ajustes) {
   const guiaPara = z => [...C.GUIAS].reverse().find(l => l <= z);
 
   // --- LED en los laterales: ranura vertical delante de las baldas, cortada en los cajones (pisaría las guías) ---
-  const ledPos = e.led?.pos ?? 8, ledFin = ledPos + C.LED_ANCHO + C.LED_ALA, ledEn = ci => (!e.led || e.led.donde === 'no' ? [] : [[0, 1], [1, -1]].filter(([d]) => e.led.donde === 'todos' || (d ? ci === nc - 1 : ci === 0)));
+  const ledPos = e.led?.pos ?? 8, ledFin = ledPos + C.LED_ANCHO + C.LED_ALA, ledEn = ci => (!e.led || e.led.donde === 'no' ? [] : [[0, 1], [1, -1]].filter(([d]) => e.led.lado !== (d ? 'izq' : 'der') && (e.led.donde === 'todos' || (d ? ci === nc - 1 : ci === 0))));
   const remete = ledFin + C.LED_AIRE, ledTr = [];
   if (e.led && e.led.donde !== 'no' && Di - remete < 150) { error('La luz queda demasiado atrás: no deja fondo para las baldas. Acércala al frente.'); return res; }
 
@@ -478,7 +478,7 @@ function armar(e, rem, catalogo, ajustes) {
     if (e.columnas.some((c, ci) => ledEn(ci).length && c.puerta !== 'ninguna')) (ledFin > C.LINEA_HERRAJE - 8 && ledPos - C.LED_ALA < C.LINEA_HERRAJE + 30 ? aviso : info)(`La luz ocupa de ${mm(ledPos - C.LED_ALA)} a ${mm(ledFin)} mm desde el frente y la base de bisagra se atornilla a ${C.LINEA_HERRAJE} mm. Comprueba con tu bisagra que no se tocan.`);
     for (const p of [izq, der, ...divs]) {
       const c = new Set(p.ranuras.filter(r => r.tipo === 'led').map(r => r.cara)), q = p.grueso - c.size * C.LED_PROF; if (!c.size) continue;
-      if (q < 4) error(`${p.nombre}: con la luz ${c.size > 1 ? 'por las dos caras ' : ''}solo quedan ${mm(q)} mm de tablero. Usa un grueso mayor${c.size > 1 ? ' o pon luz solo en los laterales' : ''}.`); else if (q < 6) aviso(`${p.nombre}: con la luz por las dos caras quedan ${mm(q)} mm de tablero en esa línea. Es poco; mejor 25 mm o más.`);
+      if (q < 4) error(`${p.nombre}: con la luz ${c.size > 1 ? 'por las dos caras ' : ''}solo quedan ${mm(q)} mm de tablero. Usa un grueso mayor${c.size > 1 ? ' o pon la luz en un solo lado' : ''}.`); else if (q < 6) aviso(`${p.nombre}: con la luz por las dos caras quedan ${mm(q)} mm de tablero en esa línea. Es poco; mejor 25 mm o más.`);
     }
   }
 
