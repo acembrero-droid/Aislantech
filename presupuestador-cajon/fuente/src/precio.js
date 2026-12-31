@@ -2,6 +2,7 @@
 // Funciones puras: son las MISMAS que debe ejecutar el servidor antes de enviar el importe a Redsys.
 // Nunca hay que fiarse del importe que llega del navegador.
 import { areaPieza, teselar, area, validarGeometria, validarPremarco, esCatalogo, combinacionValida, H0, ANG, RECRECIDO } from './geometria.js';
+import { APOYO, m2Apoyos } from './apoyos.js';
 
 export function material(tar, id) { return (tar.materiales || []).find(m => m.id === id) || (tar.materiales || [])[0]; }
 // Material de los recrecidos: EPS grafitado (tipo Neopor) salvo que config/tarifas.js diga otro (recrecido.material).
@@ -24,6 +25,7 @@ export function medir(sec, cfg) {
     mlPerfiles: (lt + (sec.piezas.some(p => p.id === 'perfilTInt') ? lInt : 0)) / 1000,
     mlAngulo: (lt + 2 * sec.H) / 1000,                               // arista superior exterior + 2 aristas verticales
     m2Testeros: 2 * Atest / 1e6,
+    m2Apoyos: m2Apoyos(sec, cfg),                                    // apoyos laterales OSB 15 mm, a rectángulo completo
     volRecrecido: m3(recs.reduce((v, p) => v + A[p.id], 0) * lt),
     mlRecrecido: recs.length * lt / 1000,                             // corte y pegado: cada taco en toda la longitud
     m2Lamina: sec.lamina && sec.lamina.espesor ? sec.lamina.desarrollo * lInt / 1e6 : 0,   // cara de la pared interior entre testeros
@@ -41,6 +43,7 @@ export function presupuesto(sec, cfg, tar) {
   add(`Perfiles T acero galvanizado 0,5 mm (${m.nPerfiles} ud${m.nPerfiles > 1 ? 's' : ''}.)`, m.mlPerfiles, 'm', tar.perfilT_ml ?? tar.pvcPerfil_ml);
   add(`Ángulo de refuerzo ${ANG.lado} × ${ANG.lado} acero galvanizado`, m.mlAngulo, 'm', tar.angulo_ml ?? 0);
   add(`Testeros OSB ${cfg.testero} mm (2 uds.)`, m.m2Testeros, 'm²', tar.testero_m2[cfg.testero]);
+  add(`Apoyos laterales OSB ${APOYO.e} mm (2 uds.)`, m.m2Apoyos, 'm²', tar.testero_m2[15]);
   add('Corte CNC y montaje', m.longitud / 1000, 'm', tar.manoObra_ml);
   add('Preparación de pedido', 1, 'ud', tar.fijoUnidad);
   if (m.m2Lamina > 0) {

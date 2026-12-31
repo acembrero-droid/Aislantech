@@ -130,7 +130,7 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   const res3 = (await p.textContent('#persianaRes')).replace(/\s+/g, ' ');
   ok(/Necesita 2 paños/.test(res3) && /Alternativa/.test(res3), '3000 × 1850: ' + res3.slice(0, 160));
   await p.fill('#alto', '2400'); await p.waitForTimeout(300);
-  ok(/El rollo no cabe/.test(await p.textContent('#persianaRes')) && /máximo Ø 150,0 mm/.test(await p.textContent('#persianaRes')) && /altura de 270 mm/.test(await p.textContent('#salidaNota')), 'P270/L25 con alto 2400: el apoyo de madera no deja sitio y se propone la altura');
+  ok(/El rollo no cabe/.test(await p.textContent('#persianaRes')) && /máximo Ø 156,0 mm/.test(await p.textContent('#persianaRes')) && /altura de 267 mm/.test(await p.textContent('#salidaNota')), 'P270/L25 con alto 2400: el apoyo de madera no deja sitio y se propone la altura');
   await p.check('input[name=L][value="45"]', { force: true }); await p.waitForTimeout(300);
   ok(/Consultar/.test(await p.textContent('#persianaRes')) && /fuera de la tabla/.test(await p.textContent('#persianaRes')), 'alto 2400 > 2250 ensayado: consultar al fabricante');
   ok(await p.evaluate(() => { const v = PRESUPUESTADOR.persiana(); return v.on && v.zona === 'C' && v.sistema === 'CONF-39-A' && JSON.parse(localStorage.getItem('aislantech.presupuestador.cajon.persiana')).altura === 10; }), 'ajustes de persiana y viento guardados');

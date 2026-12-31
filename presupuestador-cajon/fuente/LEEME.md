@@ -48,11 +48,12 @@ También funciona abriendo `presupuestador-cajon/index.html` con doble clic, sin
 
 ### Apoyos laterales de madera y salida de la persiana (`src/apoyos.js`)
 
-Un tablero de 18 mm en cada extremo, entre las dos paredes y a ras de la base, del testero a la jamba. La parte central sobresale 30 mm
+Un tablero OSB de 15 mm en cada extremo, entre las dos paredes y a ras de la base, del extremo del cajón a la jamba (el testero se
+recorta encima). La parte central sobresale 30 mm
 hacia el hueco (para atornillar la tapa de registro) y deja dos rebajes de 35 mm: la persiana baja por el interior, junto a la ventana,
-o por el exterior (`salida`: `int` / `ext`, por línea; la pieza es la misma). El espesor y el rebaje son propuestas a confirmar.
-El saliente queda debajo del rollo: el Ø máximo es el menor entre la cámara y `2 · (cy − 18)`. No tienen precio en la tarifa y no
-cuentan en el cálculo térmico, la flecha ni la huella de CO₂. La tapa de registro del 3D es solo de referencia.
+o por el exterior (`salida`: `int` / `ext`, por línea; la pieza es la misma). El rebaje es una propuesta a confirmar.
+El saliente queda debajo del rollo: el Ø máximo es el menor entre la cámara y `2 · (cy − 15)`. Se cobran por el rectángulo completo
+(abertura × (apoyo + 30)), al €/m² de los testeros de 15 mm, y cuentan en la huella de CO₂. No cuentan en el cálculo térmico ni en la flecha. La tapa de registro del 3D es solo de referencia.
 
 ### Cajón sobre premarco metálico (opcional, por línea)
 

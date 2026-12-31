@@ -34,7 +34,7 @@ const MAT = {
   MADERA: { color: 0xc98f4e, roughness: 0.8, metalness: 0 },
   TAPA: { color: 0x4db6ac, roughness: 0.8, metalness: 0, transparent: true, opacity: 0.45, depthWrite: false },
 };
-export const NOMBRE_MATERIAL = { EPS: 'EPS', OSB: 'Tablero OSB', ACERO: 'Acero galvanizado 0,5 mm', ACUSTICA: 'Lámina acústica de alta densidad', NEOPOR: 'EPS grafitado (recrecido)', PYL: 'Placa de yeso laminado (obra, solo cálculo)', MURO: 'Muro (referencia, solo 3D)', FORJADO: 'Forjado (referencia, solo 3D)', MARCO: 'Carpintería', VIDRIO: 'Vidrio', LAMA: 'Persiana', LAMA_KO: 'Persiana', GUIA: 'Guía', MADERA: 'Madera', TAPA: 'Tapa de registro' };
+export const NOMBRE_MATERIAL = { EPS: 'EPS', OSB: 'Tablero OSB', ACERO: 'Acero galvanizado 0,5 mm', ACUSTICA: 'Lámina acústica de alta densidad', NEOPOR: 'EPS grafitado (recrecido)', PYL: 'Placa de yeso laminado (obra, solo cálculo)', MURO: 'Muro (referencia, solo 3D)', FORJADO: 'Forjado (referencia, solo 3D)', MARCO: 'Carpintería', VIDRIO: 'Vidrio', LAMA: 'Persiana', LAMA_KO: 'Persiana', GUIA: 'Guía', MADERA: 'Tablero OSB', TAPA: 'Tapa de registro' };
 
 // Parte del polígono con x ≥ x0
 // Escuadra de OSB a cada lado de la cartela: tramo vertical en la pared interior, rincón que sigue el rollo y brazo hasta la cara exterior
@@ -306,9 +306,9 @@ export class Visor3D {
 
   // Apoyos laterales de madera (src/apoyos.js) y, si se pide, la tapa de registro atornillada a sus salientes.
   apoyos(sec, cfg, z0, z1, t, zc, tapa) {
-    const e = APOYO.e, n = `Apoyo de madera ${e} mm · saliente de ${APOYO.saliente} mm para atornillar la tapa de registro, con dos pasos para la persiana`;
+    const e = APOYO.e, n = `Apoyo lateral · tablero OSB ${e} mm · saliente de ${APOYO.saliente} mm para atornillar la tapa de registro, con dos pasos para la persiana`;
     const zh0 = z0 + cfg.apoyoIzq, zh1 = z1 - cfg.apoyoDer;
-    for (const [zj, s, fondo] of [[zh0, 1, cfg.apoyoIzq - t], [zh1, -1, cfg.apoyoDer - t]]) {
+    for (const [zj, s, fondo] of [[zh0, 1, cfg.apoyoIzq], [zh1, -1, cfg.apoyoDer]]) {
       const ap = apoyo(sec, fondo), geo = new THREE.ExtrudeGeometry(new THREE.Shape(ap.pts.map(([x, z]) => new THREE.Vector2(x, zj + s * z))), { depth: e, bevelEnabled: false });
       geo.rotateX(Math.PI / 2); geo.translate(0, e, 0);
       const m = new THREE.Mesh(geo, this.mats.MADERA); m.userData = { info: n, mat: 'MADERA', cajon: true }; this.grupo.add(m);

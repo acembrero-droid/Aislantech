@@ -11,6 +11,7 @@
 // ni el embalaje.
 import { medir, material, materialRecrecido } from './precio.js';
 import { area, teselar, ANG } from './geometria.js';
+import { APOYO } from './apoyos.js';
 
 export const CLAVE_CO2 = 'aislantech.co2.importar';
 export const DENSIDAD_ACERO = 7850;      // kg/m³, acero de los perfiles T y del ángulo (chapa galvanizada 0,5 mm)
@@ -43,7 +44,7 @@ export function masasCajon(sec, cfg, tar) {
   const add = (materialId, nombre, kgM, kgFijo, densidad) => { if (kgM > 0 || kgFijo > 0) filas.push({ materialId, nombre, kgM, kgFijo, kg: kgM * lt + kgFijo, densidad }); };
   add(idEPS(mat), `${mat.nombre} (paredes y tapa)`, m.volEPS * dEPS(mat) / lt, 0, dEPS(mat));
   add(idEPS(rec), `${rec.nombre} (recrecidos)`, m.volRecrecido * dEPS(rec) / lt, 0, dEPS(rec));
-  add(MATERIAL_CO2.osb, 'OSB (inserto y testeros)', (A.inserto || 0) / 1e6 * dOSB, m.m2Testeros * cfg.testero / 1000 * dOSB, dOSB);
+  add(MATERIAL_CO2.osb, 'OSB (inserto, testeros y apoyos)', (A.inserto || 0) / 1e6 * dOSB, (m.m2Testeros * cfg.testero + m.m2Apoyos * APOYO.e) / 1000 * dOSB, dOSB);
   add(MATERIAL_CO2.acero, 'Acero galvanizado (perfiles T y ángulo)',
     (areaChapaT(pieza('perfilTInt')) * lInt + areaChapaT(pieza('perfilTExt')) * lt + (A.angulo || 0) * lt) / 1e6 * DENSIDAD_ACERO / lt,
     (A.angulo || 0) * 2 * H / 1e6 * DENSIDAD_ACERO, DENSIDAD_ACERO);

@@ -73,11 +73,14 @@ chk(validarGeometria({ P: 250, L: 45, H: 281 }).some(e => e.startsWith('Altura')
   chk(est.rollo.D - gr.rollo.D === 12 && areaPieza(gr.piezas.find(p => p.id === 'paredExt')) > areaPieza(est.piezas.find(p => p.id === 'paredExt')) && areaPieza(gr.piezas.find(p => p.id === 'tapa')) > areaPieza(est.piezas.find(p => p.id === 'tapa')), `P280/H280: gran formato con cámara 12 mm menor (Ø ${gr.rollo.D}) y más EPS en tapa y pared exterior`);
 }
 { // Apoyos laterales de madera
-  for (const [P, L, max] of [[250, 45, 190], [250, 25, 170], [270, 25, 150], [270, 35, 160], [210, 25, 170]]) {
+  for (const [P, L, max] of [[250, 45, 190], [250, 25, 176], [270, 25, 156], [270, 35, 166], [210, 25, 170]]) {
     const q = seccion({ P, L }), ap = apoyo(q, 65), zs = ap.pts.map(v => v[1]), A = Math.abs(area(ap.pts)), w = q.b - q.a;
     chk(Math.max(...zs) === 30 && Math.min(...zs) === -65 && Math.abs(A - (w * 65 + (w - 70) * 30)) < 1e-6 && rolloMaximo(q) === max, `apoyo P${P} L${L}: 30 mm más allá de la jamba, rollo máximo Ø ${rolloMaximo(q)}`);
     chk(ejePersiana(q, 'int') + 11 < ap.x0 && ejePersiana(q, 'ext') - 11 > ap.x1 && ejePersiana(q, 'int') - 11 > q.a && ejePersiana(q, 'ext') + 11 < q.b, `P${P} L${L}: la guía cabe en los dos rebajes`);
   }
+  { const q = seccion({ P: 250, L: 45 }), ys = teselar(q.testero).filter(v => v[0] > q.a && v[0] < q.b).map(v => v[1]);
+    const c = { ancho: 1000, apoyoIzq: 80, apoyoDer: 100, testero: 9, material: 'x', cantidad: 1 }, pr = presupuesto(q, c, { materiales: [{ id: 'x', nombre: 'x', precio_m3: 0 }], testero_m2: { 15: 18, 9: 12 }, coeficienteVenta: 1 }), l = pr.lineas.find(v => /Apoyos/.test(v.concepto));
+    chk(APOYO.e === 15 && Math.min(...ys) >= 15 && Math.abs(l.cant - 0.172 * (0.11 + 0.13)) < 1e-9 && l.precio === 18, `apoyos cobrados a rectángulo completo: ${l.cant.toFixed(5)} m² a ${l.precio} €/m²; testero recortado encima`); }
   const est = seccion({ P: 215, L: 90 }); chk(!apoyo(est, 65).cabe && rolloMaximo(est) === est.rollo.D, 'abertura estrecha: sin saliente');
 }
 console.log(fallos ? `${fallos} FALLOS` : 'TODO OK'); process.exit(fallos ? 1 : 0);

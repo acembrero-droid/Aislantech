@@ -45,6 +45,7 @@ export function validarPremarco({ premarco, L, lamina = 0 }) {
 }
 
 import { perfilCatalogo } from '../../../presupuestador-premarco/fuente/src/perfil.js';
+import { APOYO } from './apoyos.js';
 import { perfilOrientado } from '../../../presupuestador-premarco/fuente/src/geometria.js';
 
 const D2R = Math.PI / 180;
@@ -264,8 +265,8 @@ export function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recIn
   const angulo = new Trazo(P - la, H).L(P, H).L(P, H - la).L(P - 2 * ea, H - la).L(P - 2 * ea, H - la + pl).L(P - ea, H - la + pl)
     .L(P - ea, H - ea).L(P - la + pl, H - ea).L(P - la + pl, H - 2 * ea).L(P - la, H - 2 * ea).cerrar();
 
-  // --- Testero (OSB): todo el contorno salvo la pared exterior y el inserto OSB ---
-  const te = new Trazo(xP, 0).L(b, 0).L(b, 20).S(espejo(caraInt, cx, false)).L(b, H).L(9.5, H).L(9.5, H - 40.5).L(0, H - 40.5);
+  // --- Testero (OSB): todo el contorno salvo la pared exterior, el inserto OSB y el apoyo lateral (bajo la cámara) ---
+  const te = new Trazo(xP, 0).L(a, 0).L(a, APOYO.e).L(b, APOYO.e).L(b, 20).S(espejo(caraInt, cx, false)).L(b, H).L(9.5, H).L(9.5, H - 40.5).L(0, H - 40.5);
   if (pm) te.L(0, yP).L(xP, yP);                   // el testero también lleva el rebaje del premarco
   const testero = te.cerrar();
 

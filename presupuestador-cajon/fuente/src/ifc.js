@@ -169,10 +169,9 @@ export function ifcCajones(items, opciones = {}) {
     const perfT = () => w.add(`IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,'Testero',${polilinea(sec.testero)})`);
     parte(`Testero izquierdo OSB ${t} mm`, 'OSB', mOSB, [extrusionSeccion(perfT(), z0, z0 + t)]);
     parte(`Testero derecho OSB ${t} mm`, 'OSB', mOSB, [extrusionSeccion(perfT(), z1 - t, z1)]);
-    const mMad = material('MADERA', 'Madera (apoyos laterales)', F.OSB, 'Madera');
-    [['izquierdo', z0 + cfg.apoyoIzq, 1, cfg.apoyoIzq - t], ['derecho', z1 - cfg.apoyoDer, -1, cfg.apoyoDer - t]].forEach(([lado, zj, s, fondo]) => {
+    [['izquierdo', z0 + cfg.apoyoIzq, 1, cfg.apoyoIzq], ['derecho', z1 - cfg.apoyoDer, -1, cfg.apoyoDer]].forEach(([lado, zj, s, fondo]) => {
       const pts = apoyo(sec, fondo).pts.map(([x, z]) => [x, zj + s * z]); if (s < 0) pts.reverse();
-      parte(`Apoyo de madera ${lado} ${APOYO.e} mm`, 'OSB', mMad, [w.add(`IFCEXTRUDEDAREASOLID(${w.add(`IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,'Apoyo',${poliApoyo(pts)})`)},${A3()},${ejeZ},${real(APOYO.e)})`)]);
+      parte(`Apoyo ${lado} OSB ${APOYO.e} mm`, 'OSB', mOSB, [w.add(`IFCEXTRUDEDAREASOLID(${w.add(`IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,'Apoyo',${poliApoyo(pts)})`)},${A3()},${ejeZ},${real(APOYO.e)})`)]);
     });
     w.add(`IFCRELAGGREGATES('${guid()}',${oh},$,$,${cajon},(${partes.join(',')}))`);
 
@@ -188,7 +187,7 @@ export function ifcCajones(items, opciones = {}) {
       pv('DiametroCamaraRollo', L_(sec.rollo.D)), pv('AberturaInferior', L_(sec.b - sec.a)),
       pv('Testeros', LB(`2 × OSB ${t} mm`)), pv('MaterialAislante', LB(it.matEPS.nombre)),
       pv('LambdaAislante', `IFCTHERMALCONDUCTIVITYMEASURE(${real(it.matEPS.lambda)})`),
-      pv('ApoyosLaterales', LB(`2 × madera ${APOYO.e} mm con saliente de ${APOYO.saliente} mm`)), pv('SalidaPersiana', LB(SALIDAS[salidaDe(cfg)])),
+      pv('ApoyosLaterales', LB(`2 × OSB ${APOYO.e} mm con saliente de ${APOYO.saliente} mm`)), pv('SalidaPersiana', LB(SALIDAS[salidaDe(cfg)])),
       pv('PerfilesT', LB('2 × perfil T de acero galvanizado plegado 0,5 mm')),
       pv('AnguloRefuerzo', LB(`${ANG.lado} × ${ANG.lado} mm acero galvanizado ${ANG.e} mm con pliegues de ${ANG.pliegue} mm`)),
       pv('LaminaAcustica', LB(sec.lamina && sec.lamina.espesor ? `${lam.nombre || 'Lámina acústica de alta densidad'} ${sec.lamina.espesor} mm (cara del rollo, pared interior)` : 'Sin lámina')),
