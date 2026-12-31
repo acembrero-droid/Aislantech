@@ -102,7 +102,10 @@ window.AISLANTECH_TARIFAS = {
   //    llevada a 60, 70 y 85 mm con el cuadrado del fondo, E 70.000 MPa y × 0,7 por el deslizamiento de la rotura de puente térmico (supuesto).
   //  · cartela_ud: PVP en € por cartela, sin IVA y sin coeficiente de venta. null = sin precio: se avisa y NO se suma al importe.
   //    Al ponerle precio hay que ejecutar «npm run version» y «node worker/cajon/empaquetar.mjs», y desplegar el Worker ANTES que la web.
+  //  · cartelaAlta_ud: PVP de la cartela de más de cartelaAltaDesde mm de alto (altura del cajón + recrecido superior + 20 mm).
   flecha: {
+    cartelaAlta_ud: 39.7,
+    cartelaAltaDesde: 300,
     cp: 0.8,
     parteExt: 50,
     limite: 500,
@@ -2455,8 +2458,8 @@ function presupuesto(sec, cfg, tar) {
   const coste = lineas.reduce((s2, l2) => s2 + l2.importe, 0);
   const recargo = !sec.catalogo && tar.recargoPersonalizada > 0 ? tar.recargoPersonalizada : 0;
   const unidad = redondear(coste * tar.coeficienteVenta * (1 + recargo));
-  const nc = Math.max(0, Math.min(6, Math.floor(Number(cfg.nCartelas) || 0))), pc = (tar.flecha || {}).cartela_ud, conPrecio = typeof pc === "number" && pc >= 0;
-  const cartelas = { porCajon: nc, total: nc * q, unidad: conPrecio ? pc : null, importe: conPrecio ? redondear(nc * q * pc) : 0, pendiente: nc > 0 && !conPrecio };
+  const nc = Math.max(0, Math.min(6, Math.floor(Number(cfg.nCartelas) || 0))), tf = tar.flecha || {}, alta = sec.H + (sec.rec && sec.rec.sup || 0) + 20 > (tf.cartelaAltaDesde ?? 300), pc = alta && typeof tf.cartelaAlta_ud === "number" && typeof tf.cartela_ud === "number" ? tf.cartelaAlta_ud : tf.cartela_ud, conPrecio = typeof pc === "number" && pc >= 0;
+  const cartelas = { alta, porCajon: nc, total: nc * q, unidad: conPrecio ? pc : null, importe: conPrecio ? redondear(nc * q * pc) : 0, pendiente: nc > 0 && !conPrecio };
   const base = redondear(unidad * q + cartelas.importe);
   return { medidas: m, lineas, coste, recargo, unidad, cantidad: q, base, cartelas, moneda: tar.moneda };
 }
@@ -3109,7 +3112,7 @@ function cotizarCajon(params, tar, info = {}) {
       iva_porcentaje: r2((tar.iva || 0) * 100),
       iva: T.iva,
       total_con_iva: T.total,
-      incluye: `Cajones fabricados. Sin transporte (ver \xABentrega\xBB).${typeof (tar.flecha || {}).cartela_ud === "number" ? ` Sin cartelas al forjado (${tar.flecha.cartela_ud} \u20AC/ud. sin IVA): la web calcula cu\xE1ntas hacen falta.` : ""}`,
+      incluye: `Cajones fabricados. Sin transporte (ver \xABentrega\xBB).${typeof (tar.flecha || {}).cartela_ud === "number" ? ` Sin cartelas al forjado (${tar.flecha.cartela_ud} \u20AC/ud. sin IVA${typeof tar.flecha.cartelaAlta_ud === "number" ? `; ${tar.flecha.cartelaAlta_ud} \u20AC si pasa de ${tar.flecha.cartelaAltaDesde} mm de alto` : ""}): la web calcula cu\xE1ntas hacen falta.` : ""}`,
       tarifa: { origen: info.origen || null, actualizada: info.actualizado || null },
       aviso: AVISO_PRECIO
     },

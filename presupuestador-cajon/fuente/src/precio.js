@@ -57,8 +57,9 @@ export function presupuesto(sec, cfg, tar) {
   const recargo = !sec.catalogo && tar.recargoPersonalizada > 0 ? tar.recargoPersonalizada : 0;
   const unidad = redondear(coste * tar.coeficienteVenta * (1 + recargo));
   // Cartelas al forjado: concepto aparte, a PVP por unidad. Sin precio en la tarifa no se suman y quedan pendientes.
-  const nc = Math.max(0, Math.min(6, Math.floor(Number(cfg.nCartelas) || 0))), pc = (tar.flecha || {}).cartela_ud, conPrecio = typeof pc === 'number' && pc >= 0;
-  const cartelas = { porCajon: nc, total: nc * q, unidad: conPrecio ? pc : null, importe: conPrecio ? redondear(nc * q * pc) : 0, pendiente: nc > 0 && !conPrecio };
+  const nc = Math.max(0, Math.min(6, Math.floor(Number(cfg.nCartelas) || 0))), tf = tar.flecha || {},
+    alta = sec.H + ((sec.rec && sec.rec.sup) || 0) + 20 > (tf.cartelaAltaDesde ?? 300), pc = alta && typeof tf.cartelaAlta_ud === 'number' && typeof tf.cartela_ud === 'number' ? tf.cartelaAlta_ud : tf.cartela_ud, conPrecio = typeof pc === 'number' && pc >= 0;
+  const cartelas = { alta, porCajon: nc, total: nc * q, unidad: conPrecio ? pc : null, importe: conPrecio ? redondear(nc * q * pc) : 0, pendiente: nc > 0 && !conPrecio };
   const base = redondear(unidad * q + cartelas.importe);
   return { medidas: m, lineas, coste, recargo, unidad, cantidad: q, base, cartelas, moneda: tar.moneda };
 }

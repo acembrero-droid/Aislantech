@@ -46,6 +46,7 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   await p.click('.sim label:has(input[value=viento])'); await p.waitForTimeout(1500); await (await p.$('canvas')).screenshot({ path: out + '/3d_sim_rec.png' }); await p.click('.sim label:has(input[value=""])');
   await p.screenshot({ path: out + '/rec_todo.png', fullPage: true });
   ok(/paso de 140 mm/.test(t) && /masilla acústica/.test(t) && /colócalo al final/.test(t), 'montaje con lámina y recrecidos');
+  ok(/2 cartelas altas × 39,70/.test(await p.innerText('#precioLinea')), 'cartela alta a 39,70 €: ' + (await p.innerText('#precioLinea')).replace(/\s+/g, ' ').slice(0, 160));
   await p.selectOption('#lamina', '0'); await p.fill('#recInt', ''); await p.fill('#recExt', '');
   await p.fill('#recSup', ''); await p.fill('#ancho', '1500'); await p.waitForTimeout(100); await fin();
   const h = await p.evaluate(() => location.hash); ok(/marco=alu60/.test(h) && /revoco=15/.test(h) && /cartelas=auto/.test(h), 'enlace con los datos nuevos');

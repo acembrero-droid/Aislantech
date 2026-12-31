@@ -332,8 +332,9 @@ function chipFlecha(c) {
   return `<div class="fle-chip ${cl}">Flecha: ${textoFlecha(c)}</div>`;
 }
 const textoPrecioCartelas = pre => !pre.cartelas.porCajon ? '' : pre.cartelas.pendiente ? `<br>${textoCartelas(pre.cartelas.total)} al forjado: <b>precio aparte, a consultar</b>` : '';
-const sumaCartelas = pre => pre.cartelas.porCajon && !pre.cartelas.pendiente ? ` + ${textoCartelas(pre.cartelas.total)} × ${eur(pre.cartelas.unidad)}` : '';
-const celdaCartelas = pre => !pre.cartelas.porCajon ? '' : `<br><small>${pre.cartelas.pendiente ? `+ ${textoCartelas(pre.cartelas.total)}, a consultar` : `+ ${textoCartelas(pre.cartelas.total)} × ${eur(pre.cartelas.unidad)}`}</small>`;
+const nomCartelas = c => textoCartelas(c.total) + (c.alta ? (c.total > 1 ? ' altas' : ' alta') : '');
+const sumaCartelas = pre => pre.cartelas.porCajon && !pre.cartelas.pendiente ? ` + ${nomCartelas(pre.cartelas)} × ${eur(pre.cartelas.unidad)}` : '';
+const celdaCartelas = pre => !pre.cartelas.porCajon ? '' : `<br><small>${pre.cartelas.pendiente ? `+ ${textoCartelas(pre.cartelas.total)}, a consultar` : `+ ${nomCartelas(pre.cartelas)} × ${eur(pre.cartelas.unidad)}`}</small>`;
 function avisoPedidoFlecha(calc) {
   const sinPrecio = calc.reduce((s, x) => s + (x.pre && x.pre.cartelas.pendiente ? x.pre.cartelas.total : 0), 0);
   const rev = lineas.map((l, i) => { const g = flechaGuardada(l.cfg); return g && !g.cumple ? i + 1 : 0; }).filter(Boolean);
