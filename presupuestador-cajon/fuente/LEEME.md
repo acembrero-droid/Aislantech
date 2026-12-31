@@ -46,6 +46,14 @@ También funciona abriendo `presupuestador-cajon/index.html` con doble clic, sin
 - **Precios desde el panel** https://pagos.aislantech.es/admin/cajon (Worker `aislantech-payment`, con el mismo secreto que el panel de EPS). Al cargar, la página lee `/api/precios-cajon`. Si el panel tiene una tarifa guardada, sustituye a los precios de `config/tarifas.js` y se oculta el aviso de tarifa de ejemplo. Si el Worker no responde, se usan los de `tarifas.js`. Los detalles están en `worker/README.md`.
 - **Obra de referencia en el 3D** (casilla «Muro y forjado»). El muro tiene un grosor configurable, 300 mm por defecto, y va alineado con la cara interior acabada. El forjado se dibuja a 20 mm sobre el cajón, con un canto de 250 mm por defecto. Todo es semitransparente y **solo se dibuja**: no entra en el cálculo térmico, en Aislantherm, en el DXF ni en el precio. Los valores se guardan en el navegador y los iniciales están en `tarifas.js` → `obra`.
 
+### Apoyos laterales de madera y salida de la persiana (`src/apoyos.js`)
+
+Un tablero de 18 mm en cada extremo, entre las dos paredes y a ras de la base, del testero a la jamba. La parte central sobresale 30 mm
+hacia el hueco (para atornillar la tapa de registro) y deja dos rebajes de 35 mm: la persiana baja por el interior, junto a la ventana,
+o por el exterior (`salida`: `int` / `ext`, por línea; la pieza es la misma). El espesor y el rebaje son propuestas a confirmar.
+El saliente queda debajo del rollo: el Ø máximo es el menor entre la cámara y `2 · (cy − 18)`. No tienen precio en la tarifa y no
+cuentan en el cálculo térmico, la flecha ni la huella de CO₂. La tapa de registro del 3D es solo de referencia.
+
 ### Cajón sobre premarco metálico (opcional, por línea)
 
 «Apoyo sobre premarco metálico» (tarjeta de variables). El cajón apoya en el dintel de un premarco metálico. La funda de EPS del resto del premarco se presupuesta en `presupuestador-premarco/`, con el remate superior «Cajón túnel sobre el premarco».

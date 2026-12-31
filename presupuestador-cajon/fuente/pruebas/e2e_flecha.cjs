@@ -60,6 +60,14 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   await (await p.$('section:has(#inercia)')).screenshot({ path: out + '/inercia.png' });
   ok(/marco=propio&inercia=23\.7&inerciaMat=aluminio/.test(await p.evaluate(() => location.hash)), 'enlace con la inercia');
   await p.click('#btnAnadir'); await p.waitForTimeout(200); ok(/inercia de 23,7 cm⁴ \(aluminio\)/.test(await p.innerText('#lineas')), 'la línea muestra la inercia');
+  // Apoyos de madera y salida de la persiana
+  const x3 = () => p.evaluate(() => { const M = PRESUPUESTADOR.visor.grupo.children.filter(m => m.isMesh), caja = m => { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox; return [b.min.x, b.max.x, b.min.y, b.max.y, b.min.z, b.max.z]; }, de = t => M.filter(m => m.userData.mat === t); return { ap: de('MADERA').map(caja), guia: de('GUIA').filter(m => /Guía/.test(m.userData.info)).map(caja), tapa: de('TAPA').map(caja), sec: { a: PRESUPUESTADOR.estado().sec.a, b: PRESUPUESTADOR.estado().sec.b } }; });
+  const pvp = await p.evaluate(() => PRESUPUESTADOR.estado().pre.base); let g = await x3(); const xh = 2000 / 2;
+  ok(g.ap.length === 2 && g.ap.some(b => Math.abs(b[5] - (-xh + 30)) < 0.01) && g.ap.some(b => Math.abs(b[4] - (xh - 30)) < 0.01) && g.ap.every(b => Math.abs(b[2]) < 0.01 && Math.abs(b[3] - 18) < 0.01) && g.guia.every(b => b[1] <= g.sec.b && b[0] >= g.sec.b - 35), 'dos apoyos, 30 mm más allá de cada jamba; persiana por fuera');
+  await p.check('#tapaReg'); await p.check('input[name=salida][value=int]', { force: true }); await p.waitForTimeout(300); g = await x3();
+  ok(g.guia.length === 2 && g.guia.every(b => b[0] >= g.sec.a && b[1] <= g.sec.a + 35) && g.tapa.length === 1 && g.tapa[0][0] >= g.sec.a + 35 - 0.01, 'persiana por dentro: guía en el rebaje interior y tapa sin pisarla');
+  ok(/salida=int/.test(await p.evaluate(() => location.hash)) && pvp === await p.evaluate(() => PRESUPUESTADOR.estado().pre.base) && /lado de la calle/.test(await p.innerText('#salidaNota')), 'enlace, aviso y precio sin cambios');
+  await p.click('#btnAnadir'); await p.waitForTimeout(200); ok(/persiana por dentro/.test(await p.innerText('#lineas')), 'la línea muestra la salida');
   await p.setViewportSize({ width: 390, height: 800 }); await p.waitForTimeout(300);
   ok(await p.evaluate(() => { const r = document.getElementById('flecha').closest('.card').getBoundingClientRect(); return r.right <= 391; }), 'cabe en 390 px');
   await (await p.$('section:has(#flecha)')).screenshot({ path: out + '/flecha_movil.png' });

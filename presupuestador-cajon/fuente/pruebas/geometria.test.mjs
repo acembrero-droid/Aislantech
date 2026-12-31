@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { seccion, teselar, area, OPCIONES, combinacionValida, validarGeometria, areaPieza, FORMATOS } from '../src/geometria.js';
 import { presupuesto, validar } from '../src/precio.js';
+import { APOYO, apoyo, rolloMaximo, ejePersiana } from '../src/apoyos.js';
 const ref = JSON.parse(readFileSync(new URL('./referencia_onshape_P250_L45.json', import.meta.url)));
 const dSeg = ([px, py], [ax, ay], [bx, by]) => { const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;
   const t = L2 ? Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / L2)) : 0; return Math.hypot(px - ax - t * vx, py - ay - t * vy); };
@@ -70,5 +71,13 @@ chk(validarGeometria({ P: 250, L: 45, H: 281 }).some(e => e.startsWith('Altura')
   chk(validarGeometria({ P: 279, L: 45, H: 300, grande: true }).some(e => e.startsWith('Profundidad')) && validarGeometria({ P: 300, L: 45, H: 381, grande: true }).some(e => e.startsWith('Altura')) && !validarGeometria({ P: 380, L: 45, H: 380, grande: true }).length, 'límites del gran formato: 280–380 mm');
   const est = seccion({ P: 280, L: 45, H: 280 }), gr = seccion({ P: 280, L: 45, H: 280, grande: true });
   chk(est.rollo.D - gr.rollo.D === 12 && areaPieza(gr.piezas.find(p => p.id === 'paredExt')) > areaPieza(est.piezas.find(p => p.id === 'paredExt')) && areaPieza(gr.piezas.find(p => p.id === 'tapa')) > areaPieza(est.piezas.find(p => p.id === 'tapa')), `P280/H280: gran formato con cámara 12 mm menor (Ø ${gr.rollo.D}) y más EPS en tapa y pared exterior`);
+}
+{ // Apoyos laterales de madera
+  for (const [P, L, max] of [[250, 45, 190], [250, 25, 170], [270, 25, 150], [270, 35, 160], [210, 25, 170]]) {
+    const q = seccion({ P, L }), ap = apoyo(q, 65), zs = ap.pts.map(v => v[1]), A = Math.abs(area(ap.pts)), w = q.b - q.a;
+    chk(Math.max(...zs) === 30 && Math.min(...zs) === -65 && Math.abs(A - (w * 65 + (w - 70) * 30)) < 1e-6 && rolloMaximo(q) === max, `apoyo P${P} L${L}: 30 mm más allá de la jamba, rollo máximo Ø ${rolloMaximo(q)}`);
+    chk(ejePersiana(q, 'int') + 11 < ap.x0 && ejePersiana(q, 'ext') - 11 > ap.x1 && ejePersiana(q, 'int') - 11 > q.a && ejePersiana(q, 'ext') + 11 < q.b, `P${P} L${L}: la guía cabe en los dos rebajes`);
+  }
+  const est = seccion({ P: 215, L: 90 }); chk(!apoyo(est, 65).cabe && rolloMaximo(est) === est.rollo.D, 'abertura estrecha: sin saliente');
 }
 console.log(fallos ? `${fallos} FALLOS` : 'TODO OK'); process.exit(fallos ? 1 : 0);

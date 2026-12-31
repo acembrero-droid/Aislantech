@@ -4,6 +4,7 @@
 // las propiedades del cajón (Pset_AislantechCajonTunel), resultados térmicos y cantidades.
 // Ejes: X = sección (0 interior -> P exterior), Y = longitud del cajón, Z = altura.
 import { teselar, ANG, ENTRE_TESTEROS } from './geometria.js';
+import { APOYO, SALIDAS, salidaDe, apoyo } from './apoyos.js';
 
 // ---------- utilidades STEP ----------
 const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
@@ -113,6 +114,7 @@ export function ifcCajones(items, opciones = {}) {
     const ids = pts.map(([x, y]) => P2(x, y)); ids.push(ids[0]);
     return w.add(`IFCPOLYLINE((${ids.join(',')}))`);
   };
+  const poliApoyo = pts => w.add(`IFCPOLYLINE((${[...pts, pts[0]].map(([x, y]) => P2(x, y)).join(',')}))`);
   const rectangulo = (x0, y0, x1, y1) => w.add(`IFCPOLYLINE((${[P2(x0, y0), P2(x1, y0), P2(x1, y1), P2(x0, y1), P2(x0, y0)].join(',')}))`);
   // Extrusión de una sección (x, y) a lo largo del cajón: Y global de y0 a y1, Z global = y de la sección
   const extrusionSeccion = (perfil, y0, y1) => w.add(`IFCEXTRUDEDAREASOLID(${perfil},${A3(P3(0, y1, 0), ejeMenosY, ejeX)},${D3(0, 0, 1)},${real(y1 - y0)})`);
@@ -167,6 +169,11 @@ export function ifcCajones(items, opciones = {}) {
     const perfT = () => w.add(`IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,'Testero',${polilinea(sec.testero)})`);
     parte(`Testero izquierdo OSB ${t} mm`, 'OSB', mOSB, [extrusionSeccion(perfT(), z0, z0 + t)]);
     parte(`Testero derecho OSB ${t} mm`, 'OSB', mOSB, [extrusionSeccion(perfT(), z1 - t, z1)]);
+    const mMad = material('MADERA', 'Madera (apoyos laterales)', F.OSB, 'Madera');
+    [['izquierdo', z0 + cfg.apoyoIzq, 1, cfg.apoyoIzq - t], ['derecho', z1 - cfg.apoyoDer, -1, cfg.apoyoDer - t]].forEach(([lado, zj, s, fondo]) => {
+      const pts = apoyo(sec, fondo).pts.map(([x, z]) => [x, zj + s * z]); if (s < 0) pts.reverse();
+      parte(`Apoyo de madera ${lado} ${APOYO.e} mm`, 'OSB', mMad, [w.add(`IFCEXTRUDEDAREASOLID(${w.add(`IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,'Apoyo',${poliApoyo(pts)})`)},${A3()},${ejeZ},${real(APOYO.e)})`)]);
+    });
     w.add(`IFCRELAGGREGATES('${guid()}',${oh},$,$,${cajon},(${partes.join(',')}))`);
 
     // --- propiedades del cajón ---
@@ -181,6 +188,7 @@ export function ifcCajones(items, opciones = {}) {
       pv('DiametroCamaraRollo', L_(sec.rollo.D)), pv('AberturaInferior', L_(sec.b - sec.a)),
       pv('Testeros', LB(`2 × OSB ${t} mm`)), pv('MaterialAislante', LB(it.matEPS.nombre)),
       pv('LambdaAislante', `IFCTHERMALCONDUCTIVITYMEASURE(${real(it.matEPS.lambda)})`),
+      pv('ApoyosLaterales', LB(`2 × madera ${APOYO.e} mm con saliente de ${APOYO.saliente} mm`)), pv('SalidaPersiana', LB(SALIDAS[salidaDe(cfg)])),
       pv('PerfilesT', LB('2 × perfil T de acero galvanizado plegado 0,5 mm')),
       pv('AnguloRefuerzo', LB(`${ANG.lado} × ${ANG.lado} mm acero galvanizado ${ANG.e} mm con pliegues de ${ANG.pliegue} mm`)),
       pv('LaminaAcustica', LB(sec.lamina && sec.lamina.espesor ? `${lam.nombre || 'Lámina acústica de alta densidad'} ${sec.lamina.espesor} mm (cara del rollo, pared interior)` : 'Sin lámina')),

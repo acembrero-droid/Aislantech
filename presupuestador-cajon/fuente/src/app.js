@@ -10,6 +10,7 @@ import { presupuesto, totalPresupuesto, validar, material, materialRecrecido, ap
 import { svgSeccion } from './svg.js';
 import { Visor3D } from './vista3d.js';
 import { VENTANA_POR_DEFECTO, enrollado } from './ventana.js';
+import { APOYO, SALIDAS, salidaDe, apoyo, rolloMaximo, limitaApoyo, alturaLibre } from './apoyos.js';
 import { datosViento, comprobarPersiana, VIENTO_POR_DEFECTO, ENTORNOS, LIMITES_PERSIANA, altoValido } from './viento.js';
 import { MATERIALES_MARCO, inerciaValida, rigidezMarco, opcionesFlecha, motivoNoCalculada, datosFlecha, calcularFlecha, textoMotivos, textoCartelas, LIMITES_FLECHA, CARTELA, CINTAS, SEPARACION_CINTA, numCintas } from './flecha.js';
 import { linea, graficoLinea, graficoUso, graficoSeccion, RAMPA_CSS } from './graficos.js';
@@ -31,9 +32,9 @@ const URL_AISLANTHERM = '../Aislantherm%20v2.html?importar=presupuestador';
 const fechaHoy = () => new Date().toLocaleDateString('es-ES');
 
 // =========================== ESTADO ===========================
-const CLAVES = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'personalizada', 'grande', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'pylCapas', 'pylEspesor', 'pylTipo', 'lamina', 'premarco', 'recSup', 'recInt', 'recExt', 'marco', 'inercia', 'inerciaMat', 'revoco', 'cartelas', 'referencia'];
-const BOOL = ['personalizada', 'grande', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo', 'premarco', 'marco', 'inerciaMat', 'cartelas'];
-const defecto = () => ({ alto: 1200, lamina: 0, premarco: '', recSup: 0, recInt: 0, recExt: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', marco: 'alu60', inercia: 0, inerciaMat: 'aluminio', revoco: 15, cartelas: 'auto', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
+const CLAVES = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'personalizada', 'grande', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'pylCapas', 'pylEspesor', 'pylTipo', 'lamina', 'premarco', 'recSup', 'recInt', 'recExt', 'marco', 'inercia', 'inerciaMat', 'revoco', 'cartelas', 'salida', 'referencia'];
+const BOOL = ['personalizada', 'grande', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo', 'premarco', 'marco', 'inerciaMat', 'cartelas', 'salida'];
+const defecto = () => ({ alto: 1200, lamina: 0, premarco: '', recSup: 0, recInt: 0, recExt: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', marco: 'alu60', inercia: 0, inerciaMat: 'aluminio', revoco: 15, cartelas: 'auto', salida: 'ext', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
 const LAMINA = TAR.laminaAcustica = { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, precio_m2: {}, ...(TAR.laminaAcustica || {}) };
 let cfg = leerHash() || defecto();
 let lineas = [];        // [{ id, cfg, termico }]
@@ -67,7 +68,7 @@ function sanearPersiana(o) {
 let persiana = { ...VIENTO_POR_DEFECTO };
 try { persiana = sanearPersiana(JSON.parse(localStorage.getItem(CLAVE_PERSIANA)) || {}); } catch { persiana = sanearPersiana({}); }
 const guardarPersiana = () => { try { localStorage.setItem(CLAVE_PERSIANA, JSON.stringify(persiana)); } catch { /* cuota */ } };
-const perDe = (c, sec) => comprobarPersiana({ ancho: c.ancho, alto: c.alto }, sec.rollo.D, persiana, DV);
+const perDe = (c, sec) => comprobarPersiana({ ancho: c.ancho, alto: c.alto }, rolloMaximo(sec), persiana, DV);
 const ventanaDe = c => ({ ...ventana, alto: altoValido(c.alto) ? c.alto : ventana.alto, sistema: persiana.sistema, eje: persiana.eje });
 
 function leerHash() {
@@ -88,6 +89,7 @@ function tarjetas(contenedor, nombre, valores, etiqueta) {
 }
 tarjetas('optP', 'P', OPCIONES.P, v => `<b>${v} mm</b><small>profundidad</small>`);
 tarjetas('optL', 'L', OPCIONES.L, v => `<b>${v} mm</b><small class="diam"></small>`);
+tarjetas('optSalida', 'salida', ['ext', 'int'], v => `<b>${v === 'ext' ? 'Por fuera' : 'Por dentro'}</b><small>${v === 'ext' ? 'alejada de la ventana' : 'junto a la ventana'}</small>`);
 tarjetas('optT', 'testero', OPCIONES.testero, v => `<b>OSB ${v} mm</b><small>${v === 15 ? 'estándar' : 'reducido'}</small>`);
 $('material').innerHTML = (TAR.materiales || []).map(m => `<option value="${esc(m.id)}">${esc(m.nombre)} · λ ${num(m.lambda, 3)}</option>`).join('');
 // Premarcos: catálogo del presupuestador de fundas + los DXF que el cliente subió allí (mismo navegador)
@@ -139,6 +141,7 @@ function volcarFormulario() {
   document.querySelector(`input[name="tipoSec"][value="${cfg.grande ? 'gran' : cfg.personalizada ? 'per' : 'cat'}"]`).checked = true;
   $('Pp').value = cfg.P; $('Lp').value = cfg.L; $('Hp').value = cfg.H;
   for (const n of ['P', 'L', 'testero']) document.querySelectorAll(`input[name="${n}"]`).forEach(r => { r.checked = Number(r.value) === cfg[n]; });
+  document.querySelector(`input[name="salida"][value="${salidaDe(cfg)}"]`).checked = true;
   mostrarTipo();
 }
 function mostrarTipo() {
@@ -153,7 +156,7 @@ function leerFormulario() {
   cfg = {
     ancho: v('ancho'), alto: v('alto'), apoyoIzq: v('apoyoIzq'), apoyoDer: v('apoyoDer'), cantidad: v('cantidad'),
     referencia: $('referencia').value.trim(), pyl: $('pyl').checked, pylCapas: Number($('pylCapas').value) || 1, pylEspesor: Number($('pylEspesor').value) || 12.5, pylTipo: $('pylTipo').value || 'estandar', lamina: Number($('lamina').value) || 0, premarco: $('premarco').value || '', material: $('material').value, camara: $('camara').value,
-    marco: $('marco').value, inercia: v('inercia') || 0, inerciaMat: $('inerciaMat').value, revoco: v('revoco'), cartelas: $('cartelas').value,
+    marco: $('marco').value, inercia: v('inercia') || 0, inerciaMat: $('inerciaMat').value, revoco: v('revoco'), cartelas: $('cartelas').value, salida: document.querySelector('input[name="salida"]:checked')?.value || 'ext',
     personalizada: per, grande: tipo === 'gran', testero: radio('testero'),
     P: per ? v('Pp') : radio('P'), L: per ? v('Lp') : radio('L'), H: per ? v('Hp') : H0,
   };
@@ -264,7 +267,7 @@ function actualizar({ reencuadrar = false } = {}) {
   ultimo = { sec, pre, cfg: { ...cfg } };
   const clave = `${pre.medidas.longitud}|${sec.envolvente.ancho}|${sec.envolvente.alto}`;
   if (clave !== actualizar.clave) { reencuadrar = true; actualizar.clave = clave; }
-  visor.construir(sec, cfg, { placa: placa(cfg), muro: $('muro').checked, fijaciones: fijacionesDe(cfg), obra, ventana: ventanaDe(cfg), reencuadrar, corte: $('corte').checked, posCorte: $('posCorte').value / 100 });
+  visor.construir(sec, cfg, { placa: placa(cfg), muro: $('muro').checked, tapa: $('tapaReg').checked, fijaciones: fijacionesDe(cfg), obra, ventana: ventanaDe(cfg), reencuadrar, corte: $('corte').checked, posCorte: $('posCorte').value / 100 });
   pintarSimulacion();
   if (reencuadrar && $('corte').checked) visor.encuadrarCorte();
   pintarPersiana(sec);
@@ -441,26 +444,27 @@ function chipPersiana(r) {
 function filasPersiana(r, c) {
   const f = [['Persiana (referencia)', `${esc(persiana.sistema)} · eje Ø ${persiana.eje} mm${altoValido(c.alto) ? ` · alto ${num(c.alto)} mm` : ' · sin alto del hueco'}`]];
   if (!r) return f;
-  f.push(['Rollo de la persiana subida', `Ø ≈ ${num(r.D)} mm = √(eje² + k · alto) en cámara Ø ${num(r.camara, 1)} mm · ${r.cabe ? 'cabe' : '<b class="ko">NO CABE</b>'}`]);
+  f.push(['Rollo de la persiana subida', `Ø ≈ ${num(r.D)} mm = √(eje² + k · alto) · máximo Ø ${num(r.camara, 1)} mm · ${r.cabe ? 'cabe' : '<b class="ko">NO CABE</b>'}`]);
   const v = r.viento;
   f.push(['Viento (UNE-EN 13659 · CTE DB-SE-AE)', v ? `zona ${v.zona} (vb ${v.vb} m/s), entorno ${v.entorno}, z ${num(v.altura, 1)} m → p ≈ ${num(Math.round(v.pa))} Pa · ${textoViento(v)}` : 'sin comprobar']);
   if (r.estado !== 'ok') f.push(['Alternativa que cumple', esc(textoAlternativa(r.alternativa))]);
   return f;
 }
 function pintarPersiana(sec) {
-  const vv = ventanaDe(cfg), { D, Dmax } = enrollado(vv), cabe = Dmax <= sec.rollo.D;
+  notaSalida(sec);
+  const vv = ventanaDe(cfg), { D, Dmax } = enrollado(vv), dMax = rolloMaximo(sec), cabe = Dmax <= dMax;
   $('ventanaFila').classList.toggle('off', !ventana.on);
   $('ventanaCierreTxt').textContent = `${Math.round(ventana.cierre * 100)} %`;
   $('rolloInfo').className = 'obra-info' + (cabe ? '' : ' ko');
-  $('rolloInfo').textContent = `${persiana.sistema} · eje Ø ${persiana.eje} · alto ${num(vv.alto)} mm${altoValido(cfg.alto) ? '' : ' (sin alto del hueco: valor de simulación)'}: rollo subido Ø ≈ ${num(Dmax)} mm en cámara Ø ${num(sec.rollo.D, 1)} mm${cabe ? ' · cabe' : ' · NO CABE'} (ahora Ø ≈ ${num(D)} mm).`;
+  $('rolloInfo').textContent = `${persiana.sistema} · eje Ø ${persiana.eje} · alto ${num(vv.alto)} mm${altoValido(cfg.alto) ? '' : ' (sin alto del hueco: valor de simulación)'}: rollo subido Ø ≈ ${num(Dmax)} mm · máximo Ø ${num(dMax, 1)} mm${limitaApoyo(sec) ? ', por el apoyo de madera' : ''}${cabe ? ' · cabe' : ' · NO CABE'} (ahora Ø ≈ ${num(D)} mm).`;
   const r = perDe(cfg, sec);
   let h;
   if (!r) h = `<p class="note">Indica el alto del hueco (${num(LIMITES_PERSIANA.alto[0])} a ${num(LIMITES_PERSIANA.alto[1])} mm) para comprobar el rollo${persiana.on ? ' y el viento' : ''} de esta línea.</p>`;
   else {
     const v = r.viento, est = ESTADO_PER[r.estado];
-    const titulo = { ok: 'Cumple', panos: `Necesita ${v && v.panos} paños`, consultar: 'Consultar al fabricante', 'no-cabe': 'El rollo no cabe en la cámara' }[r.estado];
+    const titulo = { ok: 'Cumple', panos: `Necesita ${v && v.panos} paños`, consultar: 'Consultar al fabricante', 'no-cabe': 'El rollo no cabe' }[r.estado];
     h = `<div class="per-res ${est}"><b>${titulo}</b> <small>· línea en edición, hueco ${num(r.ancho)} × ${num(r.alto)} mm</small>
-      <ul><li>Rollo subido: Ø ≈ ${num(r.D)} mm (${esc(r.sistema)}, eje Ø ${r.eje}) en cámara Ø ${num(r.camara, 1)} mm · ${r.cabe ? 'cabe' : '<b>no cabe</b>'}</li>
+      <ul><li>Rollo subido: Ø ≈ ${num(r.D)} mm (${esc(r.sistema)}, eje Ø ${r.eje}) · máximo Ø ${num(r.camara, 1)} mm · ${r.cabe ? 'cabe' : '<b>no cabe</b>'}</li>
       ${v ? `<li>Viento: p ≈ ${num(Math.round(v.pa))} Pa (vb ${v.vb} m/s · c<sub>e</sub> ${num(v.ce, 2)} · C<sub>p</sub> ${num(DV.CP_PERSIANA, 2)} · z ${num(v.altura, 1)} m) → ${textoViento(v)}</li>` : ''}
       ${r.estado !== 'ok' ? `<li>Alternativa: ${esc(textoAlternativa(r.alternativa))}</li>` : ''}</ul></div>`;
   }
@@ -511,6 +515,14 @@ function acusticaCO2(sec, c) {
 const celdaAcusticaCO2 = a => `<span title="Dn,e,A estimado por ley de masa: solo referencia">${a.Dne === null ? 'D<sub>n,e,A</sub> no estimable' : `D<sub>n,e,A</sub> ≈ ${dB(a.Dne)} dB`}</span><br>${Number.isFinite(a.co2) ? `${num(a.co2, 1)} kg CO₂e/ud` : 'CO₂ —'}`;
 const notaCO2 = (total, completo) => total > 0 ? `<p class="note">Huella de producción del presupuesto (A1-A3, cuna a puerta): <b>≈ ${num(total, 0)} kg CO₂e</b>${completo ? '' : ' (sin las líneas con error)'}. Factores genéricos (EPS 3,50 · OSB 0,418 · acero galvanizado 2,70 · lámina acústica 1,51 kg CO₂e/kg); no incluye placa de yeso, cola, tornillos, embalaje ni transporte. Atenuación D<sub>n,e,A</sub>: estimación por ley de masa, solo referencia; no sustituye a un ensayo.</p>` : '';
 
+function textoApoyo(sec, c) {
+  const a = apoyo(sec, 0);
+  return `2 × tablero de ${APOYO.e} mm, ${num(a.ancho, 1)} mm de ancho y ${[...new Set([c.apoyoIzq, c.apoyoDer])].map(v => num(v - c.testero + a.largo)).join(' / ')} mm de largo · ${a.cabe ? `saliente central de ${num(a.centro, 1)} × ${APOYO.saliente} mm y dos rebajes de ${APOYO.rebaje} mm para la persiana` : '<b class="ko">sin saliente: la abertura es demasiado estrecha para los dos rebajes</b>'}`;
+}
+function notaSalida(sec) {
+  const a = apoyo(sec, 0);
+  $('salidaNota').innerHTML = `Dos tableros de madera de ${APOYO.e} mm, uno en cada extremo, hacen de apoyo sobre las jambas. ${a.cabe ? `Su parte central sobresale ${APOYO.saliente} mm hacia el hueco para atornillar la tapa de registro. La pieza es la misma en las dos opciones.` : '<b>En esta sección no caben los dos rebajes y el saliente: consulta con el taller.</b>'}${limitaApoyo(sec) ? ` <b>El saliente limita el rollo a Ø ${num(rolloMaximo(sec), 1)} mm</b>, frente a los ${num(sec.rollo.D, 1)} mm de la cámara.${alturaLibre(sec) <= (sec.grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA).H[1] ? ` Con ${sec.grande ? '' : 'medidas personalizadas y '}una altura de ${num(alturaLibre(sec))} mm se aprovecharía entera.` : ''}` : ''}${salidaDe(cfg) === 'int' ? ' Con la persiana por dentro, la tapa queda en el lado de la calle: comprueba que se puede abrir.' : ''}`;
+}
 function pintarDatos(sec, p) {
   const m = p.medidas, c = cfg, mat = material(TAR, c.material);
   const filas = [
@@ -525,6 +537,8 @@ function pintarDatos(sec, p) {
     ['Abertura inferior entre paredes', `${num(sec.b - sec.a, 1)} mm`],
     ['Material', `${mat.nombre} · λ ${num(mat.lambda, 3)} W/(m·K)`],
     ['Testeros', `2 × OSB ${c.testero} mm`],
+    ['Apoyos laterales de madera', textoApoyo(sec, c)],
+    ['Salida de la persiana', SALIDAS[salidaDe(c)]],
     ['Volumen de EPS', `${num(m.volEPS, 4)} m³`],
     ['Premarco', sec.premarco ? `${esc(sec.premarco.nombre)} · ${num(sec.premarco.D, 1)} × ${num(sec.premarco.H, 1)} mm · alojamiento ${num(sec.premarco.xP, 1)} × ${num(sec.premarco.yP, 1)} mm en la base de la pared interior · sustituye al perfil T interior · de obra, no se suministra` : 'sin premarco'],
     ['Lámina acústica (cara del rollo, pared interior)', c.lamina ? `${esc(LAMINA.nombre)} ${c.lamina} mm · ${num(m.m2Lamina, 3)} m² · λ ${num(LAMINA.lambda, 3)}` : 'sin lámina'],
@@ -540,7 +554,7 @@ function pintarDatos(sec, p) {
 function descripcion(c, per) {
   const mat = material(TAR, c.material);
   return `${c.personalizada ? `<span class="badge">${textoSerie(c)}</span> ` : ''}P ${num(c.P, 1)} · H ${num(c.H, 1)} · pared int. ${num(c.L, 1)} mm<br>
-    <small>L ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm (hueco ${c.ancho}${altoValido(c.alto) ? ` × ${c.alto}` : ''} + ${c.apoyoIzq}/${c.apoyoDer}) · ${esc(mat.nombre)} · testeros ${c.testero} mm${hayRec(c) ? ` · recrecidos ${textoRec(c)} mm` : ''}${c.lamina ? ` · lámina acústica ${c.lamina} mm` : ''}${c.premarco ? ` · sobre premarco ${esc(nombrePremarco(c.premarco))}` : ''}${placa(c) ? ` · PYL ${placa(c).texto} (cálculo)` : ''}${c.marco === 'propio' ? ` · ${textoInercia(c)}` : ''}</small>${per === undefined ? '' : chipPersiana(per)}${chipFlecha(c)}`;
+    <small>L ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm (hueco ${c.ancho}${altoValido(c.alto) ? ` × ${c.alto}` : ''} + ${c.apoyoIzq}/${c.apoyoDer}) · ${esc(mat.nombre)} · testeros ${c.testero} mm · persiana ${salidaDe(c) === 'int' ? 'por dentro' : 'por fuera'}${hayRec(c) ? ` · recrecidos ${textoRec(c)} mm` : ''}${c.lamina ? ` · lámina acústica ${c.lamina} mm` : ''}${c.premarco ? ` · sobre premarco ${esc(nombrePremarco(c.premarco))}` : ''}${placa(c) ? ` · PYL ${placa(c).texto} (cálculo)` : ''}${c.marco === 'propio' ? ` · ${textoInercia(c)}` : ''}</small>${per === undefined ? '' : chipPersiana(per)}${chipFlecha(c)}`;
 }
 function calcLinea(l) {
   try { const sec = seccion(l.cfg); return { sec, pre: presupuesto(sec, conCartelas(l.cfg), TAR), err: validar(l.cfg, TAR.limites), per: perDe(l.cfg, sec) }; }
@@ -776,6 +790,7 @@ $('corte').addEventListener('change', () => {
 });
 $('posCorte').addEventListener('input', () => actualizar());
 $('fijaciones').addEventListener('change', () => actualizar());
+$('tapaReg').addEventListener('change', () => actualizar());
 $('simRampa').style.background = RAMPA_CSS;
 document.querySelectorAll('input[name=sim]').forEach(i => i.addEventListener('change', () => { if (i.value && $('corte').checked) $('corte').click(); pintarSimulacion(); }));
 $('simSin').addEventListener('change', pintarSimulacion);

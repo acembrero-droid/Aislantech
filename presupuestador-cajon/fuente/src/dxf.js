@@ -3,6 +3,7 @@
 // Las rectas se escriben como LINE y los arcos como ARC verdaderos (no polilíneas).
 import { barrido } from './geometria.js';
 import { placaDe } from './placa.js';
+import { APOYO, SALIDAS, salidaDe, apoyo } from './apoyos.js';
 
 const CAPAS = [
   // nombre, color ACI, tipo de línea
@@ -165,6 +166,8 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = '' } = {}) {
   if (rec.sup || rec.int || rec.ext) lineas.splice(3, 0, `Recrecidos EPS grafitado: superior ${rec.sup || 0} · interior ${rec.int || 0} · exterior ${rec.ext || 0} mm · sección total ${fmt(E.x1 - E.x0)} × ${fmt(Ht)} mm`);
   if (sec.lamina && sec.lamina.espesor) lineas.splice(3, 0, `Lámina acústica de alta densidad ${sec.lamina.espesor} mm en la cara de la pared interior (lado del rollo)`);
   if (sec.grande) lineas.push(`GRAN FORMATO - tapa ${fmt(sec.formato.tapa)} mm (mín. ${fmt(sec.formato.sup)} sobre el rollo) y pared exterior mín. ${fmt(sec.ext)} mm`);
+  const ap = apoyo(sec, 0);
+  lineas.push(`Apoyos laterales: 2 x madera ${APOYO.e} mm, ancho ${fmt(ap.ancho)}${ap.cabe ? ` · saliente central ${fmt(ap.centro)} x ${APOYO.saliente} · rebajes ${APOYO.rebaje}` : ' · SIN SALIENTE, no cabe'} · persiana ${SALIDAS[salidaDe(cfg)].toLowerCase()}`);
   if (!sec.catalogo) lineas.push('CONFIGURACIÓN PERSONALIZADA - pendiente de revisión técnica');
   const yT = rec.sup || rec.int || rec.ext ? -46 : -40;
   lineas.forEach((t, i) => w.texto('TEXTO', E.x0, yT - i * 7, 4, t));

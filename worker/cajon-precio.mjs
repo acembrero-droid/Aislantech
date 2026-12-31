@@ -2556,6 +2556,23 @@ function placaDe(cfg, catalogo = {}) {
   };
 }
 
+// ../../presupuestador-cajon/fuente/src/apoyos.js
+var APOYO = { e: 18, saliente: 30, rebaje: 35, centroMin: 30, guia: 15 };
+var SALIDAS = { ext: "Por fuera, alejada de la ventana", int: "Por dentro, junto a la ventana" };
+var salidaDe = (c2) => c2 && c2.salida === "int" ? "int" : "ext";
+function apoyo(sec, fondo) {
+  const { a: a2, b } = sec, R = APOYO.rebaje, s2 = APOYO.saliente, centro2 = b - a2 - 2 * R, cabe = centro2 >= APOYO.centroMin;
+  return {
+    cabe,
+    centro: cabe ? centro2 : 0,
+    ancho: b - a2,
+    largo: fondo + (cabe ? s2 : 0),
+    x0: a2 + R,
+    x1: b - R,
+    pts: cabe ? [[a2, -fondo], [b, -fondo], [b, 0], [b - R, 0], [b - R, s2], [a2 + R, s2], [a2 + R, 0], [a2, 0]] : [[a2, -fondo], [b, -fondo], [b, 0], [a2, 0]]
+  };
+}
+
 // ../../presupuestador-cajon/fuente/src/dxf.js
 var CAPAS = [
   // nombre, color ACI, tipo de línea
@@ -2861,6 +2878,8 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = "" } = {}) {
   if (rec.sup || rec.int || rec.ext) lineas.splice(3, 0, `Recrecidos EPS grafitado: superior ${rec.sup || 0} \xB7 interior ${rec.int || 0} \xB7 exterior ${rec.ext || 0} mm \xB7 secci\xF3n total ${fmt2(E.x1 - E.x0)} \xD7 ${fmt2(Ht)} mm`);
   if (sec.lamina && sec.lamina.espesor) lineas.splice(3, 0, `L\xE1mina ac\xFAstica de alta densidad ${sec.lamina.espesor} mm en la cara de la pared interior (lado del rollo)`);
   if (sec.grande) lineas.push(`GRAN FORMATO - tapa ${fmt2(sec.formato.tapa)} mm (m\xEDn. ${fmt2(sec.formato.sup)} sobre el rollo) y pared exterior m\xEDn. ${fmt2(sec.ext)} mm`);
+  const ap = apoyo(sec, 0);
+  lineas.push(`Apoyos laterales: 2 x madera ${APOYO.e} mm, ancho ${fmt2(ap.ancho)}${ap.cabe ? ` \xB7 saliente central ${fmt2(ap.centro)} x ${APOYO.saliente} \xB7 rebajes ${APOYO.rebaje}` : " \xB7 SIN SALIENTE, no cabe"} \xB7 persiana ${SALIDAS[salidaDe(cfg)].toLowerCase()}`);
   if (!sec.catalogo) lineas.push("CONFIGURACI\xD3N PERSONALIZADA - pendiente de revisi\xF3n t\xE9cnica");
   const yT = rec.sup || rec.int || rec.ext ? -46 : -40;
   lineas.forEach((t2, i2) => w.texto("TEXTO", E.x0, yT - i2 * 7, 4, t2));
@@ -2973,7 +2992,7 @@ var BASE = JSON.parse(JSON.stringify(globalThis.window.AISLANTECH_TARIFAS));
 if (globalThis.window && !globalThis.window.document) delete globalThis.window;
 var tarifaCajon = (panel) => aplicarPreciosPanel(JSON.parse(JSON.stringify(BASE)), panel);
 var NUM = ["ancho", "alto", "apoyoIzq", "apoyoDer", "P", "L", "H", "testero", "cantidad", "lamina", "recSup", "recInt", "recExt", "pylCapas", "pylEspesor", "revoco", "inercia", "nCartelas"];
-var TXT = ["material", "premarco", "referencia", "camara", "pylTipo", "marco", "inerciaMat", "cartelas"];
+var TXT = ["material", "premarco", "referencia", "camara", "pylTipo", "marco", "inerciaMat", "cartelas", "salida"];
 function limpiarCfg(c2) {
   const o2 = {};
   for (const k of NUM) if (c2[k] !== void 0 && c2[k] !== null && c2[k] !== "") o2[k] = Number(c2[k]);

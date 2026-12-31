@@ -115,9 +115,9 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   ok(await p.isChecked('#ventana') && /cabe/.test(await p.textContent('#rolloInfo')), 'ventana activa: ' + (await p.textContent('#rolloInfo')).slice(0, 90));
   ok(/Cumple/.test(await p.textContent('#persianaRes')), 'persiana por defecto (alto 1200): ' + (await p.textContent('#persianaRes')).replace(/\s+/g, ' ').slice(0, 110));
   const precioAntes = await p.evaluate(() => PRESUPUESTADOR.estado().pre.unidad), anchoAntes = await p.inputValue('#ancho');
-  await p.fill('#alto', '3000'); await p.selectOption('#perSistema', 'EXTR-73-E'); await p.waitForTimeout(300);
+  await p.fill('#alto', '1800'); await p.selectOption('#perSistema', 'EXTR-73-E'); await p.waitForTimeout(300);
   const res1 = (await p.textContent('#persianaRes')).replace(/\s+/g, ' ');
-  ok(/NO CABE/.test(await p.textContent('#rolloInfo')) && /no cabe/.test(res1) && /Alternativa: \S+ con eje/.test(res1) && precioAntes === await p.evaluate(() => PRESUPUESTADOR.estado().pre.unidad), 'EXTR-73-E de 3 m: rollo no cabe, alternativa y precio sin cambios · ' + res1.slice(0, 140));
+  ok(/NO CABE/.test(await p.textContent('#rolloInfo')) && /no cabe/.test(res1) && /Alternativa: \S+ con eje/.test(res1) && precioAntes === await p.evaluate(() => PRESUPUESTADOR.estado().pre.unidad), 'EXTR-73-E de 1,8 m: rollo no cabe, alternativa y precio sin cambios · ' + res1.slice(0, 140));
   await p.locator('.visor-card').screenshot({ path: out + '/ventana.png' });
   const chips = await p.locator('#lineas .per-chip').allTextContents();
   ok(chips.length === 3 && chips.every(t => /EXTR-73-E/.test(t)) && await p.locator('#lineas .per-chip.ko').count() >= 1, 'el sistema es común a las 3 líneas: ' + chips.map(t => t.replace(/^Persiana: /, '').slice(0, 48)).join(' | '));
@@ -130,6 +130,8 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   const res3 = (await p.textContent('#persianaRes')).replace(/\s+/g, ' ');
   ok(/Necesita 2 paños/.test(res3) && /Alternativa/.test(res3), '3000 × 1850: ' + res3.slice(0, 160));
   await p.fill('#alto', '2400'); await p.waitForTimeout(300);
+  ok(/El rollo no cabe/.test(await p.textContent('#persianaRes')) && /máximo Ø 150,0 mm/.test(await p.textContent('#persianaRes')) && /altura de 270 mm/.test(await p.textContent('#salidaNota')), 'P270/L25 con alto 2400: el apoyo de madera no deja sitio y se propone la altura');
+  await p.check('input[name=L][value="45"]', { force: true }); await p.waitForTimeout(300);
   ok(/Consultar/.test(await p.textContent('#persianaRes')) && /fuera de la tabla/.test(await p.textContent('#persianaRes')), 'alto 2400 > 2250 ensayado: consultar al fabricante');
   ok(await p.evaluate(() => { const v = PRESUPUESTADOR.persiana(); return v.on && v.zona === 'C' && v.sistema === 'CONF-39-A' && JSON.parse(localStorage.getItem('aislantech.presupuestador.cajon.persiana')).altura === 10; }), 'ajustes de persiana y viento guardados');
   await p.fill('#ancho', anchoAntes); await p.fill('#alto', '1200'); await p.waitForTimeout(200);
