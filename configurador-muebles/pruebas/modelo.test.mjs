@@ -262,10 +262,16 @@ test('mezclas al azar de correderas, LED y remates: sin interferencias ni taladr
   let s = 11, bien = 0; const az = n => (s = (s * 16807) % 2147483647) % n;
   for (let i = 0; i < 600; i++) {
     const e = sanear({ ancho: 900 + az(3000), alto: 1200 + az(1500), fondo: 450 + az(300), techo: ['entre', 'sobre'][az(2)], trasera: ['ranura', 'superpuesta', 'sin'][az(3)], union: Object.keys(UNIONES)[az(3)], zocalo: { alto: az(150), tipo: ['lateral', 'patas'][az(2)], retranqueo: az(60) },
-      corredera: [0, 2, 3, 4][az(4)], led: { donde: ['no', 'laterales', 'todos'][az(3)], pos: 6 + az(120) }, remates: { izq: az(2) * az(150), der: az(2) * az(150), sup: az(2) * az(200) },
+      corredera: [0, 2, 3, 4][az(4)], led: { donde: ['no', 'laterales', 'todos'][az(3)], lado: ['ambos', 'izq', 'der'][az(3)], pos: 6 + az(120) }, remates: { izq: az(2) * az(150), der: az(2) * az(150), sup: az(2) * az(200) },
       columnas: Array.from({ length: 1 + az(4) }, () => ({ ancho: null, puerta: ['ninguna', 'izquierda', 'derecha', 'doble'][az(4)], secciones: Array.from({ length: 1 + az(3) }, () => ({ t: ['vacio', 'baldas', 'cajones', 'barra'][az(4)], n: 1 + az(4), ext: !!az(2), fijas: !!az(2) })) })) }, K);
     const r = construir(e, K); assert.deepEqual(sanear(e, K), e); if (errores(r).length) continue; bien++;
     try { sinChoques(r); dentro(r); taladrosBien(r); optimizar(despiece(r.piezas, K, T), T); } catch (x) { x.message += ' ' + JSON.stringify(e); throw x; }
   }
   assert.ok(bien > 150, `solo ${bien} válidos`);
+});
+test('LED en un solo lado', () => {
+  const luces = led => { const { r } = hacer({ led: { pos: 8, ...led } }); sinChoques(r); taladrosBien(r); return { r, con: r.piezas.filter(p => p.ranuras.some(q => q.tipo === 'led')).map(p => p.id), l: r.accesorios.filter(a => a.t === 'led') }; };
+  assert.deepEqual(luces({ donde: 'laterales', lado: 'izq' }).con, ['lat-i']); assert.deepEqual(luces({ donde: 'laterales', lado: 'der' }).con, ['lat-d']); assert.deepEqual(luces({ donde: 'laterales' }).con, ['lat-i', 'lat-d'], 'los diseños de antes siguen igual');
+  const dos = luces({ donde: 'todos' }), i = luces({ donde: 'todos', lado: 'izq' }), d = luces({ donde: 'todos', lado: 'der' }); assert.ok(i.l.every(a => a.cara === 1) && d.l.every(a => a.cara === -1)); assert.equal(i.l.length + d.l.length, dos.l.length); assert.ok(!i.con.includes('lat-d') && !d.con.includes('lat-i'));
+  const ml = x => x.r.herrajes['Tira LED (m)']; assert.ok(Math.abs(ml(i) + ml(d) - ml(dos)) < 1e-9, 'se cobran solo los metros que lleva');
 });

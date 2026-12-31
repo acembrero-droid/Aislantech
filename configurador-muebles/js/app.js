@@ -38,7 +38,7 @@ const cambio = (enc) => { calcular(enc); };
 function panel() {
   for (const k of ['ancho', 'alto', 'fondo']) { const i = $('#m_' + k); i.value = E[k]; i.min = LIMITES[k][0]; i.max = LIMITES[k][1]; }
   $('#z_alto').value = E.zocalo.alto; $('#z_tipo').value = E.zocalo.tipo; $('#z_ret').value = E.zocalo.retranqueo;
-  $('#techo').value = E.techo; $('#trasera').value = E.trasera; $('#union').value = E.union; $('#tirador').value = E.tirador; $('#corredera').value = E.corredera; $('#led').value = E.led.donde; $('#ledPos').value = E.led.pos; for (const k of ['izq', 'der', 'sup']) $('#r_' + k).value = E.remates[k]; $('#unionNota').textContent = UNIONES[E.union].nota;
+  $('#techo').value = E.techo; $('#trasera').value = E.trasera; $('#union').value = E.union; $('#tirador').value = E.tirador; $('#corredera').value = E.corredera; $('#led').value = E.led.donde; $('#ledPos').value = E.led.pos; $('#ledLado').value = E.led.lado; $('#ledLado').disabled = $('#ledPos').disabled = E.led.donde === 'no'; for (const k of ['izq', 'der', 'sup']) $('#r_' + k).value = E.remates[k]; $('#unionNota').textContent = UNIONES[E.union].nota;
   materiales(); columnas(); cantosVeta();
 }
 function materiales() {
@@ -167,7 +167,7 @@ function eventos() {
   $('#z_alto').onchange = e => { E.zocalo.alto = vNum(e.target, 0); cambio(); e.target.value = E.zocalo.alto; }; $('#z_ret').onchange = e => { E.zocalo.retranqueo = vNum(e.target, 0); cambio(); e.target.value = E.zocalo.retranqueo; }; $('#z_tipo').onchange = e => { E.zocalo.tipo = e.target.value; cambio(); };
   for (const k of ['techo', 'trasera', 'union', 'tirador']) $('#' + k).onchange = e => { E[k] = e.target.value; $('#unionNota').textContent = UNIONES[E.union].nota; cambio(); };
   $('#corredera').onchange = e => { E.corredera = +e.target.value; cambio(); columnas(); };
-  $('#led').onchange = e => { E.led.donde = e.target.value; cambio(); }; $('#ledPos').onchange = e => { E.led.pos = Math.min(LIMITES.led[1], Math.max(LIMITES.led[0], vNum(e.target, E.led.pos))); cambio(); e.target.value = E.led.pos; };
+  $('#led').onchange = e => { E.led.donde = e.target.value; $('#ledLado').disabled = $('#ledPos').disabled = E.led.donde === 'no'; cambio(); }; $('#ledLado').onchange = e => { E.led.lado = e.target.value; cambio(); }; $('#ledPos').onchange = e => { E.led.pos = Math.min(LIMITES.led[1], Math.max(LIMITES.led[0], vNum(e.target, E.led.pos))); cambio(); e.target.value = E.led.pos; };
   for (const k of ['izq', 'der', 'sup']) $('#r_' + k).onchange = e => { const v = vNum(e.target, 0); E.remates[k] = v > 0 ? v : 0; cambio(); if (v > 0 && E.remates[k] !== v) avisoCorto(`Un remate va de ${LIMITES.remate[0]} a ${LIMITES.remate[1]} mm.`); e.target.value = E.remates[k]; };
   $('#mats').onchange = e => { const { rol, c } = e.target.dataset; E.mat[rol][c] = c === 'g' ? +e.target.value : e.target.value; cambio(); materiales(); cantosVeta(); $(`#mats [data-rol="${rol}"][data-c="${c}"]`).focus(); };
   $('#igualar').onclick = () => { for (const r of ['horizontal', 'balda', 'cajon', 'trasera']) E.mat[r].d = E.mat.cuerpo.d; cambio(); materiales(); cantosVeta(); };
