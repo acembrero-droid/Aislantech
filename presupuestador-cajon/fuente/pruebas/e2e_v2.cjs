@@ -219,13 +219,13 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   await p.waitForTimeout(250);
   ok(await p.evaluate(() => !PRESUPUESTADOR.estado().sec.piezas.some(x => x.recrecido)), 'campos vacíos = sin recrecidos');
 
-  // Gran formato: tapa y pared exterior × 1,5, profundidad y altura de 280 a 380 mm
+  // Gran formato: pared exterior × 1,8 y tapa × 1,5, profundidad y altura de 280 a 380 mm
   await p.click('input[name=tipoSec][value=gran] + span'); await p.waitForTimeout(300);
   const pg = [await p.inputValue('#Pp'), await p.inputValue('#Hp')].map(Number);
-  ok(pg.every(v => v >= 280 && v <= 380) && /Gran formato: tapa de 60 mm/.test(await p.textContent('#limitesPer')) && /280–380/.test(await p.textContent('#limitesPer')), 'gran formato: parte de medidas dentro de 280–380 (' + pg.join(' × ') + ') y explica tapa 60 / pared exterior 22,5');
+  ok(pg.every(v => v >= 280 && v <= 380) && /Gran formato: tapa de 60 mm/.test(await p.textContent('#limitesPer')) && /280–380/.test(await p.textContent('#limitesPer')), 'gran formato: parte de medidas dentro de 280–380 (' + pg.join(' × ') + ') y explica tapa 60 / pared exterior 27');
   await p.fill('#Pp', '340'); await p.fill('#Lp', '45'); await p.fill('#Hp', '340'); await p.waitForTimeout(400);
   const eg = await p.evaluate(() => { const e = PRESUPUESTADOR.estado(); return { grande: e.sec.grande, D: e.sec.rollo.D, b: e.sec.b, cat: e.sec.catalogo, per: e.cfg.personalizada }; });
-  ok(eg.grande && eg.D === 272.5 && eg.b === 308.5 && !eg.cat && eg.per && /Gran formato/.test(await p.textContent('#precioLinea')) && /60 mm · 33 mm/.test(await p.textContent('#datos')) && /22,5 mm/.test(await p.textContent('#datos')), 'gran formato 340/45/340: Ø 272,5, pared exterior 22,5, tapa 60 ' + JSON.stringify(eg));
+  ok(eg.grande && eg.D === 268 && eg.b === 304 && !eg.cat && eg.per && /Gran formato/.test(await p.textContent('#precioLinea')) && /60 mm · 33 mm/.test(await p.textContent('#datos')) && /27,0 mm/.test(await p.textContent('#datos')), 'gran formato 340/45/340: Ø 268, pared exterior 27, tapa 60 ' + JSON.stringify(eg));
   await p.fill('#Pp', '279'); await p.waitForTimeout(250);
   ok(await p.isDisabled('#btnAnadir') && /Profundidad: entre 280 y 380/.test(await p.textContent('#errores')), 'gran formato: 279 mm rechazado');
   await p.fill('#Pp', '340'); await p.waitForTimeout(250);
