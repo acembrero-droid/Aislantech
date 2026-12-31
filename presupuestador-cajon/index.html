@@ -110,6 +110,14 @@
       <section class="card">
         <h2>5 · Fijación a la obra <span class="h-note">para estimar la flecha</span></h2>
         <label class="l" for="marco">Marco de la ventana, fijado al cajón</label><select id="marco"></select>
+        <div id="marcoPropio" class="mt-s" hidden>
+          <div class="g2">
+            <div><label class="l" for="inercia">Inercia del nudo superior</label><div class="ud"><input id="inercia" type="number" inputmode="decimal" min="1" max="500" step="0.1" placeholder="Ej.: 23,7"><span>cm⁴</span></div></div>
+            <div><label class="l" for="inerciaMat">Material</label><select id="inerciaMat"></select></div>
+          </div>
+          <p class="note">Usa la inercia frente al viento: la que resiste que el marco se curve hacia dentro de la vivienda. En los catálogos suele ser I<sub>x</sub>, pero compruébalo en el dibujo. Con rotura de puente térmico, pon la inercia eficaz. No sumes la hoja: no va atornillada al cajón.</p>
+          <p class="note" id="inerciaNota"></p>
+        </div>
         <div class="g2 mt-s">
           <div><label class="l" for="revoco">Revoco exterior con malla</label><div class="ud"><input id="revoco" type="number" inputmode="decimal" min="0" max="40" step="0.5"><span>mm</span></div></div>
           <div><label class="l" for="cartelas">Cartelas al forjado</label><select id="cartelas"></select></div>
@@ -276,6 +284,6 @@
 
 <script src="../datos/persianas-viento.js?v=8b167cd6b4"></script>
 <script src="config/tarifas.js?v=53ada90eaa"></script>
-<script src="js/app.js?v=46ec632166"></script>
+<script src="js/app.js?v=c1543699e7"></script>
 </body>
 </html>

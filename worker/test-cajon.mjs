@@ -66,6 +66,7 @@ ok(await st({ bases: [a.base - 50, b.base] }) === 409, 'importe de línea manipu
 ok(await st({ total: 1 }) === 409, 'total manipulado → 409');
 ok(await st({ lineas: [{ ...base, ancho: 99 }], bases: [a.base] }) === 422, 'medidas fuera de límites → 422');
 ok(await st({ lineas: [{ ...base, cantidad: 1.5 }], bases: [a.base] }) === 422, 'cantidad no entera → 422');
+{ const e = await import('./cajon/entrada.mjs'), c = e.limpiarCfg({ ...base, marco: 'propio', inercia: '23.7', inerciaMat: 'aluminio' }); ok(c.marco === 'propio' && c.inercia === 23.7 && c.inerciaMat === 'aluminio', 'la inercia del marco llega al servidor'); }
 ok(await st({ lineas: [{ ...base, premarco: 'dxf_abc' }], bases: [a.base] }) === 422, 'premarco subido sin su perfil → 422');
 ok(await st({ entrega: 'envio2m' }) === 400 && await st({ entrega: 'envio' }) === 400, 'entrega no válida (también la antigua «envio» peninsular) → 400');
 ok(await st({ entrega: 'taller' }) === 200, 'recogida en taller (sin portes)');

@@ -17,7 +17,7 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   let t = await pon(() => p.fill('#ancho', '2500')); ok(/Cumple con 2 cartelas/.test(t), t);
   ok(/taco rígido/.test(t) && /taco en T/.test(t) && /espuma de poliuretano/.test(t) && /4 mm, dos M10/.test(t), 'montaje obligatorio a la vista');
   { const e = await p.evaluate(() => PRESUPUESTADOR.estado().pre); ok(/× 1 \+ 2 cartelas × 34,50/.test(await p.innerText('#precioLinea')) && Math.abs(e.base - e.unidad - 69) < 0.01, `2 cartelas a 34,50 €: ${e.unidad} + 69,00 = ${e.base}`); }
-  ok((await p.$$eval('#marco option', o => o.map(x => x.value).join())) === 'alu60,alu70,alu85,pvc,nd', 'el cliente elige el marco');
+  ok((await p.$$eval('#marco option', o => o.map(x => x.value).join())) === 'alu60,alu70,alu85,pvc,nd,propio', 'el cliente elige el marco');
   await p.screenshot({ path: out + '/flecha.png', fullPage: true });
   ok(/Fija las 6 cintas al forjado/.test(t) && await p.isVisible('#gPeso svg') && await p.isVisible('#gViento svg') && (await p.$$('#gUso .uso')).length === 5, 'cintas y gráficos a la vista');
   for (const c of ['viento', 'peso']) {
@@ -41,6 +41,13 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   t = await pon(() => p.selectOption('#cartelas', '3')); ok(/3 cartelas/.test(t), 'número fijado a mano: ' + t.slice(-40));
   await p.evaluate(() => { window.AISLANTECH_TARIFAS.flecha.cartela_ud = null; PRESUPUESTADOR.actualizar(); });
   ok(/precio aparte, a consultar/.test(await p.innerText('#precioLinea')), 'sin precio en la tarifa: a consultar');
+  await p.selectOption('#cartelas', 'auto'); ok(!(await p.isVisible('#inercia')), 'inercia oculta con una serie de la lista');
+  await p.fill('#ancho', '2000'); await p.selectOption('#marco', 'propio'); await p.waitForTimeout(100); await fin();
+  ok(/sin contar el marco/.test(await p.innerText('#inerciaNota')), 'sin inercia: avisa y no cuenta el marco');
+  t = await pon(() => p.fill('#inercia', '23.7')); ok(/16,6 kN·m²/.test(await p.innerText('#inerciaNota')) && /13, 17, 26 cm⁴/.test(await p.innerText('#inerciaNota')), await p.innerText('#inerciaNota') + ' · ' + t.slice(0, 200));
+  await (await p.$('section:has(#inercia)')).screenshot({ path: out + '/inercia.png' });
+  ok(/marco=propio&inercia=23\.7&inerciaMat=aluminio/.test(await p.evaluate(() => location.hash)), 'enlace con la inercia');
+  await p.click('#btnAnadir'); await p.waitForTimeout(200); ok(/inercia de 23,7 cm⁴ \(aluminio\)/.test(await p.innerText('#lineas')), 'la línea muestra la inercia');
   await p.setViewportSize({ width: 390, height: 800 }); await p.waitForTimeout(300);
   ok(await p.evaluate(() => { const r = document.getElementById('flecha').closest('.card').getBoundingClientRect(); return r.right <= 391; }), 'cabe en 390 px');
   await (await p.$('section:has(#flecha)')).screenshot({ path: out + '/flecha_movil.png' });

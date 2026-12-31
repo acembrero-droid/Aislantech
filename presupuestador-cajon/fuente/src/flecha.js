@@ -10,7 +10,15 @@ export const FLECHA_POR_DEFECTO = {
   marcos: { alu60: { nombre: 'Aluminio, serie de 60 mm', EI: 9 }, alu70: { nombre: 'Aluminio, serie de 70 mm', EI: 12 }, alu85: { nombre: 'Aluminio, serie de 85 mm', EI: 18 }, pvc: { nombre: 'PVC con refuerzo de acero', EI: 5 }, nd: { nombre: 'No lo sé (no se cuenta)', EI: 0 } },
 };
 export const opcionesFlecha = tar => ({ ...FLECHA_POR_DEFECTO, ...(tar.flecha || {}) });
-export const LIMITES_FLECHA = { revoco: [0, 40], cartelasMax: 6 };
+export const LIMITES_FLECHA = { revoco: [0, 40], inercia: [1, 500], cartelasMax: 6 };
+// Marco con la inercia que da el cliente (cm⁴, la que trabaja frente al viento). E en GPa. En PVC, la inercia es la del refuerzo de acero.
+export const MATERIALES_MARCO = { aluminio: { nombre: 'Aluminio', E: 70 }, acero: { nombre: 'Acero (refuerzo del PVC)', E: 210 }, madera: { nombre: 'Madera', E: 11 } };
+export const inerciaValida = c => c.inercia >= LIMITES_FLECHA.inercia[0] && c.inercia <= LIMITES_FLECHA.inercia[1];
+// Rigidez EI en kN·m². Sin una inercia válida no se cuenta el marco (del lado seguro): así un olvido no quita cartelas.
+export function rigidezMarco(c, marcos) {
+  if (c.marco === 'propio') return inerciaValida(c) ? (MATERIALES_MARCO[c.inerciaMat] || MATERIALES_MARCO.madera).E * c.inercia / 100 : 0;
+  return (marcos[c.marco] || marcos.nd).EI;
+}
 // Cartela de 4 mm con doble pliegue y fondo igual a la pared interior menos los 5 mm (tapa) del taco en T de EPS, dos escuadras de OSB de 15 mm calzadas contra el forjado y el hueco relleno de espuma.
 // k (N/mm) y anclaje (N de tiro por M10 y N de empuje) salen del cálculo con contacto y plastificación de P250/L45/H230
 // (repositorio de la flecha, validacion/). Las demás medidas se llevan con cartela.js, en proporción a «ref»; con fondo 30 queda del lado seguro.
@@ -38,12 +46,12 @@ export function motivoNoCalculada(c) {
 }
 // Datos del cálculo. viento: { zona, entorno, altura } de la obra, los mismos de la persiana.
 export function datosFlecha(c, viento, tar) {
-  const op = opcionesFlecha(tar), pl = placaDe(c, tar.placasYeso || {}), marco = op.marcos[c.marco] || op.marcos.nd;
+  const op = opcionesFlecha(tar), pl = placaDe(c, tar.placasYeso || {});
   return {
     ancho: c.ancho, viento: { zona: viento.zona, entorno: viento.entorno, altura: viento.altura, cp: op.cp }, limite: op.limite, limiteViento: op.limiteViento, resistencia: op.revocoResistencia,
     cartelas: c.cartelas === 'auto' ? 'auto' : Number(c.cartelas) || 0, cartela: CARTELA, cintas: { ...CINTAS, ...(op.cintas || {}) }, maxCartelas: LIMITES_FLECHA.cartelasMax,
     modelo: { P: c.P, L: c.L, H: c.H, grande: !!c.grande, luz: c.ancho + c.apoyoIzq + c.apoyoDer - c.testero, Eeps: 8.4, fluencia: 7, revExt: 0, revInt: pl ? pl.masa : 0, extra: 0, h: 4,
-      reparto: 'repartido', parteExt: op.parteExt, altoVentana: c.alto, EImarco: marco.EI, revoco: c.revoco > 0 ? { e: c.revoco, E: op.revocoE } : null },
+      reparto: 'repartido', parteExt: op.parteExt, altoVentana: c.alto, EImarco: rigidezMarco(c, op.marcos), revoco: c.revoco > 0 ? { e: c.revoco, E: op.revocoE } : null },
   };
 }
 

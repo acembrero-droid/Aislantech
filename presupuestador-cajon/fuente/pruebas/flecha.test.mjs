@@ -15,6 +15,12 @@ for (const [c, N, dentro, abajo, sin] of [[{ ancho: 1000 }, 0, 1.3, 0.12, 0.3], 
   const x = r(c); ok(x.N === N && x.cumple && cerca(x.dentro, dentro) && Math.abs(x.abajo - abajo) < 0.01 && x.carasCinta === 2 && cerca(x.abajoSin, sin), `${JSON.stringify(c)} → ${x.N} cartelas, ${x.cintas.length} cintas, ${x.dentro.toFixed(2)} / ${x.abajo.toFixed(2)} mm (sin cintas ${x.abajoSin.toFixed(2)}), tiro ${x.tiroCinta.toFixed(0)} N`);
   ok(x.tiroCinta > 0 && x.cintas.every((z, i) => i === 0 || Math.abs(z - x.cintas[i - 1] - 800) < 1e-6) && x.cintas[0] <= 800, 'cintas cada 800 mm, a tracción');
 }
+{ const m = c => { const x = r({ ancho: 2000, marco: 'propio', inerciaMat: 'aluminio', ...c }); return x; }, al = m({ inercia: 9 / 0.7 }), lista = r({ ancho: 2000, marco: 'alu60' });
+  ok(al.N === lista.N && Math.abs(al.dentro - lista.dentro) < 1e-6, 'inercia de 12,9 cm⁴ de aluminio = serie de 60 mm');
+  const nd = r({ ancho: 2000, marco: 'nd' }), vacia = m({ inercia: 0 }), mal = m({ inercia: 237000 });
+  ok([vacia, mal].every(x => x.N === nd.N && x.dentro === nd.dentro), `inercia vacía o fuera de rango: no se cuenta el marco (${nd.N} cartelas)`);
+  const EI = (i, t) => datosFlecha({ ...cfg, marco: 'propio', inercia: i, inerciaMat: t }, obra, tar).modelo.EImarco;
+  ok(Math.abs(EI(23.7, 'aluminio') - 16.59) < 1e-9 && Math.abs(EI(2, 'acero') - 4.2) < 1e-9 && Math.abs(EI(100, 'madera') - 11) < 1e-9 && EI(10, 'x') === EI(10, 'madera'), 'rigidez = E × inercia; material desconocido, el menos rígido'); }
 const fino = r({ P: 210, L: 25, ancho: 2000 }); ok(!fino.cumple && fino.N === 0 && fino.motivos.includes('pared'), 'pared de 25 mm: no cabe la cartela, revisión técnica');
 const una = r({ ancho: 2500, marco: 'alu60', cartelas: '1' }); ok(!una.cumple && una.motivos.join() === 'cartela', `2500 mm con 1 cartela fijada a mano: ${textoMotivos(una, 45)}`);
 const grande = r({ ancho: 3000, cartelas: '1' }); ok(!grande.cumple && grande.motivos.includes('cartela') && grande.traccion > grande.Nrd, `3000 mm con 1 cartela: ${grande.motivos.join(', ')}, ${grande.traccion.toFixed(1)} / ${grande.Nrd.toFixed(1)} kN`);

@@ -11,7 +11,7 @@ import { svgSeccion } from './svg.js';
 import { Visor3D } from './vista3d.js';
 import { VENTANA_POR_DEFECTO, enrollado } from './ventana.js';
 import { datosViento, comprobarPersiana, VIENTO_POR_DEFECTO, ENTORNOS, LIMITES_PERSIANA, altoValido } from './viento.js';
-import { opcionesFlecha, motivoNoCalculada, datosFlecha, calcularFlecha, textoMotivos, textoCartelas, LIMITES_FLECHA, CARTELA, CINTAS, SEPARACION_CINTA, numCintas } from './flecha.js';
+import { MATERIALES_MARCO, inerciaValida, rigidezMarco, opcionesFlecha, motivoNoCalculada, datosFlecha, calcularFlecha, textoMotivos, textoCartelas, LIMITES_FLECHA, CARTELA, CINTAS, SEPARACION_CINTA, numCintas } from './flecha.js';
 import { linea, graficoLinea, graficoUso, graficoSeccion, RAMPA_CSS } from './graficos.js';
 import { conCartelasTermico } from './cartelaTermica.js';
 import { modeloTermico, parametrosSolver, calcular, resumen, pintarCampo, proyectoAislantherm, CAMARA, VERSION_NUCLEO } from './termico.js';
@@ -31,9 +31,9 @@ const URL_AISLANTHERM = '../Aislantherm%20v2.html?importar=presupuestador';
 const fechaHoy = () => new Date().toLocaleDateString('es-ES');
 
 // =========================== ESTADO ===========================
-const CLAVES = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'personalizada', 'grande', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'pylCapas', 'pylEspesor', 'pylTipo', 'lamina', 'premarco', 'recSup', 'recInt', 'recExt', 'marco', 'revoco', 'cartelas', 'referencia'];
-const BOOL = ['personalizada', 'grande', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo', 'premarco', 'marco', 'cartelas'];
-const defecto = () => ({ alto: 1200, lamina: 0, premarco: '', recSup: 0, recInt: 0, recExt: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', marco: 'alu60', revoco: 15, cartelas: 'auto', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
+const CLAVES = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'personalizada', 'grande', 'P', 'L', 'H', 'testero', 'material', 'camara', 'cantidad', 'pyl', 'pylCapas', 'pylEspesor', 'pylTipo', 'lamina', 'premarco', 'recSup', 'recInt', 'recExt', 'marco', 'inercia', 'inerciaMat', 'revoco', 'cartelas', 'referencia'];
+const BOOL = ['personalizada', 'grande', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo', 'premarco', 'marco', 'inerciaMat', 'cartelas'];
+const defecto = () => ({ alto: 1200, lamina: 0, premarco: '', recSup: 0, recInt: 0, recExt: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', marco: 'alu60', inercia: 0, inerciaMat: 'aluminio', revoco: 15, cartelas: 'auto', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
 const LAMINA = TAR.laminaAcustica = { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, precio_m2: {}, ...(TAR.laminaAcustica || {}) };
 let cfg = leerHash() || defecto();
 let lineas = [];        // [{ id, cfg, termico }]
@@ -122,7 +122,8 @@ const hayRec = c => !!(c.recSup || c.recInt || c.recExt);
 const textoRec = c => [c.recSup && `sup. ${num(c.recSup)}`, c.recInt && `int. ${num(c.recInt)}`, c.recExt && `ext. ${num(c.recExt)}`].filter(Boolean).join(' · ');
 
 const OPF = opcionesFlecha(TAR);
-$('marco').innerHTML = Object.entries(OPF.marcos).map(([k, m]) => `<option value="${esc(k)}">${esc(m.nombre)}</option>`).join('');
+$('marco').innerHTML = Object.entries(OPF.marcos).map(([k, m]) => `<option value="${esc(k)}">${esc(m.nombre)}</option>`).join('') + '<option value="propio">Introducir su inercia</option>';
+$('inerciaMat').innerHTML = Object.entries(MATERIALES_MARCO).map(([k, m]) => `<option value="${k}">${m.nombre}</option>`).join('');
 $('cartelas').innerHTML = '<option value="auto">Las necesarias</option><option value="0">Ninguna</option>' + Array.from({ length: LIMITES_FLECHA.cartelasMax }, (_, i) => `<option>${i + 1}</option>`).join('');
 
 function volcarFormulario() {
@@ -132,7 +133,7 @@ function volcarFormulario() {
   $('pylCapas').value = String(cfg.pylCapas || 1); $('pylEspesor').value = String(cfg.pylEspesor || 12.5); $('pylTipo').value = cfg.pylTipo || 'estandar';
   marcarPlaca();
   $('lamina').value = String(cfg.lamina || 0);
-  $('marco').value = OPF.marcos[cfg.marco] ? cfg.marco : 'nd'; $('revoco').value = Number.isFinite(cfg.revoco) ? cfg.revoco : ''; $('cartelas').value = String(cfg.cartelas ?? 'auto');
+  $('marco').value = OPF.marcos[cfg.marco] || cfg.marco === 'propio' ? cfg.marco : 'nd'; $('inercia').value = cfg.inercia > 0 ? cfg.inercia : ''; $('inerciaMat').value = MATERIALES_MARCO[cfg.inerciaMat] ? cfg.inerciaMat : 'aluminio'; $('revoco').value = Number.isFinite(cfg.revoco) ? cfg.revoco : ''; $('cartelas').value = String(cfg.cartelas ?? 'auto');
   opcionesPremarco(); $('premarco').value = cfg.premarco || '';
   for (const k of RECRECIDO.claves) $(k).value = cfg[k] > 0 ? cfg[k] : '';
   document.querySelector(`input[name="tipoSec"][value="${cfg.grande ? 'gran' : cfg.personalizada ? 'per' : 'cat'}"]`).checked = true;
@@ -152,7 +153,7 @@ function leerFormulario() {
   cfg = {
     ancho: v('ancho'), alto: v('alto'), apoyoIzq: v('apoyoIzq'), apoyoDer: v('apoyoDer'), cantidad: v('cantidad'),
     referencia: $('referencia').value.trim(), pyl: $('pyl').checked, pylCapas: Number($('pylCapas').value) || 1, pylEspesor: Number($('pylEspesor').value) || 12.5, pylTipo: $('pylTipo').value || 'estandar', lamina: Number($('lamina').value) || 0, premarco: $('premarco').value || '', material: $('material').value, camara: $('camara').value,
-    marco: $('marco').value, revoco: v('revoco'), cartelas: $('cartelas').value,
+    marco: $('marco').value, inercia: v('inercia') || 0, inerciaMat: $('inerciaMat').value, revoco: v('revoco'), cartelas: $('cartelas').value,
     personalizada: per, grande: tipo === 'gran', testero: radio('testero'),
     P: per ? v('Pp') : radio('P'), L: per ? v('Lp') : radio('L'), H: per ? v('Hp') : H0,
   };
@@ -338,7 +339,7 @@ function avisoPedidoFlecha(calc) {
   const rev = lineas.map((l, i) => { const g = flechaGuardada(l.cfg); return g && !g.cumple ? i + 1 : 0; }).filter(Boolean);
   return [sinPrecio && `El importe no incluye ${textoCartelas(sinPrecio)} al forjado: te enviamos su precio aparte.`, rev.length && `Pendiente de revisión técnica por flecha: línea${rev.length > 1 ? 's' : ''} ${rev.join(', ')}.`].filter(Boolean).join(' ');
 }
-const notaFlecha = () => `Flecha del cajón: estimación por cálculo, sin contrastar con ensayo; no es una garantía. Viento sobre el cajón con C<sub>p</sub> ${num(OPF.cp, 2)}, ${num(OPF.parteExt)} % en la pared exterior y ${num(100 - OPF.parteExt)} % en la interior. Es distinto del C<sub>p</sub> ${num(DV.CP_PERSIANA, 2)} de la persiana, que sirve para elegir su clase según UNE-EN 13659. Admisible: ancho / ${num(OPF.limiteViento)} por viento y ancho / ${num(OPF.limite)} hacia abajo. Supone el revoco sin fisurar y adherido, la rigidez del marco estimada y forjado de hormigón macizo. Hacia abajo cuenta con todas las cintas de las dos T fijadas al forjado y tensas. Con cartelas, cuenta con el hueco superior relleno de espuma y las escuadras calzadas. Hay que confirmarlo antes de ejecutar la obra.`;
+const notaFlecha = () => `Flecha del cajón: estimación por cálculo, sin contrastar con ensayo; no es una garantía. Viento sobre el cajón con C<sub>p</sub> ${num(OPF.cp, 2)}, ${num(OPF.parteExt)} % en la pared exterior y ${num(100 - OPF.parteExt)} % en la interior. Es distinto del C<sub>p</sub> ${num(DV.CP_PERSIANA, 2)} de la persiana, que sirve para elegir su clase según UNE-EN 13659. Admisible: ancho / ${num(OPF.limiteViento)} por viento y ancho / ${num(OPF.limite)} hacia abajo. Supone el revoco sin fisurar y adherido, la rigidez del marco estimada, o la que resulta de la inercia que indiques, y forjado de hormigón macizo. Hacia abajo cuenta con todas las cintas de las dos T fijadas al forjado y tensas. Con cartelas, cuenta con el hueco superior relleno de espuma y las escuadras calzadas. Hay que confirmarlo antes de ejecutar la obra.`;
 const textoCintas = n => `${n} cinta${n > 1 ? 's' : ''}`;
 const montajeCintas = n => `<div class="note mt-s"><b>Fija las ${textoCintas(n)} al forjado</b>, tensas, antes de la espuma y del revoco. Van atornilladas a las dos T, ${n / 2} en la interior y ${n / 2} en la exterior, cada ${num(CINTAS.paso)} mm. Si en la interior coinciden con una cartela, desplázalas ${num(SEPARACION_CINTA)} mm. Una cinta floja no sujeta: la flecha crece lo que mida la holgura.</div>`;
 const MONTAJE = `<div class="note mt-s"><b>Montaje obligatorio de las cartelas</b><ol>
@@ -347,7 +348,15 @@ const MONTAJE = `<div class="note mt-s"><b>Montaje obligatorio de las cartelas</
   <li>Sube la cartela por los colisos hasta pegarla al forjado, fija los dos M10, con 80 mm de empotramiento, y aprieta los tornillos a las escuadras.</li>
   <li>Si el pliegue inferior no toca la carpintería, pon un suplemento rígido antes de atornillar. La espuma no sirve ahí.</li>
   <li>Pega al final el taco en T de EPS grafitado. Su cabeza de 5 mm debe tapar todo el acero y el OSB, a ras de la pared, sin huecos; después va la placa de yeso.</li></ol></div>`;
+const textoInercia = c => inerciaValida(c) ? `marco con inercia de ${num(c.inercia, 1)} cm⁴ (${(MATERIALES_MARCO[c.inerciaMat] || MATERIALES_MARCO.madera).nombre.toLowerCase()})` : 'marco sin inercia válida: no se cuenta';
+function pintarMarco(c) {
+  $('marcoPropio').hidden = c.marco !== 'propio'; if (c.marco !== 'propio') return;
+  const [a, b] = LIMITES_FLECHA.inercia, al = ['alu60', 'alu70', 'alu85'].map(k => OPF.marcos[k] && num(OPF.marcos[k].EI / MATERIALES_MARCO.aluminio.E * 100)).filter(Boolean);
+  $('inerciaNota').classList.toggle('ko', !inerciaValida(c));
+  $('inerciaNota').textContent = inerciaValida(c) ? `Rigidez que se usa: ${num(rigidezMarco(c, OPF.marcos), 1)} kN·m². Como referencia, las series de 60, 70 y 85 mm de la lista equivalen a ${al.join(', ')} cm⁴ de aluminio.` : `Escribe un valor entre ${a} y ${b} cm⁴. Mientras tanto, se calcula sin contar el marco.`;
+}
 function pintarFlecha() {
+  if (ultimo) pintarMarco(ultimo.cfg);
   $('flechaNota').innerHTML = notaFlecha();
   const caja = $('flecha'), no = ultimo && motivoNoCalculada(completa(ultimo.cfg)), r = ultimo && !no ? flechaDe(ultimo.cfg) : null;
   $('flechaDetalle').hidden = !r || !!r.error;
@@ -357,7 +366,7 @@ function pintarFlecha() {
   const mot = textoMotivos(r, num(ultimo.cfg.L));
   caja.innerHTML = `<div class="kpis">${k('Hacia la vivienda, por viento', `${num(r.dentro, 1)} <small>mm</small>`, adm(r.limViento), r.dentro <= r.limViento ? 'ok' : 'bad')}${k('Hacia abajo, a largo plazo', `${num(r.abajo, 1)} <small>mm</small>`, adm(r.lim), r.abajo <= r.lim ? 'ok' : 'bad')}${k('Cartelas al forjado', r.N, r.N ? `${CARTELA.espesor} mm, dos M10 cada una` : 'ninguna', '')}${k('Cintas al forjado', numCintas(r), r.cintas.length ? `${r.cintas.length} en cada T, tiro hasta ${num(r.tiroCinta)} N` : 'no hacen falta', '')}</div>
     <div class="per-res mt-s ${r.cumple ? '' : 'ko'}"><b>${r.cumple ? `Cumple ${r.N ? 'con ' : ''}${textoCartelas(r.N)}${r.N ? ' al forjado' : ''}` : 'Pendiente de revisión técnica'}</b>${r.cumple ? '' : `<br>${esc(mot.charAt(0).toUpperCase() + mot.slice(1))}.`}</div>${r.cintas.length ? montajeCintas(numCintas(r)) : ''}${r.N ? MONTAJE : ''}`;
-  $('flechaDatos').innerHTML = [['Presión de viento sobre el cajón', `${num(r.presion)} Pa`], ['Si todo el viento fuera a la pared exterior', `${num(r.exterior, 1)} mm`], ['Si todo el viento fuera a la pared interior', `${num(r.interior, 1)} mm`],
+  $('flechaDatos').innerHTML = [['Rigidez del marco de la ventana', rigidezMarco(ultimo.cfg, OPF.marcos) ? `${num(rigidezMarco(ultimo.cfg, OPF.marcos), 1)} kN·m²${ultimo.cfg.marco === 'propio' ? ', con la inercia indicada' : ', estimada'}` : 'no se cuenta'], ['Presión de viento sobre el cajón', `${num(r.presion)} Pa`], ['Si todo el viento fuera a la pared exterior', `${num(r.exterior, 1)} mm`], ['Si todo el viento fuera a la pared interior', `${num(r.interior, 1)} mm`],
     ['Hacia abajo, inicial', `${num(r.inicial, 2)} mm`], ['Hacia abajo, si no se fijan las cintas', `${num(r.abajoSin, 1)} mm`], ...(ultimo.cfg.revoco > 0 ? [['Tracción en el revoco', `${num(r.revoco, 2)} de ${num(OPF.revocoResistencia, 1)} MPa`]] : []),
     ...(r.N ? [['Cartela', `${CARTELA.ancho} × ${num(r.fondo, 1)} × ${num(ultimo.cfg.H + CARTELA.saliente)} mm, acero S235`], ['Empuje por cartela', `${num(r.empuje)} de ${num(r.empujeMax)} N`], ['Tracción por anclaje M10', `${num(r.traccion, 1)} de ${num(r.Nrd, 1)} kN`]] : [])].map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
   const m = flechas.get(claveFlecha(ultimo.cfg));
@@ -530,7 +539,7 @@ function pintarDatos(sec, p) {
 function descripcion(c, per) {
   const mat = material(TAR, c.material);
   return `${c.personalizada ? `<span class="badge">${textoSerie(c)}</span> ` : ''}P ${num(c.P, 1)} · H ${num(c.H, 1)} · pared int. ${num(c.L, 1)} mm<br>
-    <small>L ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm (hueco ${c.ancho}${altoValido(c.alto) ? ` × ${c.alto}` : ''} + ${c.apoyoIzq}/${c.apoyoDer}) · ${esc(mat.nombre)} · testeros ${c.testero} mm${hayRec(c) ? ` · recrecidos ${textoRec(c)} mm` : ''}${c.lamina ? ` · lámina acústica ${c.lamina} mm` : ''}${c.premarco ? ` · sobre premarco ${esc(nombrePremarco(c.premarco))}` : ''}${placa(c) ? ` · PYL ${placa(c).texto} (cálculo)` : ''}</small>${per === undefined ? '' : chipPersiana(per)}${chipFlecha(c)}`;
+    <small>L ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm (hueco ${c.ancho}${altoValido(c.alto) ? ` × ${c.alto}` : ''} + ${c.apoyoIzq}/${c.apoyoDer}) · ${esc(mat.nombre)} · testeros ${c.testero} mm${hayRec(c) ? ` · recrecidos ${textoRec(c)} mm` : ''}${c.lamina ? ` · lámina acústica ${c.lamina} mm` : ''}${c.premarco ? ` · sobre premarco ${esc(nombrePremarco(c.premarco))}` : ''}${placa(c) ? ` · PYL ${placa(c).texto} (cálculo)` : ''}${c.marco === 'propio' ? ` · ${textoInercia(c)}` : ''}</small>${per === undefined ? '' : chipPersiana(per)}${chipFlecha(c)}`;
 }
 function calcLinea(l) {
   try { const sec = seccion(l.cfg); return { sec, pre: presupuesto(sec, conCartelas(l.cfg), TAR), err: validar(l.cfg, TAR.limites), per: perDe(l.cfg, sec) }; }
