@@ -47,3 +47,6 @@ Convenciones: el LARGO sigue la veta. L1/L2 son los cantos a lo largo (L1 delant
 Código alternativo (`codCantos: 'corto'` en los ajustes): Ts, 1L, 2L, 1c, 2c, 4c y sumas como 1L+1c. Ahí largo y corto van por medida, no por veta.
 La cara A mira a la derecha, hacia arriba o al frente. El DXF va en medidas acabadas, con el canto ya pegado.
 La página lleva `noindex` y no está enlazada desde la portada: quítalo cuando la tarifa esté revisada.
+
+## Piezas borradas
+`piezas[id].quita = true` quita la pieza (un cajón entero, con el id del cajón) sin mover las demás: `construir` no la añade a `res.piezas`, salta sus taladros, ranuras y herrajes, la apunta en `res.borradas` y avisa de lo que se apoyaba en ella. Los ids van por posición, así que al añadir, quitar o mover columnas y secciones hay que pasar por `orden` y `reasignar`.

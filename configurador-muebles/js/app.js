@@ -1,4 +1,4 @@
-import { construir, editarCota, sanear, porDefecto, ROLES, GRUPOS, UNIONES, LIMITES, mm } from './modelo.js';
+import { construir, editarCota, borrarPieza, orden, reasignar, sanear, porDefecto, ROLES, GRUPOS, UNIONES, LIMITES, mm } from './modelo.js';
 import { despiece, optimizar, cantos, coste, medidas, ladoReal, CODIGOS, codigoCorto, ladosDeCodigo } from './despiece.js';
 import { dxfTodo, dxfPieza, dxfCorte } from './dxf.js';
 import { svgPieza, COLOR_TAL } from './ficha.js';
@@ -30,8 +30,9 @@ function calcular(encuadrar) {
   if (!LINEA) try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch { /* modo privado */ }       // editando una línea no se pisa el diseño suelto
   if (!R.piezas.some(p => p.id === sel)) sel = null;
   visor?.cargar(R, CATALOGO, encuadrar || primera); primera = false;
-  avisos(); columnaInfo(); tablaDespiece(); tablaCorte(); precio(); ficha();
+  avisos(); borradas(); columnaInfo(); tablaDespiece(); tablaCorte(); precio(); ficha();
 }
+const sueltas = () => Object.values(E.piezas).filter(q => q.veta || q.cantos).length;       // cambios de veta o cantos en una sola pieza
 const cambio = (enc) => { calcular(enc); };
 
 // --- Panel: medidas y construcción ---
@@ -79,7 +80,7 @@ function cantosVeta() {
     const G = GRUPOS[g], conVeta = decor(E.mat[G.rol].d).veta, v = E.veta[g] || G.veta, cs = E.cantos[g] || G.cantos;
     return `<div class="gr" data-g="${g}"><strong>${G.nombre}</strong><select aria-label="Veta de ${G.nombre.toLowerCase()}" ${conVeta ? '' : 'disabled'}>${conVeta ? Object.entries(VETA_T[eje]).map(([k, t]) => opt(k, 'Veta: ' + t.toLowerCase(), v)).join('') : '<option>Sin veta</option>'}</select>
       <div class="lados">${['v1', 'v0', 'u0', 'u1'].map(l => `<button type="button" data-l="${l}" aria-pressed="${cs.includes(l)}" class="${cs.includes(l) ? 'on' : ''}">${ladoReal({ eje }, l)}</button>`).join('')}</div><small class="cods"></small></div>`;
-  }).join('') + (Object.keys(E.piezas).length ? `<div class="btns"><button type="button" id="limpiaPiezas">Quitar ${Object.keys(E.piezas).length} cambios de piezas sueltas</button></div>` : ''); codGrupos();
+  }).join('') + (sueltas() ? `<div class="btns"><button type="button" id="limpiaPiezas">Quitar ${sueltas()} cambios de piezas sueltas</button></div>` : ''); codGrupos();
 }
 
 // --- Resultados ---
@@ -101,6 +102,14 @@ function precio() {
   $('#noIncluye').hidden = !C.sinPrecio.length; $('#noIncluye').innerHTML = htmlFalta(C);
   $('#origen').textContent = AJ.catalogo ? 'Precios de tu catálogo.' : `Tableros y cantos: precios de referencia de Fustes Pram (Argentona) consultados el ${TAR_BASE.fecha}, sin IVA ni descuento.`;
 }
+function borradas() {
+  const b = $('#borradas'), l = R.borradas || []; b.hidden = !l.length; if (!l.length) { b.innerHTML = ''; return; }
+  b.innerHTML = `<strong>Piezas borradas</strong><div class="btns">${l.map(q => `<button type="button" data-rec="${q.id}" aria-label="Recuperar ${q.nombre}">${q.nombre} · Recuperar</button>`).join('')}${l.length > 1 ? '<button type="button" data-rec="*">Recuperar todas</button>' : ''}</div>`;
+}
+function borrar() {
+  const p = R.piezas.find(q => q.id === sel); if (!p) return; const id = p.movil || p.id;
+  E = borrarPieza(E, id); cambio(); cantosVeta(); avisoCorto(`${R.borradas.find(b => b.id === id)?.nombre || p.nombre}: borrado del mueble. Puedes recuperarlo debajo del visor.`);
+}
 function marcarFila() { for (const tr of $$('#despiece tbody tr')) tr.classList.toggle('sel', filas[tr.dataset.f].piezas.some(p => p.id === sel)); }
 function ficha() {
   const p = R.piezas.find(q => q.id === sel), b = $('#ficha'); if (!p) { b.innerHTML = '<p class="vacio">Pulsa una pieza en el visor o en el despiece para ver su plano, girar la veta o cambiar cantos solo en ella.</p>'; return; }
@@ -109,7 +118,7 @@ function ficha() {
   for (const h of p.cantosTal) { const k = `${h.tipo}|Ø${h.d}|canto ${corto() ? ladoReal(p, h.lado) : m.codigoDe[h.lado]}, prof. ${num(h.prof)}`; (t[k] ||= []).push(`a ${num(h.s)}`); }
   for (const r of p.ranuras) (t[`${{ led: 'ranura LED', cable: 'canal de cable' }[r.tipo] || 'ranura'}|${num(r.ancho)} mm|prof. ${num(r.prof)}, cara ${r.cara > 0 ? 'A' : 'B'}${r.tipo ? `, de ${num(r.desde)} a ${num(r.hasta)}` : ''}`] ||= []).push(`a ${num(r.pos)} del canto ${corto() ? ladoReal(p, r.a === 'u' ? 'v0' : 'u0') : m.codigoDe[r.a === 'u' ? 'v0' : 'u0']}`);
   b.innerHTML = `<div class="fcab"><div><h3>${p.ref} · ${p.nombre}</h3><p class="muted">${d.nombre} ${String(p.grueso).replace('.', ',')} mm · acabada ${num(m.largo)} × ${num(m.ancho)} · corte ${num(m.corteL)} × ${num(m.corteA)} · ${p.kg.toFixed(1).replace('.', ',')} kg${p.sobra ? ` · incluye ${num(Object.values(p.sobra)[0])} mm de más para recortar en obra (canto ${Object.keys(p.sobra).map(l => ladoReal(p, l)).join(' y ')})` : ''}</p></div>
-    <div class="btns">${corto() ? `<select id="codPieza" aria-label="Código de cantos de la pieza">${Object.entries(CODIGOS).map(([k, t]) => opt(k, `${k} · ${t}`, codigoCorto(Object.keys(m.codigos).filter(c => p.cantos.includes(m.codigos[c])), m))).join('')}</select>` : ''}${d.veta ? `<button type="button" id="giraVeta">Veta: ${VETA_T[eje][p.veta].toLowerCase()} ⟳</button>` : ''}${E.piezas[p.id] ? '<button type="button" id="restaura">Como su grupo</button>' : ''}<button type="button" id="dxf1">DXF de la pieza</button></div></div>
+    <div class="btns">${corto() ? `<select id="codPieza" aria-label="Código de cantos de la pieza">${Object.entries(CODIGOS).map(([k, t]) => opt(k, `${k} · ${t}`, codigoCorto(Object.keys(m.codigos).filter(c => p.cantos.includes(m.codigos[c])), m))).join('')}</select>` : ''}${d.veta ? `<button type="button" id="giraVeta">Veta: ${VETA_T[eje][p.veta].toLowerCase()} ⟳</button>` : ''}${E.piezas[p.id] ? '<button type="button" id="restaura">Como su grupo</button>' : ''}<button type="button" id="borraPieza">${p.movil ? 'Borrar cajón' : 'Borrar pieza'}</button><button type="button" id="dxf1">DXF de la pieza</button></div></div>
     <div class="fcuerpo"><div>${svgPieza(p, d, corto())}<p class="muted">Vista por la cara A (la que mira ${{ x: 'a la derecha', y: 'hacia arriba', z: 'al frente' }[eje]}). Pulsa un canto para ponerlo o quitarlo. Relleno = pasante; trazo discontinuo = cara B.</p></div>
     <div class="scroll"><table><thead><tr><th>Operación</th><th>Medida</th><th>Detalle</th><th>Uds</th><th>Posiciones desde abajo-izquierda</th></tr></thead><tbody>${Object.entries(t).map(([k, v]) => { const [a, c, e] = k.split('|'); return `<tr><td><i class="pt" style="background:${COLOR_TAL[a] || '#6d4c41'}"></i>${a}</td><td>${c}</td><td>${e}</td><td class="num">${v.length}</td><td class="num pos">${v.join(' · ')}</td></tr>`; }).join('') || '<tr><td colspan="5">Sin mecanizado.</td></tr>'}</tbody></table></div></div>`;
 }
@@ -173,25 +182,27 @@ function eventos() {
   $('#igualar').onclick = () => { for (const r of ['horizontal', 'balda', 'cajon', 'trasera']) E.mat[r].d = E.mat.cuerpo.d; cambio(); materiales(); cantosVeta(); };
   $('#cols').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'colMas') { E.columnas.push({ ancho: null, puerta: E.columnas.at(-1).puerta, secciones: [{ t: 'baldas', n: 4, alto: null }] }); col = E.columnas.length - 1; cambio(); } else col = +b.dataset.col; columnas(); };
   $('#colBox').onchange = e => {
-    const c = E.columnas[col], t = e.target, li = t.closest('li');
-    if (t.id === 'c_ancho') c.ancho = t.value === '' ? null : vNum(t, null); else if (t.id === 'c_puerta') c.puerta = t.value; else if (li) { const s = c.secciones[+li.dataset.i], k = t.dataset.s; if (k === 't') { s.t = t.value; delete s.n; delete s.h; } else if (k === 'n') { s.n = vNum(t, s.n); delete s.h; } else if (k === 'fijas' || k === 'ext') s[k] = !!t.value; else s[k] = t.value === '' ? null : vNum(t, null); }
-    cambio(); columnas();
+    const c = E.columnas[col], t = e.target, li = t.closest('li'), antes = orden(E);
+    if (t.id === 'c_ancho') c.ancho = t.value === '' ? null : vNum(t, null); else if (t.id === 'c_puerta') c.puerta = t.value; else if (li) { const s = c.secciones[+li.dataset.i], k = t.dataset.s; if (k === 't') { for (const q of Object.keys(E.piezas)) if (q.startsWith(`c${col + 1}-s${+li.dataset.i + 1}-`)) delete E.piezas[q]; s.t = t.value; delete s.n; delete s.h; } else if (k === 'n') { s.n = vNum(t, s.n); delete s.h; } else if (k === 'fijas' || k === 'ext') s[k] = !!t.value; else s[k] = t.value === '' ? null : vNum(t, null); }
+    reasignar(E, antes); cambio(); columnas();
   };
   $('#colBox').onclick = e => {
-    const b = e.target.closest('button'); if (!b) return; const c = E.columnas[col], i = +b.closest('li')?.dataset.i;
+    const b = e.target.closest('button'); if (!b) return; const c = E.columnas[col], i = +b.closest('li')?.dataset.i, antes = orden(E), copia = new Map();
     if (b.dataset.a === 'igual') delete c.secciones[i].h; else if (b.dataset.a === 'quita') c.secciones.splice(i, 1); else if (b.dataset.a === 'sube') [c.secciones[i], c.secciones[i + 1]] = [c.secciones[i + 1], c.secciones[i]];
-    else if (b.id === 'secMas') c.secciones.push({ t: 'vacio', alto: 300 }); else if (b.id === 'colCopia') E.columnas.splice(col + 1, 0, structuredClone(c)); else if (b.id === 'colMenos') E.columnas.splice(col, 1);
-    cambio(); columnas();
+    else if (b.id === 'secMas') c.secciones.push({ t: 'vacio', alto: 300 }); else if (b.id === 'colCopia') { const n = structuredClone(c); copia.set(n, c); E.columnas.splice(col + 1, 0, n); } else if (b.id === 'colMenos') E.columnas.splice(col, 1);
+    reasignar(E, antes, copia); cambio(); columnas();
   };
   $('#grupos').onchange = e => { E.veta[e.target.closest('.gr').dataset.g] = e.target.value; cambio(); };
-  $('#grupos').onclick = e => { if (e.target.id === 'limpiaPiezas') { E.piezas = {}; cambio(); cantosVeta(); return; } const l = e.target.dataset.l; if (!l) return; const g = e.target.closest('.gr').dataset.g, s = new Set(E.cantos[g] || GRUPOS[g].cantos); s.has(l) ? s.delete(l) : s.add(l); E.cantos[g] = [...s]; cambio(); cantosVeta(); $(`.gr[data-g="${g}"] [data-l="${l}"]`).focus(); };
+  $('#grupos').onclick = e => { if (e.target.id === 'limpiaPiezas') { E.piezas = Object.fromEntries(Object.entries(E.piezas).filter(([, q]) => q.quita).map(([k]) => [k, { quita: true }])); cambio(); cantosVeta(); return; } const l = e.target.dataset.l; if (!l) return; const g = e.target.closest('.gr').dataset.g, s = new Set(E.cantos[g] || GRUPOS[g].cantos); s.has(l) ? s.delete(l) : s.add(l); E.cantos[g] = [...s]; cambio(); cantosVeta(); $(`.gr[data-g="${g}"] [data-l="${l}"]`).focus(); };
   $('#tabs').onclick = e => { if (e.target.dataset.t) pestana(e.target.dataset.t); };
   const fila = e => { const tr = e.target.closest('tr[data-f]'); if (tr) elegir(filas[tr.dataset.f].piezas[0].id, true); };
   $('#despiece').onclick = fila; $('#despiece').onkeydown = e => { if (e.key === 'Enter') fila(e); };
   $('#corte').onclick = e => { const g = e.target.closest('[data-pieza]'); if (g) elegir(g.dataset.pieza, true); };
   const lado = e => { const g = e.target.closest('[data-canto]'); if (!g) return; const p = R.piezas.find(q => q.id === sel), s = new Set(p.cantos), l = g.dataset.canto; s.has(l) ? s.delete(l) : s.add(l); E.piezas[sel] = { ...E.piezas[sel], cantos: [...s] }; cambio(); cantosVeta(); $(`[data-canto="${l}"]`)?.focus(); };
-  $('#ficha').onclick = e => { const p = R.piezas.find(q => q.id === sel), id = e.target.id; if (id === 'giraVeta') { E.piezas[sel] = { ...E.piezas[sel], veta: p.veta === 'u' ? 'v' : 'u' }; cambio(); cantosVeta(); } else if (id === 'restaura') { delete E.piezas[sel]; cambio(); cantosVeta(); } else if (id === 'dxf1') { const f = filas.find(q => q.piezas.includes(p)); bajar(`${f.ref}.dxf`, dxfPieza({ ...f, piezas: [p, ...f.piezas.filter(q => q !== p)] }), 'application/dxf'); } else lado(e); };
+  $('#ficha').onclick = e => { const p = R.piezas.find(q => q.id === sel), id = e.target.id; if (id === 'giraVeta') { E.piezas[sel] = { ...E.piezas[sel], veta: p.veta === 'u' ? 'v' : 'u' }; cambio(); cantosVeta(); } else if (id === 'restaura') { delete E.piezas[sel]; cambio(); cantosVeta(); } else if (id === 'borraPieza') borrar(); else if (id === 'dxf1') { const f = filas.find(q => q.piezas.includes(p)); bajar(`${f.ref}.dxf`, dxfPieza({ ...f, piezas: [p, ...f.piezas.filter(q => q !== p)] }), 'application/dxf'); } else lado(e); };
   $('#ficha').onchange = e => { if (e.target.id !== 'codPieza') return; const p = R.piezas.find(q => q.id === sel); E.piezas[sel] = { ...E.piezas[sel], cantos: ladosDeCodigo(e.target.value, p, medidas(p, decor(p.dec), TARIFA.grosorCanto)) }; cambio(); cantosVeta(); $('#codPieza')?.focus(); };
+  $('#borradas').onclick = e => { const id = e.target.dataset.rec; if (!id) return; for (const q of id === '*' ? R.borradas : [{ id }]) E = borrarPieza(E, q.id, false); cambio(); cantosVeta(); if (R.piezas.some(p => p.id === id)) elegir(id); };
+  addEventListener('keydown', e => { if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !e.target.closest('input,select,textarea,dialog')) { e.preventDefault(); borrar(); } });
   $('#codCantos').onchange = e => aplicaAjustes({ ...AJ, codCantos: e.target.value });
   $('#ficha').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { if (e.target.closest('[data-canto]')) { e.preventDefault(); lado(e); } } };
   $('#v_abrir').oninput = e => visor?.aplicar({ abrir: e.target.value / 100 }); $('#v_explotar').oninput = e => visor?.aplicar({ explotar: e.target.value / 100 });

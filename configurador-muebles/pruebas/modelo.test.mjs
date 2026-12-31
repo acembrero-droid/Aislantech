@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { construir, editarCota, sanear, porDefecto, UNIONES, EJES, rectRanura } from '../js/modelo.js';
+import { construir, editarCota, borrarPieza, orden, reasignar, sanear, porDefecto, UNIONES, EJES, rectRanura } from '../js/modelo.js';
 import { despiece, optimizar, cantos, coste } from '../js/despiece.js';
 import { dxfTodo, dxfCorte } from '../js/dxf.js';
 import { sanearAjustes, tarifaDe, catalogoACsv, csvACatalogo } from '../js/ajustes.js';
@@ -274,4 +274,43 @@ test('LED en un solo lado', () => {
   assert.deepEqual(luces({ donde: 'laterales', lado: 'izq' }).con, ['lat-i']); assert.deepEqual(luces({ donde: 'laterales', lado: 'der' }).con, ['lat-d']); assert.deepEqual(luces({ donde: 'laterales' }).con, ['lat-i', 'lat-d'], 'los diseños de antes siguen igual');
   const dos = luces({ donde: 'todos' }), i = luces({ donde: 'todos', lado: 'izq' }), d = luces({ donde: 'todos', lado: 'der' }); assert.ok(i.l.every(a => a.cara === 1) && d.l.every(a => a.cara === -1)); assert.equal(i.l.length + d.l.length, dos.l.length); assert.ok(!i.con.includes('lat-d') && !d.con.includes('lat-i'));
   const ml = x => x.r.herrajes['Tira LED (m)']; assert.ok(Math.abs(ml(i) + ml(d) - ml(dos)) < 1e-9, 'se cobran solo los metros que lleva');
+});
+
+test('borrar piezas: se van sus taladros y herrajes, y se avisa de lo que se queda suelto', () => {
+  const sin = (...ids) => { let e = sanear(porDefecto(), K); for (const id of ids) e = borrarPieza(e, id); e = sanear(e, K); assert.deepEqual(sanear(e, K), e); return construir(e, K); }, r0 = sin(), nT = (r, id, t) => r.piezas.find(p => p.id === id).taladros.filter(h => h.tipo === t).length, av = r => r.avisos.filter(a => a.nivel === 'aviso').map(a => a.t).join(' ');
+  let r = sin('c2-s1-k2'); assert.deepEqual(r.borradas, [{ id: 'c2-s1-k2', nombre: 'Cajón C2.1.2' }]); assert.ok(!r.piezas.some(p => p.movil === 'c2-s1-k2')); assert.equal(nT(r0, 'lat-d', 'guía') - nT(r, 'lat-d', 'guía'), 2); assert.equal(r0.herrajes['Tirador'] - r.herrajes['Tirador'], 1);
+  r = sin('c1-f1'); assert.ok(nT(r, 'lat-i', 'confirmat') < nT(r0, 'lat-i', 'confirmat'));
+  r = sin('c1-p1-i'); assert.equal(nT(r, 'lat-i', 'base bisagra'), 0); assert.equal(r.accesorios.filter(a => a.puerta === 'c1-p1-i').length, 0);
+  r = sin('trasera'); assert.ok(r.piezas.filter(p => p.grupo === 'lateral').every(p => !p.ranuras.length)); assert.match(av(r), /quien lo escuadre/);
+  r = sin('lat-i'); assert.match(av(r), /Sin «Lateral izquierdo» se quedan sin sujeción.*Base.*Puerta C1/); assert.match(av(r), /cuerpo queda abierto/); assert.deepEqual(errores(r), []);
+  assert.match(av(sin('div-1')), /Sin «División 1»/); assert.ok(errores(sin(...r0.piezas.map(p => p.id))).some(t => /todas las piezas/.test(t)));
+  assert.deepEqual(borrarPieza(borrarPieza(porDefecto(), 'base'), 'base', false), porDefecto()); assert.deepEqual(sanear({ ...porDefecto(), piezas: { base: { quita: 'x' } } }, K).piezas, {});
+});
+test('borrar cualquier pieza en mezclas al azar: nada se mueve, nada queda taladrado para ella', () => {
+  let s = 5, bien = 0; const az = n => (s = (s * 16807) % 2147483647) % n;
+  for (let i = 0; i < 700; i++) {
+    const e = sanear({ ancho: 900 + az(3000), alto: 1200 + az(1500), fondo: 450 + az(300), techo: ['entre', 'sobre'][az(2)], trasera: ['ranura', 'superpuesta', 'sin'][az(3)], union: Object.keys(UNIONES)[az(3)], zocalo: { alto: az(150), tipo: ['lateral', 'patas'][az(2)], retranqueo: az(60) },
+      corredera: [0, 0, 2, 3, 4][az(5)], led: { donde: ['no', 'laterales', 'todos'][az(3)], lado: ['ambos', 'izq', 'der'][az(3)], pos: 6 + az(120) }, remates: { izq: az(2) * az(150), der: az(2) * az(150), sup: az(2) * az(200) },
+      columnas: Array.from({ length: 1 + az(4) }, () => ({ ancho: null, puerta: ['ninguna', 'izquierda', 'derecha', 'doble'][az(4)], secciones: Array.from({ length: 1 + az(3) }, () => ({ t: ['vacio', 'baldas', 'cajones', 'barra'][az(4)], n: 1 + az(4), ext: !!az(2), fijas: !!az(2) })) })) }, K);
+    const r0 = construir(e, K); if (errores(r0).length || !r0.piezas.length) continue; bien++;
+    let e1 = e; for (let k = 1 + az(4); k--;) { const p = r0.piezas[az(r0.piezas.length)]; e1 = borrarPieza(e1, p.movil || p.id); } e1 = sanear(e1, K); const r = construir(e1, K);
+    try {
+      assert.ok(r.borradas.length); assert.deepEqual(errores(r), []); sinChoques(r); taladrosBien(r); optimizar(despiece(r.piezas, K, T), T); const m0 = new Map(r0.piezas.map(p => [p.id, p])), fuera = id => e1.piezas[id]?.quita;
+      for (const p of r.piezas) { const q = m0.get(p.id); assert.ok(q && !fuera(p.id) && !fuera(p.movil), p.id); assert.deepEqual([p.pos, p.dim, p.cantos], [q.pos, q.dim, q.cantos]); }
+      for (const k in r.herrajes) if (!/Excéntrica|Espiga|confirmat|Tirafondo/.test(k)) assert.ok(r.herrajes[k] <= (r0.herrajes[k] || 0) + 1e-9 && r.herrajes[k] > 0, k);
+      const bis = r.piezas.flatMap(p => p.taladros).filter(h => h.tipo === 'cazoleta').length, hb = Object.entries(r.herrajes).filter(([k]) => /^Bisagra/.test(k)).reduce((a, [, n]) => a + n, 0); assert.equal(bis, hb);
+      for (const a of r.accesorios) if (a.puerta) assert.ok(r.piezas.some(p => p.id === a.puerta));
+      const cant = new Map(); for (const p of r.piezas) for (const h of p.cantosTal) cant.set(h.tipo, (cant.get(h.tipo) || 0) + 1); if (e.union === 'confirmat' && !r.mixta) assert.equal(cant.get('confirmat') || 0, r.herrajes['Tornillo confirmat 7×50'] || 0);
+    } catch (x) { x.message += ' ' + JSON.stringify(e1); throw x; }
+  }
+  assert.ok(bien > 150, `solo ${bien} válidos`);
+});
+test('las piezas borradas siguen a su columna y su sección', () => {
+  const col = (...s) => ({ ancho: null, puerta: 'ninguna', secciones: s }), hacerE = () => sanear({ ...porDefecto(), columnas: [col({ t: 'baldas', n: 3 }, { t: 'cajones', n: 2 }), col({ t: 'vacio' }), col({ t: 'baldas', n: 4 }, { t: 'vacio' }, { t: 'baldas', n: 2 })], piezas: Object.fromEntries(['base', 'c1-s2-k1', 'c1-f1', 'c3-s1-b4', 'c3-s3-b2', 'c3-f2', 'div-1', 'div-2'].map(k => [k, { quita: true }])) }, K);
+  const tras = f => { const e = hacerE(), a = orden(e), m = new Map(); f(e, m); reasignar(e, a, m); return Object.keys(e.piezas).sort().join(' '); };
+  assert.equal(tras(() => {}), 'base c1-f1 c1-s2-k1 c3-f2 c3-s1-b4 c3-s3-b2 div-1 div-2');
+  assert.equal(tras(e => e.columnas.splice(1, 1)), 'base c1-f1 c1-s2-k1 c2-f2 c2-s1-b4 c2-s3-b2 div-1');
+  assert.equal(tras(e => e.columnas.splice(0, 1)), 'base c2-f2 c2-s1-b4 c2-s3-b2 div-1'); assert.equal(tras(e => e.columnas[2].secciones.splice(1, 1)), 'base c1-f1 c1-s2-k1 c3-s1-b4 c3-s2-b2 div-1 div-2');
+  assert.equal(tras(e => { const s = e.columnas[2].secciones; [s[0], s[1]] = [s[1], s[0]]; }), 'base c1-f1 c1-s2-k1 c3-f1 c3-s2-b4 c3-s3-b2 div-1 div-2'); assert.equal(tras(e => { e.columnas[2].secciones[0].n = 3; }), 'base c1-f1 c1-s2-k1 c3-f2 c3-s3-b2 div-1 div-2');
+  assert.match(tras((e, m) => { const n = structuredClone(e.columnas[0]); m.set(n, e.columnas[0]); e.columnas.splice(1, 0, n); }), /c1-s2-k1 c2-f1 c2-s2-k1 c4-f2/);
 });

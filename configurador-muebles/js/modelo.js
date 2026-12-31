@@ -59,6 +59,7 @@ export const UNIONES = {
   tirafondo: { nombre: 'Tirafondo 4×50', nota: 'La cabeza queda vista por fuera.' },
 };
 
+const SIN_TRASERA = 'Sin trasera, el mueble no tiene quien lo escuadre: se descuadra al cargarlo o moverlo. Fíjalo a la pared o pon trasera.';
 export const mm = v => Math.round(v * 10) / 10;
 const lim = (v, [a, b], d) => { v = Number(v); return Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
 const uno = (v, ops, d) => (ops.includes(v) ? v : d);
@@ -112,7 +113,7 @@ export function sanear(e, catalogo) {
   for (const [k, p] of Object.entries(e.piezas || {}).slice(0, 400)) {
     if (!/^[a-z0-9-]{1,40}$/.test(k) || !p || typeof p !== 'object') continue;
     const q = {}; if (['u', 'v'].includes(p.veta)) q.veta = p.veta;
-    const c = lados(p.cantos); if (c) q.cantos = c;
+    const c = lados(p.cantos); if (c) q.cantos = c; if (p.quita === true) q.quita = true;
     if (Object.keys(q).length) o.piezas[k] = q;
   }
   const cols = Array.isArray(e.columnas) && e.columnas.length ? e.columnas.slice(0, LIMITES.columnas) : b.columnas;
@@ -166,10 +167,13 @@ function armar(e, rem, catalogo, ajustes) {
   // k: qué se edita · v: valor · n: nivel (1 generales, 2 columnas y secciones, 3 baldas y cajones) · fija: no es automática
   const cota = (k, nombre, n, a, b, v, fija = true, extra) => cotas.push({ k, nombre, n, a, b, v, fija, ...extra });
   const pon = nivel => t => avisos.push({ nivel, t: t.replace(/(\d)\.(\d+)(?= mm)/g, '$1,$2') }), error = pon('error'), aviso = pon('aviso'), info = pon('info');
-  const herraje = (k, n) => { herrajes[k] = (herrajes[k] || 0) + n; };
+  const herraje = (k, n) => { if (n) herrajes[k] = (herrajes[k] || 0) + n; };
   const dec = r => catalogo.find(d => d.id === e.mat[r].d);
   const g = Object.fromEntries(Object.keys(ROLES).map(r => [r, e.mat[r].g]));
 
+  // Piezas borradas por el usuario: dejan su hueco vacío y se llevan sus taladros, ranuras y herrajes (`fuera`). Lo que se apoyaba en ellas se avisa.
+  const quitada = id => !!id && e.piezas[id]?.quita === true, borradas = [], cojos = new Map();
+  const cojo = (host, nombre) => { if (!host.fuera) return false; if (!cojos.has(host.nombre)) cojos.set(host.nombre, new Set()); cojos.get(host.nombre).add(nombre); return true; };
   const pieza = (id, grupo, nombre, eje, pos, dim, extra = {}) => {
     const G = GRUPOS[grupo], rol = extra.rol || G.rol, ax = EJES[eje];
     const p = { id, grupo, nombre, eje, pos, dim, rol, dec: e.mat[rol].d, grueso: dim[ax.g], U: dim[ax.u], V: dim[ax.v], taladros: [], cantosTal: [], ranuras: [], ...extra };
@@ -177,6 +181,8 @@ function armar(e, rem, catalogo, ajustes) {
     const vg = e.veta[grupo] || G.veta || (p.U >= p.V ? 'u' : 'v');
     p.veta = ov.veta || vg;
     p.cantos = [...(ov.cantos || e.cantos[grupo] || extra.cantosDef || G.cantos)];
+    const k = [id, extra.movil, grupo === 'trasera' && 'trasera'].find(quitada);
+    if (k) { p.fuera = true; if (!borradas.some(b => b.id === k)) borradas.push({ id: k, nombre: k === extra.movil ? nombre.replace(/^(?:Frente cajón|Cajón) (\S+).*/, 'Cajón $1') : k === 'trasera' ? 'Trasera' : nombre }); return p; }
     if (p.U <= 0 || p.V <= 0) { error(`${nombre}: no cabe con estas medidas.`); return p; }
     piezas.push(p); return p;
   };
@@ -195,7 +201,7 @@ function armar(e, rem, catalogo, ajustes) {
   const yLat = Z0 > 0 && e.zocalo.tipo === 'patas' ? Z0 : 0;
   const hLat = H - yLat - (sobre ? th : 0);
   const y0 = Z0 + th, y1 = H - th - (corre ? C.CORR_CARRIL : 0);                              // interior: de la base al techo
-  const res = { piezas, avisos, herrajes, accesorios, huecos, cotas, W, H, D, Z0, zFrente, zInt, Di, y0, y1, veta: {} };
+  const res = { piezas, avisos, herrajes, accesorios, huecos, cotas, borradas, W, H, D, Z0, zFrente, zInt, Di, y0, y1, veta: {} };
   cota('ancho', 'Ancho total', 1, [-rem.izq, 0, D + 140], [W + rem.der, 0, D + 140], W + rem.izq + rem.der); cota('alto', 'Alto total', 1, [-140 - rem.izq, 0, D], [-140 - rem.izq, H + rem.sup, D], H + rem.sup); cota('fondo', 'Fondo total', 1, [W + rem.der + 140, 0, 0], [W + rem.der + 140, 0, D], D);
   cota('zocalo', 'Alto del zócalo', 2, [-50, 0, D], [-50, Z0, D], Z0);
   if (Z0 > 0) cota('retranqueo', 'Remetido del zócalo', 2, [W + 40, Z0 / 2, zFrente - e.zocalo.retranqueo], [W + 40, Z0 / 2, zFrente], e.zocalo.retranqueo);
@@ -222,6 +228,7 @@ function armar(e, rem, catalogo, ajustes) {
     return Array.from({ length: n + 1 }, (_, i) => a + margen + i * (L - 2 * margen) / n);
   };
   function unir(host, guest, eje, tipo = e.union, desfase = 0) {              // eje: a lo largo de cuál se reparten los tornillos ('z' | 'y')
+    if (guest.fuera || cojo(host, guest.nombre)) return;
     const hg = EJES[host.eje].g, gg = EJES[guest.eje].g, k = eje === 'z' ? 2 : 1;
     const lado1 = guest.pos[hg] + guest.dim[hg] <= host.pos[hg] + 0.01;   // el invitado queda en el lado negativo del host
     const a = Math.max(host.pos[k], guest.pos[k]), b = Math.min(host.pos[k] + host.dim[k], guest.pos[k] + guest.dim[k]);
@@ -274,14 +281,14 @@ function armar(e, rem, catalogo, ajustes) {
       if (Z0 >= 40) for (const l of [izq, der]) for (const zc of [z1, z2]) if (zc.grueso >= 16) unir(l, zc, 'y');
       for (const [i, dv] of divs.entries()) {
         const a = zAtras + 40 + tc;
-        if (zz - a > 50) { pieza(`apoyo-${i + 1}`, 'soporte', `Apoyo bajo división ${i + 1}`, 'x', [dv.pos[0], 0, a], [tc, Z0, zz - a], { cara: 1 }); herraje('Tirafondo 4×50', 4); }
+        if (zz - a > 50 && !dv.fuera) { const ap = pieza(`apoyo-${i + 1}`, 'soporte', `Apoyo bajo división ${i + 1}`, 'x', [dv.pos[0], 0, a], [tc, Z0, zz - a], { cara: 1 }); if (!ap.fuera) herraje('Tirafondo 4×50', 4); }
       }
     } else {
-      pieza('zocalo', 'zocalo', 'Zócalo', 'z', [0, 3, zz], [W, Z0 - 5, tf], { cara: 1, cantosDef: ['u0', 'u1'] });
-      const filas = [40, W - 40, ...divs.map(d => d.pos[0] + tc / 2)].sort((a, b) => a - b);
+      const zo = pieza('zocalo', 'zocalo', 'Zócalo', 'z', [0, 3, zz], [W, Z0 - 5, tf], { cara: 1, cantosDef: ['u0', 'u1'] });
+      const filas = [40, W - 40, ...divs.filter(d => !d.fuera).map(d => d.pos[0] + tc / 2)].sort((a, b) => a - b);
       for (let i = 0; i < filas.length - 1; i++) if (filas[i + 1] - filas[i] > 800) filas.splice(i + 1, 0, (filas[i] + filas[i + 1]) / 2);
       for (const x of filas) for (const z of [zAtras + 60, zz - 40]) accesorios.push({ t: 'pata', x, y: 0, z, alto: Z0 });
-      herraje('Pata regulable', filas.length * 2); herraje('Pinza de zócalo', filas.length);
+      herraje('Pata regulable', filas.length * 2); if (!zo.fuera) herraje('Pinza de zócalo', filas.length);
       if (Z0 < 60 || Z0 > 200) aviso(`Zócalo de ${Z0} mm sobre patas: lo habitual en patas regulables es de 60 a 200 mm. Comprueba que existe esa altura.`);
     }
   }
@@ -306,7 +313,7 @@ function armar(e, rem, catalogo, ajustes) {
 
     const luces = ledEn(ci), conLuz = t => luces.length > 0 && t.every(x => x !== 'cajones');
     const fijar = (id, nombre, y, corta) => {
-      const p = pieza(id, 'balda', nombre, 'y', [xa, y, zInt], [w, tb, Di - (corta ? remete : 0)], { cara: 1, fija: true, luz: w });
+      const p = pieza(id, 'balda', nombre, 'y', [xa, y, zInt], [w, tb, Di - (corta ? remete : 0)], { cara: 1, fija: true, luz: w }); if (p.fuera) return p;
       for (const [host, otra] of [[pi, ci - 1], [pd, ci + 1]]) {
         // En una división no se puede atornillar por las dos caras a la misma altura: el segundo tornillo no tendría acceso.
         const interior = host !== izq && host !== der;
@@ -326,7 +333,7 @@ function armar(e, rem, catalogo, ajustes) {
     if (luces.length) {
       const tr = []; for (const s of secs) if (s.t !== 'cajones') { if (tr.length && Math.abs(tr.at(-1)[1] + tb - s.a) < .01) tr.at(-1)[1] = s.b; else tr.push([s.a, s.b]); }
       for (const [a, b] of tr) if (b - a >= 150) for (const [lado, cara] of luces) {
-        const p = lado ? pd : pi, z = zFrente - ledPos - C.LED_ANCHO, yc = b - 4 - C.CABLE;
+        const p = lado ? pd : pi; if (p.fuera) continue; const z = zFrente - ledPos - C.LED_ANCHO, yc = b - 4 - C.CABLE;
         p.ranuras.push({ a: 'v', pos: z - p.pos[2], ancho: C.LED_ANCHO, prof: C.LED_PROF, cara, desde: a - p.pos[1], hasta: b - p.pos[1], tipo: 'led' });
         p.ranuras.push({ a: 'u', pos: yc - p.pos[1], ancho: C.CABLE, prof: C.LED_PROF, cara, desde: zInt - p.pos[2], hasta: z - p.pos[2], tipo: 'cable' });
         accesorios.push({ t: 'led', x: lado ? xb : xa, y: [a, b], z: z + C.LED_ANCHO / 2, cara }); ledTr.push({ l: b - a, x: lado ? xb - 8 : xa + 8, y: yc + C.CABLE / 2, fresa: b - a + z - zInt });
@@ -349,15 +356,16 @@ function armar(e, rem, catalogo, ajustes) {
           if (s.fijas) { fijar(`${id}-b${k + 1}`, `Balda fija C${n}.${s.i + 1}.${k + 1}`, yb, conLuz([s.t])); continue; }
           const zb = Math.max(C.RETRANQUEO_BALDA, luces.length ? remete : 0), zSop = zFrente - Math.max(C.LINEA_SOPORTE, zb + 36);   // el soporte, siempre bajo la balda
           const yp = yRed(yb - 2.5); yb = yp + 2.5;                 // apoya sobre el soporte Ø5
-          pieza(`${id}-b${k + 1}`, 'balda', `Balda regulable C${n}.${s.i + 1}.${k + 1}`, 'y', [xa + C.HOLGURA_BALDA, yb, zInt + 2], [w - 2 * C.HOLGURA_BALDA, tb, Di - 2 - zb], { cara: 1, luz: w });
-          for (const [host, cara] of [[pi, 1], [pd, -1]]) for (const zs of [zSop, zInt + C.LINEA_HERRAJE])
+          const br = pieza(`${id}-b${k + 1}`, 'balda', `Balda regulable C${n}.${s.i + 1}.${k + 1}`, 'y', [xa + C.HOLGURA_BALDA, yb, zInt + 2], [w - 2 * C.HOLGURA_BALDA, tb, Di - 2 - zb], { cara: 1, luz: w });
+          if (br.fuera) continue;
+          for (const [host, cara] of [[pi, 1], [pd, -1]]) if (!cojo(host, br.nombre)) for (const zs of [zSop, zInt + C.LINEA_HERRAJE])
             for (let q = -2; q <= 2; q++) { const yq = yp + q * C.PASO; if (yq > s.a + 20 && yq < s.b - 20) taladro(host, [0, yq, zs], 5, 11, cara, 'soporte'); }
-          herraje('Soporte de balda Ø5', 4);
+          herraje('Soporte de balda Ø5', 4 - 2 * [pi, pd].filter(h => h.fuera).length);
         }
       }
       if (s.t === 'barra') {
         const yb = s.b - 60; accesorios.push({ t: 'barra', x: [xa, xb], y: yb, z: (zInt + zFrente) / 2 });
-        herraje('Barra de colgar + 2 soportes', 1);
+        herraje('Barra de colgar + 2 soportes', 1); for (const h of [pi, pd]) cojo(h, `Barra de colgar de la columna ${n}`);
         if (Di < 530) aviso(`Columna ${n}: el fondo útil es de ${mm(Di)} mm. Una percha necesita unos 550 mm; la ropa rozará la puerta.`);
         if (h < 900) aviso(`Columna ${n}: ${mm(h)} mm de altura para colgar es poco (camisas ≈ 1000 mm, prendas largas ≈ 1500 mm).`);
         if (w > 1000) aviso(`Columna ${n}: una barra de ${mm(w)} mm necesita soporte central.`);
@@ -369,10 +377,11 @@ function armar(e, rem, catalogo, ajustes) {
         if (!L) { error(`Columna ${n}: no hay fondo para guías de cajón (mínimo 250 mm).`); continue; }
         if (Math.min(...hs) < 90) { error(`Columna ${n}: cajones de ${mm(Math.min(...hs))} mm de alto son demasiado bajos (mínimo 90 mm).`); continue; }
         const zc = zFrente - (dentro ? tf + 5 : 0);                // cara delantera de la caja
-        if (dentro && conPuerta) {                                  // suplementos: el cajón debe librar la puerta y las bisagras
+        const alguno = Array.from({ length: s.n }, (_, k) => `${id}-k${k + 1}`).some(q => !quitada(q));
+        if (dentro && conPuerta && alguno) {                                  // suplementos: el cajón debe librar la puerta y las bisagras
           hi = pieza(`${id}-sup-i`, 'soporte', `Suplemento cajones C${n} izq.`, 'x', [xa, s.a, zc - L], [tc, h, L], { cara: 1 });
           hd = pieza(`${id}-sup-d`, 'soporte', `Suplemento cajones C${n} der.`, 'x', [xb - tc, s.a, zc - L], [tc, h, L], { cara: -1 });
-          xa2 += tc; xb2 -= tc; herraje('Tirafondo 4×30', 8);
+          xa2 += tc; xb2 -= tc; for (const [q, h] of [[hi, pi], [hd, pd]]) if (!q.fuera) { cojo(h, q.nombre); herraje('Tirafondo 4×30', 4); }
         }
         const bw = xb2 - xa2 - 2 * C.GUIA_LADO, bx = xa2 + C.GUIA_LADO;
         if (bw < 120) { error(`Columna ${n}: demasiado estrecha para cajones.`); continue; }
@@ -384,20 +393,21 @@ function armar(e, rem, catalogo, ajustes) {
           pieza(`${idk}-fondo`, 'fondo', `Cajón ${nom} fondo`, 'y', [bx + tg - 5.5, by + 10, zc - L + tg - 5.5], [bw - 2 * tg + 11, tt, L - 2 * tg + 11], { ...m, cara: 1 });
           for (const p of [...cl, ...ct]) p.ranuras.push({ a: 'u', pos: 10, ancho: tt + C.RANURA_HOLGURA, prof: 6, cara: p.cara });
           const yg = Math.min(by + bh - 25, Math.max(by + 25, yRed(by + bh / 2)));
-          for (const [host, cara] of [[hi, 1], [hd, -1]]) for (const dz of [C.GUIA_1, C.GUIA_1 + Math.min(C.GUIA_2, Math.floor((L - C.GUIA_1 - 30) / C.PASO) * C.PASO)]) taladro(host, [0, yg, zc - dz], 5, 11, cara, 'guía');
-          herraje(`Juego de guías de bolas ${L} mm`, 1);
+          const puesto = !quitada(idk);
+          if (puesto) for (const [host, cara] of [[hi, 1], [hd, -1]]) if (!cojo(host, `Guías del cajón ${nom}`)) for (const dz of [C.GUIA_1, C.GUIA_1 + Math.min(C.GUIA_2, Math.floor((L - C.GUIA_1 - 30) / C.PASO) * C.PASO)]) taladro(host, [0, yg, zc - dz], 5, 11, cara, 'guía');
+          if (puesto) herraje(`Juego de guías de bolas ${L} mm`, 1);
           if (s.ext) {
             const [ya, yb] = yF([s.i, s.i]), esc = (yb - ya) / h, hf = paso * esc, y1f = ya + cum[k] * esc + 1.5, xc = xa + w * 0.75;
             // en cajones exteriores se acota lo que se ve: el frente
             cota(`int-${ci}-${s.i}-${k}`, `Alto del frente de cajón ${k + 1}, columna ${n}`, 3, [xc, y1f, D + 5], [xc, y1f + hf - 3, D + 5], hf - 3, s.h?.[k] != null, { suma: 3, esc });
             const f = pieza(`${idk}-frente`, 'frente', `Frente cajón ${nom}`, 'z', [xF[0] + 1.5, y1f, zFrente + 2], [xF[1] - xF[0] - 3, hf - 3, tf], { ...m, cara: 1, rol: 'frente' });
-            tirador(f, 'cajon');
+            if (!f.fuera) tirador(f, 'cajon');
           } else {
             const xc = xa + w * 0.75; cota(`int-${ci}-${s.i}-${k}`, `Alto del cajón ${k + 1}, columna ${n}`, 3, [xc, yk, D + 5], [xc, yk + paso, D + 5], paso, s.h?.[k] != null);
             const f = pieza(`${idk}-frente`, 'frente', `Frente cajón ${nom}`, 'z', [xa2 + 2, yk + 2, zc], [xb2 - xa2 - 4, paso - 4 - (conPuerta ? C.UNERO : 0), tf], { ...m, cara: 1 });
-            if (!conPuerta) tirador(f, 'cajon');                   // tras una puerta el tirador chocaría: se abre por el hueco superior
+            if (!conPuerta && !f.fuera) tirador(f, 'cajon');                   // tras una puerta el tirador chocaría: se abre por el hueco superior
           }
-          herraje('Tirafondo 4×30', 4);
+          if (puesto) herraje('Tirafondo 4×30', 4);
         }
       }
     }
@@ -412,12 +422,12 @@ function armar(e, rem, catalogo, ajustes) {
         const hojas = c.puerta === 'doble' ? [['izquierda', 0, wt / 2], ['derecha', wt / 2, wt / 2]] : [[c.puerta, 0, wt]];
         for (const [mano, dx, wh] of hojas) {
           const p = pieza(`c${n}-p${ti + 1}-${mano[0]}`, 'puerta', `Puerta C${n}${tramos.length > 1 ? '.' + (ti + 1) : ''} ${mano}`, 'z', [xF[0] + dx + 1.5, ya + 1.5, zFrente + 2], [wh - 3, hp, tf], { cara: -1, bisagra: mano });
-          if (p.U <= 0) continue;
+          if (p.fuera || p.U <= 0) continue;
           const kg = p.U * p.V * tf * 1e-9 * dec('frente').densidad; p.kg = kg;
           let nb = hp <= 900 ? 2 : hp <= 1600 ? 3 : hp <= 2000 ? 4 : 5;
           while (nb < 6 && kg > [0, 0, 6, 12, 17, 22, 27][nb]) nb++;
           const host = mano === 'izquierda' ? pi : pd, cara = mano === 'izquierda' ? 1 : -1;
-          const obst = fijas.filter(f => f.c === ci).map(f => f.y);
+          cojo(host, p.nombre); const obst = fijas.filter(f => f.c === ci).map(f => f.y);
           for (let q = 0; q < nb; q++) {
             const ideal = p.pos[1] + C.BISAGRA_EXTREMO + q * (hp - 2 * C.BISAGRA_EXTREMO) / (nb - 1);
             // base de bisagra en la retícula de 32 y apartada de las baldas fijas
@@ -444,16 +454,17 @@ function armar(e, rem, catalogo, ajustes) {
     const xs0 = corre === 4 ? [0, w - sol, W - 2 * w + sol, W - w] : planos.map((_, i) => i * (w - sol)), zp = [zFrente + C.CORR_HUECO, zFrente + C.CORR_HUECO + tf + C.CORR_ENTRE], hp = H - Z0 - 3;
     // Al abrir en general se mueven solo las hojas que dejan un hueco; las demás, sueltas
     const mueve = { 2: [[W - w, 1], [w - W, 0]], 3: [[W - 2 * w, 0], [-xs0[1], 1], [2 * w - W, 0]], 4: [[xs0[1], 0], [-xs0[1], 1], [xs0[1], 1], [-xs0[1], 0]] }[corre];
-    planos.forEach((pl, i) => {
+    const hojas = planos.map((pl, i) => {
       const p = pieza(`corr-${i + 1}`, 'puerta', `Corredera ${i + 1} (${pl ? 'delante' : 'detrás'})`, 'z', [xs0[i], Z0 + 1.5, zp[pl]], [w, hp, tf], { cara: -1, corre: { dx: mueve[i][0], todas: !!mueve[i][1] } });
-      if (p.V <= 0) return; const kg = w * hp * tf * 1e-9 * dec('frente').densidad, y = p.V > 300 ? Math.min(p.pos[1] + p.V - 100, Math.max(p.pos[1] + 100, 1050)) : p.pos[1] + p.V / 2;
+      if (p.fuera || p.V <= 0) return p; const kg = w * hp * tf * 1e-9 * dec('frente').densidad, y = p.V > 300 ? Math.min(p.pos[1] + p.V - 100, Math.max(p.pos[1] + 100, 1050)) : p.pos[1] + p.V / 2;
       if (kg > C.CORR_KG) aviso(`${p.nombre}: pesa unos ${mm(kg)} kg y el herraje está puesto para ${C.CORR_KG} kg por hoja. Pon más hojas, un tablero más fino o un herraje mayor.`);
       const asas = corre === 3 && i === 1 ? [0, 1] : corre === 4 ? [[0], [1], [0], [1]][i] : [i ? 1 : 0];      // uñero: un tirador saliente chocaría con la otra hoja
       for (const a of asas) { const x = p.pos[0] + (a ? w - 50 : 50); taladro(p, [x, y, 0], C.UNERO_D, C.UNERO_PROF, 1, 'uñero'); accesorios.push({ t: 'unero', x, y, z: p.pos[2] + tf, d: C.UNERO_D, puerta: p.id }); herraje('Uñero de embutir', 1); }
-    });
+      return p;
+    }), quedan = hojas.filter(p => !p.fuera).length;
     if (tf <= C.UNERO_PROF + 2) error(`Correderas: el uñero entra ${C.UNERO_PROF} mm y el tablero tiene ${tf} mm. Usa un frente más grueso.`);
-    herraje('Herraje de corredera suspendida (por hoja)', corre); herraje('Carril superior de corredera (m)', W / 1000); herraje('Guía inferior de corredera (m)', W / 1000);
-    accesorios.push({ t: 'carril', x: [tc, W - tc], y: y1 + th, z: [zFrente - 70, zFrente], alto: Math.max(10, C.CORR_CARRIL - 20) });
+    if (quedan) { herraje('Herraje de corredera suspendida (por hoja)', quedan); herraje('Carril superior de corredera (m)', W / 1000); herraje('Guía inferior de corredera (m)', W / 1000); cojo(techo, 'Carril de las correderas'); }
+    if (quedan) accesorios.push({ t: 'carril', x: [tc, W - tc], y: y1 + th, z: [zFrente - 70, zFrente], alto: Math.max(10, C.CORR_CARRIL - 20) });
     if (w < 550 || w > 1500) aviso(`Hojas correderas de ${mm(w)} mm de ancho. Lo habitual en herraje suspendido de armario es de 550 a 1500 mm: cambia el número de hojas.`);
     if (hp > 2600) aviso(`Hojas correderas de ${mm(hp)} mm de alto: muchos herrajes suspendidos llegan a 2600 mm.`);
     if (hp > 2000 && hp <= 2600) aviso(`Hojas correderas de ${mm(hp)} mm de alto: con más de 2 m conviene poner tensor para que no se alabeen y rocen entre sí.`);
@@ -461,8 +472,8 @@ function armar(e, rem, catalogo, ajustes) {
     info('Las hojas correderas salen sin los taladros del herraje: cada modelo tiene su plantilla.');
     if (e.tirador === 'push') info('Las correderas no abren a presión: llevan uñero.');
     // ¿Hay alguna posición de las hojas que deje libre cada cajón? Cada plano corre por su carril.
-    const libre = (a, b) => [0, 1].every(q => Math.floor(Math.max(0, a) / w + 1e-6) + Math.floor(Math.max(0, W - b) / w + 1e-6) >= planos.filter(x => x === q).length);
-    const fin = planos.map((_, i) => { const x = xs0[i] + (mueve[i][1] ? mueve[i][0] : 0); return [x, x + w]; }); res.tapados = [];
+    const libre = (a, b) => [0, 1].every(q => Math.floor(Math.max(0, a) / w + 1e-6) + Math.floor(Math.max(0, W - b) / w + 1e-6) >= planos.filter((x, i) => x === q && !hojas[i].fuera).length);
+    const fin = planos.map((_, i) => { const x = xs0[i] + (mueve[i][1] ? mueve[i][0] : 0); return [x, x + w]; }).filter((_, i) => !hojas[i].fuera); res.tapados = [];
     for (const f of piezas.filter(p => p.movil && p.grupo === 'frente')) {
       const a = f.pos[0], b = a + f.U; if (fin.some(([x, y]) => x < b - 1 && y > a + 1)) res.tapados.push(f.movil);
       if (!libre(a, b)) error(`${f.nombre}: con ${corre} hojas correderas no hay forma de dejarlo libre para abrirlo. Cambia el número de hojas o reparte las columnas para que coincidan con ellas.`);
@@ -474,9 +485,9 @@ function armar(e, rem, catalogo, ajustes) {
     const ml = ledTr.reduce((s, t) => s + t.l, 0) / 1000, cortes = {}; for (const t of ledTr) cortes[mm(t.l)] = (cortes[mm(t.l)] || 0) + 1;
     herraje('Perfil LED de empotrar con difusor (m)', ml); herraje('Tira LED (m)', ml); herraje('Fuente de alimentación LED', 1); herraje('Fresado de ranuras para LED (m)', ledTr.reduce((s, t) => s + t.fresa, 0) / 1000);
     info(`Luz: perfiles de ${Object.entries(cortes).map(([l, n]) => `${n} × ${l.replace('.', ',')} mm`).join(', ')}. Si la fresa deja las puntas redondas, escuádralas o corta el perfil más corto. Suponiendo una tira de 10 W/m son ${Math.ceil(ml * 10)} W: la fuente, con al menos un 20 % de margen.`);
-    info(`El cable va por un canal de ${C.CABLE} mm bajo el techo de cada tramo${e.trasera === 'sin' ? '' : ' y sale por un taladro Ø10 en la trasera'}. Mide la ranura con el perfil en la mano antes de fresar.`);
+    info(`El cable va por un canal de ${C.CABLE} mm bajo el techo de cada tramo${piezas.some(p => p.grupo === 'trasera') || e.trasera !== 'sin' && !quitada('trasera') ? ' y sale por un taladro Ø10 en la trasera' : ''}. Mide la ranura con el perfil en la mano antes de fresar.`);
     if (e.columnas.some((c, ci) => ledEn(ci).length && c.puerta !== 'ninguna')) (ledFin > C.LINEA_HERRAJE - 8 && ledPos - C.LED_ALA < C.LINEA_HERRAJE + 30 ? aviso : info)(`La luz ocupa de ${mm(ledPos - C.LED_ALA)} a ${mm(ledFin)} mm desde el frente y la base de bisagra se atornilla a ${C.LINEA_HERRAJE} mm. Comprueba con tu bisagra que no se tocan.`);
-    for (const p of [izq, der, ...divs]) {
+    for (const p of [izq, der, ...divs]) if (!p.fuera) {
       const c = new Set(p.ranuras.filter(r => r.tipo === 'led').map(r => r.cara)), q = p.grueso - c.size * C.LED_PROF; if (!c.size) continue;
       if (q < 4) error(`${p.nombre}: con la luz ${c.size > 1 ? 'por las dos caras ' : ''}solo quedan ${mm(q)} mm de tablero. Usa un grueso mayor${c.size > 1 ? ' o pon la luz en un solo lado' : ''}.`); else if (q < 6) aviso(`${p.nombre}: con la luz por las dos caras quedan ${mm(q)} mm de tablero en esa línea. Es poco; mejor 25 mm o más.`);
     }
@@ -486,15 +497,16 @@ function armar(e, rem, catalogo, ajustes) {
   if (rem.izq || rem.der || rem.sup) {
     const zr = D - tf, zl = zFrente - 60, fl = zr - zl, junta = 1.5;
     for (const [k, n2, x, xl, an, canto] of [['izq', 'izquierdo', -rem.izq, -tc, rem.izq, 'u1'], ['der', 'derecho', W + junta, W, rem.der, 'u0']]) if (an) {
-      conSobra(pieza(`remate-${k}`, 'remate', `Remate ${n2}`, 'z', [x, 0, zr], [an - junta, H + rem.sup, tf], { cara: 1, cantosDef: [canto] }), C.SOBRA, [k === 'izq' ? 'u0' : 'u1', ...(rem.sup ? ['v1'] : [])]);
-      pieza(`liston-${k}`, 'soporte', `Listón de remate ${n2}`, 'x', [xl, 0, zl], [tc, H, fl], { cara: 1 }); herraje('Tirafondo 4×30', 2 * Math.ceil(H / 400));
+      const re = pieza(`remate-${k}`, 'remate', `Remate ${n2}`, 'z', [x, 0, zr], [an - junta, H + rem.sup, tf], { cara: 1, cantosDef: [canto] }); if (re.fuera) continue; conSobra(re, C.SOBRA, [k === 'izq' ? 'u0' : 'u1', ...(rem.sup ? ['v1'] : [])]);
+      const li = pieza(`liston-${k}`, 'soporte', `Listón de remate ${n2}`, 'x', [xl, 0, zl], [tc, H, fl], { cara: 1 }); if (!li.fuera) herraje('Tirafondo 4×30', 2 * Math.ceil(H / 400));
     }
-    if (rem.sup) {
-      conSobra(pieza('remate-sup', 'remate', 'Remate superior', 'z', [0, H + junta, zr], [W, rem.sup - junta, tf], { cara: 1, cantosDef: ['v0'] }), C.SOBRA, ['v1']);
-      pieza('liston-sup', 'soporte', 'Listón de remate superior', 'y', [0, H, zl], [W, th, fl], { cara: 1, rol: 'horizontal' }); herraje('Tirafondo 4×30', 2 * Math.ceil(W / 400));
+    const rs = rem.sup && pieza('remate-sup', 'remate', 'Remate superior', 'z', [0, H + junta, zr], [W, rem.sup - junta, tf], { cara: 1, cantosDef: ['v0'] });
+    if (rs && !rs.fuera) {
+      conSobra(rs, C.SOBRA, ['v1']);
+      const li = pieza('liston-sup', 'soporte', 'Listón de remate superior', 'y', [0, H, zl], [W, th, fl], { cara: 1, rol: 'horizontal' }); if (!li.fuera) herraje('Tirafondo 4×30', 2 * Math.ceil(W / 400));
       info(`Con remate superior el cuerpo mide ${mm(H)} mm de alto. Si se monta tumbado, comprueba que gira bajo el techo.`);
     }
-    info(textoSobra(C.SOBRA));
+    if (piezas.some(p => p.grupo === 'remate')) info(textoSobra(C.SOBRA));
   }
 
   function tirador(p, donde) {
@@ -520,16 +532,25 @@ function armar(e, rem, catalogo, ajustes) {
     ejes.forEach((x, i) => { if (i < ejes.length - 1 && !cabe(ejes[i + 1] - cortes.at(-1))) cortes.push(x); });
     cortes.push(bx);
     for (let i = 0; i < cortes.length - 1; i++) pieza(cortes.length > 2 ? `trasera-${i + 1}` : 'trasera', 'trasera', `Trasera${cortes.length > 2 ? ' ' + (i + 1) : ''}`, 'z', [cortes[i], ay, ran ? C.RANURA_ATRAS : 0], [cortes[i + 1] - cortes[i], alto, tt], { cara: 1 });
-    if (cortes.length > 2) info(`La trasera no sale de una sola plancha: va en ${cortes.length - 1} piezas, con la junta detrás de las divisiones.`);
+    const hay = piezas.some(p => p.grupo === 'trasera');
+    if (cortes.length > 2 && hay) info(`La trasera no sale de una sola plancha: va en ${cortes.length - 1} piezas, con la junta detrás de las divisiones.`);
     for (const t of ledTr) { const p = piezas.find(q => q.grupo === 'trasera' && t.x > q.pos[0] + 5 && t.x < q.pos[0] + q.U - 5); if (p) taladro(p, [t.x, t.y, 0], 10, 99, 1, 'cable'); }
-    if (ran) {
+    if (!hay) aviso(SIN_TRASERA); else if (ran) {
       // a: eje a lo largo del cual corre la ranura; pos: distancia al canto u0/v0 perpendicular
       const r = { ancho: tt + C.RANURA_HOLGURA, prof: C.RANURA_PROF, pos: C.RANURA_ATRAS };
       for (const q of [izq, der]) q.ranuras.push({ ...r, a: 'v', cara: q.cara });
       for (const q of [base, techo]) q.ranuras.push({ ...r, a: 'u', cara: q.cara });
       if (Math.min(tc, th) - C.RANURA_PROF < 7) aviso('Ranura de 8 mm en tablero fino: queda poco material detrás. Usa 16 mm o más, o trasera superpuesta.');
     } else herraje('Tirafondo 3,5×30', Math.ceil(2 * (W + H) / 150));
-  } else aviso('Sin trasera, el mueble no tiene quien lo escuadre: se descuadra al cargarlo o moverlo. Fíjalo a la pared o pon trasera.');
+  } else aviso(SIN_TRASERA);
+
+  // --- Piezas borradas ---------------------------------------------------
+  if (borradas.length) {
+    if (!piezas.length) error('Has borrado todas las piezas. Recupera alguna.');
+    info(`Piezas borradas: ${borradas.map(b => b.nombre).join(', ')}. Su sitio queda vacío y no se cortan, ni se cuentan sus herrajes, ni se taladran las demás para ellas.`);
+    for (const [h, s] of cojos) aviso(`Sin «${h}» se queda${s.size > 1 ? 'n' : ''} sin sujeción por ese lado: ${[...s].join(', ')}. Fíjalo a otro sitio, bórralo también o recupera la pieza.`);
+    const caja = [izq, der, base, techo].filter(p => p.fuera); if (caja.length && piezas.length) aviso(`El cuerpo queda abierto sin ${caja.map(p => p.nombre.toLowerCase()).join(' ni ')}: no se sostiene solo. Fíjalo a la obra o a otro mueble.`);
+  }
 
   // --- Taladros enfrentados y choques ------------------------------------
   for (const p of piezas) {
@@ -560,6 +581,29 @@ function armar(e, rem, catalogo, ajustes) {
   if (H / D > 3 || H > 1200) info('Ánclalo a la pared: a esta altura puede volcar, sobre todo con cajones abiertos.');
   if (hLat > 1200) info(`Si se monta tumbado, para levantarlo hace falta un techo de al menos ${Math.ceil(Math.hypot(H, D) / 10) * 10} mm.`);
   return res;
+}
+
+/** Pone o quita la marca de borrada. Un cajón se borra entero: vale el id del cajón. */
+export function borrarPieza(e, id, si = true) {
+  const o = structuredClone(e), { quita, ...q } = o.piezas[id] || {}; if (si) q.quita = true;
+  if (Object.keys(q).length) o.piezas[id] = q; else delete o.piezas[id]; return o;
+}
+/** Los cambios de piezas sueltas van por posición (c1-s2-b3): al añadir, quitar o mover columnas y secciones hay que llevarlos con su sección.
+ *  `antes` es `orden(e)` tomado justo antes de cambiar; `copia` va de la columna nueva a la original cuando se duplica. */
+export const orden = e => e.columnas.map(c => ({ c, s: [...c.secciones] }));
+export function reasignar(e, antes, copia = new Map()) {
+  const o = {}, ult = e.columnas.length - 1, col = e.columnas.map(c => antes.findIndex(a => a.c === (copia.get(c) || c)));
+  for (const [k, v] of Object.entries(e.piezas)) {
+    const m = /^(c|div-|apoyo-)(\d+)(?:-([sfp])(\d+)(.*))?$/.exec(k); if (!m) { o[k] = v; continue; }
+    col.forEach((de, i) => {
+      if (de !== m[2] - 1) return; if (m[1] !== 'c') { if (i < ult) o[m[1] + (i + 1)] = v; return; } if (m[3] === 'p') { o[`c${i + 1}-p${m[4]}${m[5]}`] = v; return; }
+      const c = e.columnas[i], s = antes[de].s[m[4] - 1], j = copia.has(c) ? m[4] - 1 : c.secciones.indexOf(s);
+      if (!s || j < 0 || m[3] === 'f' && j === c.secciones.length - 1) return;
+      const n = /^-[bk](\d+)/.exec(m[5]); if (m[3] === 's' && n && n[1] > (c.secciones[j].n ?? 0)) return;          // esa balda o cajón ya no existe
+      o[`c${i + 1}-${m[3]}${j + 1}${m[5]}`] = structuredClone(v);
+    });
+  }
+  e.piezas = o;
 }
 
 // Cambia una cota y devuelve el diseño nuevo (sin tocar el original). v = null la deja en automático.
