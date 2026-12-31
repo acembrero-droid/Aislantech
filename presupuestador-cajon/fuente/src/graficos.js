@@ -57,7 +57,7 @@ export function graficoSeccion(cv, d, u, rotulo) {
   const esc = [1, 2, 5, 10, 20, 50, 100, 200].filter(e => e * max <= 34).pop() || 1;
   cv.style.height = al + 'px'; cv.width = W * dp; cv.height = al * dp;
   const c = cv.getContext('2d'); c.scale(dp, dp);
-  const s = Math.min((W - 24) / (d.P + d.e + 50), (al - 92) / (d.H + 44)), x0 = (W - s * (d.P + d.e + 40)) / 2 + s * 40, px = x => x0 + s * x, py = y => 34 + s * (d.H + 6 - y);
+  const xi = d.x0 || 0, s = Math.min((W - 24) / (xi + d.P + d.e + 50), (al - 92) / (d.H + 44)), x0 = (W - s * (xi + d.P + d.e + 40)) / 2 + s * (40 + xi), px = x => x0 + s * x, py = y => 34 + s * (d.H + 6 - y);
   const q = (n, k) => { c.beginPath(); n.forEach((i, j) => c[j ? 'lineTo' : 'moveTo'](px(d.X[i] + k * u[3 * i]), py(d.Y[i] + k * u[3 * i + 1]))); c.closePath(); c.fill(); c.stroke(); };
   c.lineWidth = 0.7; c.fillStyle = c.strokeStyle = '#e3e5e8'; for (const x of d.celdas) q(x.n, 0);
   for (const x of d.celdas) { c.fillStyle = c.strokeStyle = x.c === 1 ? '#b07a2a' : x.c === 2 ? '#1d1d1d' : css(color(max ? x.n.reduce((a, i) => a + mov(i), 0) / 4 / max : 0)); q(x.n, esc); }

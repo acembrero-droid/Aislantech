@@ -23,9 +23,10 @@ export function rigidezMarco(c, marcos) {
 // k (N/mm) y anclaje (N de tiro por M10 y N de empuje) salen del cálculo con contacto y plastificación de P250/L45/H230
 // (repositorio de la flecha, validacion/). Las demás medidas se llevan con cartela.js, en proporción a «ref»; con fondo 30 queda del lado seguro.
 // empuje: N admisibles por cartela (viento × 1,5). Calculada hasta 1.500 N; el tope deja margen frente al anclaje (unos 1.090 N) y al OSB.
+// altoMax: hasta esa altura (mm) vale el tope entero; por encima baja en proporción (mismo momento). Calculado con contacto hasta 400 mm; más alto, extrapolado.
 // m10: hef empotramiento, c distancia al canto (mm), Nrkp extracción característica en hormigón C20/25 fisurado (kN). Exige forjado de 120 mm o más.
 // espuma: E prudente, estimado de la compresión al 10 % de fichas comerciales.
-export const CARTELA = { ancho: 110, espesor: 4, tapa: 5, saliente: 20, k: 387, anclaje: 8.0, empuje: 950, fondoMin: 30, m10: { hef: 80, c: 100, Nrkp: 15.6 },
+export const CARTELA = { ancho: 110, espesor: 4, tapa: 5, saliente: 20, k: 387, anclaje: 8.0, empuje: 950, altoMax: 300, fondoMin: 30, m10: { hef: 80, c: 100, Nrkp: 15.6 },
   ref: { d: 40, h: 250, k: 968.05, tension: 0.19483, anclaje: 5.8642 }, espuma: { E: 0.1, e: 20 } };
 
 // Cintas metálicas de serie, atornilladas a las dos T (interior y exterior) y fijadas al forjado: sujetan el peso (solo a tracción), no el viento.
@@ -36,9 +37,7 @@ export const SEPARACION_CINTA = 110;   // de eje de cinta a eje de cartela: la c
 
 // Lo que el modelo no contempla: motivo, o '' si se puede calcular
 export function motivoNoCalculada(c) {
-  if (c.recSup || c.recInt || c.recExt) return 'no se calcula con recrecidos';
   if (c.premarco) return 'no se calcula sobre premarco metálico';
-  if (c.lamina) return 'no se calcula con lámina acústica';
   if (c.material !== 'eps_g') return 'solo se calcula con EPS grafitado de 32 kg/m³';
   if (!(c.alto >= 300 && c.alto <= 4000)) return 'indica el alto del hueco';
   if (!(c.revoco >= LIMITES_FLECHA.revoco[0] && c.revoco <= LIMITES_FLECHA.revoco[1])) return `revoco: entre ${LIMITES_FLECHA.revoco[0]} y ${LIMITES_FLECHA.revoco[1]} mm`;
@@ -46,28 +45,28 @@ export function motivoNoCalculada(c) {
 }
 // Datos del cálculo. viento: { zona, entorno, altura } de la obra, los mismos de la persiana.
 export function datosFlecha(c, viento, tar) {
-  const op = opcionesFlecha(tar), pl = placaDe(c, tar.placasYeso || {});
+  const op = opcionesFlecha(tar), pl = placaDe(c, tar.placasYeso || {}), la = c.lamina ? (tar.laminaAcustica || {}).densidad || 1600 : 0, rec = { sup: c.recSup || 0, int: c.recInt || 0, ext: c.recExt || 0 };
   return {
     ancho: c.ancho, viento: { zona: viento.zona, entorno: viento.entorno, altura: viento.altura, cp: op.cp }, limite: op.limite, limiteViento: op.limiteViento, resistencia: op.revocoResistencia,
     cartelas: c.cartelas === 'auto' ? 'auto' : Number(c.cartelas) || 0, cartela: CARTELA, cintas: { ...CINTAS, ...(op.cintas || {}) }, maxCartelas: LIMITES_FLECHA.cartelasMax,
-    modelo: { P: c.P, L: c.L, H: c.H, grande: !!c.grande, luz: c.ancho + c.apoyoIzq + c.apoyoDer - c.testero, Eeps: 8.4, fluencia: 7, revExt: 0, revInt: pl ? pl.masa : 0, extra: 0, h: 4,
+    modelo: { P: c.P, L: c.L, H: c.H, grande: !!c.grande, luz: c.ancho + c.apoyoIzq + c.apoyoDer - c.testero, Eeps: 8.4, fluencia: 7, revExt: 0, revInt: (pl ? pl.masa : 0) + la * (c.lamina || 0) / 1000, ...(c.lamina ? { lamina: c.lamina } : {}), ...(rec.sup || rec.int || rec.ext ? { rec } : {}), extra: 0, h: 4,
       reparto: 'repartido', parteExt: op.parteExt, altoVentana: c.alto, EImarco: rigidezMarco(c, op.marcos), revoco: c.revoco > 0 ? { e: c.revoco, E: op.revocoE } : null },
   };
 }
 
 // Se ejecuta dentro del Worker (y en las pruebas): solo usa sus argumentos.
 export function resolver(o, FC, CF) {
-  const lim = o.ancho / o.limite, limViento = o.ancho / o.limiteViento, K = o.cartela, d = o.modelo.L - K.tapa, presion = FC.presionViento(o.viento.zona, o.viento.entorno, o.viento.altura, o.viento.cp).presion;
+  const lim = o.ancho / o.limite, limViento = o.ancho / o.limiteViento, K = o.cartela, d = o.modelo.L - K.tapa, rec = o.modelo.rec || {}, alto = o.modelo.H + (rec.sup || 0) + K.saliente, presion = FC.presionViento(o.viento.zona, o.viento.entorno, o.viento.altura, o.viento.cp).presion;
   const cabe = d >= Math.max(K.fondoMin, CF.fondoMinimo(K.espesor)), max = cabe ? Math.min(o.maxCartelas, Math.floor(o.ancho * 0.8 / K.ancho)) : 0;
   let pieza = null, anc = null;
   const memo = new Map(), zs = o.cintas.paso > 0 ? FC.posicionesCintas(o.modelo.luz, o.cintas.paso) : [];
   const con = (N, campo) => {
-    if (N && !pieza) { const q = CF.calcular({ b: K.ancho, d, t: K.espesor, h: o.modelo.H + K.saliente }), R = K.ref; pieza = { k: K.k * q.k / R.k, anclaje: K.anclaje * q.anclaje / R.anclaje, empuje: K.empuje }; anc = CF.anclaje({ ...K.m10, s: K.ancho / 2 }); }
+    if (N && !pieza) { const q = CF.calcular({ b: K.ancho, d, t: K.espesor, h: alto }), R = K.ref; pieza = { k: K.k * q.k / R.k, anclaje: K.anclaje * q.anclaje / R.anclaje, empuje: K.empuje * Math.min(1, K.altoMax / alto) }; anc = CF.anclaje({ ...K.m10, s: K.ancho / 2 }); }
     const r = FC.calcular({ ...o.modelo, viento: presion, memo, campo, nmax: 11, cintas: { ...o.cintas, zs }, espuma: N ? K.espuma : null, cartelas: N ? { N, donde: 'interior', ancho: K.ancho, k: pieza.k, nmax: 11 } : null });
     const F = 1.5 * r.dentro.reaccion, traccion = N ? F * pieza.anclaje / 1000 : 0;
     const x = { N, lim, limViento, presion, dentro: r.dentro.final.valor, exterior: r.dentro.exterior.valor, interior: r.dentro.interior.valor, abajo: r.abajo.final.valor, inicial: r.abajo.inicial.valor, abajoSin: r.abajo.sinCintas.valor, cintas: zs, carasCinta: o.cintas.donde === 'ambas' ? 2 : 1, tiroCinta: Math.max(0, ...r.abajo.cintas.map(c => c.R)),
       luz: o.modelo.luz, zCartelas: FC.posiciones(o.modelo.luz, N),
-      revoco: r.revoco.traccion, empuje: N ? F : 0, empujeMax: N ? pieza.empuje : 0, traccion, Nrd: N ? anc.Nrd : 0, fondo: d };
+      revoco: r.revoco.traccion, empuje: N ? F : 0, empujeMax: N ? pieza.empuje : 0, traccion, Nrd: N ? anc.Nrd : 0, fondo: d, alto };
     x.motivos = [];
     if (x.dentro > limViento) x.motivos.push('viento');
     if (x.abajo > lim) x.motivos.push('peso');
@@ -77,7 +76,9 @@ export function resolver(o, FC, CF) {
   };
   let s;
   if (o.cartelas === 'auto') {
-    for (let N = 0; N <= max; N++) {
+    // Los recrecidos van pegados: nunca quitan cartelas respecto al mismo cajón sin ellos
+    const min = o.modelo.rec ? Math.min(max, resolver({ ...o, modelo: { ...o.modelo, rec: undefined } }, FC, CF).resumen.N) : 0;
+    for (let N = min; N <= max; N++) {
       const n = con(N);
       // Se para si cumple todo lo que las cartelas pueden arreglar, o si una más ya no mejora la flecha
       if (s && !s.x.motivos.includes('cartela') && s.x.dentro - n.x.dentro < 0.02 * n.x.dentro) break;
@@ -91,7 +92,7 @@ export function resolver(o, FC, CF) {
   if (!cabe && s.x.motivos.length) s.x.motivos.push('pared');
   s.x.cumple = !s.x.motivos.length;
   const k = con(s.x.N, true).r.campo, m = s.r.malla, g = s.r.geo, vis = m.celdas.filter(q => q.eps + q.osb + q.acero + q.revoco > 0.4);
-  const dibujo = { X: Array.from(m.X), Y: Array.from(m.Y), u: Array.from(s.r.dentro.u), uPeso: Array.from(s.r.abajo.u), campo: k, P: g.P, H: g.H, e: g.eRev, celdas: vis.map(q => ({ n: Array.from(q.n), c: q.revoco ? 3 : q.acero > 0.2 ? 2 : q.osb > 0.5 ? 1 : 0 })) };
+  const dibujo = { X: Array.from(m.X), Y: Array.from(m.Y), u: Array.from(s.r.dentro.u), uPeso: Array.from(s.r.abajo.u), campo: k, P: g.P + g.re, H: g.H + g.rs, x0: g.ri, e: g.eRev, celdas: vis.map(q => ({ n: Array.from(q.n), c: q.revoco ? 3 : q.acero > 0.2 ? 2 : q.osb > 0.5 ? 1 : 0 })) };
   return { resumen: s.x, dibujo };
 }
 

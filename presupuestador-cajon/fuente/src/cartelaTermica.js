@@ -16,10 +16,12 @@ function interpolar(T, L, R) {
   return (T[i][j] * (1 - g) + T[i][j + 1] * g) * (1 - f) + (T[i + 1][j] * (1 - g) + T[i + 1][j + 1] * g) * f;
 }
 // s: resumen térmico 2D { U, fRsi, fRsiMin }. N cartelas en un cajón de hueco «ancho». pl: placa de yeso { espesorTotal, lambda } o null.
-export function conCartelasTermico(s, { L, H, ancho, N, pl }) {
+export function conCartelasTermico(s, { L, H, ancho, N, pl, rec = {}, lambdaRec = 0.031 }) {
   if (!s || !(N > 0)) return null;
-  const R = pl ? pl.espesorTotal / 1000 / pl.lambda : 0;
-  const chi = interpolar(CHI, L, R) * (H + 8.75) / 238.75;   // proporcional a la altura: comprobado con H 280 (< 2 %)
+  // Con recrecido interior, su resistencia se suma a la de la placa; la tabla acaba en R 0,1 y no se extrapola: queda del lado seguro.
+  // Con recrecido superior, la cartela crece lo mismo y χ se lleva en proporción a la altura.
+  const R = (pl ? pl.espesorTotal / 1000 / pl.lambda : 0) + (rec.int || 0) / 1000 / lambdaRec, Hc = H + (rec.sup || 0);
+  const chi = interpolar(CHI, L, R) * (Hc + 8.75) / 238.75;   // proporcional a la altura: comprobado con H 280 (< 2 %)
   const fRsi = Math.min(s.fRsi, interpolar(FRSI, L, R));
-  return { N, chi, U: s.U + N * chi / (ancho * H * 1e-6), fRsi, cumple: fRsi >= s.fRsiMin - 1e-12, fRsiMin: s.fRsiMin };
+  return { N, chi, U: s.U + N * chi / (ancho * Hc * 1e-6), fRsi, cumple: fRsi >= s.fRsiMin - 1e-12, fRsiMin: s.fRsiMin };
 }

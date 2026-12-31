@@ -21,12 +21,16 @@ for (const [c, N, dentro, abajo, sin] of [[{ ancho: 1000 }, 0, 1.3, 0.12, 0.3], 
   ok([vacia, mal].every(x => x.N === nd.N && x.dentro === nd.dentro), `inercia vacía o fuera de rango: no se cuenta el marco (${nd.N} cartelas)`);
   const EI = (i, t) => datosFlecha({ ...cfg, marco: 'propio', inercia: i, inerciaMat: t }, obra, tar).modelo.EImarco;
   ok(Math.abs(EI(23.7, 'aluminio') - 16.59) < 1e-9 && Math.abs(EI(2, 'acero') - 4.2) < 1e-9 && Math.abs(EI(100, 'madera') - 11) < 1e-9 && EI(10, 'x') === EI(10, 'madera'), 'rigidez = E × inercia; material desconocido, el menos rígido'); }
+{ const b = { ancho: 2500, marco: 'alu60' }, x0 = r(b), la = r({ ...b, lamina: 5 }), s = r({ ...b, recSup: 150 }), t = r({ ...b, recSup: 60, recInt: 40, recExt: 40, lamina: 5 });
+  ok(la.cumple && la.N === x0.N && la.abajoSin > x0.abajoSin * 1.3 && la.fondo === x0.fondo, `lámina de 5 mm: ${la.N} cartelas, más peso (sin cintas ${la.abajoSin.toFixed(1)} mm)`);
+  ok(s.alto === 400 && s.empujeMax === 712.5 && s.traccion > x0.traccion && s.dentro > x0.dentro && s.cumple, `recrecido superior de 150: cartela de ${s.alto} mm, ${s.empuje.toFixed(0)} de ${s.empujeMax} N, ${s.dentro.toFixed(2)} mm`);
+  ok(t.N >= x0.N && t.zCartelas.length === t.N && t.cintas.length === x0.cintas.length, `los recrecidos no quitan cartelas ni cintas (${t.N})`); }
 const fino = r({ P: 210, L: 25, ancho: 2000 }); ok(!fino.cumple && fino.N === 0 && fino.motivos.includes('pared'), 'pared de 25 mm: no cabe la cartela, revisión técnica');
 const una = r({ ancho: 2500, marco: 'alu60', cartelas: '1' }); ok(!una.cumple && una.motivos.join() === 'cartela', `2500 mm con 1 cartela fijada a mano: ${textoMotivos(una, 45)}`);
 const grande = r({ ancho: 3000, cartelas: '1' }); ok(!grande.cumple && grande.motivos.includes('cartela') && grande.traccion > grande.Nrd, `3000 mm con 1 cartela: ${grande.motivos.join(', ')}, ${grande.traccion.toFixed(1)} / ${grande.Nrd.toFixed(1)} kN`);
 { const { CARTELA: K } = await import('../src/flecha.js'), q = globalThis.CartelaForjado.calcular({ b: K.ancho, d: K.ref.d, t: K.espesor, h: K.ref.h });
   ok(['k', 'tension', 'anclaje'].every(i => Math.abs(q[i] / K.ref[i] - 1) < 1e-3), 'la referencia de la cartela coincide con cartela.js'); }
-ok(motivoNoCalculada({ ...cfg, recSup: 20 }) && motivoNoCalculada({ ...cfg, premarco: 'x' }) && motivoNoCalculada({ ...cfg, material: 'eps' }) && !motivoNoCalculada(cfg), 'fuera de alcance: no calculada');
+ok(!motivoNoCalculada({ ...cfg, recSup: 20, recInt: 30, lamina: 5 }) && motivoNoCalculada({ ...cfg, premarco: 'x' }) && motivoNoCalculada({ ...cfg, material: 'eps' }) && !motivoNoCalculada(cfg), 'fuera de alcance: no calculada');
 { const s = { U: 0.531, fRsi: 0.829, fRsiMin: 0.7 }, pl = { espesorTotal: 12.5, lambda: 0.25 }, t = conCartelasTermico(s, { L: 45, H: 230, ancho: 2000, N: 2, pl }), h = conCartelasTermico(s, { L: 45, H: 280, ancho: 2000, N: 2, pl });
   ok(Math.abs(t.chi - 0.0234) < 1e-4 && Math.abs(t.U - 0.633) < 1e-3 && t.fRsi === 0.721 && t.cumple && Math.abs(h.chi - 0.0279) < 5e-4 && conCartelasTermico(s, { N: 0 }) === null, `puente térmico puntual: χ ${t.chi.toFixed(4)}, U ${t.U.toFixed(3)}, fRsi ${t.fRsi}`); }
 const sec = seccion(cfg), p0 = presupuesto(sec, cfg, tar), p1 = presupuesto(sec, { ...cfg, nCartelas: 2 }, tar), p2 = presupuesto(sec, { ...cfg, nCartelas: 2 }, { ...tar, flecha: { cartela_ud: 10 } });

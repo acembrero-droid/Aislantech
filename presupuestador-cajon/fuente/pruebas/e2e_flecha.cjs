@@ -35,7 +35,18 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   await p.selectOption('#vientoZona', 'C'); await p.selectOption('#cartelas', '1'); t = await pon(() => p.fill('#ancho', '3500')); ok(/Pendiente de revisión técnica/.test(t), t);
   await p.click('#btnAnadir'); await p.waitForTimeout(300);
   ok(/revisión técnica por flecha: línea 2/.test(await p.innerText('#msgPedido')), 'el pedido indica la línea a revisar');
-  await p.selectOption('#cartelas', 'auto'); t = await pon(() => p.fill('#recSup', '30')); ok(/no se calcula con recrecidos/.test(t), t);
+  await p.selectOption('#cartelas', 'auto'); t = await pon(() => p.fill('#ancho', '2500'));
+  const n3d = () => p.evaluate(() => { const c = {}; PRESUPUESTADOR.visor.grupo.traverse(m => { const i = m.userData && m.userData.info; if (i && m.userData.fija) { const k = /^Cinta/.test(i) ? 'cinta' : /^Cartela/.test(i) ? 'cartela' : /^Escuadra/.test(i) ? 'escuadra' : 'otro'; c[k] = (c[k] || 0) + 1; } }); return c; });
+  const c0 = await n3d();
+  for (const [id, v] of [['lamina', '5'], ['recSup', '60'], ['recInt', '40'], ['recExt', '40']]) {
+    t = await pon(() => id === 'lamina' ? p.selectOption('#lamina', v) : p.fill('#' + id, v)); const c = await n3d();
+    ok(/Cumple con \d cartelas/.test(t) && c.escuadra >= 4 && c.cinta >= c0.cinta && c.cartela >= c0.cartela, `${id} ${v}: ${t.match(/Cumple con[^.]*?forjado/)} · 3D ${JSON.stringify(c)}`);
+    await (await p.$('canvas')).screenshot({ path: `${out}/3d_${id}.png` });
+  }
+  await p.click('.sim label:has(input[value=viento])'); await p.waitForTimeout(1500); await (await p.$('canvas')).screenshot({ path: out + '/3d_sim_rec.png' }); await p.click('.sim label:has(input[value=""])');
+  await p.screenshot({ path: out + '/rec_todo.png', fullPage: true });
+  ok(/paso de 140 mm/.test(t) && /masilla acústica/.test(t) && /colócalo al final/.test(t), 'montaje con lámina y recrecidos');
+  await p.selectOption('#lamina', '0'); await p.fill('#recInt', ''); await p.fill('#recExt', '');
   await p.fill('#recSup', ''); await p.fill('#ancho', '1500'); await p.waitForTimeout(100); await fin();
   const h = await p.evaluate(() => location.hash); ok(/marco=alu60/.test(h) && /revoco=15/.test(h) && /cartelas=auto/.test(h), 'enlace con los datos nuevos');
   t = await pon(() => p.selectOption('#cartelas', '3')); ok(/3 cartelas/.test(t), 'número fijado a mano: ' + t.slice(-40));

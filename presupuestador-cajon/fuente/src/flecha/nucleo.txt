@@ -1,4 +1,3 @@
-// Copia de solver.js y cartela.js del repositorio flecha-maxima-de-cajones-multimaterial: no editar aquí.
 // Motor de cálculo de la flecha del cajón túnel (unidades internas: N, mm, MPa).
 // Sección 2D en elementos finitos × serie de senos a lo largo del cajón (método semianalítico).
 // Los testeros sujetan la sección en su plano en los dos extremos; todas las piezas trabajan pegadas.
@@ -14,7 +13,8 @@
   // El dibujo reserva 1 mm para el perfil T; la chapa real es de 0,5 mm.
   const CHAPA_T = 0.5;
 
-  function geometria({ P, L, H, grande, revoco }) {
+  function geometria({ P, L, H, grande, revoco, lamina = 0, rec = {} }) {
+    const rs = rec.sup || 0, ri = rec.int || 0, re = rec.ext || 0;
     const f = FORMATOS[grande ? 'grande' : 'estandar'];
     for (const [k, n] of [['P', 'Profundidad'], ['L', 'Pared interior'], ['H', 'Altura']]) {
       const v = { P, L, H }[k];
@@ -34,6 +34,8 @@
       if (y > 20 && y < ty) { const c = a + (tx - a) * (y - 20) / (ty - 20); return x > c && x < 2 * S - c; }
       return false;
     };
+    // Lámina acústica en la cara del rollo de la pared interior: quita ese EPS y no se cuenta su rigidez (su peso va en revInt)
+    const enLamina = (x, y) => lamina > 0 && x < S && y < M && (enCamara(x + lamina, y) || (y > ty && (x - S) ** 2 + (y - cy) ** 2 < (r + lamina) ** 2));
     const enT = (u, y) => {
       if (y < 1) return u < 24 ? 1 : 0;
       if (u > 10.7 && u < 13.3 && y < 28.1) return 1;
@@ -41,15 +43,16 @@
       return 0;
     };
     const mat = (x, y) => {
-      if (x > P) return REVOCO;
+      if (x > P + re) return REVOCO;
+      if (x < 0 || x > P || y > H) return EPS;   // recrecidos: tacos de EPS pegados por fuera del cajón
       const u = P - x, v = H - y;
       if ((v < 0.5 && u < 25) || (u < 0.5 && v < 25) || (u < 1 && v > 20 && v < 25) || (v < 1 && u > 20 && u < 25)) return ANGULO;
       const t = enT(x, y) || enT(u, y);
       if (t) return t === 1 ? PERFIL_T : VACIO;
       if (x < 9 && v < 40) return OSB;
-      return enCamara(x, y) ? VACIO : EPS;
+      return enCamara(x, y) || enLamina(x, y) ? VACIO : EPS;
     };
-    return { P, L, H, eRev: revoco ? revoco.e : 0, r, S, cy, a, b, M, mat, D: 2 * r };
+    return { P, L, H, rs, ri, re, eRev: revoco ? revoco.e : 0, r, S, cy, a, b, M, mat, D: 2 * r };
   }
 
   function rejilla(cortes, h) {
@@ -68,7 +71,9 @@
     const { P, H, a, b, M } = geo, t = [8.35, 10.7, 13.3, 15.65, 24], ct = geo.cortes;
     const xs = rejilla(ct ? ct.x : [0, ...t, a, b, ...t.map(v => P - v), P - 1, P], h);
     const ys = rejilla(ct ? ct.y : [0, 1, 20, 28.1, 39.5, M, H - 25, H - 1, H], h);
-    if (geo.eRev > 0) { const n = Math.max(2, Math.ceil(geo.eRev / h)); for (let i = 1; i <= n; i++) xs.push(P + geo.eRev * i / n); }   // capa adherida a la cara exterior
+    const tramo = (o, x0, e, s) => { const n = Math.ceil(e / Math.max(h, 12)); for (let i = 1; i <= n; i++) s > 0 ? o.push(x0 + e * i / n) : o.unshift(x0 - e * i / n); };   // recrecidos, con malla más gruesa
+    if (geo.ri) tramo(xs, 0, geo.ri, -1); if (geo.re) tramo(xs, P, geo.re, 1); if (geo.rs) tramo(ys, H, geo.rs, 1);
+    if (geo.eRev > 0) { const n = Math.max(2, Math.ceil(geo.eRev / h)); for (let i = 1; i <= n; i++) xs.push(P + (geo.re || 0) + geo.eRev * i / n); }   // capa adherida a la cara exterior
     const nx = xs.length - 1, ny = ys.length - 1, celdas = [], id = new Int32Array((nx + 1) * (ny + 1)).fill(-1);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const hx = xs[i + 1] - xs[i], hy = ys[j + 1] - ys[j], mx = Math.ceil(hx / 0.25), my = Math.ceil(hy / 0.25), f = [0, 0, 0, 0, 0, 0, 0];
@@ -265,9 +270,10 @@
    *  estribos: [{ x | y, de, a, ea }], barras transversales repartidas (ea = E·A / separación, N/mm);
    *  geo: otra sección (véase validacion/cajones-comerciales), en vez de la del cajón de Aislantech;
    *  espuma: { E (MPa), e (mm) }, relleno continuo adherido a toda la tapa y al forjado; solo cuenta frente al viento;
+   *  lamina (mm): lámina acústica en la pared interior; rec: { sup, int, ext } (mm), recrecidos de EPS pegados en toda su cara;
    *  revoco: { e (mm), E (MPa) }, capa adherida a la cara exterior, sujeta solo en los testeros */
   function calcular(o) {
-    const memo = o.memo || new Map(), geo = { ...(o.geo || geometria(o)), ...(o.estribos ? { estribos: o.estribos } : {}) }, m = malla(geo, o.h || 3), g0 = 9.81, cara = o.P + geo.eRev;
+    const memo = o.memo || new Map(), geo = { ...(o.geo || geometria(o)), ...(o.estribos ? { estribos: o.estribos } : {}) }, m = malla(geo, o.h || 3), g0 = 9.81, Ht = o.H + (geo.rs || 0), ri = geo.ri || 0, ancho = o.P + ri + (geo.re || 0), cara = o.P + (geo.re || 0) + geo.eRev;
     m.Erev = o.revoco ? o.revoco.E : 0;
     const peso = new Float64Array(3 * m.nn), vExt = new Float64Array(3 * m.nn), vInt = new Float64Array(3 * m.nn);
     let pp = 0, pr = 0;
@@ -275,14 +281,14 @@
       const w = (RHO.EPS * c.eps + RHO.OSB * c.osb + RHO.ACERO * c.acero + RHO.REVOCO * c.revoco) * 1e-9 * g0 * c.hx * c.hy;
       if (c.revoco) pr += w; else pp += w; for (const n of c.n) peso[3 * n + 1] -= w / 4;
     }
-    const kgm = { propio: pp * 1000 / g0, exterior: pr * 1000 / g0 + o.revExt * o.H / 1000, interior: o.revInt * o.H / 1000, extra: o.extra };
+    const kgm = { propio: pp * 1000 / g0, exterior: pr * 1000 / g0 + o.revExt * Ht / 1000, interior: o.revInt * Ht / 1000, extra: o.extra };
     const tubo = o.tubo ? propiedadesTubo(o.tubo) : { EIh: 0, EIv: 0, kg: 0 };
-    enCara(m, peso, cara, o.H, -o.revExt * o.H / 1000 * g0 / 1000, 1);
-    enCara(m, peso, 0, o.H, -kgm.interior * g0 / 1000, 1);
-    enTapa(m, peso, o.H, o.P, kgm.extra * g0 / 1000);
-    const q = o.viento * 1e-6 * o.H;   // N/mm de cajón
-    enCara(m, vExt, cara, o.H, -q, 0);
-    enCara(m, vInt, 0, o.H, -q, 0);     // la presión de la cámara empuja la pared interior hacia la vivienda
+    enCara(m, peso, cara, Ht, -o.revExt * Ht / 1000 * g0 / 1000, 1);
+    enCara(m, peso, -ri, Ht, -kgm.interior * g0 / 1000, 1);
+    enTapa(m, peso, Ht, ancho, kgm.extra * g0 / 1000);
+    const q = o.viento * 1e-6 * Ht;   // N/mm de cajón
+    enCara(m, vExt, cara, Ht, -q, 0);
+    enCara(m, vInt, -ri, Ht, -q, 0);     // la presión de la cámara empuja la pared interior hacia la vivienda
     // Ventana: su marco se fija al perfil T interior (base de la pared interior) y le pasa la banda superior de su viento.
     const cerca = x => { let v = 0; for (let i = 0; i < m.nn; i++) if (Math.hypot(m.X[i] - x, m.Y[i]) < Math.hypot(m.X[v] - x, m.Y[v])) v = i; return v; };
     const nv = cerca(12), nx = cerca(o.P - 12);
@@ -293,9 +299,9 @@
     peso[3 * nx + 1] -= tubo.kg * g0 / 1000;
     const vigasV = tubo.EIv > 0 ? [{ gdl: 3 * nx + 1, EI: tubo.EIv * 1e9 }] : [];
     if (o.espuma) {   // por nodo de la tapa: normal E/e y cortante E/(2,6·e), por el ancho que le toca
-      const Kn = o.espuma.E / o.espuma.e, ancho = new Map();
-      for (const c of m.celdas) if (Math.abs(m.Y[c.n[3]] - o.H) < 1e-6) for (const n of [c.n[2], c.n[3]]) ancho.set(n, (ancho.get(n) || 0) + c.hx / 2);
-      for (const [n, a] of ancho) for (const d of [0, 1, 2]) vigas.push({ gdl: 3 * n + d, K: a * (d === 1 ? Kn : Kn / 2.6) });
+      const Kn = o.espuma.E / o.espuma.e, anchos = new Map();
+      for (const c of m.celdas) if (Math.abs(m.Y[c.n[3]] - Ht) < 1e-6) for (const n of [c.n[2], c.n[3]]) anchos.set(n, (anchos.get(n) || 0) + c.hx / 2);
+      for (const [n, a] of anchos) for (const d of [0, 1, 2]) vigas.push({ gdl: 3 * n + d, K: a * (d === 1 ? Kn : Kn / 2.6) });
     }
     const tr = trapecio(c, o.luz), N = o.cartelas ? o.cartelas.N : 0, NMAX = o.nmax || (o.cartelas && o.cartelas.nmax) || 15, unidad = (v, d) => { const F = new Float64Array(3 * m.nn); F[3 * v + d] = 1; return F; };
     // Viento: cargas exterior, interior, ventana y fuerza unidad en cada perfil T

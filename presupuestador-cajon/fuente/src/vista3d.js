@@ -36,10 +36,11 @@ export const NOMBRE_MATERIAL = { EPS: 'EPS', OSB: 'Tablero OSB', ACERO: 'Acero g
 // Parte del polígono con x ≥ x0
 // Escuadra de OSB a cada lado de la cartela: tramo vertical en la pared interior, rincón que sigue el rollo y brazo hasta la cara exterior
 const ESC = { e: 15, canto: 40 };
+// Con recrecido superior sube hasta la coronación de este.
 function escuadra(sec, tapa) {
-  const { cx, cy, r } = sec.rollo, { P, L, H } = sec, yb = Math.min(H - ESC.canto, cy + r - 2), a1 = Math.asin(Math.max(0, Math.min(1, (yb - cy) / r))), pts = [[tapa, 0], [L, 0]];
+  const { cx, cy, r } = sec.rollo, { P, L, H } = sec, Ht = H + ((sec.rec && sec.rec.sup) || 0), yb = Math.min(H - ESC.canto, cy + r - 2), a1 = Math.asin(Math.max(0, Math.min(1, (yb - cy) / r))), pts = [[tapa, 0], [L, 0]];
   for (let i = 0; i <= 40; i++) { const a = Math.PI + (a1 - Math.PI) * i / 40; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
-  return { yb, pts: [...pts, [P - 1, yb], [P - 1, H - 1], [P - 26, H - 1], [P - 26, H], [tapa, H]] };
+  return { yb, pts: [...pts, [P - 1, yb], ...(Ht > H ? [[P - 1, Ht], [tapa, Ht]] : [[P - 1, H - 1], [P - 26, H - 1], [P - 26, H], [tapa, H]])] };
 }
 const bajoDe = (pts, y) => recortar(pts.map(([x, v]) => [-v, x]), -y).map(([a, b]) => [b, -a]);   // parte de la pieza por debajo de y
 function recortar(pts, x0) {
@@ -156,12 +157,14 @@ export class Visor3D {
 
     // Sitio de cada cartela: la pared interior, su T y el inserto se interrumpen; la tapa se recorta
     this.mats.PYL.opacity = opciones.fijaciones ? 0.2 : MAT.PYL.opacity;
+    this.mats.NEOPOR.transparent = !!opciones.fijaciones; this.mats.NEOPOR.opacity = opciones.fijaciones ? 0.3 : 1; this.mats.NEOPOR.depthWrite = !opciones.fijaciones;   // deja ver las cartelas y cintas que tapa
     const fj = opciones.fijaciones, zf = z => z0 + t / 2 + z, huecos = fj ? fj.cartelas.map(z => [zf(z) - 70, zf(z) + 70]) : [];
     const osb = fj ? escuadra(sec, fj.tapa) : null;
     for (const p of sec.piezas) {
       const entre = ENTRE_TESTEROS.includes(p.id), a = entre ? z0 + t : z0, b = entre ? z1 - t : z1, info = `${p.nombre} · ${NOMBRE_MATERIAL[p.material]}`, pts = teselar(p.contorno, 0.6);
       const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      const toca = huecos.length && x0 < sec.L - 1, arriba = huecos.length && x1 > sec.L + 15 && y1 > osb.yb && p.material !== 'ACERO';
+      const fuera = p.recrecido && p.recrecido !== 'sup';   // los tacos interior y exterior pasan por delante
+      const toca = huecos.length && !fuera && x0 < sec.L - 1, arriba = huecos.length && !fuera && x1 > sec.L + 15 && y1 > osb.yb && p.material !== 'ACERO';
       const pinta = (c, za, zb, yaPuntos) => { this.extruir(c, za, zb, p.material, info, yaPuntos).userData.sim = true; };
       if (!toca && !arriba) pinta(p.contorno, a, b);
       else {
@@ -225,7 +228,7 @@ export class Visor3D {
 
   // Cartelas (acero, escuadras de OSB y taco en T de EPS) y cintas de las dos T al forjado (xF: canto del forjado hacia la calle). Medidas del cálculo.
   fijaciones(sec, fj, zf, yF, zc, xF) {
-    const L = sec.L, H = sec.H, e = fj.espesor, q = 55 - e, x0 = fj.tapa, y0 = Math.max(0, yF - H - 20), y1 = yF, nC = `Cartela · acero ${e} mm con doble pliegue`, c = (...a) => { const m = this.caja(...a); m.userData.fija = true; return m; };
+    const L = sec.L, H = sec.H + ((sec.rec && sec.rec.sup) || 0), e = fj.espesor, q = 55 - e, x0 = fj.tapa, y0 = Math.max(0, yF - H - 20), y1 = yF, nC = `Cartela · acero ${e} mm con doble pliegue`, c = (...a) => { const m = this.caja(...a); m.userData.fija = true; return m; };
     for (const zr of fj.cartelas) {
       const z = zf(zr), partes = [
         [L - e, y0, z - 55, L, y1, z + 55, 'CARTELA', nC], [x0, y0, z - 55, L - e, y1, z - q, 'CARTELA', nC], [x0, y0, z + q, L - e, y1, z + 55, 'CARTELA', nC],
@@ -278,7 +281,7 @@ export class Visor3D {
     const malla = new THREE.Mesh(geo, this.matSim); malla.userData = { info: 'Cajón deformado', mat: 'EPS' }; malla.frustumCulled = false;
     // Flechas de la carga
     const flechas = [], cuerpo = new THREE.CylinderGeometry(3.5, 3.5, 60, 10), punta = new THREE.ConeGeometry(10, 24, 14); cuerpo.translate(0, 54, 0); punta.translate(0, 12, 0);
-    const mf = this.matFlecha || (this.matFlecha = new THREE.MeshStandardMaterial({ color: 0x3e3e3e, roughness: 0.6 })), P = this.sec.P, H = this.sec.H, nf = Math.max(3, Math.round(f.luz / 450));
+    const mf = this.matFlecha || (this.matFlecha = new THREE.MeshStandardMaterial({ color: 0x3e3e3e, roughness: 0.6 })), E = this.sec.envolvente, P = E ? E.x1 : this.sec.P, H = E ? E.y1 : this.sec.H, nf = Math.max(3, Math.round(f.luz / 450));
     for (let j = 0; j < nf; j++) for (const h of o.caso === 'viento' ? [0.25, 0.75] : [0]) for (const g of [cuerpo, punta]) {
       const m = new THREE.Mesh(g.clone(), mf); m.userData = { info: o.caso === 'viento' ? 'Viento' : 'Peso', mat: 'EPS' };
       const z = z0 + f.luz * (j + 0.5) / nf; if (o.caso === 'viento') { m.rotation.z = -Math.PI / 2; m.position.set(P + 45, H * h, z); } else m.position.set(P / 2, -115, z);

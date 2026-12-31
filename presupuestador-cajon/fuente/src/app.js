@@ -197,7 +197,7 @@ async function calcularEditor() {
 }
 
 // Con cartelas, cada una es un puente térmico puntual (χ): sube U y baja el fRsi. null si no hay cartelas.
-const termCartelas = (c, s) => { const f = s && flechaGuardada(c); return f ? conCartelasTermico(s, { L: c.L, H: c.H, ancho: c.ancho, N: f.N, pl: placa(c) }) : null; };
+const termCartelas = (c, s) => { const f = s && flechaGuardada(c); return f ? conCartelasTermico(s, { L: c.L, H: c.H, ancho: c.ancho, N: f.N, pl: placa(c), rec: { sup: c.recSup, int: c.recInt }, lambdaRec: MAT_REC.lambda }) : null; };
 const celdaTermCartelas = (c, s) => { const t = termCartelas(c, s); return t ? `<br><small class="${t.cumple ? '' : 'ko'}">con cartelas: U ${dec(t.U, 3)}, f<sub>Rsi</sub> ${dec(t.fRsi, 2)}</small>` : ''; };
 function kpisCartelas(t) {
   return !t ? '' : `
@@ -342,12 +342,12 @@ function avisoPedidoFlecha(calc) {
 const notaFlecha = () => `Flecha del cajón: estimación por cálculo, sin contrastar con ensayo; no es una garantía. Viento sobre el cajón con C<sub>p</sub> ${num(OPF.cp, 2)}, ${num(OPF.parteExt)} % en la pared exterior y ${num(100 - OPF.parteExt)} % en la interior. Es distinto del C<sub>p</sub> ${num(DV.CP_PERSIANA, 2)} de la persiana, que sirve para elegir su clase según UNE-EN 13659. Admisible: ancho / ${num(OPF.limiteViento)} por viento y ancho / ${num(OPF.limite)} hacia abajo. Supone el revoco sin fisurar y adherido, la rigidez del marco estimada, o la que resulta de la inercia que indiques, y forjado de hormigón macizo. Hacia abajo cuenta con todas las cintas de las dos T fijadas al forjado y tensas. Con cartelas, cuenta con el hueco superior relleno de espuma y las escuadras calzadas. Hay que confirmarlo antes de ejecutar la obra.`;
 const textoCintas = n => `${n} cinta${n > 1 ? 's' : ''}`;
 const montajeCintas = n => `<div class="note mt-s"><b>Fija las ${textoCintas(n)} al forjado</b>, tensas, antes de la espuma y del revoco. Van atornilladas a las dos T, ${n / 2} en la interior y ${n / 2} en la exterior, cada ${num(CINTAS.paso)} mm. Si en la interior coinciden con una cartela, desplázalas ${num(SEPARACION_CINTA)} mm. Una cinta floja no sujeta: la flecha crece lo que mida la holgura.</div>`;
-const MONTAJE = `<div class="note mt-s"><b>Montaje obligatorio de las cartelas</b><ol>
+const montajeCartelas = c => `<div class="note mt-s"><b>Montaje obligatorio de las cartelas</b><ol>
   <li>Calza el extremo de cada escuadra de OSB contra el forjado con un taco rígido.</li>
   <li>Rellena de espuma de poliuretano rígida (compresión de 20 kPa o más) todo el hueco entre el cajón y el forjado, sin zonas vacías. Deja libre solo el sitio de la cartela.</li>
   <li>Sube la cartela por los colisos hasta pegarla al forjado, fija los dos M10, con 80 mm de empotramiento, y aprieta los tornillos a las escuadras.</li>
   <li>Si el pliegue inferior no toca la carpintería, pon un suplemento rígido antes de atornillar. La espuma no sirve ahí.</li>
-  <li>Pega al final el taco en T de EPS grafitado. Su cabeza de 5 mm debe tapar todo el acero y el OSB, a ras de la pared, sin huecos; después va la placa de yeso.</li></ol></div>`;
+  <li>Pega al final el taco en T de EPS grafitado. Su cabeza de 5 mm debe tapar todo el acero y el OSB, a ras de la pared, sin huecos; después va la placa de yeso.</li>${c.recSup ? '\n  <li>Recrecido superior: déjale un paso de 140 mm en cada cartela. La cartela y las escuadras suben por él hasta el forjado.</li>' : ''}${c.recInt ? '\n  <li>Recrecido interior: deja sin pegar un tramo de 140 mm delante de cada cartela y colócalo al final. Fija también antes las cintas interiores.</li>' : ''}${c.recExt ? '\n  <li>Recrecido exterior: fija las cintas exteriores antes de pegarlo.</li>' : ''}${c.lamina ? '\n  <li>Lámina acústica: se interrumpe 140 mm en cada cartela. Sella las juntas con masilla acústica.</li>' : ''}</ol></div>`;
 const textoInercia = c => inerciaValida(c) ? `marco con inercia de ${num(c.inercia, 1)} cm⁴ (${(MATERIALES_MARCO[c.inerciaMat] || MATERIALES_MARCO.madera).nombre.toLowerCase()})` : 'marco sin inercia válida: no se cuenta';
 function pintarMarco(c) {
   $('marcoPropio').hidden = c.marco !== 'propio'; if (c.marco !== 'propio') return;
@@ -365,10 +365,10 @@ function pintarFlecha() {
   const k = (t, v, s, c) => `<div class="kpi ${c}"><div class="kpi-l">${t}</div><div class="kpi-v">${v}</div><div class="kpi-s">${s}</div></div>`, adm = v => `admisible ${num(v, 1)} mm`;
   const mot = textoMotivos(r, num(ultimo.cfg.L));
   caja.innerHTML = `<div class="kpis">${k('Hacia la vivienda, por viento', `${num(r.dentro, 1)} <small>mm</small>`, adm(r.limViento), r.dentro <= r.limViento ? 'ok' : 'bad')}${k('Hacia abajo, a largo plazo', `${num(r.abajo, 1)} <small>mm</small>`, adm(r.lim), r.abajo <= r.lim ? 'ok' : 'bad')}${k('Cartelas al forjado', r.N, r.N ? `${CARTELA.espesor} mm, dos M10 cada una` : 'ninguna', '')}${k('Cintas al forjado', numCintas(r), r.cintas.length ? `${r.cintas.length} en cada T, tiro hasta ${num(r.tiroCinta)} N` : 'no hacen falta', '')}</div>
-    <div class="per-res mt-s ${r.cumple ? '' : 'ko'}"><b>${r.cumple ? `Cumple ${r.N ? 'con ' : ''}${textoCartelas(r.N)}${r.N ? ' al forjado' : ''}` : 'Pendiente de revisión técnica'}</b>${r.cumple ? '' : `<br>${esc(mot.charAt(0).toUpperCase() + mot.slice(1))}.`}</div>${r.cintas.length ? montajeCintas(numCintas(r)) : ''}${r.N ? MONTAJE : ''}`;
+    <div class="per-res mt-s ${r.cumple ? '' : 'ko'}"><b>${r.cumple ? `Cumple ${r.N ? 'con ' : ''}${textoCartelas(r.N)}${r.N ? ' al forjado' : ''}` : 'Pendiente de revisión técnica'}</b>${r.cumple ? '' : `<br>${esc(mot.charAt(0).toUpperCase() + mot.slice(1))}.`}</div>${r.cintas.length ? montajeCintas(numCintas(r)) : ''}${r.N ? montajeCartelas(ultimo.cfg) : ''}`;
   $('flechaDatos').innerHTML = [['Rigidez del marco de la ventana', rigidezMarco(ultimo.cfg, OPF.marcos) ? `${num(rigidezMarco(ultimo.cfg, OPF.marcos), 1)} kN·m²${ultimo.cfg.marco === 'propio' ? ', con la inercia indicada' : ', estimada'}` : 'no se cuenta'], ['Presión de viento sobre el cajón', `${num(r.presion)} Pa`], ['Si todo el viento fuera a la pared exterior', `${num(r.exterior, 1)} mm`], ['Si todo el viento fuera a la pared interior', `${num(r.interior, 1)} mm`],
     ['Hacia abajo, inicial', `${num(r.inicial, 2)} mm`], ['Hacia abajo, si no se fijan las cintas', `${num(r.abajoSin, 1)} mm`], ...(ultimo.cfg.revoco > 0 ? [['Tracción en el revoco', `${num(r.revoco, 2)} de ${num(OPF.revocoResistencia, 1)} MPa`]] : []),
-    ...(r.N ? [['Cartela', `${CARTELA.ancho} × ${num(r.fondo, 1)} × ${num(ultimo.cfg.H + CARTELA.saliente)} mm, acero S235`], ['Empuje por cartela', `${num(r.empuje)} de ${num(r.empujeMax)} N`], ['Tracción por anclaje M10', `${num(r.traccion, 1)} de ${num(r.Nrd, 1)} kN`]] : [])].map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
+    ...(r.N ? [['Cartela', `${CARTELA.ancho} × ${num(r.fondo, 1)} × ${num(r.alto)} mm, acero S235`], ['Empuje por cartela', `${num(r.empuje)} de ${num(r.empujeMax)} N`], ['Tracción por anclaje M10', `${num(r.traccion, 1)} de ${num(r.Nrd, 1)} kN`]] : [])].map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
   const m = flechas.get(claveFlecha(ultimo.cfg));
   $('mecanica').hidden = !m; if (m) pintarMecanica(m.dibujo, r);
 }
@@ -947,4 +947,4 @@ const listo = (async () => {
   actualizar({ reencuadrar: true });
   pintarLineas();
 })();
-window.PRESUPUESTADOR = { estado: () => ultimo, lineas: () => lineas, persiana: () => persiana, actualizar, termica, cache, listo, tarifa: TAR };
+window.PRESUPUESTADOR = { estado: () => ultimo, lineas: () => lineas, persiana: () => persiana, actualizar, termica, cache, listo, tarifa: TAR, visor };
