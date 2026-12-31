@@ -10,7 +10,7 @@ import { fichaCajon } from '../../presupuestador-cajon/fuente/src/ficha.js';
 import { AVISO_ACUSTICA } from '../../presupuestador-cajon/fuente/src/acustica.js';
 import { FACTORES_CO2 } from '../../presupuestador-cajon/fuente/src/co2.js';
 import { placaDe, PLACAS_POR_DEFECTO, PLACA_ESPESORES, PLACA_CAPAS } from '../../presupuestador-cajon/fuente/src/placa.js';
-import { alturaMedida, OPCIONES, NO_VALIDAS, LIMITES_PERSONALIZADA, LIMITES_GRANDE, LAMINA_ESPESORES, FORMATOS, H0 } from '../../presupuestador-cajon/fuente/src/geometria.js';
+import { alturaMedida, alturaCatalogo, OPCIONES, NO_VALIDAS, LIMITES_PERSONALIZADA, LIMITES_GRANDE, LAMINA_ESPESORES, FORMATOS, H0 } from '../../presupuestador-cajon/fuente/src/geometria.js';
 import { totalPresupuesto, minimoEnvioBarcelona } from '../../presupuestador-cajon/fuente/src/precio.js';
 
 const BASE = JSON.parse(JSON.stringify(globalThis.window.AISLANTECH_TARIFAS));
@@ -29,6 +29,7 @@ export function limpiarCfg(c) {
   o.personalizada = c.personalizada === true; o.grande = c.grande === true; o.pyl = c.pyl === true;
   o.premarco = o.premarco || ''; o.lamina = o.lamina || 0;
   for (const k of ['recSup', 'recInt', 'recExt']) o[k] = o[k] || 0;
+  if (!o.personalizada && !o.grande && Number.isFinite(o.P)) o.H = alturaCatalogo(o.P);   // en catálogo la altura la fija la profundidad
   return o;
 }
 const esCatalogo = id => CATALOGO.some(p => p.id === id);
@@ -145,7 +146,7 @@ export function opcionesCajon(tar) {
       longitud: `Longitud total = ancho + apoyos, máximo ${lim.longitudMax} mm`,
       P: `Profundidad (mm). Catálogo: ${OPCIONES.P.join(', ')}. Personalizada: ${LIMITES_PERSONALIZADA.P.join('–')}. Gran formato: ${LIMITES_GRANDE.P.join('–')}`,
       L: `Pared interior mínima frente al rollo (mm). Catálogo: ${OPCIONES.L.join(', ')}. Personalizada / gran formato: ${LIMITES_PERSONALIZADA.L.join('–')}`,
-      H: `Altura (mm). Catálogo: ${H0}. Personalizada (${LIMITES_PERSONALIZADA.H.join('–')}) y gran formato (${LIMITES_GRANDE.H.join('–')}): si no se indica, igual a la profundidad`,
+      H: `Altura (mm). Catálogo: ${OPCIONES.P.map(P => `${alturaCatalogo(P)} con P ${P}`).join(', ')}. Personalizada (${LIMITES_PERSONALIZADA.H.join('–')}) y gran formato (${LIMITES_GRANDE.H.join('–')}): si no se indica, igual a la profundidad`,
       combinaciones_no_disponibles_catalogo: NO_VALIDAS,
       personalizada: '1 para medidas fuera de catálogo (P, L, H libres dentro de los límites; recargo y revisión técnica)',
       grande: '1 para gran formato (implica personalizada)',

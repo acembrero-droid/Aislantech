@@ -2048,6 +2048,7 @@ function centro(r3) {
 
 // ../../presupuestador-cajon/fuente/src/geometria.js
 var H0 = 230;
+var alturaCatalogo = (P) => P === 270 ? 270 : H0;
 var OPCIONES = {
   P: [210, 250, 270],
   // PROFUNDIDAD_SISTEMA (_210, _240 -> 250, _270)
@@ -2160,8 +2161,8 @@ var formatoDe = (grande) => grande ? FORMATOS.grande : FORMATOS.estandar;
 function combinacionValida(P, L) {
   return !NO_VALIDAS.some((c2) => c2.P === P && c2.L === L);
 }
-function esCatalogo({ P, L, H = H0 }) {
-  return OPCIONES.P.includes(P) && OPCIONES.L.includes(L) && H === H0 && combinacionValida(P, L);
+function esCatalogo({ P, L, H = alturaCatalogo(P) }) {
+  return OPCIONES.P.includes(P) && OPCIONES.L.includes(L) && H === alturaCatalogo(P) && combinacionValida(P, L);
 }
 var LIMITES_PERSONALIZADA = { P: [180, 280], L: [20, 100], H: [200, 280] };
 var LIMITES_GRANDE = { P: [280, 380], L: [20, 100], H: [280, 380] };
@@ -2170,7 +2171,7 @@ var alturaMedida = (P, grande = false) => {
   return Number.isFinite(P) ? Math.min(b, Math.max(a2, P)) : NaN;
 };
 var EPS_MIN_PIE_LAMINA = 2;
-function validarGeometria({ P, L, H = H0, lamina = 0, grande = false }) {
+function validarGeometria({ P, L, H = alturaCatalogo(P), lamina = 0, grande = false }) {
   const e2 = [], LIM = grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA, F = formatoDe(grande);
   for (const [k, v2, n2] of [["P", P, "Profundidad"], ["L", L, "Pared interior"], ["H", H, "Altura"]])
     if (!Number.isFinite(v2) || v2 < LIM[k][0] || v2 > LIM[k][1]) e2.push(`${n2}: entre ${LIM[k][0]} y ${LIM[k][1]} mm`);
@@ -2194,7 +2195,7 @@ var LAMINA_ESPESORES = [3, 4, 5];
 var LAMINA_SOLAPE = 4;
 var RECRECIDO = { claves: ["recSup", "recInt", "recExt"], min: 10, max: 200 };
 var espesorRec = (v2) => Number.isFinite(Number(v2)) && Number(v2) > 0 ? Number(v2) : 0;
-function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, recExt = 0, premarco = "", grande = false }) {
+function seccion({ P, L, H = alturaCatalogo(P), lamina: espLamina = 0, recSup = 0, recInt = 0, recExt = 0, premarco = "", grande = false }) {
   grande = !!grande;
   const F = formatoDe(grande);
   const err = [...validarGeometria({ P, L, H, lamina: espLamina, grande }), ...validarPremarco({ premarco, L, lamina: espLamina })];
@@ -3049,6 +3050,7 @@ function limpiarCfg(c2) {
   o2.premarco = o2.premarco || "";
   o2.lamina = o2.lamina || 0;
   for (const k of ["recSup", "recInt", "recExt"]) o2[k] = o2[k] || 0;
+  if (!o2.personalizada && !o2.grande && Number.isFinite(o2.P)) o2.H = alturaCatalogo(o2.P);
   return o2;
 }
 var esCatalogo2 = (id) => CATALOGO.some((p2) => p2.id === id);
@@ -3232,7 +3234,7 @@ function opcionesCajon(tar) {
       longitud: `Longitud total = ancho + apoyos, m\xE1ximo ${lim.longitudMax} mm`,
       P: `Profundidad (mm). Cat\xE1logo: ${OPCIONES.P.join(", ")}. Personalizada: ${LIMITES_PERSONALIZADA.P.join("\u2013")}. Gran formato: ${LIMITES_GRANDE.P.join("\u2013")}`,
       L: `Pared interior m\xEDnima frente al rollo (mm). Cat\xE1logo: ${OPCIONES.L.join(", ")}. Personalizada / gran formato: ${LIMITES_PERSONALIZADA.L.join("\u2013")}`,
-      H: `Altura (mm). Cat\xE1logo: ${H0}. Personalizada (${LIMITES_PERSONALIZADA.H.join("\u2013")}) y gran formato (${LIMITES_GRANDE.H.join("\u2013")}): si no se indica, igual a la profundidad`,
+      H: `Altura (mm). Cat\xE1logo: ${OPCIONES.P.map((P) => `${alturaCatalogo(P)} con P ${P}`).join(", ")}. Personalizada (${LIMITES_PERSONALIZADA.H.join("\u2013")}) y gran formato (${LIMITES_GRANDE.H.join("\u2013")}): si no se indica, igual a la profundidad`,
       combinaciones_no_disponibles_catalogo: NO_VALIDAS,
       personalizada: "1 para medidas fuera de cat\xE1logo (P, L, H libres dentro de los l\xEDmites; recargo y revisi\xF3n t\xE9cnica)",
       grande: "1 para gran formato (implica personalizada)",

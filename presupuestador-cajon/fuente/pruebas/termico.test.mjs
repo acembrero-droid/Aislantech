@@ -35,7 +35,7 @@ const casos = [
   { P: 340, L: 45, H: 340, grande: true, lambda: 0.031, pyl: true, ref: { U: 0.510, fRsi: 0.833 } },
 ];
 for (const c of casos) {
-  const m = modeloTermico(seccion(c), { mat: { nombre: 'EPS', lambda: c.lambda }, pyl: c.pyl, placa: c.pylCapas ? placaDe(c) : undefined, lamina: { lambda: 0.25 } });
+  const m = modeloTermico(seccion({ H: 230, ...c }), { mat: { nombre: 'EPS', lambda: c.lambda }, pyl: c.pyl, placa: c.pylCapas ? placaDe(c) : undefined, lamina: { lambda: 0.25 } });
   if (c.kT) m.materiales.acero_t.k = c.kT;
   const t0 = Date.now(), r = core.AT_analyze(parametrosSolver(m, { res: 600, mallado: true }));
   const dU = Math.abs(r.U - c.ref.U) / c.ref.U, dF = Math.abs(r.fRsi - c.ref.fRsi);

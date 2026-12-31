@@ -71,5 +71,10 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   await p.setViewportSize({ width: 390, height: 800 }); await p.waitForTimeout(300);
   ok(await p.evaluate(() => { const r = document.getElementById('flecha').closest('.card').getBoundingClientRect(); return r.right <= 391; }), 'cabe en 390 px');
   await (await p.$('section:has(#flecha)')).screenshot({ path: out + '/flecha_movil.png' });
+  // Presupuestos y enlaces anteriores con el 270 de catálogo a 230 mm de alto
+  const vieja = await p.evaluate(() => { const c = PRESUPUESTADOR.lineas()[0].cfg, base = { ...c, personalizada: false, grande: false, L: 45, recSup: 0 }; const l = [{ id: 'a', cfg: { ...base, P: 270, H: 230 }, termico: null }, { id: 'b', cfg: { ...base, P: 250, H: 230 }, termico: null }, { id: 'c', cfg: { ...base, personalizada: true, P: 260, H: 230 }, termico: null }]; const k = Object.keys(localStorage).find(x => /"lineas"/.test(localStorage.getItem(x))); localStorage.setItem(k, JSON.stringify({ lineas: l })); return k; });
+  await p.goto(p.url().split('#')[0] + '#P=270&L=25&H=230&ancho=1000'); await p.reload(); await p.waitForFunction(() => window.PRESUPUESTADOR && PRESUPUESTADOR.estado()); await p.evaluate(() => PRESUPUESTADOR.listo);
+  const hs = await p.evaluate(() => [PRESUPUESTADOR.estado().sec.H, ...PRESUPUESTADOR.lineas().map(l => l.cfg.H)]);
+  ok(vieja && hs.join() === '270,270,230,230' && /1 línea de catálogo de 270 pasa a 270/.test(await p.textContent('#toast')), 'líneas y enlaces anteriores: el 270 de catálogo pasa a 270 de alto y se avisa; lo demás no cambia ' + hs);
   ok(!errs.length, 'sin errores de página ' + errs.join(' | ')); await b.close();
 })().catch(e => { console.log('FALLO ' + e.message); process.exit(1); });

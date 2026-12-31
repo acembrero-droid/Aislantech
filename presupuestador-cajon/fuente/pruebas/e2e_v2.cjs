@@ -131,7 +131,10 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   const res3 = (await p.textContent('#persianaRes')).replace(/\s+/g, ' ');
   ok(/Necesita 2 paños/.test(res3) && /Alternativa/.test(res3), '3000 × 1850: ' + res3.slice(0, 160));
   await p.fill('#alto', '2400'); await p.waitForTimeout(300);
-  ok(/El rollo no cabe/.test(await p.textContent('#persianaRes')) && /máximo Ø 156,0 mm/.test(await p.textContent('#persianaRes')) && /altura sube a 270 mm y admite un rollo de Ø 230,0 mm/.test(await p.textContent('#salidaNota')), 'P270/L25 con alto 2400: el apoyo de madera no deja sitio y se propone la altura');
+ok(await p.evaluate(() => PRESUPUESTADOR.estado().sec.H) === 270 && /máximo Ø 230,0 mm/.test(await p.textContent('#persianaRes')) && /cabe/.test(await p.textContent('#persianaRes')), 'catálogo de 270: 270 mm de alto y rollo de hasta 230');
+  await p.check('input[name=P][value="250"]', { force: true }); await p.fill('#alto', '3000'); await p.waitForTimeout(300);
+  ok(/El rollo no cabe/.test(await p.textContent('#persianaRes')) && /máximo Ø 176,0 mm/.test(await p.textContent('#persianaRes')) && /altura sube a 250 mm y admite un rollo de Ø 210,0 mm/.test(await p.textContent('#salidaNota')), 'P250/L25 con alto 3000: el apoyo de madera no deja sitio y se propone la altura');
+  await p.check('input[name=P][value="270"]', { force: true }); await p.fill('#alto', '2400');
   await p.check('input[name=L][value="45"]', { force: true }); await p.waitForTimeout(300);
   ok(/Consultar/.test(await p.textContent('#persianaRes')) && /fuera de la tabla/.test(await p.textContent('#persianaRes')), 'alto 2400 > 2250 ensayado: consultar al fabricante');
   ok(await p.evaluate(() => { const v = PRESUPUESTADOR.persiana(); return v.on && v.zona === 'C' && v.sistema === 'CONF-39-A' && JSON.parse(localStorage.getItem('aislantech.presupuestador.cajon.persiana')).altura === 10; }), 'ajustes de persiana y viento guardados');

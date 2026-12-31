@@ -1,4 +1,4 @@
-import { seccion, OPCIONES, combinacionValida, H0, LIMITES_PERSONALIZADA, LIMITES_GRANDE, alturaMedida, formatoDe, LAMINA_ESPESORES, RECRECIDO, registrarPremarcos, PREMARCO } from './geometria.js';
+import { seccion, OPCIONES, combinacionValida, H0, alturaCatalogo, LIMITES_PERSONALIZADA, LIMITES_GRANDE, alturaMedida, formatoDe, LAMINA_ESPESORES, RECRECIDO, registrarPremarcos, PREMARCO } from './geometria.js';
 import { CATALOGO as CATALOGO_PREMARCO } from '../../../presupuestador-premarco/fuente/src/perfil.js';
 import { dxfSeccion, dxfVarias, aBytes } from './dxf.js';
 import { ifcCajones } from './ifc.js';
@@ -36,12 +36,16 @@ const CLAVES = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'personalizada', 'grand
 const BOOL = ['personalizada', 'grande', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo', 'premarco', 'marco', 'inerciaMat', 'cartelas', 'salida'];
 const defecto = () => ({ alto: 1200, lamina: 0, premarco: '', recSup: 0, recInt: 0, recExt: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', marco: 'alu60', inercia: 0, inerciaMat: 'aluminio', revoco: 15, cartelas: 'auto', salida: 'ext', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
 const LAMINA = TAR.laminaAcustica = { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, precio_m2: {}, ...(TAR.laminaAcustica || {}) };
+// El catálogo de 270 pasó de 230 a 270 mm de alto: pone al día enlaces, líneas guardadas y archivos anteriores
+const alDiaCfg = c => (c && !c.personalizada && !c.grande && Number.isFinite(c.P) ? { ...c, H: alturaCatalogo(c.P) } : c);
+let nAlDia = 0;
+const alDia = l => { const c = alDiaCfg(l.cfg); if (!c || c.H === (l.cfg.H ?? c.H)) return l; nAlDia++; return { ...l, cfg: c, termico: null, flecha: null }; };
 let cfg = leerHash() || defecto();
 let lineas = [];        // [{ id, cfg, termico }]
 let editando = null;    // índice de la línea en edición o null
 let ultimo = null;      // { sec, pre, cfg } de la configuración en edición
 const cache = new Map(); // clave térmica -> { r, modelo, resumen }
-try { const s = JSON.parse(localStorage.getItem(CLAVE_LS)); if (s && Array.isArray(s.lineas)) lineas = s.lineas; } catch { /* sin almacenamiento */ }
+try { const s = JSON.parse(localStorage.getItem(CLAVE_LS)); if (s && Array.isArray(s.lineas)) lineas = s.lineas.map(alDia); } catch { /* sin almacenamiento */ }
 const guardar = () => { try { localStorage.setItem(CLAVE_LS, JSON.stringify({ lineas })); } catch { /* cuota o modo privado */ } };
 // Obra de referencia del 3D (muro y forjado): solo visual, no forma parte de las líneas ni del cálculo térmico
 const CLAVE_OBRA = 'aislantech.presupuestador.cajon.obra';
@@ -75,7 +79,7 @@ function leerHash() {
   if (!location.hash.slice(1)) return null;
   const q = new URLSearchParams(location.hash.slice(1)), c = defecto();
   for (const k of CLAVES) if (q.has(k)) c[k] = BOOL.includes(k) ? q.get(k) === '1' : TEXTO.includes(k) ? q.get(k) : Number(q.get(k));
-  return c;
+  return alDiaCfg(c);
 }
 function escribirHash() {
   const q = new URLSearchParams();
@@ -87,7 +91,7 @@ function escribirHash() {
 function tarjetas(contenedor, nombre, valores, etiqueta) {
   $(contenedor).innerHTML = valores.map(v => `<label class="opt"><input type="radio" name="${nombre}" value="${v}"><span>${etiqueta(v)}</span></label>`).join('');
 }
-tarjetas('optP', 'P', OPCIONES.P, v => `<b>${v} mm</b><small>profundidad</small>`);
+tarjetas('optP', 'P', OPCIONES.P, v => `<b>${v} mm</b><small>${alturaCatalogo(v)} mm de alto</small>`);
 tarjetas('optL', 'L', OPCIONES.L, v => `<b>${v} mm</b><small class="diam"></small>`);
 tarjetas('optSalida', 'salida', ['ext', 'int'], v => `<b>${v === 'ext' ? 'Por fuera' : 'Por dentro'}</b><small>${v === 'ext' ? 'alejada de la ventana' : 'junto a la ventana'}</small>`);
 tarjetas('optT', 'testero', OPCIONES.testero, v => `<b>OSB ${v} mm</b><small>${v === 15 ? 'estándar' : 'reducido'}</small>`);
@@ -158,7 +162,7 @@ function leerFormulario() {
     referencia: $('referencia').value.trim(), pyl: $('pyl').checked, pylCapas: Number($('pylCapas').value) || 1, pylEspesor: Number($('pylEspesor').value) || 12.5, pylTipo: $('pylTipo').value || 'estandar', lamina: Number($('lamina').value) || 0, premarco: $('premarco').value || '', material: $('material').value, camara: $('camara').value,
     marco: $('marco').value, inercia: v('inercia') || 0, inerciaMat: $('inerciaMat').value, revoco: v('revoco'), cartelas: $('cartelas').value, salida: document.querySelector('input[name="salida"]:checked')?.value || 'ext',
     personalizada: per, grande: tipo === 'gran', testero: radio('testero'),
-    P: per ? v('Pp') : radio('P'), L: per ? v('Lp') : radio('L'), H: per ? v('Hp') : H0,
+    P: per ? v('Pp') : radio('P'), L: per ? v('Lp') : radio('L'), H: per ? v('Hp') : alturaCatalogo(radio('P')),
   };
   for (const k of RECRECIDO.claves) { const x = v(k); cfg[k] = Number.isNaN(x) ? 0 : x; }   // vacío = sin recrecido
 }
@@ -519,7 +523,7 @@ function textoApoyo(sec, c) {
   const a = apoyo(sec, 0);
   return `2 × OSB ${APOYO.e} mm, ${num(a.ancho, 1)} mm de ancho y ${[...new Set([c.apoyoIzq, c.apoyoDer])].map(v => num(v + a.largo)).join(' / ')} mm de largo · ${a.cabe ? `saliente central de ${num(a.centro, 1)} × ${APOYO.saliente} mm y dos rebajes de ${APOYO.rebaje} mm para la persiana` : '<b class="ko">sin saliente: la abertura es demasiado estrecha para los dos rebajes</b>'}`;
 }
-// En catálogo (230 mm de alto), rollo máximo con la misma sección a medida, cuya altura es igual a la profundidad
+// En catálogo, rollo máximo con la misma sección a medida, cuya altura es igual a la profundidad
 function mejoraMedida(sec) {
   const H = alturaMedida(sec.P, sec.grande); if (!(H > sec.H)) return '';
   try { const m = rolloMaximo(seccion({ ...cfg, H })); return ` Con medidas personalizadas la altura sube a ${num(H)} mm y admite un rollo de Ø ${num(m, 1)} mm.`; } catch { return ''; }
@@ -745,7 +749,7 @@ function importar(fich) {
     try {
       const d = JSON.parse(rd.result);
       if (d.formato !== 'aislantech-presupuesto-cajon' || !Array.isArray(d.lineas)) throw new Error('no es un presupuesto de cajón túnel');
-      const nuevas = d.lineas.filter(l => l && l.cfg).map(l => ({ id: l.id || Date.now().toString(36), cfg: { ...defecto(), ...l.cfg }, termico: l.termico || null, flecha: l.flecha || null }));
+      const nuevas = d.lineas.filter(l => l && l.cfg).map(l => ({ id: l.id || Date.now().toString(36), cfg: { ...defecto(), ...l.cfg }, termico: l.termico || null, flecha: l.flecha || null })).map(alDia);
       if (lineas.length && !confirm(`¿Sustituir las ${lineas.length} líneas actuales por las ${nuevas.length} del archivo?`)) return;
       lineas = nuevas;
       if (d.persiana) { persiana = sanearPersiana(d.persiana); guardarPersiana(); volcarPersiana(); }
@@ -970,5 +974,6 @@ const listo = (async () => {
   volcarPersiana();
   actualizar({ reencuadrar: true });
   pintarLineas();
+  if (nAlDia) { guardar(); aviso(`${nAlDia === 1 ? '1 línea de catálogo de 270 pasa' : `${nAlDia} líneas de catálogo de 270 pasan`} a 270 mm de alto: revisa su precio`); }
 })();
 window.PRESUPUESTADOR = { estado: () => ultimo, lineas: () => lineas, persiana: () => persiana, actualizar, termica, cache, listo, tarifa: TAR, visor };

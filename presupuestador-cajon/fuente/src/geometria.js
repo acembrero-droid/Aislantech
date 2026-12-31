@@ -8,7 +8,8 @@
 //   Caras interiores de las paredes: x = L + 9 (interior) y x = P − 24 (exterior),
 //   simétricas respecto al eje del rollo.
 
-export const H0 = 230;                      // altura del cajón en todas las configuraciones de catálogo
+export const H0 = 230;                      // altura del cajón de catálogo, salvo en 270 mm de profundidad
+export const alturaCatalogo = P => (P === 270 ? 270 : H0);   // con 230, los apoyos de madera limitaban demasiado el rollo del 270
 export const OPCIONES = {
   P: [210, 250, 270],                        // PROFUNDIDAD_SISTEMA (_210, _240 -> 250, _270)
   L: [25, 35, 45],                           // List_5Ycac (_50, _60, _80): pared interior mínima
@@ -112,7 +113,7 @@ export const FORMATOS = {
 export const formatoDe = grande => (grande ? FORMATOS.grande : FORMATOS.estandar);
 
 export function combinacionValida(P, L) { return !NO_VALIDAS.some(c => c.P === P && c.L === L); }
-export function esCatalogo({ P, L, H = H0 }) { return OPCIONES.P.includes(P) && OPCIONES.L.includes(L) && H === H0 && combinacionValida(P, L); }
+export function esCatalogo({ P, L, H = alturaCatalogo(P) }) { return OPCIONES.P.includes(P) && OPCIONES.L.includes(L) && H === alturaCatalogo(P) && combinacionValida(P, L); }
 
 // Límites de las medidas personalizadas y comprobación de que las reglas del boceto siguen
 // produciendo una sección coherente (no sustituye a la revisión técnica en CAD).
@@ -124,7 +125,7 @@ export const LIMITES_GRANDE = { P: [280, 380], L: [20, 100], H: [280, 380] };
 export const alturaMedida = (P, grande = false) => { const [a, b] = (grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA).H; return Number.isFinite(P) ? Math.min(b, Math.max(a, P)) : NaN; };
 // Junto al pie del perfil T (x = 24) debe quedar EPS entre el perfil y la lámina.
 export const EPS_MIN_PIE_LAMINA = 2;
-export function validarGeometria({ P, L, H = H0, lamina = 0, grande = false }) {
+export function validarGeometria({ P, L, H = alturaCatalogo(P), lamina = 0, grande = false }) {
   const e = [], LIM = grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA, F = formatoDe(grande);
   for (const [k, v, n] of [['P', P, 'Profundidad'], ['L', L, 'Pared interior'], ['H', H, 'Altura']])
     if (!Number.isFinite(v) || v < LIM[k][0] || v > LIM[k][1]) e.push(`${n}: entre ${LIM[k][0]} y ${LIM[k][1]} mm`);
@@ -161,7 +162,7 @@ export const ENTRE_TESTEROS = ['paredInt', 'tapa', 'perfilTInt', 'laminaAcustica
 export const RECRECIDO = { claves: ['recSup', 'recInt', 'recExt'], min: 10, max: 200 };
 export const espesorRec = v => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
 
-export function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, recExt = 0, premarco = '', grande = false }) {
+export function seccion({ P, L, H = alturaCatalogo(P), lamina: espLamina = 0, recSup = 0, recInt = 0, recExt = 0, premarco = '', grande = false }) {
   grande = !!grande;
   const F = formatoDe(grande);
   const err = [...validarGeometria({ P, L, H, lamina: espLamina, grande }), ...validarPremarco({ premarco, L, lamina: espLamina })];

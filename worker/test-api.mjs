@@ -22,8 +22,10 @@ r = await call('/api/v1/cajon/cotizar?' + q); j = await r.json();
 const ref = C.lineaCajon({ ...C.defectoCajon(C.tarifaCajon({})), ancho: 1400, P: 270, L: 35, lamina: 5, cantidad: 18 }, C.tarifaCajon({}));
 ok(r.status === 200 && j.precio.unidad_sin_iva === ref.unidad && j.precio.base_sin_iva === ref.base, `precio ${j.precio.unidad_sin_iva} €/ud = cálculo de pedidos ${ref.unidad}`);
 ok(Math.abs(j.precio.total_con_iva - Math.round(ref.base * 121) / 100) < 0.011, 'total con IVA 21 %');
-ok(j.acustica.Dn_e_A_dB === 40 && j.co2.kg_co2e_por_unidad === 12.73, `acústica ${j.acustica.Dn_e_A_dB} dB y CO₂ ${j.co2.kg_co2e_por_unidad} kg (los de la web)`);
-ok(j.co2.kg_co2e_total === Math.round(12.73 * 18 * 100) / 100 || Math.abs(j.co2.kg_co2e_total - 229.16) < 0.05, 'CO₂ total = unidad × cantidad');
+ok(j.configuracion.seccion_mm.H === 270 && Math.abs(j.co2.kg_co2e_total - j.co2.kg_co2e_por_unidad * 18) < 0.1, 'catálogo de 270: 270 mm de alto; CO₂ total = unidad × cantidad');
+const j230 = await (await call('/api/v1/cajon/cotizar?' + q + '&personalizada=1&H=230')).json();   // referencia contrastada a 230 mm de alto
+ok(j230.acustica.Dn_e_A_dB === 40 && j230.co2.kg_co2e_por_unidad === 12.73, `acústica ${j230.acustica.Dn_e_A_dB} dB y CO₂ ${j230.co2.kg_co2e_por_unidad} kg (los de la web)`);
+ok(j230.co2.kg_co2e_total === Math.round(12.73 * 18 * 100) / 100 || Math.abs(j230.co2.kg_co2e_total - 229.16) < 0.05, 'CO₂ total = unidad × cantidad');
 ok(/orientativo/.test(j.precio.aviso) && j.entrega.plazo.includes('2 semanas'), 'aviso de precio orientativo y plazo');
 ok(j.enlaces.presupuestador.startsWith('https://aislantech.es/presupuestador-cajon/#') && j.enlaces.presupuestador.includes('ancho=1400'), 'enlace a la web configurada');
 ok(j.enlaces.dxf.startsWith('https://pagos.aislantech.es/api/v1/cajon/dxf?') && j.enlaces.dxf.includes('lamina=5'), 'enlace al DXF');
@@ -39,7 +41,7 @@ r = await call('/api/v1/cajon/cotizar?ancho=1400&grande=1&P=340&L=45&H=340'); j 
 
 // DXF
 r = await call('/api/v1/cajon/dxf?' + q); const t = await r.text();
-ok(r.status === 200 && r.headers.get('Content-Type') === 'application/dxf' && /filename="cajon_tunel_P270_L35_H230_1560mm\.dxf"/.test(r.headers.get('Content-Disposition')), 'DXF con nombre');
+ok(r.status === 200 && r.headers.get('Content-Type') === 'application/dxf' && /filename="cajon_tunel_P270_L35_H270_1560mm\.dxf"/.test(r.headers.get('Content-Disposition')), 'DXF con nombre');
 ok(t.includes('SECTION') && t.includes('EOF') && t.length > 5000, 'DXF válido');
 
 // Opciones
