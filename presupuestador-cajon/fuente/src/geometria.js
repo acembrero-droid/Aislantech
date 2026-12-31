@@ -98,15 +98,15 @@ function espejo(segs, m, invertir) {
 }
 function rect(x0, y0, x1, y1) { return new Trazo(x0, y0).L(x1, y0).L(x1, y1).L(x0, y1).cerrar(); }
 
-// Series del cajón. «Gran formato» es el mismo cajón con la tapa y la pared exterior 1,5 veces más gruesas:
-//   ext:  pared exterior mínima frente al rollo (15 → 22,5 mm)  → Ø = P − L − ext, cara interior b = P − ext − 9
-//   sup:  tapa mínima sobre el rollo (22 → 33 mm)              → centro del rollo a H − sup − r
-//   tapa: espesor de la tapa (40 → 60 mm), con la cola de milano en su eje (H − tapa / 2)
+// Series del cajón. «Gran formato» es el mismo cajón con la pared exterior 1,8 veces y la tapa 1,5 veces más gruesas:
+//   ext:  pared exterior mínima frente al rollo (15 → 27 mm, × 1,8)  → Ø = P − L − ext, cara interior b = P − ext − 9
+//   sup:  tapa mínima sobre el rollo (22 → 33 mm, × 1,5)            → centro del rollo a H − sup − r
+//   tapa: espesor de la tapa (40 → 60 mm, × 1,5), con la cola de milano en su eje (H − tapa / 2)
 // La cola de milano, el inserto OSB 9 × 40, los perfiles T, el ángulo y sus rebajes no cambian.
 // Gran formato: siempre a medida, profundidad y altura de 280 a 380 mm (revisión técnica antes de fabricar).
 export const FORMATOS = {
   estandar: { nombre: 'Estándar', ext: 15, sup: 22, tapa: 40 },
-  grande: { nombre: 'Gran formato', ext: 22.5, sup: 33, tapa: 60 },
+  grande: { nombre: 'Gran formato', ext: 27, sup: 33, tapa: 60 },
 };
 export const formatoDe = grande => (grande ? FORMATOS.grande : FORMATOS.estandar);
 

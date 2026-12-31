@@ -30,7 +30,7 @@ const casos = [
   { P: 250, L: 45, lambda: 0.031, pyl: true, recInt: 40, ref: { U: 0.312, fRsi: 0.922 } },
   { P: 250, L: 45, lambda: 0.031, pyl: true, recExt: 40, ref: { U: 0.529, fRsi: 0.833 } },
   { P: 250, L: 45, lambda: 0.031, pyl: true, recSup: 60, recInt: 40, recExt: 30, ref: { U: 0.287, fRsi: 0.919 } },
-  // gran formato (tapa y pared exterior × 1,5): a igual tamaño, U baja poco (P280/H280 estándar: 0,529); manda la pared interior
+  // gran formato (pared exterior × 1,8 y tapa × 1,5): a igual tamaño, U baja poco (P280/H280 estándar: 0,529); manda la pared interior
   { P: 280, L: 45, H: 280, grande: true, lambda: 0.031, pyl: true, ref: { U: 0.512, fRsi: 0.832 } },
   { P: 340, L: 45, H: 340, grande: true, lambda: 0.031, pyl: true, ref: { U: 0.510, fRsi: 0.833 } },
 ];

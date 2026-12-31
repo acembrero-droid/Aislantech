@@ -2130,7 +2130,7 @@ function rect(x0, y0, x1, y1) {
 }
 var FORMATOS = {
   estandar: { nombre: "Est\xE1ndar", ext: 15, sup: 22, tapa: 40 },
-  grande: { nombre: "Gran formato", ext: 22.5, sup: 33, tapa: 60 }
+  grande: { nombre: "Gran formato", ext: 27, sup: 33, tapa: 60 }
 };
 var formatoDe = (grande) => grande ? FORMATOS.grande : FORMATOS.estandar;
 function combinacionValida(P, L) {

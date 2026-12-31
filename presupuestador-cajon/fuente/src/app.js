@@ -109,7 +109,7 @@ $('pylCapas').innerHTML = PLACA_CAPAS.map(n => `<option value="${n}">${n === 1 ?
 $('pylEspesor').innerHTML = PLACA_ESPESORES.map(e => `<option value="${e}">${String(e).replace('.', ',')} mm</option>`).join('');
 $('pylTipo').innerHTML = Object.keys({ ...PLACAS_POR_DEFECTO, ...PLACAS }).map(k => { const p = placaDe({ pyl: true, pylTipo: k }, PLACAS); const t = (PLACAS[k] || PLACAS_POR_DEFECTO[k] || {}).corto || p.nombre; return `<option value="${k}" title="${esc(p.nombre)}">${esc(t.charAt(0).toUpperCase() + t.slice(1))} · λ ${num(p.lambda, 2)}</option>`; }).join('');
 $('camara').innerHTML = Object.entries(CAMARA).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
-// Texto de límites según la serie: estándar a medida (hasta 280 mm) o gran formato (280–380 mm, tapa y pared exterior × 1,5)
+// Texto de límites según la serie: estándar a medida (hasta 280 mm) o gran formato (280–380 mm, pared exterior × 1,8 y tapa × 1,5)
 function textoLimites(grande) {
   const LIM = grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA, F = formatoDe(grande), n1 = v => num(v, Number.isInteger(v) ? 0 : 1);
   return `Profundidad ${LIM.P[0]}–${LIM.P[1]} mm · pared interior ${LIM.L[0]}–${LIM.L[1]} mm · altura ${LIM.H[0]}–${LIM.H[1]} mm. Cámara del rollo Ø = profundidad − pared interior − ${n1(F.ext)} mm (mínimo 100 mm).`
@@ -676,7 +676,7 @@ async function informe(c, titulo = '') {
   const r = ent.r, mats = Object.values(ent.modelo.materiales);
   const html = `${cabecera('Informe térmico · cajón túnel a medida')}
   <h3>${esc(titulo)}${c.referencia ? ' · ' + esc(c.referencia) : ''}</h3>
-  <p>${sec.catalogo ? 'Sección de catálogo' : `<b>${sec.grande ? 'Sección de gran formato (tapa y pared exterior × 1,5)' : 'Sección personalizada'} (pendiente de revisión técnica)</b>`}: profundidad ${num(sec.P, 1)} mm, altura ${num(sec.H, 1)} mm, pared interior ${num(sec.L, 1)} mm, Ø cámara del rollo ${num(sec.rollo.D, 1)} mm. Longitud ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm.${hayRec(c) ? ` Recrecidos de ${esc(MAT_REC.nombre)} (λ ${num(MAT_REC.lambda, 3)}): ${textoRec(c)} mm; sección total ${num(sec.envolvente.ancho, 1)} × ${num(sec.envolvente.alto, 1)} mm.` : ''}</p>
+  <p>${sec.catalogo ? 'Sección de catálogo' : `<b>${sec.grande ? 'Sección de gran formato (pared exterior × 1,8 y tapa × 1,5)' : 'Sección personalizada'} (pendiente de revisión técnica)</b>`}: profundidad ${num(sec.P, 1)} mm, altura ${num(sec.H, 1)} mm, pared interior ${num(sec.L, 1)} mm, Ø cámara del rollo ${num(sec.rollo.D, 1)} mm. Longitud ${num(c.ancho + c.apoyoIzq + c.apoyoDer)} mm.${hayRec(c) ? ` Recrecidos de ${esc(MAT_REC.nombre)} (λ ${num(MAT_REC.lambda, 3)}): ${textoRec(c)} mm; sección total ${num(sec.envolvente.ancho, 1)} × ${num(sec.envolvente.alto, 1)} mm.` : ''}</p>
   <div class="kpis imp">${kpisHtml(s)}<div class="kpi"><div class="kpi-l">L<sup>2D</sup></div><div class="kpi-v">${dec(s.L2D, 4)} <small>W/(m·K)</small></div></div></div>
   <div class="f-g"><img src="${cv.toDataURL('image/png')}" alt="Campo de temperaturas"><div>${svgSeccion(sec, c, PLACAS)}</div></div>
   <h3>Materiales</h3>

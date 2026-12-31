@@ -6,7 +6,7 @@
 (function (g) {
   const FORMATOS = {
     estandar: { ext: 15, sup: 22, tapa: 40, P: [180, 280], L: [20, 100], H: [200, 280] },
-    grande: { ext: 22.5, sup: 33, tapa: 60, P: [280, 380], L: [20, 100], H: [280, 380] },
+    grande: { ext: 27, sup: 33, tapa: 60, P: [280, 380], L: [20, 100], H: [280, 380] },
   };
   const VACIO = 0, EPS = 1, OSB = 2, ANGULO = 3, PERFIL_T = 4, REVOCO = 5, PIE = 6;
   const NU_REV = 0.2, E_ACERO = 210000, E_OSB = 3500;
