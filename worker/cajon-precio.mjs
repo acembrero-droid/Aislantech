@@ -177,6 +177,27 @@ function anillo(loop) {
   return out;
 }
 
+// ../../presupuestador-cajon/fuente/src/apoyos.js
+var APOYO = { e: 15, saliente: 30, rebaje: 35, centroMin: 30, guia: 15 };
+var SALIDAS = { ext: "Por fuera, alejada de la ventana", int: "Por dentro, junto a la ventana" };
+var salidaDe = (c2) => c2 && c2.salida === "int" ? "int" : "ext";
+function apoyo(sec, fondo) {
+  const { a: a2, b } = sec, R = APOYO.rebaje, s2 = APOYO.saliente, centro2 = b - a2 - 2 * R, cabe = centro2 >= APOYO.centroMin;
+  return {
+    cabe,
+    centro: cabe ? centro2 : 0,
+    ancho: b - a2,
+    largo: fondo + (cabe ? s2 : 0),
+    x0: a2 + R,
+    x1: b - R,
+    pts: cabe ? [[a2, -fondo], [b, -fondo], [b, 0], [b - R, 0], [b - R, s2], [a2 + R, s2], [a2 + R, 0], [a2, 0]] : [[a2, -fondo], [b, -fondo], [b, 0], [a2, 0]]
+  };
+}
+var m2Apoyos = (sec, cfg) => [cfg.apoyoIzq, cfg.apoyoDer].reduce((m, f3) => {
+  const a2 = apoyo(sec, f3);
+  return m + a2.ancho * a2.largo / 1e6;
+}, 0);
+
 // ../../presupuestador-premarco/fuente/node_modules/splaytree/dist/splaytree.js
 var e = class {
   constructor(e2, t2) {
@@ -2251,7 +2272,7 @@ function seccion({ P, L, H = H0, lamina: espLamina = 0, recSup = 0, recInt = 0, 
   const tapa = tp.cerrar();
   const { lado: la, e: ea2, pliegue: pl } = ANG;
   const angulo = new Trazo(P - la, H).L(P, H).L(P, H - la).L(P - 2 * ea2, H - la).L(P - 2 * ea2, H - la + pl).L(P - ea2, H - la + pl).L(P - ea2, H - ea2).L(P - la + pl, H - ea2).L(P - la + pl, H - 2 * ea2).L(P - la, H - 2 * ea2).cerrar();
-  const te = new Trazo(xP, 0).L(b, 0).L(b, 20).S(espejo(caraInt, cx, false)).L(b, H).L(9.5, H).L(9.5, H - 40.5).L(0, H - 40.5);
+  const te = new Trazo(xP, 0).L(a2, 0).L(a2, APOYO.e).L(b, APOYO.e).L(b, 20).S(espejo(caraInt, cx, false)).L(b, H).L(9.5, H).L(9.5, H - 40.5).L(0, H - 40.5);
   if (pm) te.L(0, yP).L(xP, yP);
   const testero = te.cerrar();
   const piezas = [
@@ -2426,6 +2447,8 @@ function medir(sec, cfg) {
     mlAngulo: (lt + 2 * sec.H) / 1e3,
     // arista superior exterior + 2 aristas verticales
     m2Testeros: 2 * Atest / 1e6,
+    m2Apoyos: m2Apoyos(sec, cfg),
+    // apoyos laterales OSB 15 mm, a rectángulo completo
     volRecrecido: m3(recs.reduce((v2, p2) => v2 + A[p2.id], 0) * lt),
     mlRecrecido: recs.length * lt / 1e3,
     // corte y pegado: cada taco en toda la longitud
@@ -2444,6 +2467,7 @@ function presupuesto(sec, cfg, tar) {
   add(`Perfiles T acero galvanizado 0,5 mm (${m.nPerfiles} ud${m.nPerfiles > 1 ? "s" : ""}.)`, m.mlPerfiles, "m", tar.perfilT_ml ?? tar.pvcPerfil_ml);
   add(`\xC1ngulo de refuerzo ${ANG.lado} \xD7 ${ANG.lado} acero galvanizado`, m.mlAngulo, "m", tar.angulo_ml ?? 0);
   add(`Testeros OSB ${cfg.testero} mm (2 uds.)`, m.m2Testeros, "m\xB2", tar.testero_m2[cfg.testero]);
+  add(`Apoyos laterales OSB ${APOYO.e} mm (2 uds.)`, m.m2Apoyos, "m\xB2", tar.testero_m2[15]);
   add("Corte CNC y montaje", m.longitud / 1e3, "m", tar.manoObra_ml);
   add("Preparaci\xF3n de pedido", 1, "ud", tar.fijoUnidad);
   if (m.m2Lamina > 0) {
@@ -2861,6 +2885,8 @@ function dibujar(w, sec, cfg, { cotas = true, pyl = true, titulo = "" } = {}) {
   if (rec.sup || rec.int || rec.ext) lineas.splice(3, 0, `Recrecidos EPS grafitado: superior ${rec.sup || 0} \xB7 interior ${rec.int || 0} \xB7 exterior ${rec.ext || 0} mm \xB7 secci\xF3n total ${fmt2(E.x1 - E.x0)} \xD7 ${fmt2(Ht)} mm`);
   if (sec.lamina && sec.lamina.espesor) lineas.splice(3, 0, `L\xE1mina ac\xFAstica de alta densidad ${sec.lamina.espesor} mm en la cara de la pared interior (lado del rollo)`);
   if (sec.grande) lineas.push(`GRAN FORMATO - tapa ${fmt2(sec.formato.tapa)} mm (m\xEDn. ${fmt2(sec.formato.sup)} sobre el rollo) y pared exterior m\xEDn. ${fmt2(sec.ext)} mm`);
+  const ap = apoyo(sec, 0);
+  lineas.push(`Apoyos laterales: 2 x OSB ${APOYO.e} mm, ancho ${fmt2(ap.ancho)}${ap.cabe ? ` \xB7 saliente central ${fmt2(ap.centro)} x ${APOYO.saliente} \xB7 rebajes ${APOYO.rebaje}` : " \xB7 SIN SALIENTE, no cabe"} \xB7 persiana ${SALIDAS[salidaDe(cfg)].toLowerCase()}`);
   if (!sec.catalogo) lineas.push("CONFIGURACI\xD3N PERSONALIZADA - pendiente de revisi\xF3n t\xE9cnica");
   const yT = rec.sup || rec.int || rec.ext ? -46 : -40;
   lineas.forEach((t2, i2) => w.texto("TEXTO", E.x0, yT - i2 * 7, 4, t2));
@@ -2916,7 +2942,7 @@ function masasCajon(sec, cfg, tar) {
   };
   add(idEPS(mat), `${mat.nombre} (paredes y tapa)`, m.volEPS * dEPS(mat) / lt, 0, dEPS(mat));
   add(idEPS(rec), `${rec.nombre} (recrecidos)`, m.volRecrecido * dEPS(rec) / lt, 0, dEPS(rec));
-  add(MATERIAL_CO2.osb, "OSB (inserto y testeros)", (A.inserto || 0) / 1e6 * dOSB, m.m2Testeros * cfg.testero / 1e3 * dOSB, dOSB);
+  add(MATERIAL_CO2.osb, "OSB (inserto, testeros y apoyos)", (A.inserto || 0) / 1e6 * dOSB, (m.m2Testeros * cfg.testero + m.m2Apoyos * APOYO.e) / 1e3 * dOSB, dOSB);
   add(
     MATERIAL_CO2.acero,
     "Acero galvanizado (perfiles T y \xE1ngulo)",
@@ -2973,7 +2999,7 @@ var BASE = JSON.parse(JSON.stringify(globalThis.window.AISLANTECH_TARIFAS));
 if (globalThis.window && !globalThis.window.document) delete globalThis.window;
 var tarifaCajon = (panel) => aplicarPreciosPanel(JSON.parse(JSON.stringify(BASE)), panel);
 var NUM = ["ancho", "alto", "apoyoIzq", "apoyoDer", "P", "L", "H", "testero", "cantidad", "lamina", "recSup", "recInt", "recExt", "pylCapas", "pylEspesor", "revoco", "inercia", "nCartelas"];
-var TXT = ["material", "premarco", "referencia", "camara", "pylTipo", "marco", "inerciaMat", "cartelas"];
+var TXT = ["material", "premarco", "referencia", "camara", "pylTipo", "marco", "inerciaMat", "cartelas", "salida"];
 function limpiarCfg(c2) {
   const o2 = {};
   for (const k of NUM) if (c2[k] !== void 0 && c2[k] !== null && c2[k] !== "") o2[k] = Number(c2[k]);

@@ -20,7 +20,7 @@ export { ENTREGAS_CAJON, ENTREGAS_PAGO_ONLINE, problemaEntrega };
 export const tarifaCajon = (panel) => aplicarPreciosPanel(JSON.parse(JSON.stringify(BASE)), panel);
 
 const NUM = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'P', 'L', 'H', 'testero', 'cantidad', 'lamina', 'recSup', 'recInt', 'recExt', 'pylCapas', 'pylEspesor', 'revoco', 'inercia', 'nCartelas'];
-const TXT = ['material', 'premarco', 'referencia', 'camara', 'pylTipo', 'marco', 'inerciaMat', 'cartelas'];
+const TXT = ['material', 'premarco', 'referencia', 'camara', 'pylTipo', 'marco', 'inerciaMat', 'cartelas', 'salida'];
 // Configuración de una línea, solo con los campos conocidos y del tipo esperado
 export function limpiarCfg(c) {
   const o = {};

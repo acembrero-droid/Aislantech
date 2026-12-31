@@ -34,7 +34,7 @@ import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON,
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-31d';
+const VERSION_WORKER = '2026-12-31e';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -643,7 +643,7 @@ const CAMPOS_PRECIOS_CAJON = [
   ['osbInserto_ml', 'Inserto OSB 9 × 40', '€/m', 0, 1000, 'Por metro de cajón.'],
   ['perfilT_ml', 'Perfil T acero galvanizado 0,5 mm', '€/m', 0, 1000, 'Se cuentan los dos perfiles (interior y exterior).'],
   ['angulo_ml', 'Ángulo de refuerzo 25 × 25', '€/m', 0, 1000, 'Arista superior exterior + las 2 aristas verticales (longitud + 2 × altura).'],
-  ['testero15_m2', 'Testeros OSB 15 mm', '€/m²', 0, 10000, 'Superficie de los dos testeros.'],
+  ['testero15_m2', 'Testeros y apoyos OSB 15 mm', '€/m²', 0, 10000, 'Superficie de los dos testeros de 15 mm y de los dos apoyos laterales (rectángulo completo, sea cual sea el testero).'],
   ['testero9_m2', 'Testeros OSB 9 mm', '€/m²', 0, 10000, 'Superficie de los dos testeros.'],
   ['manoObra_ml', 'Corte CNC y montaje', '€/m', 0, 10000, 'Por metro de cajón.'],
   ['fijoUnidad', 'Preparación y embalaje', '€ por cajón', 0, 10000, 'Fijo por cada cajón.'],
@@ -696,10 +696,10 @@ const CONJUNTOS = {
     secreto: 'ADMIN_PASSWORD_CAJON', panel: '/admin/cajon', api: '/api/precios-cajon', apiGuardar: '/api/admin/precios-cajon', apiHistorial: '/api/admin/historial-cajon',
     titulo: 'Precios del cajón túnel', sub: 'Presupuestador de cajón túnel a medida (aislantech.es/presupuestador-cajon). Los cambios se ven en la web al recargarla. Precios sin IVA.',
     // Ejemplo: cajón P250 / L45, hueco 1000 + apoyos 80/80 (1,16 m), EPS grafitado, testeros OSB 15 mm.
-    // Mediciones de src/precio.js → medir(): EPS 0,0241173 m³, inserto 1,16 m, perfiles T 2,29 m, ángulo 1,62 m, testeros 0,1049658 m².
-    ejemplo: `const coste = 0.0241173 * f.eps_g_m3 + 1.16 * f.osbInserto_ml + 2.29 * f.perfilT_ml + 1.62 * f.angulo_ml + 0.1049658 * f.testero15_m2 + 1.16 * f.manoObra_ml + f.fijoUnidad;
+    // Mediciones de src/precio.js → medir(): EPS 0,0241173 m³, inserto 1,16 m, perfiles T 2,29 m, ángulo 1,62 m, testeros 0,0998058 m² y apoyos 0,03784 m².
+    ejemplo: `const coste = 0.0241173 * f.eps_g_m3 + 1.16 * f.osbInserto_ml + 2.29 * f.perfilT_ml + 1.62 * f.angulo_ml + 0.1376458 * f.testero15_m2 + 1.16 * f.manoObra_ml + f.fijoUnidad;
   const pvp = coste * f.coeficienteVenta;
-  return isFinite(pvp) ? 'Ejemplo: cajón 250 × 230 de 1,16 m (hueco 1000 + apoyos 80/80), EPS grafitado, testeros 15 mm → coste ' + fmt(coste.toFixed(2)) + ' €, PVP ' + fmt(pvp.toFixed(2)) + ' € por cajón (sin IVA; ' + fmt((pvp * (1 + f.recargoPersonalizada)).toFixed(2)) + ' € si es de medidas personalizadas).' : '';`,
+  return isFinite(pvp) ? 'Ejemplo: cajón 250 × 230 de 1,16 m (hueco 1000 + apoyos 80/80), EPS grafitado, testeros y apoyos de 15 mm → coste ' + fmt(coste.toFixed(2)) + ' €, PVP ' + fmt(pvp.toFixed(2)) + ' € por cajón (sin IVA; ' + fmt((pvp * (1 + f.recargoPersonalizada)).toFixed(2)) + ' € si es de medidas personalizadas).' : '';`,
   },
   fundas: {
     clave: 'config:precios-fundas', historial: 'config:precios-fundas:historial', campos: CAMPOS_PRECIOS_FUNDAS, defecto: PRECIOS_FUNDAS_POR_DEFECTO,
@@ -1950,7 +1950,7 @@ async function handleOrderCajon(request, env, corsHeaders) {
       return {
         ref: g.referencia || `L${i + 1}`,
         descripcion: `Cajón túnel${g.referencia ? ` «${g.referencia}»` : ''} – P ${n1(l.sec.P)} × H ${n1(l.sec.H)} · pared int. ${n1(l.sec.L)} mm · L ${l.longitud} mm`,
-        detalle: [`hueco ${g.ancho} mm + apoyos ${g.apoyoIzq}/${g.apoyoDer}`, l.material, `testeros OSB ${g.testero} mm`, rec && `recrecidos ${rec} mm`, g.lamina && `lámina acústica ${g.lamina} mm`, g.premarco && `sobre premarco ${g.premarco}`, g.marco === 'propio' && (g.inercia >= 1 && g.inercia <= 500 ? `inercia del marco indicada por el cliente: ${g.inercia} cm⁴ (${({ aluminio: 'aluminio', acero: 'acero' })[g.inerciaMat] || 'madera'})` : 'marco sin inercia válida'), g.nCartelas > 0 && `${g.nCartelas} cartela${g.nCartelas > 1 ? 's' : ''} al forjado por cajón, de ${(g.H || 230) + (g.recSup || 0) + 20} mm de alto, de 4 mm con dos M10 a 70 mm, doble pliegue y 2 escuadras de OSB de 15 mm y un taco en T de EPS grafitado cada una (${l.cartelas && l.cartelas.pendiente ? 'precio NO incluido' : 'incluidas'})`, g.grande ? 'gran formato (pared exterior × 1,8 y tapa × 1,5)' : g.personalizada && 'medidas personalizadas'].filter(Boolean).join(' · '),
+        detalle: [`hueco ${g.ancho} mm + apoyos ${g.apoyoIzq}/${g.apoyoDer}`, l.material, `testeros OSB ${g.testero} mm`, `apoyos laterales de OSB de 15 mm, persiana ${g.salida === 'int' ? 'por dentro, junto a la ventana' : 'por fuera, alejada de la ventana'}`, rec && `recrecidos ${rec} mm`, g.lamina && `lámina acústica ${g.lamina} mm`, g.premarco && `sobre premarco ${g.premarco}`, g.marco === 'propio' && (g.inercia >= 1 && g.inercia <= 500 ? `inercia del marco indicada por el cliente: ${g.inercia} cm⁴ (${({ aluminio: 'aluminio', acero: 'acero' })[g.inerciaMat] || 'madera'})` : 'marco sin inercia válida'), g.nCartelas > 0 && `${g.nCartelas} cartela${g.nCartelas > 1 ? 's' : ''} al forjado por cajón, de ${(g.H || 230) + (g.recSup || 0) + 20} mm de alto, de 4 mm con dos M10 a 70 mm, doble pliegue y 2 escuadras de OSB de 15 mm y un taco en T de EPS grafitado cada una (${l.cartelas && l.cartelas.pendiente ? 'precio NO incluido' : 'incluidas'})`, g.grande ? 'gran formato (pared exterior × 1,8 y tapa × 1,5)' : g.personalizada && 'medidas personalizadas'].filter(Boolean).join(' · '),
         cantidad: l.cantidad, precioUnitario: l.unidad, subtotal: l.base,
       };
     });
