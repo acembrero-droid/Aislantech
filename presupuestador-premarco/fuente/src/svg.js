@@ -5,11 +5,31 @@ import { anillo } from './perfil.js';
 const n = v => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1).replace('.', ','));
 const camino = (r, Y) => 'M' + r.map(([x, y]) => `${x.toFixed(3)},${Y(y).toFixed(3)}`).join('L') + 'Z';
 
+// Tornillo autotaladrante visto de lado: cabeza alomada con arandela, caña roscada y punta de broca.
+// F: punto de la cara de apoyo de la cabeza; T: punta (coordenadas del SVG); d: Ø nominal (mm).
+function tornillo(F, T, d, k, titulo) {
+  const L = Math.hypot(T[0] - F[0], T[1] - F[1]); if (!(L > d)) return '';
+  const ang = Math.atan2(T[1] - F[1], T[0] - F[0]) * 180 / Math.PI;
+  const r = d / 2, rc = d * 0.34, paso = d <= 3.5 ? 1.1 : d <= 4.2 ? 1.4 : 1.6;
+  const xb = L - 1.6 * d;                                   // comienzo de la punta de broca
+  const arriba = [], abajo = [];
+  for (let x = 0.8 * paso, i = 0; x < xb; x += paso / 2, i++) { const y = i % 2 ? rc : r; arriba.push([x, -y]); abajo.push([x + paso / 4, y]); }
+  const f = v => v.toFixed(3);
+  const cana = [[0, -rc], ...arriba, [xb, -rc], [L - 0.55 * d, -0.22 * d], [L, 0], [L - 0.55 * d, 0.22 * d], [xb, rc], ...abajo.reverse(), [0, rc]];
+  const hc = 0.55 * d, rw = 1.2 * d;                       // cabeza alomada con arandela (wafer)
+  let g = `<g transform="translate(${f(F[0])} ${f(F[1])}) rotate(${f(ang)})"><title>${titulo}</title>`;
+  g += `<path d="M${cana.map(([x, y]) => f(x) + ',' + f(y)).join('L')}Z" fill="url(#gTornillo)" stroke="#6d5a12" stroke-width="${f(0.12 * k)}" stroke-linejoin="round"/>`;
+  g += `<line x1="${f(0.3 * d)}" y1="0" x2="${f(xb)}" y2="0" stroke="#fff6c8" stroke-width="${f(0.18 * d)}" opacity=".55" stroke-linecap="round"/>`;
+  g += `<path d="M0,${f(-rw)}L${f(-0.28 * d)},${f(-rw)}Q${f(-hc - 0.28 * d)},${f(-rw * 0.75)} ${f(-hc - 0.28 * d)},0Q${f(-hc - 0.28 * d)},${f(rw * 0.75)} ${f(-0.28 * d)},${f(rw)}L0,${f(rw)}Z" fill="url(#gTornillo)" stroke="#6d5a12" stroke-width="${f(0.12 * k)}"/>`;
+  g += `<rect x="${f(-hc * 0.95 - 0.28 * d)}" y="${f(-0.16 * d)}" width="${f(hc * 0.55)}" height="${f(0.32 * d)}" fill="#6d5a12" opacity=".7"/>`;   // huella Phillips
+  return g + '</g>';
+}
+
 // sec: seccion(); opciones: { accesorios, relleno, mini, muro, editable }
 // muro: { espesor, retranqueo, pylCapas, pylEspesor }: dibuja el muro en su posición y la placa de yeso delante.
 // editable: añade tiradores (data-drag) para mover el premarco, la placa, las caras de la funda y la cola de milano.
 // El SVG está en mm: x = u, y = Ht − v (ver Y). app.js convierte el arrastre con getScreenCTM().
-export function svgSeccion(sec, { accesorios = null, relleno = true, mini = false, muro = null, editable = false } = {}) {
+export function svgSeccion(sec, { accesorios = null, relleno = true, mini = false, muro = null, editable = false, leyenda = !editable && !mini, eps = 'EPS grafitado', metal = 'Premarco metálico' } = {}) {
   const { P, S, D, H, e } = sec, po = sec.perfil;
   const ac = 0;
   const off = muro ? Number(muro.retranqueo) || 0 : 0, tp = muro ? (Number(muro.pylCapas) || 0) * (Number(muro.pylEspesor) || 0) : 0;
@@ -22,10 +42,17 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
   const Ht = S + ac + hObra;
   const m = 14 * k, mx = 30 * k;
   const xmin = Math.min(-mx, xi - 18 * k, u0 - 18 * k), xmax = Math.max(W + mx, muro ? Math.min(xe, W + 3 * mx) + 4 * k : 0);
-  const vb = [xmin, -m - 6 * k, xmax - xmin, Ht + 2 * m + 18 * k];
+  const hLey = leyenda ? 12 * k : 0;                  // franja de la leyenda bajo las cotas
+  const vb = [xmin, -m - 6 * k, xmax - xmin, Ht + 2 * m + 18 * k + hLey];
   const Y = y => Ht - y;
   let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.map(v => v.toFixed(2)).join(' ')}" class="svg-seccion svg-funda${editable ? ' editable' : ''}" role="img" aria-label="Sección de la funda" data-ht="${Ht}">`;
-  s += `<defs><pattern id="tramaObra" width="${3 * k}" height="${3 * k}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="${3 * k}" stroke="#c8b49c" stroke-width="${0.6 * k}"/></pattern></defs>`;
+  s += `<defs><pattern id="tramaObra" width="${3 * k}" height="${3 * k}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="${3 * k}" stroke="#c8b49c" stroke-width="${0.6 * k}"/></pattern>`
+    // EPS: perlas de unos 3 mm; premarco con brillo de metal; llave en PETG con fibra de carbono; tornillo cincado
+    + `<pattern id="perlasEps" width="6" height="5.2" patternUnits="userSpaceOnUse"><rect width="6" height="5.2" fill="#d9dde1"/><circle cx="1.5" cy="1.3" r="1.45" fill="#dee2e6" stroke="#d2d7dc" stroke-width=".12"/><circle cx="4.5" cy="3.9" r="1.45" fill="#dee2e6" stroke="#d2d7dc" stroke-width=".12"/><circle cx="4.5" cy="-1.3" r="1.45" fill="#dee2e6" stroke="#d2d7dc" stroke-width=".12"/><circle cx="1.5" cy="6.5" r="1.45" fill="#dee2e6" stroke="#d2d7dc" stroke-width=".12"/><circle cx="-1.5" cy="3.9" r="1.45" fill="#dee2e6" stroke="#d2d7dc" stroke-width=".12"/><circle cx="7.5" cy="1.3" r="1.45" fill="#dee2e6" stroke="#d2d7dc" stroke-width=".12"/></pattern>`
+    + '<linearGradient id="gMetal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9aa6b1"/><stop offset=".45" stop-color="#6f7b86"/><stop offset="1" stop-color="#4f5961"/></linearGradient>'
+    + '<linearGradient id="gPetg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5057"/><stop offset="1" stop-color="#25292d"/></linearGradient>'
+    + '<linearGradient id="gTornillo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8f7a22"/><stop offset=".35" stop-color="#f3dd79"/><stop offset=".6" stop-color="#d8bd4a"/><stop offset="1" stop-color="#7d6a1c"/></linearGradient>'
+    + '<linearGradient id="gCarp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfd3d6"/><stop offset="1" stop-color="#9aa0a6"/></linearGradient></defs>';
   // obra y carpintería
   if (muro) {
     const x1 = Math.min(xe, xmax - 2 * k);
@@ -38,18 +65,21 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
     if (tp > 0) s += `<g ${editable ? 'data-drag="pyl" class="arrastre"' : ''}><rect x="${xi}" y="${Y(S + hObra)}" width="${tp}" height="${Math.max(0.5 * k, S + hObra - Math.min(vP, S + hObra - 0.5 * k))}" fill="#eadfc6" stroke="#7d7462" stroke-width="${0.25 * k}"><title>Placa de yeso ${muro.pylCapas} × ${String(muro.pylEspesor).replace('.', ',')} mm${editable ? ' · arrastra: ←→ separación al muro, ↑↓ borde de la placa' : ''}</title></rect>`
       + (muro.pylCapas > 1 ? `<line x1="${xi + tp / 2}" y1="${Y(S + hObra)}" x2="${xi + tp / 2}" y2="${Y(Math.min(vP, S + hObra))}" stroke="#9e9e9e" stroke-width="${0.12 * k}"/>` : '') + '</g>';
   } else s += `<rect x="${-mx * 0.6}" y="${Y(Ht) - m}" width="${W + mx * 1.2}" height="${m - 2 * k}" fill="url(#tramaObra)"><title>Obra (muro)</title></rect>`;
-  s += `<rect x="0" y="${Y(0) + 1.5 * k}" width="${Math.min(P, D) * 0.9}" height="${5 * k}" fill="#9aa0a6" opacity=".45"><title>Carpintería (apoya en esta cara)</title></rect>`;
+  s += `<rect x="0" y="${Y(0) + 1.5 * k}" width="${Math.min(P, D) * 0.9}" height="${5 * k}" rx="${0.6 * k}" fill="url(#gCarp)" stroke="#8a9096" stroke-width="${0.12 * k}" opacity=".8"><title>Carpintería (apoya en esta cara)</title></rect>`;
   const piezas = sec.funda;
-  for (const poly of piezas) s += `<path d="${poly.map(r => camino(r.slice(0, -1), Y)).join('')}" fill="#e4e7ea" fill-rule="evenodd" stroke="#333" stroke-width="${0.25 * k}"><title>Funda de EPS (una sola pieza)</title></path>`;
+  for (const poly of piezas) s += `<path d="${poly.map(r => camino(r.slice(0, -1), Y)).join('')}" fill="${relleno ? 'url(#perlasEps)' : '#e4e7ea'}" fill-rule="evenodd" stroke="#3a3f44" stroke-width="${0.25 * k}" stroke-linejoin="round"><title>Funda de EPS (una sola pieza)</title></path>`;
   for (const poly of sec.aire || []) s += `<path d="${poly.map(r => camino(r.slice(0, -1), Y)).join('')}" fill="#e3f2fd" fill-rule="evenodd" stroke="#64b5f6" stroke-dasharray="${0.8 * k} ${0.5 * k}" stroke-width="${0.15 * k}"><title>Aire: hueco sin EPS (más estrecho que ${n(sec.eMin)} mm o separado de la pieza)</title></path>`;
-  s += `<path ${editable ? 'data-drag="premarco" class="arrastre"' : ''} d="${[po.exterior, ...po.huecos].map(r => camino(r, Y)).join('')}" fill="#6f7b86" fill-rule="evenodd" stroke="#222" stroke-width="${0.15 * k}"><title>Premarco metálico${editable ? ' · arrastra para moverlo respecto al muro' : ''}</title></path>`;
+  s += `<path ${editable ? 'data-drag="premarco" class="arrastre"' : ''} d="${[po.exterior, ...po.huecos].map(r => camino(r, Y)).join('')}" fill="url(#gMetal)" fill-rule="evenodd" stroke="#2b3035" stroke-width="${0.18 * k}" stroke-linejoin="round"><title>Premarco metálico${editable ? ' · arrastra para moverlo respecto al muro' : ''}</title></path>`;
   // zona de agarre del premarco (también sobre sus cámaras)
   if (editable) s += `<rect data-drag="premarco" class="arrastre" x="0" y="${Y(H)}" width="${D}" height="${H}" fill="transparent" pointer-events="all"><title>Premarco metálico · arrastra para moverlo respecto al muro</title></rect>`;
   const ll = accesorios ? seccionLlave(sec) : null;
   if (ll) {
     const [p0, p1] = ll.eje;
-    s += `<line x1="${p0[0]}" y1="${Y(p0[1])}" x2="${p1[0]}" y2="${Y(p1[1])}" stroke="#1b5e20" stroke-width="${ll.taladro * 0.8}" stroke-linecap="round" opacity=".55"><title>Tornillo autotaladrante Ø${sec.ac.tornilloDiam} × ${sec.ranura.tornillo} mm</title></line>`;
-    s += `<path ${editable ? 'data-drag="ranura" class="arrastre"' : ''} d="${camino(ll.llave, Y)}" fill="#c98a55" stroke="#7a4a22" stroke-width="${0.15 * k}"><title>Llave en cola de milano${editable ? ' · arrastra para mover la ranura' : ''}</title></path>`;
+    s += `<path ${editable ? 'data-drag="ranura" class="arrastre"' : ''} d="${camino(ll.llave, Y)}" fill="url(#gPetg)" stroke="#111" stroke-width="${0.15 * k}" stroke-linejoin="round"><title>Llave en cola de milano (PETG con fibra de carbono)${editable ? ' · arrastra para mover la ranura' : ''}</title></path>`;
+    // cabeza apoyada en la cara de la llave (2 mm después del inicio del eje) y punta a la longitud del tornillo
+    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], Le = Math.hypot(dx, dy), ux = dx / Le, uy = dy / Le;
+    const lt = Number(sec.ranura.tornillo) || Le, F = [p0[0] + 2 * ux, Y(p0[1] + 2 * uy)], T = [p0[0] + (2 + lt) * ux, Y(p0[1] + (2 + lt) * uy)];   // largo real del tornillo
+    s += tornillo(F, T, Number(sec.ac.tornilloDiam) || 4.2, k, `Tornillo autotaladrante Ø${sec.ac.tornilloDiam} × ${sec.ranura.tornillo} mm`);
   }
   // cotas
   const t = 3.2 * k, tic = 1.6 * k;
@@ -65,7 +95,7 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
     const rz = sec.ranura;
     if (rz) s += rz.cara === 'exterior'
       ? cotaV(Y(rz.centro + rz.ancho / 2), Y(rz.centro - rz.ancho / 2), W + 14 * k, n(rz.ancho) + '×' + n(rz.prof))
-      : cotaH(rz.centro - rz.ancho / 2, rz.centro + rz.ancho / 2, Y(S) - 8 * k, 'ranura ' + n(rz.ancho) + '×' + n(rz.prof));
+      : cotaH(rz.centro - rz.ancho / 2, rz.centro + rz.ancho / 2, Y(S) - (accesorios ? 12 : 8) * k, 'ranura ' + n(rz.ancho) + '×' + n(rz.prof));
   }
   if (editable) {
     // tiradores de las caras de la funda: exterior (P) y de obra (e)
@@ -78,10 +108,20 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
     s += `<g class="cota"><line x1="${xw}" y1="${yc}" x2="0" y2="${yc}"/><text x="${Math.min(xw, 0) - 1 * k}" y="${yc + t / 3}" text-anchor="end" style="font-size:${t}px">${off > 0 ? '+' : '−'}${n(Math.abs(off))}</text></g>`;
   }
   if (!mini && u0 < 0) s += cotaH(u0, 0, Y(0) + 11 * k, 'relleno ' + n(-u0));   // EPS entre la cara acabada y el premarco
+  if (leyenda) {
+    const yl = Y(0) + 24 * k, tl = 2.9 * k, items = [['url(#perlasEps)', '#3a3f44', eps], ['url(#gMetal)', '#2b3035', metal],
+      ...(ll ? [['url(#gPetg)', '#111', 'Llave PETG-CF'], ['url(#gTornillo)', '#6d5a12', `Tornillo Ø${String(sec.ac.tornilloDiam).replace('.', ',')} × ${sec.ranura.tornillo}`]] : []),
+      ...(muro ? [['url(#tramaObra)', '#a38b6d', 'Muro']] : [])];
+    const paso = (xmax - xmin - 8 * k) / items.length;
+    items.forEach(([fill, st, txt], i) => {
+      const x = xmin + 4 * k + i * paso;
+      s += `<rect x="${x}" y="${yl - tl}" width="${4 * k}" height="${tl * 1.1}" rx="${0.4 * k}" fill="${fill}" stroke="${st}" stroke-width="${0.15 * k}"/><text x="${x + 5.2 * k}" y="${yl - 0.15 * tl}" style="font:600 ${tl}px Arial,sans-serif" fill="#444">${txt}</text>`;
+    });
+  }
   s += `<text x="${xmin + 4 * k}" y="${Y(S / 2)}" class="t-lado int" style="font-size:${3.4 * k}px" transform="rotate(-90 ${xmin + 6 * k} ${Y(S / 2)})" text-anchor="middle">INTERIOR</text>`;
   s += `<text x="${xmax - 4 * k}" y="${Y(S / 2)}" class="t-lado ext" style="font-size:${3.4 * k}px" transform="rotate(90 ${xmax - 6 * k} ${Y(S / 2)})" text-anchor="middle">EXTERIOR</text>`;
-  s += `<text x="${muro ? (xw + Math.min(xe, xmax)) / 2 : W / 2}" y="${Y(Ht) - (muro ? 1.5 * k : m + 1.5 * k)}" style="font-size:${3 * k}px" text-anchor="middle" fill="#8d6e63">${muro ? 'MURO' : 'OBRA'}</text>`;
-  s += `<text x="${Math.min(P, D) * 0.45}" y="${Y(0) + 5.4 * k}" style="font-size:${2.6 * k}px" text-anchor="middle" fill="#555">carpintería</text>`;
+  s += `<text x="${muro ? (xw + Math.min(xe, xmax)) / 2 : W / 2}" y="${Y(Ht) - (muro ? 1.5 * k : m + 1.5 * k)}" style="font:700 ${3 * k}px Arial,sans-serif;letter-spacing:.08em" text-anchor="middle" fill="#8d6e63">${muro ? 'MURO' : 'OBRA'}</text>`;
+  s += `<text x="${Math.min(P, D) * 0.45}" y="${Y(0) + 5.4 * k}" style="font:${2.6 * k}px Arial,sans-serif" text-anchor="middle" fill="#555">carpintería</text>`;
   return s + '</svg>';
 }
 
