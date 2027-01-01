@@ -1,6 +1,7 @@
 // Vistas 2D (SVG): sección de la funda con cotas y vista previa del perfil del DXF con la orientación elegida.
 import { seccionLlave, piezaPrincipal as principal, posicionMuro, muroEncaje } from './geometria.js';
 import { anillo } from './perfil.js';
+import { avellanado } from './accesorios.js';
 
 const n = v => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1).replace('.', ','));
 const camino = (r, Y) => 'M' + r.map(([x, y]) => `${x.toFixed(3)},${Y(y).toFixed(3)}`).join('L') + 'Z';
@@ -9,11 +10,11 @@ const camino = (r, Y) => 'M' + r.map(([x, y]) => `${x.toFixed(3)},${Y(y).toFixed
 // (algo mayor que la cabeza) y el taladro de paso hasta el premarco; caña roscada y punta de broca.
 // F: punto de la cara de la llave en el eje; u: dirección hacia la punta (SVG); L: largo; d: Ø nominal;
 // dk: Ø de la cabeza; paso: largo del taladro de paso (hasta el premarco); rt: radio del taladro.
-function tornillo(F, u, L, d, dk, paso, rt, k, titulo) {
+function tornillo(F, u, L, d, dk, paso, rt, av, k, titulo) {
   if (!(L > d)) return '';
   const ang = Math.atan2(u[1], u[0]) * 180 / Math.PI, f = v => v.toFixed(3);
   const r = d / 2, rc = d * 0.34, pr = d <= 3.5 ? 1.1 : d <= 4.2 ? 1.4 : 1.6;
-  const hk = (dk - d) / 2, R = dk / 2 + 0.6, hA = R - Math.max(rt, r);      // cabeza a 90°: alto = (dk − d)/2; avellanado 0,6 mm mayor
+  const hk = (dk - d) / 2, R = av.rA, hA = av.hA;                          // cabeza a 90°: alto = (dk − d)/2; avellanado de la llave
   const xb = L - 1.6 * d;
   const arriba = [], abajo = [];
   for (let x = hk + 0.6 * pr, i = 0; x < xb; x += pr / 2, i++) { const y = i % 2 ? rc : r; arriba.push([x, -y]); abajo.push([x + pr / 4, y]); }
@@ -85,9 +86,9 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
     if (corte) s += `<path d="${camino(ll.llave, Y)}" fill="url(#rayadoClaro)" pointer-events="none"/>`;
     // cabeza avellanada enrasada con la cara de la llave (2 mm después del inicio del eje); largo real del tornillo
     const dx = p1[0] - p0[0], dy = p1[1] - p0[1], Le = Math.hypot(dx, dy), ux = dx / Le, uy = dy / Le;
-    const dT = Number(sec.ac.tornilloDiam) || 4.2, dk = Math.min(2 * dT, (sec.ac.llaveAncho || 2 * dT) - 1.4);
+    const dT = Number(sec.ac.tornilloDiam) || 4.2, av = avellanado(sec.ac), dk = Math.min(sec.ac.cabezaDiam || 2 * dT, 2 * av.rA - 0.6);
     const paso = sec.ranura.cara === 'exterior' ? sec.P - sec.D : sec.S - sec.H;   // de la cara de la funda al premarco
-    s += tornillo([p0[0] + 2 * ux, Y(p0[1] + 2 * uy)], [ux, -uy], Number(sec.ranura.tornillo) || Le, dT, dk, paso, ll.taladro, k,
+    s += tornillo([p0[0] + 2 * ux, Y(p0[1] + 2 * uy)], [ux, -uy], Number(sec.ranura.tornillo) || Le, dT, dk, paso, ll.taladro, av, k,
       `Tornillo autotaladrante de cabeza avellanada Ø${dT} × ${sec.ranura.tornillo} mm, enrasado con la llave`);
   }
   // cotas

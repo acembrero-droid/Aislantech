@@ -60,10 +60,11 @@ window.AISLANTECH_TARIFAS = {
   // La llave no llega al acero: un tornillo autotaladrante la atraviesa, cruza el EPS y entra en el tubo del premarco;
   // al apretarlo, la llave comprime el EPS con su superficie (fondo de la cola × largo).
   //   llave: espesor = profundidad de la ranura · llaveAncho · ranuraHolgura: por lado · ligamentoMin: EPS mínimo bajo la llave
+//   cabezaDiam: Ø de la cabeza avellanada del tornillo (DIN 7504-O ST4,2 ≈ 8,2) · avellanadoDiam: Ø del avellanado en la llave
   //   sigma10: compresión del EPS al 10 % (kPa, EN 826; EPS200 → 200) para la fuerza de apriete admisible por llave
   //   brazo: de cada brazo de la escuadra · ancho: largo de la fijación · separacion / aExtremo: reparto de fijaciones
   //   densidad: g/cm³ del filamento (PETG 1,27; ASA 1,07) para el peso estimado
-  accesorios: { llave: 5, llaveAncho: 8, colaFondo: 11, ranuraHolgura: 0.3, ligamentoMin: 6, taladro: 4.5, sigma10: 200, tornilloDiam: 4.2,
+  accesorios: { llave: 5, llaveAncho: 10, colaFondo: 13, cabezaDiam: 8.2, avellanadoDiam: 8.8, ranuraHolgura: 0.3, ligamentoMin: 6, taladro: 4.5, sigma10: 200, tornilloDiam: 4.2,
     brazo: 60, ancho: 60, separacion: 500, aExtremo: 150, densidad: 1.27 },
 
   // Límites de fabricación (PROVISIONALES: confirmar con producción)
