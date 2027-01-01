@@ -7,7 +7,7 @@ const NX = 40, NY = 262 + 44, VW = 1000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const URL_APP = 'https://aislantech.es/presupuestador-cajon/';
 const hash = o => '#' + new URLSearchParams(Object.entries(o).map(([k, v]) => [k, typeof v === 'boolean' ? (v ? '1' : '0') : String(v)])).toString();
-const BASE = { ancho: 1400, alto: 1500, apoyoIzq: 80, apoyoDer: 80, P: 270, L: 35, H: 230, testero: 15, material: 'eps_g', cantidad: 1, pyl: true, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', lamina: 0 };
+const BASE = { ancho: 1400, alto: 1500, apoyoIzq: 80, apoyoDer: 80, P: 270, L: 35, testero: 15, material: 'eps_g', cantidad: 1, pyl: true, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', lamina: 0 };
 
 const VIDEOS = {
   1: { titulo: 'Medidas del hueco', sig: 2, cfg: { ...BASE, ancho: 1000, alto: 1200 } },
@@ -18,7 +18,7 @@ const VIDEOS = {
   6: { titulo: 'Atenuación acústica', sig: 7, cfg: BASE },
   7: { titulo: 'Modelo 3D', sig: 8, cfg: { ...BASE, ancho: 2400, alto: 2200 } },
   8: { titulo: 'Presupuesto por líneas', sig: 9, cfg: BASE },
-  9: { titulo: 'DXF, BIM y huella de CO₂', sig: 10, cfg: { ...BASE, lamina: 5 } },
+  9: { titulo: 'Montaje, DXF, BIM y CO₂', sig: 10, cfg: { ...BASE, lamina: 5 } },
   10: { titulo: 'Pedido online', sig: null, cfg: { ...BASE, cantidad: 18, lamina: 5 } },
 };
 const TOTAL = Object.keys(VIDEOS).length, V = VIDEOS[N];
@@ -66,6 +66,9 @@ if (!V) throw new Error('N = 1…' + TOTAL);
   const rotulo = async (t, sub) => { await p.evaluate(([paso, t, sub]) => { const ids = ['paso', 'titulo', 'sub']; ids.forEach(i => document.getElementById(i).style.opacity = 0);
     setTimeout(() => { document.getElementById('paso').textContent = paso; document.getElementById('titulo').textContent = t; document.getElementById('sub').textContent = sub; ids.forEach(i => document.getElementById(i).style.opacity = 1); }, 350); }, [`${N}/${TOTAL}`, t, sub]); await sleep(700); };
   const subtitulo = async sub => { await p.evaluate(sub => { const e = document.getElementById('sub'); e.style.opacity = 0; setTimeout(() => { e.textContent = sub; e.style.opacity = 1; }, 350); }, sub); await sleep(600); };
+  const esperaFlecha = async () => { await sleep(300); const t0 = Date.now(); await marca('corte_ini');
+    await fr.waitForFunction(() => !/Calculando la flecha/.test(document.getElementById('flecha').closest('section').innerText), null, { timeout: 120000 });
+    if (process.env.DEPURA) console.log('flecha', Date.now() - t0, 'ms'); await sleep(200); await marca('corte_fin'); };
   const tarjeta = (html, ver) => p.evaluate(([html, ver]) => { const t = document.getElementById('tarjeta'); if (html) t.innerHTML = html; t.style.opacity = ver ? 1 : 0; }, [html, ver]);
   const arrastrar = async (sel, fx0, fy0, fx1, fy1, pasos = 12, ms = 45) => { const r = await rect(sel); const [x0, y0] = aPagina(r.x + r.w * fx0, r.y + r.h * fy0), [x1, y1] = aPagina(r.x + r.w * fx1, r.y + r.h * fy1);
     await cursor(x0, y0); await p.mouse.move(x0, y0); await p.mouse.down();
@@ -100,17 +103,18 @@ if (!V) throw new Error('N = 1…' + TOTAL);
     await foco('#visor', 830, { arriba: 120, padY: 60, padX: 14 }); await sleep(2600);
   }
   if (N === 2) {
-    await rotulo('Sección del cajón', 'Catálogo: profundidad y pared interior, con el Ø de la cámara del rollo');
+    await rotulo('Sección del cajón', 'Catálogo de 210, 250 o 270 mm: el alto es igual a la profundidad');
     await foco('#optP', 600, { arriba: 140, padY: 90 }); await sleep(200);
     await clic('input[name="P"][value="270"]'); await sleep(300); await clic('input[name="L"][value="35"]'); await sleep(300); await destaca(['#diamCamara'], 1200);
-    await foco('#seccion', 520, { arriba: 140, padY: 50, padX: 20 }); await sleep(1500);
+    await foco('#seccion', 520, { arriba: 140, padY: 50, padX: 20 }); await sleep(1300);
     await subtitulo('Medidas personalizadas o gran formato, de 280 a 380 mm');
-    await foco('#optP', 600, { arriba: 200, padY: 150 }); await clic('input[name="tipoSec"][value="gran"]'); await sleep(500); await destaca(['#limitesPer'], 1500);
-    await foco('#seccion', 520, { arriba: 140, padY: 50, padX: 20 }); await sleep(1500);
-    await subtitulo('Recrecidos de EPS grafitado y testeros de OSB de 15 o 9 mm');
-    await foco('#recSup', 600, { arriba: 160, padY: 60 }); await escribir('#recSup', 40); await sleep(300);
-    await foco('#seccion', 520, { arriba: 140, padY: 50, padX: 20 }); await sleep(2000);
+    await foco('#optP', 600, { arriba: 200, padY: 150 }); await clic('input[name="tipoSec"][value="gran"]'); await sleep(500); await destaca(['#limitesPer'], 1400);
+    await foco('#seccion', 520, { arriba: 140, padY: 50, padX: 20 }); await sleep(1300);
+    await subtitulo('Salida de la persiana por fuera o por dentro, con apoyos de OSB');
+    await foco('#optSalida', 600, { arriba: 200, padY: 70 }); await clic('input[name="salida"][value="int"]'); await sleep(400); await destaca(['#salidaNota'], 1500);
+    await foco('#visor', 830, { arriba: 120, padY: 70, padX: 14 }); await sleep(2000);
   }
+
   if (N === 3) {
     await rotulo('Material y térmica', 'EPS grafitado o blanco y la placa de yeso de obra');
     await foco('#material', 600, { arriba: 160, padY: 60 }); await sleep(200); await destaca(['#material', '#pylOpciones'], 1500);
@@ -133,32 +137,35 @@ if (!V) throw new Error('N = 1…' + TOTAL);
     await arrastrar('#ventanaCierre', .5, .5, .95, .5, 14, 60); await sleep(1600);
   }
   if (N === 5) {
-    await rotulo('Fijación a la obra', 'Marco de la ventana, revoco exterior y cartelas al forjado');
+    await rotulo('Fijación a la obra', 'Marco de la ventana, revoco y cartelas al forjado');
     await foco('#marco', 600, { arriba: 160, padY: 70 }); await sleep(200);
-    await elegir('#marco', 'alu70'); await elegir('#cartelas', '0'); await sleep(600);
+    await elegir('#marco', 'alu70'); await elegir('#cartelas', '0'); await esperaFlecha();
     await subtitulo('Sin cartelas, un hueco de 2,4 m no cumple la flecha por viento');
-    await foco('#flecha', 830, { arriba: 120, padY: 50, padX: 14 }); await sleep(2400);
-    await subtitulo('Con las cartelas necesarias, sí: y te dice cómo montarlas');
-    await foco('#cartelas', 600, { arriba: 160, padY: 70 }); await elegir('#cartelas', 'auto'); await sleep(500);
-    await foco('#flecha', 830, { arriba: 120, padY: 50, padX: 14 }); await sleep(2600);
-    await desplazar((await fr.evaluate(() => scrollY)) + 430, 1200); await sleep(1800);
+    await foco('#flecha', 830, { arriba: 120, padY: 50, padX: 14 }); await sleep(2000);
+    await subtitulo('Con las cartelas necesarias, sí');
+    await foco('#cartelas', 600, { arriba: 160, padY: 70 }); await elegir('#cartelas', 'auto'); await esperaFlecha();
+    await foco('#flecha', 830, { arriba: 120, padY: 50, padX: 14 }); await sleep(1800);
+    await subtitulo('Y cómo se fija cada cartela, en 3D: montada o despiezada');
+    await foco('#detalleCartela', 440, { arriba: 120, padY: 30, padX: 20 }); await sleep(1200);
+    await clic('input[name="vistaCartela"][value="despiece"]'); await sleep(2200);
   }
+
   if (N === 6) {
     await rotulo('Atenuación acústica', 'Estimación al momento del aislamiento a ruido aéreo');
     await foco('#acustica', 560, { arriba: 140, padY: 60, padX: 20 }); await destaca(['#acustica .kpi'], 1400);
     await subtitulo('Añade la lámina acústica de alta densidad…');
-    await foco('#lamina', 600, { arriba: 150, padY: 70, padX: 20 }); await elegir('#lamina', 5);
+    await foco('#lamina', 600, { arriba: 150, padY: 70, padX: 20 }); await elegir('#lamina', 5); await esperaFlecha();
     await foco('#acustica', 560, { arriba: 140, padY: 60, padX: 20 }); await destaca(['#acustica .kpi'], 1500);
     await subtitulo('…y la placa de yeso acústica');
-    await foco('#lamina', 600, { arriba: 150, padY: 70, padX: 20 }); await elegir('#pylTipo', 'acustica');
+    await foco('#lamina', 600, { arriba: 150, padY: 70, padX: 20 }); await elegir('#pylTipo', 'acustica'); await esperaFlecha();
     await foco('#acustica', 560, { arriba: 140, padY: 60, padX: 20 }); await destaca(['#acustica .kpi'], 2200);
   }
   if (N === 7) {
     await rotulo('Modelo 3D', 'Gíralo, acércalo y mira el cajón sobre la ventana');
-    await foco('#visor', 830, { arriba: 120, padY: 70, padX: 14 }); await sleep(300);
+    await foco('#visor', 830, { arriba: 160, padY: 110, padX: 14 }); await sleep(300);
     await arrastrar('#visor', .6, .55, .35, .6, 14, 50); await sleep(300);
     await subtitulo('Corta la sección por cualquier punto');
-    await clic('#corte'); await arrastrar('#posCorte', .5, .5, .2, .5, 10, 50); await sleep(900); await clic('#corte');
+    await clic('#corte'); await arrastrar('#posCorte', .5, .5, .2, .5, 4, 80); await sleep(700); await clic('#corte');
     await subtitulo('Simula el viento y el peso: la deformación, exagerada');
     await clic('input[name="sim"][value="viento"]'); await sleep(2200); await clic('input[name="sim"][value="peso"]'); await sleep(2000); await clic('input[name="sim"][value=""]'); await sleep(500);
   }
@@ -174,16 +181,19 @@ if (!V) throw new Error('N = 1…' + TOTAL);
     await destaca(['#btnImprimir', '#btnExportar', 'label[for="fichImportar"]'], 1600);
   }
   if (N === 9) {
-    await rotulo('DXF, BIM y huella de CO₂', 'DXF de la sección para CAD y BIM (IFC4) para Revit o ArchiCAD');
-    await foco('#seccion', 620, { arriba: 160, padY: 90, padX: 20 }); await sleep(300);
-    await sobre('#btnDxf'); await destaca(['#btnDxf', '#btnIfc'], 1500);
+    await rotulo('Montaje, DXF, BIM y CO₂', 'Guía de montaje paso a paso, lista para imprimir');
+    await foco('#montaje', 830, { arriba: 90, padY: 20, padX: 14 }); await sleep(600); await destaca(['#btnMontaje'], 900);
+    await desplazar((await fr.evaluate(() => scrollY)) + 1250, 3800); await sleep(500);
+    await subtitulo('Sección y piezas de corte en DXF, y modelo BIM (IFC4)');
+    await foco('#montaje [data-pulsa="btnDxf"]', 760, { arriba: 260, padY: 120, padX: 20 }); await sobre('#montaje [data-pulsa="btnDxf"]'); await destaca(['#montaje [data-pulsa]'], 1500);
     await subtitulo('Huella de CO₂: los kg de cada material, en la Calculadora de CO₂');
     await fr.evaluate(() => { window.open = u => { location.href = new URL(u, location.href).href; }; });
-    await clic('#btnCO2'); await sleep(500); await marca('corte_ini');
+    await clic('#montaje [data-pulsa="btnCO2"]'); await sleep(500); await marca('corte_ini');
     await fr.waitForFunction(() => /Calculadora/i.test(document.title) && document.querySelector('#resultadosCalculo') && /Huella total/.test(document.querySelector('#resultadosCalculo').textContent), null, { timeout: 30000 });
     await estilo(); await fr.evaluate(() => scrollTo(0, 0)); await camara(0, 0, 1280, 0); await sleep(500);
-    await foco('#resultadosCalculo', 900, { arriba: 120, padY: 40, padX: 20 }); await sleep(400); if (process.env.DEPURA) { await p.screenshot({ path: path.join(DIR, 'dep.png') }); console.log(await fr.evaluate(() => [scrollY, document.scrollingElement.scrollTop, getComputedStyle(document.documentElement).scrollBehavior, document.querySelector('#resultadosCalculo').getBoundingClientRect().top, innerHeight])); } await marca('corte_fin'); await sleep(3600);
+    await foco('#resultadosCalculo', 900, { arriba: 120, padY: 40, padX: 20 }); await sleep(400); await marca('corte_fin'); await sleep(3400);
   }
+
   if (N === 10) {
     await rotulo('Pedido online', 'Envío gratis a la provincia de Barcelona desde 2.000 € sin IVA');
     await foco('#pedido', 880, { arriba: 80, padY: 20, padX: 20 }); await sleep(300);
