@@ -13,6 +13,7 @@ import { teselar, ANG, ENTRE_TESTEROS } from './geometria.js';
 import { enrollado } from './ventana.js';
 import { APOYO, apoyo, rolloMaximo, ejePersiana, salidaDe } from './apoyos.js';
 import { color } from './graficos.js';
+import { piezasCartela } from './cartela3d.js';
 
 const MAT = {
   EPS: { color: 0xe4e7ea, roughness: 0.92, metalness: 0 },
@@ -27,20 +28,23 @@ const MAT = {
   VIDRIO: { color: 0x9fd3ef, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.28, depthWrite: false },
   LAMA: { color: 0xd5d9dd, roughness: 0.5, metalness: 0.25 },
   LAMA_KO: { color: 0xe57373, roughness: 0.5, metalness: 0.1 },
-  CARTELA: { color: 0xd9622b, roughness: 0.45, metalness: 0.35 },
+  CARTELA: { color: 0xd9622b, roughness: 0.55, metalness: 0.1 },
+  ESPUMA: { color: 0xe6c35c, roughness: 1, metalness: 0 },
+  REVOCO: { color: 0xd3c8b4, roughness: 1, metalness: 0 },
+  PLASTICO: { color: 0x2f6db3, roughness: 0.6, metalness: 0 },
   CINTA: { color: 0x1976d2, roughness: 0.4, metalness: 0.4 },
   TACO: { color: 0x7d858d, roughness: 0.95, metalness: 0, transparent: true, opacity: 0.22, depthWrite: false },
   GUIA: { color: 0x8a9097, roughness: 0.4, metalness: 0.5 },
   MADERA: { color: 0xc98f4e, roughness: 0.8, metalness: 0 },
   TAPA: { color: 0x4db6ac, roughness: 0.8, metalness: 0, transparent: true, opacity: 0.45, depthWrite: false },
 };
-export const NOMBRE_MATERIAL = { EPS: 'EPS', OSB: 'Tablero OSB', ACERO: 'Acero galvanizado 0,5 mm', ACUSTICA: 'Lámina acústica de alta densidad', NEOPOR: 'EPS grafitado (recrecido)', PYL: 'Placa de yeso laminado (obra, solo cálculo)', MURO: 'Muro (referencia, solo 3D)', FORJADO: 'Forjado (referencia, solo 3D)', MARCO: 'Carpintería', VIDRIO: 'Vidrio', LAMA: 'Persiana', LAMA_KO: 'Persiana', GUIA: 'Guía', MADERA: 'Tablero OSB', TAPA: 'Tapa de registro' };
+export const NOMBRE_MATERIAL = { EPS: 'EPS', OSB: 'Tablero OSB', ACERO: 'Acero galvanizado 0,5 mm', ACUSTICA: 'Lámina acústica de alta densidad', NEOPOR: 'EPS grafitado (recrecido)', PYL: 'Placa de yeso laminado (obra, solo cálculo)', PLASTICO: 'Plástico rígido', MURO: 'Muro (referencia, solo 3D)', FORJADO: 'Forjado (referencia, solo 3D)', MARCO: 'Carpintería', VIDRIO: 'Vidrio', LAMA: 'Persiana', LAMA_KO: 'Persiana', GUIA: 'Guía', MADERA: 'Tablero OSB', TAPA: 'Tapa de registro' };
 
 // Parte del polígono con x ≥ x0
 // Escuadra de OSB a cada lado de la cartela: tramo vertical en la pared interior, rincón que sigue el rollo y brazo hasta la cara exterior
 const ESC = { e: 15, canto: 40 };
 // Con recrecido superior sube hasta la coronación de este.
-function escuadra(sec, tapa) {
+export function escuadra(sec, tapa) {
   const { cx, cy, r } = sec.rollo, { P, L, H } = sec, Ht = H + ((sec.rec && sec.rec.sup) || 0), yb = Math.min(H - ESC.canto, cy + r - 2), a1 = Math.asin(Math.max(0, Math.min(1, (yb - cy) / r))), pts = [[tapa, 0], [L, 0]];
   for (let i = 0; i <= 40; i++) { const a = Math.PI + (a1 - Math.PI) * i / 40; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
   return { yb, pts: [...pts, [P - 1, yb], ...(Ht > H ? [[P - 1, Ht], [tapa, Ht]] : [[P - 1, H - 1], [P - 26, H - 1], [P - 26, H], [tapa, H]])] };
@@ -84,7 +88,8 @@ export class Visor3D {
     this.etq.domElement.addEventListener('pointerleave', () => { if (this.tip) this.tip.style.display = 'none'; });
     new ResizeObserver(() => this.redimensionar()).observe(contenedor);
     this.redimensionar();
-    const bucle = t => { this.animar(t); this.controls.update(); this.renderer.render(this.scene, this.camera); this.etq.render(this.scene, this.camera); this._raf = requestAnimationFrame(bucle); };
+    this.visible = true; if (window.IntersectionObserver) new IntersectionObserver(v => { this.visible = v[v.length - 1].isIntersecting; }).observe(contenedor);   // fuera de la vista no se dibuja
+    const bucle = t => { this._raf = requestAnimationFrame(bucle); if (!this.visible) return; this.animar(t); this.controls.update(); this.renderer.render(this.scene, this.camera); this.etq.render(this.scene, this.camera); };
     bucle(0);
   }
 
@@ -232,21 +237,16 @@ export class Visor3D {
 
   // Cartelas (acero, escuadras de OSB y taco en T de EPS) y cintas de las dos T al forjado (xF: canto del forjado hacia la calle). Medidas del cálculo.
   fijaciones(sec, fj, zf, yF, zc, xF) {
-    const L = sec.L, H = sec.H + ((sec.rec && sec.rec.sup) || 0), e = fj.espesor, q = 55 - e, x0 = fj.tapa, y0 = Math.max(0, yF - H - 20), y1 = yF, nC = `Cartela · acero ${e} mm con doble pliegue`, c = (...a) => { const m = this.caja(...a); m.userData.fija = true; return m; };
+    const L = sec.L, H = sec.H + ((sec.rec && sec.rec.sup) || 0), x0 = fj.tapa, y1 = yF, c = (...a) => { const m = this.caja(...a); m.userData.fija = true; return m; };
     for (const zr of fj.cartelas) {
-      const z = zf(zr), partes = [
-        [L - e, y0, z - 55, L, y1, z + 55, 'CARTELA', nC], [x0, y0, z - 55, L - e, y1, z - q, 'CARTELA', nC], [x0, y0, z + q, L - e, y1, z + 55, 'CARTELA', nC],
-        [x0, y1 - 2 * e, z - q, L - e, y1, z + q, 'CARTELA', `${nC} · contra el forjado`], [x0, y0, z - q, L - e, y0 + 2 * e, z + q, 'CARTELA', `${nC} · a la carpintería`],
-        [x0, y0 + 2 * e, z - q, L - e, y1 - 2 * e, z + q, 'TACO', 'Taco en T de EPS grafitado · relleno'], [0, 0, z - 70, x0, H, z + 70, 'TACO', `Taco en T de EPS grafitado · cabeza de ${x0} mm`],
-      ];
-      for (const p of partes) { c(...p); if (zc !== null && zc > p[2] && zc < p[5]) this.caraCorte([[p[0], p[1]], [p[3], p[1]], [p[3], p[4]], [p[0], p[4]]], zc, p[6], p[7], [], true); }
+      const z = zf(zr), { piezas, y0 } = piezasCartela({ L, tapa: x0, y1, alto: H + 20, baja: Math.max(0, yF - H - 20) });
+      for (const p of piezas) {
+        p.geo.translate(0, 0, z); const m = new THREE.Mesh(p.geo, this.mats[p.mat]); m.userData = { info: p.info, mat: p.mat, fija: true }; this.grupo.add(m);
+        if (zc !== null && p.grupo !== 'anclaje' && p.grupo !== 'm8' && p.grupo !== 'marco') { p.geo.computeBoundingBox(); const b = p.geo.boundingBox; if (zc > b.min.z && zc < b.max.z) this.caraCorte([[b.min.x, b.min.y], [b.max.x, b.min.y], [b.max.x, b.max.y], [b.min.x, b.max.y]], zc, p.mat, p.info, [], true); }
+      }
+      for (const p of [[x0, y0 + 80, z - 51, L - fj.espesor, y1 - 2 * fj.espesor, z + 51, 'TACO', 'Taco en T de EPS grafitado · relleno'], [0, 0, z - 70, x0, H, z + 70, 'TACO', `Taco en T de EPS grafitado · cabeza de ${x0} mm`]]) { c(...p); if (zc !== null && zc > p[2] && zc < p[5]) this.caraCorte([[p[0], p[1]], [p[3], p[1]], [p[3], p[4]], [p[0], p[4]]], zc, p[6], p[7], [], true); }
       const nO = 'Escuadra de OSB 15 mm, atornillada a la cartela · su brazo va calzado contra el forjado', pO = escuadra(sec, x0).pts;
       for (const za of [z - 70, z + 55]) { this.extruir(pO, za, za + ESC.e, 'OSB', nO, true).userData.fija = true; if (zc !== null && zc > za && zc < za + ESC.e) this.caraCorte(pO, zc, 'OSB', nO, [], true); }
-      for (const s of [-1, 1]) {
-        const g = new THREE.CylinderGeometry(5, 5, 125, 16), h = new THREE.CylinderGeometry(9.5, 9.5, 8, 6), xc = (L + e + x0) / 2 - e, zt = z + s * 35;
-        g.translate(xc, y1 + 41, zt); h.translate(xc, y1 - 2 * e - 5, zt);
-        for (const w of [g, h]) { const m = new THREE.Mesh(w, this.mats.ACERO); m.userData = { info: 'Anclaje M10 al forjado', mat: 'ACERO', fija: true }; this.grupo.add(m); }
-      }
     }
     const nT = 'Cinta metálica de la T al forjado · sujeta el peso', P = sec.P, v = xF - P >= 30;   // v: el forjado vuela lo bastante para doblar la cinta bajo él
     const tuerca = (x, y, z, canto) => { const g = new THREE.CylinderGeometry(6, 6, 4, 6); if (canto) g.rotateZ(Math.PI / 2); g.translate(x, y, z); const m = new THREE.Mesh(g, this.mats.ACERO); m.userData = { info: 'Fijación de la cinta al forjado', mat: 'ACERO', fija: true }; this.grupo.add(m); };

@@ -48,6 +48,9 @@ input:focus { border-color:var(--primary); outline:none; box-shadow:0 0 0 3px va
 .visor-btns input[type=range]:disabled { opacity:.35; }
 .visor { position:relative; height:520px; border:1px solid #e3e3e3; border-radius:6px; overflow:hidden; background:#f7f8fa; }
 .visor canvas { display:block; }
+.visor.visor-det { height:440px; }
+.etq3d.num { background:#fff; border:1.5px solid #333; border-radius:50%; min-width:20px; text-align:center; padding:2px 0; }
+.pasos { list-style:decimal; padding-left:20px; }
 .etiquetas3d { position:absolute; top:0; left:0; }
 .etq3d { font-family:'Montserrat',sans-serif; font-size:11px; font-weight:700; padding:2px 6px; border-radius:4px; background:rgba(255,255,255,.88); color:#333; white-space:nowrap; pointer-events:none; }
 .etq3d.cota { color:var(--blue); border:1px solid #bbdefb; }
@@ -186,3 +189,11 @@ select, input { max-width:100%; min-width:0; }
 .fle-chip { margin-top:4px; font-size:.75rem; color:#555; }
 .fle-chip.ok::before { content:'✓ '; color:#2e7d32; font-weight:700; }
 .fle-chip.ko { color:#c62828; } .fle-chip.ko::before { content:'✗ '; }
+
+.enlace { background:none; border:0; padding:0; font:inherit; color:var(--blue); text-decoration:underline; cursor:pointer; }
+.pasos-guia { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:18px; }
+.pasos-guia img { width:100%; height:auto; display:block; border:1px solid #e3e3e3; border-radius:6px; background:#f7f8fa; }
+.pasos-guia h4 { margin:8px 0 4px; font-size:14px; display:flex; gap:8px; align-items:flex-start; }
+.pasos-guia h4 span { flex:none; width:22px; height:22px; border-radius:50%; background:#333; color:#fff; font-size:12px; line-height:22px; text-align:center; }
+.pasos-guia p { margin:0; font-size:13px; line-height:1.5; }
+.impresion .pasos-guia { grid-template-columns:1fr 1fr; gap:12px; } .impresion .pasos-guia li { break-inside:avoid; }

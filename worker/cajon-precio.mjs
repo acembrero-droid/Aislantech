@@ -103,7 +103,11 @@ window.AISLANTECH_TARIFAS = {
   //  · cartela_ud: PVP en € por cartela, sin IVA y sin coeficiente de venta. null = sin precio: se avisa y NO se suma al importe.
   //    Al ponerle precio hay que ejecutar «npm run version» y «node worker/cajon/empaquetar.mjs», y desplegar el Worker ANTES que la web.
   //  · cartelaAlta_ud: PVP de la cartela de más de cartelaAltaDesde mm de alto (altura del cajón + recrecido superior + 20 mm).
+  //  · placa: placa de yeso interior como capa resistente, con su grosor total (capas × espesor). ESTIMADO: E en MPa, por debajo de los mínimos
+  //    de ficha vistos (≈ 2.200 estándar y 3.500 alta densidad, sin contrastar) para cubrir juntas y adherencia; resistencia a tracción (MPa); fluencia a largo plazo.
+  //    Supone la placa pegada en toda la cara interior del cajón y continua.
   flecha: {
+    placa: { E: { estandar: 1e3, acustica: 1500 }, resistencia: { estandar: 0.5, acustica: 0.75 }, fluencia: 3 },
     cartelaAlta_ud: 39.7,
     cartelaAltaDesde: 300,
     cp: 0.8,

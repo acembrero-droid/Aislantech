@@ -8,10 +8,19 @@ import { seccion } from '../src/geometria.js';
 const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process.exitCode = 1; };
 const cfg = { ancho: 1500, alto: 1200, apoyoIzq: 80, apoyoDer: 80, P: 250, L: 45, H: 230, testero: 15, material: 'eps_g', pyl: true, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', marco: 'pvc', revoco: 15, cartelas: 'auto', cantidad: 2 };
 const obra = { zona: 'C', entorno: 'IV', altura: 10 }, tar = { materiales: [{ id: 'eps_g', nombre: 'EPS', precio_m3: 110 }], osbInserto_ml: 1, perfilT_ml: 1, angulo_ml: 1, testero_m2: { 15: 18 }, manoObra_ml: 14, fijoUnidad: 25, coeficienteVenta: 1.6, iva: 0.21 };
-const r = c => resolver(datosFlecha({ ...cfg, ...c }, obra, tar), globalThis.FlechaCajon, globalThis.CartelaForjado).resumen;
+const rp = c => resolver(datosFlecha({ ...cfg, ...c }, obra, tar), globalThis.FlechaCajon, globalThis.CartelaForjado).resumen;
+// Las referencias del repositorio solo cuentan el peso de la placa, no su rigidez
+const r = c => { const d = datosFlecha({ ...cfg, ...c }, obra, tar); delete d.modelo.placa; return resolver(d, globalThis.FlechaCajon, globalThis.CartelaForjado).resumen; };
 const cerca = (a, b) => Math.abs(a - b) < 0.06;
+{ // Placa de yeso como capa resistente: peso, grosor y tipo
+  const b = { ancho: 2000, marco: 'alu60', H: 250, cartelas: '0' }, d = datosFlecha({ ...cfg, ...b, pylCapas: 2, pylEspesor: 15, pylTipo: 'acustica' }, obra, tar);
+  ok(d.modelo.placa.e === 30 && d.modelo.placa.E === 1500 && d.resistenciaPlaca === 0.75 && d.modelo.revInt === 31 && !datosFlecha({ ...cfg, pyl: false }, obra, tar).modelo.placa, 'la placa entra con su grosor total, su tipo y su peso; sin placa, no entra');
+  const s = rp({ ...b, pyl: false }), p = rp(b), g = rp({ ...b, pylCapas: 2 }), solo = r(b);
+  ok(cerca(s.dentro, 11.45) && cerca(p.dentro, 8.94) && g.dentro < p.dentro && p.abajoSin < solo.abajoSin && p.placa > 0.3 && p.placa < 0.5 && s.placa === 0, `hueco de 2 m sin cartelas: ${s.dentro.toFixed(1)} mm sin placa, ${p.dentro.toFixed(1)} con 12,5 y ${g.dentro.toFixed(1)} con 2 × 12,5; tracción ${p.placa.toFixed(2)} MPa`);
+  const f = rp({ ...b, ancho: 2500 }), c = rp({ ...b, ancho: 2500, cartelas: 'auto' });
+  ok(f.motivos.includes('placa') && /se fisuraría/.test(textoMotivos(f, 45)) && c.cumple && c.N === 2, 'si la placa se fisuraría, no cumple y en automático se añaden cartelas'); }
 // dentro, abajo con cintas y abajo sin ellas (igual que antes de incluirlas)
-for (const [c, N, dentro, abajo, sin] of [[{ ancho: 1000 }, 0, 1.3, 0.12, 0.3], [{}, 0, 6.3, 0.16, 0.9], [{ ancho: 1700 }, 1, 0.9, 0.16, 1.3], [{ ancho: 2000, marco: 'alu60' }, 1, 1.07, 0.16, 2.0], [{ ancho: 2500, marco: 'alu60' }, 2, 1.08, 0.15, 3.5], [{ ancho: 3000, marco: 'alu60' }, 2, 1.35, 0.15, 5.5], [{ marco: 'alu70' }, 0, 2.9, 0.16, 0.9]]) {
+for (const [c, N, dentro, abajo, sin] of [[{ ancho: 1000 }, 0, 1.3, 0.12, 0.3], [{}, 0, 6.3, 0.16, 0.9], [{ ancho: 1700 }, 1, 1.2, 0.16, 1.3], [{ ancho: 2000, marco: 'alu60' }, 1, 1.42, 0.16, 2.0], [{ ancho: 2500, marco: 'alu60' }, 2, 1.39, 0.15, 3.5], [{ ancho: 3000, marco: 'alu60' }, 2, 1.73, 0.15, 5.5], [{ marco: 'alu70' }, 0, 2.9, 0.16, 0.9]]) {
   const x = r(c); ok(x.N === N && x.cumple && cerca(x.dentro, dentro) && Math.abs(x.abajo - abajo) < 0.01 && x.carasCinta === 2 && cerca(x.abajoSin, sin), `${JSON.stringify(c)} → ${x.N} cartelas, ${x.cintas.length} cintas, ${x.dentro.toFixed(2)} / ${x.abajo.toFixed(2)} mm (sin cintas ${x.abajoSin.toFixed(2)}), tiro ${x.tiroCinta.toFixed(0)} N`);
   ok(x.tiroCinta > 0 && x.cintas.every((z, i) => i === 0 || Math.abs(z - x.cintas[i - 1] - 800) < 1e-6) && x.cintas[0] <= 800, 'cintas cada 800 mm, a tracción');
 }

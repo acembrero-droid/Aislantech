@@ -8,7 +8,7 @@
 <link rel="alternate" type="application/json" href="https://pagos.aislantech.es/api/v1/cajon/opciones" title="API de consulta del cajón túnel">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilo.css?v=1ef901bd54">
+<link rel="stylesheet" href="css/estilo.css?v=d285c8ebe3">
 </head>
 <body>
 <div class="wrap">
@@ -56,8 +56,9 @@
           <div class="g3 mt-s">
             <div><label class="l" for="Pp">Profundidad</label><div class="ud"><input id="Pp" type="number" inputmode="numeric" step="1"><span>mm</span></div></div>
             <div><label class="l" for="Lp">Pared interior</label><div class="ud"><input id="Lp" type="number" inputmode="numeric" step="1"><span>mm</span></div></div>
-            <div><label class="l" for="Hp">Altura <span class="h-note">automática</span></label><div class="ud"><input id="Hp" type="number" readonly tabindex="-1"><span>mm</span></div></div>
+            <div><label class="l" for="Hp">Altura</label><div class="ud"><input id="Hp" type="number" inputmode="numeric" step="1"><span>mm</span></div></div>
           </div>
+          <p class="note" id="alturaAuto"></p>
           <p class="note" id="limitesPer"></p>
           <div class="info">Las medidas personalizadas se dibujan con las mismas reglas que el catálogo, pero <b>requieren revisión técnica</b> antes de fabricar.</div>
         </div>
@@ -87,7 +88,7 @@
           <div><label class="l" for="premarco">Apoyo sobre premarco metálico <span class="h-note">alojamiento en la base</span></label><select id="premarco"></select></div>
         </div>
         <p class="note" id="premarcoNota"></p>
-        <label class="chk mt-s"><input type="checkbox" id="pyl"> Placa de yeso en la cara interior <small>(solo para el cálculo térmico y acústico: es de obra, no se suministra ni se cobra)</small></label>
+        <label class="chk mt-s"><input type="checkbox" id="pyl"> Placa de yeso en la cara interior <small>(pegada al cajón; cuenta en el cálculo térmico, el acústico y la flecha; es de obra, no se suministra ni se cobra)</small></label>
         <div class="g3 mt-s placa-op" id="pylOpciones">
           <div><label class="l" for="pylCapas">Capas</label><select id="pylCapas"></select></div>
           <div><label class="l" for="pylEspesor">Espesor de cada placa</label><select id="pylEspesor"></select></div>
@@ -125,7 +126,21 @@
           <div><label class="l" for="revoco">Revoco exterior con malla</label><div class="ud"><input id="revoco" type="number" inputmode="decimal" min="0" max="40" step="0.5"><span>mm</span></div></div>
           <div><label class="l" for="cartelas">Cartelas al forjado</label><select id="cartelas"></select></div>
         </div>
-        <p class="note">Cartela: pieza de acero de 4 mm con doble pliegue, atornillada a dos escuadras de OSB de 15 mm. Un taco en T de EPS grafitado rellena su hueco y la tapa con 5 mm por la cara de la vivienda. Une el cajón al forjado de hormigón macizo con dos anclajes M10 separados 70 mm y empotrados 100 mm; el forjado debe tener 150 mm o más.</p>
+        <div id="detalleCartela" class="mt-s">
+          <div class="visor-cab"><b>Así se fija la cartela al forjado</b>
+            <div class="visor-btns"><label class="chk"><input type="radio" name="vistaCartela" value="montada" checked> Montada</label><label class="chk"><input type="radio" name="vistaCartela" value="despiece"> Despiezada</label></div>
+          </div>
+          <div class="visor visor-det" id="visorCartela" role="img" aria-label="Detalle 3D de la cartela: dos anclajes M10 al forjado, escuadras de OSB y pieza regulable de plástico a la carpintería"></div>
+          <ol class="note pasos">
+            <li><b>Dos anclajes M10</b> unen la cartela al forjado de hormigón macizo, a 70 mm uno de otro y empotrados 100 mm. El forjado debe tener 150 mm o más.</li>
+            <li><b>Cartela</b> de acero de 4 mm en U, con doble pliegue solo arriba, contra el forjado. Por la cara de la vivienda la tapa un taco en T de EPS grafitado de 5 mm, que no se dibuja aquí.</li>
+            <li><b>Dos escuadras de OSB</b> de 15 mm, atornilladas a los lados de la cartela y calzadas contra el forjado.</li>
+            <li><b>Pieza regulable de plástico rígido</b>: baja hasta 30 mm para apoyar en la carpintería.</li>
+            <li><b>Dos tornillos M8</b> fijan su altura por los colisos de la cartela.</li>
+            <li><b>Carpintería</b>, atornillada a la pieza de plástico con dos tornillos.</li>
+          </ol>
+        </div>
+        <p class="note" id="detalleNo" hidden>Con esta pared interior no cabe la cartela: hacen falta 35 mm o más.</p>
         <p class="note">Cintas metálicas: vienen con el cajón, atornilladas a las dos T (interior y exterior) cada 800 mm. Fíjalas todas al forjado: sujetan el peso. Las cartelas sujetan el viento.</p>
       </section>
       <section class="card">
@@ -272,6 +287,22 @@
         <p class="note" id="msgPedido">Pago seguro con tarjeta a través de Redsys. Plazo de entrega: 2 semanas desde la confirmación del pago. Te enviamos la confirmación por email.</p>
       </section>
 
+      <section class="card" id="montaje">
+        <div class="visor-cab">
+          <h2>Documentación y montaje</h2>
+          <div class="visor-btns"><button class="btn btn-primary btn-sm" id="btnMontaje" type="button">Imprimir la guía de montaje</button></div>
+        </div>
+        <div id="guiaMontaje"></div>
+        <h3 class="mt">Documentos de tu cajón</h3>
+        <p class="note">Salen con las medidas de la línea que estás editando.</p>
+        <div class="visor-btns">
+          <button class="btn btn-out btn-sm" type="button" data-pulsa="btnDxf">Sección y piezas de corte (DXF)</button>
+          <button class="btn btn-out btn-sm" type="button" data-pulsa="btnIfc">Modelo BIM (IFC)</button>
+          <button class="btn btn-out btn-sm" type="button" data-pulsa="btnInforme">Informe térmico</button>
+          <button class="btn btn-out btn-sm" type="button" data-pulsa="btnCO2">Huella de CO₂</button>
+        </div>
+      </section>
+
       <section class="card">
         <h2>Datos técnicos de la línea en edición</h2>
         <table class="t" id="datos"></table>
@@ -287,7 +318,7 @@
 <div id="toast" class="toast"></div>
 
 <script src="../datos/persianas-viento.js?v=8b167cd6b4"></script>
-<script src="config/tarifas.js?v=1091b36d22"></script>
-<script src="js/app.js?v=a35c030401"></script>
+<script src="config/tarifas.js?v=c25632f437"></script>
+<script src="js/app.js?v=5e7f2af020"></script>
 </body>
 </html>
