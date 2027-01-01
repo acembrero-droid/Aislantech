@@ -34,7 +34,7 @@ import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON,
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2027-01-01c';
+const VERSION_WORKER = '2027-01-01d';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -956,6 +956,7 @@ export default {
     if (path.startsWith('/fundas/img/') && request.method === 'GET') return handleImagenFunda(path, env, corsHeaders);
     if (path === '/api/admin/fundas' && request.method === 'POST') return handlePublicarFunda(request, env, corsHeaders);
     if (path === '/api/admin/fundas/retirar' && request.method === 'POST') return handleRetirarFunda(request, env, corsHeaders);
+    if (path === '/api/admin/fundas/config' && request.method === 'POST') return handleConfigFunda(request, env, corsHeaders);
     if (path === '/api/order-fundas' && request.method === 'POST') return handleOrderFundas(request, env, corsHeaders);
     if (path === '/api/order-cajon' && request.method === 'POST') return handleOrderCajon(request, env, corsHeaders);
 
@@ -1665,7 +1666,7 @@ function lineaFunda(fu, it, f, d, q) {
 }
 // Lo que ve el público (sin costes ni medidas internas)
 function fundaPublica(fu, f, d, q) {
-  const { medidas, accesorios, dxf, ...pub } = fu;
+  const { medidas, accesorios, dxf, config, ...pub } = fu;
   return { ...pub, ancho: medidas.ancho, alto: medidas.alto, precios: preciosFunda(fu, f, d, q), imagenes: (fu.imagenes || []).map((k) => `/fundas/img/${k}`) };
 }
 
@@ -1722,7 +1723,26 @@ function validarFunda(x) {
     if (Object.values(o).every(Number.isFinite)) co2 = { ...o, metal: k.metal === 'aluminio' ? 'aluminio' : 'acero', perfil: str(k.perfil, 60) || str(x.perfil, 60) };
   }
   return { funda: { ref, nombre, descripcion: str(x.descripcion, 1500), perfil: str(x.perfil, 80), material: str(x.material, 80), materialPremarco: x.materialPremarco === 'aluminio' ? 'aluminio' : (x.materialPremarco === 'acero' ? 'acero' : ''), medidas, accesorios, datos, termico, co2,
-    fijacionesPorBarra: Number.isInteger(x.fijacionesPorBarra) && x.fijacionesPorBarra >= 0 && x.fijacionesPorBarra <= 20 ? x.fijacionesPorBarra : 4 } };
+    fijacionesPorBarra: Number.isInteger(x.fijacionesPorBarra) && x.fijacionesPorBarra >= 0 && x.fijacionesPorBarra <= 20 ? x.fijacionesPorBarra : 4,
+    ...(configFunda(x.config) ? { config: configFunda(x.config) } : {}) } };
+}
+// Configuración de la herramienta con la que se publicó (para volver a editarla): solo para el panel, nunca pública.
+// { cfg: {…campos del formulario}, muro: {…}, perfil: perfil DXF subido o null }. Máximo 150 kB en JSON.
+function configFunda(c) {
+  if (!c || typeof c !== 'object' || Array.isArray(c) || !c.cfg || typeof c.cfg !== 'object') return null;
+  const limpio = { cfg: c.cfg, muro: c.muro && typeof c.muro === 'object' ? c.muro : null, perfil: c.perfil && typeof c.perfil === 'object' ? c.perfil : null };
+  const txt = JSON.stringify(limpio);
+  return txt.length <= 150000 ? JSON.parse(txt) : null;
+}
+// Panel: configuración guardada de una funda publicada (con la contraseña del panel)
+async function handleConfigFunda(request, env, corsHeaders) {
+  let body;
+  try { body = await request.json(); } catch { return jsonCors({ error: 'Petición no válida.' }, 400, corsHeaders); }
+  const errorAuth = await comprobarAdmin(request, env, body.password);
+  if (errorAuth) return jsonCors({ error: errorAuth }, 403, corsHeaders);
+  const fu = (await leerFundas(env)).find((x) => x.ref.toLowerCase() === String(body.ref || '').toLowerCase());
+  if (!fu) return jsonCors({ error: 'Esa referencia no está a la venta.' }, 404, corsHeaders);
+  return jsonCors({ ok: true, ref: fu.ref, config: fu.config || null }, 200, corsHeaders);
 }
 
 async function handlePublicarFunda(request, env, corsHeaders) {
