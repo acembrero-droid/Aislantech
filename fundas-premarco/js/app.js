@@ -11,6 +11,9 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = (v) => v.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
 const porMetro = (f) => Math.round(f.precios.barra / 2 * 100) / 100;   // barra de 2 m
+// Mejora térmica de la ficha: «Reducción del puente térmico» y Ψ sin/con funda (filas de datos publicadas)
+const dato = (f, k) => ((f.datos || []).find(([a]) => a === k) || [])[1];
+const mejora = (f) => { const r = dato(f, 'Reducción del puente térmico'); return r ? { pc: r.replace(/\s*%$/, ''), sin: (dato(f, 'Ψ sin funda') || '').replace(/ W.*/, ''), con: (dato(f, 'Ψ con funda') || '').replace(/ W.*/, '') } : null; };
 const entero = (v, def = 0) => { const n = Number(v); return Number.isInteger(n) ? n : def; };
 
 let catalogo = [], entregaPrecios = null;
@@ -34,6 +37,7 @@ function tarjeta(f) {
       <h2>${esc(f.nombre)}</h2>
       ${f.descripcion ? `<p class="desc">${esc(f.descripcion)}</p>` : ''}
       <table class="datos">${(f.datos || []).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>
+      ${mejora(f) ? `<div class="mejora"><b>−${esc(mejora(f).pc)} %</b><span>de puente térmico con la funda<br><small>Ψ sin funda ${esc(mejora(f).sin)} → con funda ${esc(mejora(f).con)} W/(m·K)</small></span></div>` : ''}
       <div class="precios"><span class="precio-barra">${eur(porMetro(f))}/m</span><span class="muted">+ IVA · se sirve en barras de 2 m: ${eur(f.precios.barra)} la barra</span></div>
       <div class="muted">Escuadra impresa en 3D (${String(f.precios.gramosEscuadra).replace('.', ',')} g) ${eur(f.precios.escuadra)} · fijación (${String(f.precios.gramosFijacion).replace('.', ',')} g) ${eur(f.precios.fijacion)} (tornillos incluidos) · manipulación por referencia ${eur(f.precios.manipulacion)} · + IVA</div>
       <div class="cant">
@@ -56,6 +60,7 @@ function miniatura(f) {
     <span class="ref">${esc(f.ref)}</span>
     <span class="mnom">${esc(f.nombre)}</span>
     ${f.materialPremarco ? `<span class="metal metal-${esc(f.materialPremarco)}">${f.materialPremarco === 'aluminio' ? 'Aluminio' : 'Acero al carbono'}</span>` : ''}
+    ${mejora(f) ? `<span class="mmejora">−${esc(mejora(f).pc)} % puente térmico</span>` : ''}
     <span class="mprecio"><b>${eur(porMetro(f))}/m</b> <span class="muted">+ IVA</span></span>
     <span class="muted">Barra de 2 m: ${eur(f.precios.barra)}</span>
   </button>`;

@@ -86,3 +86,9 @@ table.est thead th { background:var(--primary-light); font-weight:700; }
 table.est tfoot th { text-align:right; } table.est .r { text-align:right; }
 .avisos { color:#8a5a00; font-size:.85rem; padding-left:18px; }
 .nota { margin-top:10px; }
+
+/* Mejora térmica con la funda */
+.mini .mmejora { align-self:flex-start; background:#e8f5e9; color:var(--green); font:700 .78rem Montserrat, Arial, sans-serif; padding:1px 8px; border-radius:10px; }
+.mejora { display:flex; gap:12px; align-items:center; background:#fffbe6; border:2px solid var(--primary); border-radius:8px; padding:8px 12px; margin:8px 0; }
+.mejora b { font:800 1.6rem Montserrat, Arial, sans-serif; color:var(--green); white-space:nowrap; }
+.mejora span { font-weight:600; color:var(--secondary); font-size:.9rem; line-height:1.3; } .mejora small { font-weight:400; color:var(--gray); }
