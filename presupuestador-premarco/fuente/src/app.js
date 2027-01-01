@@ -39,9 +39,14 @@ const BOOL = [], TEXTO = ['perfil', 'ladoInt', 'ladoCarp', 'unidades', 'material
 const defecto = () => ({ ...TAR.porDefecto, referencia: '' });
 let perfiles = ls.leer(CLAVE_PERFILES, {});          // perfiles DXF subidos: { id: perfil }
 let muroCfg = { ...(TAR.muroPorDefecto || { muro: MUROS[0].id, retranqueo: 0 }), ...ls.leer(CLAVE_MURO, {}) };
+// COR-1710 se dibujaba con la carpintería en la cara contraria a la aleta ('B'); la buena es 'T'. Se corrige una vez por
+// navegador en el proyecto guardado (el enlace con #… trae su orientación y no se toca).
+const ORIENT_OK = 'aislantech.premarco.orientacion-cor1710';
+const corregirOrientacion = c => (c && c.perfil === 'cor1710' && c.ladoCarp === 'B' && !ls.leer(ORIENT_OK, false) ? { ...c, ladoCarp: 'T' } : c);
 let cfg = leerHash() || defecto();
 // Las líneas guardadas antes de la venta por barras no tienen «barras»: toman el valor por defecto.
-let lineas = (ls.leer(CLAVE_LS, {}).lineas || []).map(l => ({ ...l, cfg: { ...defecto(), ...l.cfg } }));
+let lineas = (ls.leer(CLAVE_LS, {}).lineas || []).map(l => ({ ...l, cfg: corregirOrientacion({ ...defecto(), ...l.cfg }) }));
+ls.escribir(ORIENT_OK, true);
 let editando = null, ultimo = null, dibujo = null;   // dibujo: lo que hay en la sección (válido o boceto con errores)
 const cache = new Map();                              // clave térmica → { r, modelo, resumen }
 const guardar = () => ls.escribir(CLAVE_LS, { lineas, entrega: entrega() });

@@ -28,45 +28,62 @@ function tornillo(F, u, L, d, dk, paso, rt, av, k, titulo) {
   return g + '</g>';
 }
 
-// Carpintería de ejemplo bajo el premarco (v < 0): marco de PVC de 70 mm con cámaras, semitransparente; tapajuntas
-// interior sobre la cara acabada; distanciador Aislantech (casquillo con placa en la cara del marco, husillo regulado
-// hasta el premarco) con su tornillo Ø5,5 a obra, que atraviesa el husillo y entra en el premarco.
+// Carpintería de ejemplo bajo el premarco (v < 0): marco de aluminio de 70 mm con rotura de puente térmico (dos
+// semiperfiles unidos por pletinas de poliamida), juntas de EPDM y arranque de la hoja, semitransparente; tapajuntas
+// interior; distanciador Aislantech como en el configurador de distanciadores: la placa apoya en la cara del marco hacia
+// la obra, el casquillo entra en el tubo y el husillo lo recorre hasta su cara interior (placa + fondo − 0,5), con la
+// llave y la cabeza del tornillo a obra Ø5,5 en ese extremo; el husillo sale 2,5 mm hasta tocar el premarco.
 function carpinteriaEjemplo({ CA, uf0, uf1, xi, vP, Y, k, sec }) {
-  const { g, hf, df } = CA, v0 = -g, v1 = -g - hf, f = x => x.toFixed(3);
+  const { g, hf, df } = CA, v0 = -g, v1 = -g - hf, f = x => x.toFixed(3), e = 1.6, hT = 28;   // pared y alto del tubo del marco
   const R = (u, v, w, h, extra = '') => `<rect x="${f(u)}" y="${f(Y(v))}" width="${f(w)}" height="${f(h)}" ${extra}/>`;
-  let s = `<g opacity=".55" pointer-events="none"><title>Carpintería de ejemplo (PVC, 70 mm)</title>`;
-  // marco con línea de rotura abajo (zigzag)
-  const zz = [...Array(9)].map((_, i) => [uf1 - i * df / 8, v1 + (i % 2 ? 1.6 : -1.6)]);
-  s += `<path d="M${f(uf0)},${f(Y(v1))}L${f(uf0)},${f(Y(v0) - 1.2)}Q${f(uf0)},${f(Y(v0))} ${f(uf0 + 1.2)},${f(Y(v0))}L${f(uf1 - 1.2)},${f(Y(v0))}Q${f(uf1)},${f(Y(v0))} ${f(uf1)},${f(Y(v0) + 1.2)}L${zz.map(([u, v]) => f(u) + ',' + f(Y(v))).join('L')}Z" fill="url(#gPvc)" stroke="#7d868e" stroke-width="${f(0.3 * k)}"/>`;
-  // cámaras del perfil (esquema)
-  const cam = [[0.06, 0.12, 0.2, 0.62], [0.3, 0.12, 0.36, 0.62], [0.7, 0.12, 0.24, 0.62]];
-  for (const [a, b, w, h] of cam) s += R(uf0 + a * df, v0 - b * hf, w * df, h * hf, `rx=".8" fill="none" stroke="#9aa3ab" stroke-width="${f(0.2 * k)}"`);
-  s += `<text x="${f(uf0 + df * 0.82)}" y="${f(Y(v1) - 3.5 * k)}" text-anchor="middle" style="font:600 ${f(2.6 * k)}px Arial,sans-serif" fill="#555">carpintería (ejemplo)</text>`;
+  // rectángulo en coordenadas del marco: a de 0 (interior) a 70, b de 0 (cara hacia la obra) hacia abajo
+  const M = (a0, a1, b0, b1, extra) => R(uf0 + a0, v0 - b0, a1 - a0, b1 - b0, extra);
+  const alu = `fill="url(#gAlu)" stroke="#6b757e" stroke-width="${f(0.22 * k)}"`, hueco = `fill="#fbfcfd" stroke="#9aa3ab" stroke-width="${f(0.15 * k)}"`;
+  const pa = `fill="#3d4145" stroke="#222" stroke-width="${f(0.12 * k)}"`, epdm = `rx=".8" fill="#1d1f21"`;
+  let s = `<g opacity=".6" pointer-events="none"><title>Carpintería de ejemplo: aluminio con rotura de puente térmico, marco de 70 mm</title>`;
+  // hoja (arranque, cortada abajo con línea de rotura)
+  const hb0 = hT + 7, hb1 = hf - 1, zz = [...Array(9)].map((_, i) => [uf0 + 8 + i * 52 / 8, v0 - hb1 + (i % 2 ? 1.4 : -1.4)]);
+  s += `<path d="M${f(uf0 + 8)},${f(Y(v0 - hb0))}L${f(uf0 + 60)},${f(Y(v0 - hb0))}L${zz.reverse().map(([u, v]) => f(u) + ',' + f(Y(v))).join('L')}Z" fill="url(#gAlu)" stroke="#6b757e" stroke-width="${f(0.22 * k)}" opacity=".7"/>`;
+  s += M(8 + e, 31, hb0 + e, hb1 - 2, hueco) + M(41, 60 - e, hb0 + e, hb1 - 2, hueco) + M(31, 41, hb0 + 3, hb0 + 6, pa) + M(31, 41, hb1 - 8, hb1 - 5, pa);
+  s += `<text x="${f(uf0 + 34)}" y="${f(Y(v0 - hb1) - 1.5 * k)}" text-anchor="middle" style="font:600 ${f(2.3 * k)}px Arial,sans-serif" fill="#555">hoja</text>`;
+  // marco: semiperfil interior, rotura de puente térmico y semiperfil exterior
+  s += M(0, 30, 0, hT, alu) + M(0, 2.2, hT, hf - 6, alu) + M(23, 30, hT, hT + 4, alu);
+  s += M(e, 13.4, e, hT - e, hueco) + M(15, 30 - e, e, hT - e, hueco);
+  s += M(30, 46, 1.2, 4.2, pa) + M(30, 46, hT - 4.2, hT - 1.2, pa);
+  s += M(46, 70, 0, hT, alu) + M(67.8, 70, hT, hT + 14, alu);
+  s += M(46 + e, 70 - e, e, hT - e, hueco);
+  s += M(2.2, 5, hf - 12, hf - 8, epdm) + M(65, 67.8, hT + 9, hT + 13, epdm) + M(24, 27, hT + 4, hT + 7, epdm);
+  s += `<text x="${f(uf0 + 38)}" y="${f(Y(v0 - hT / 2) + 1)}" text-anchor="middle" style="font:600 ${f(2.2 * k)}px Arial,sans-serif" fill="#555">RPT</text>`;
+  s += `<text x="${f(uf0 + 58)}" y="${f(Y(v1) + 4.2 * k)}" text-anchor="middle" style="font:600 ${f(2.6 * k)}px Arial,sans-serif" fill="#555">carpintería de aluminio (ejemplo)</text>`;
   s += '</g>';
   // tapajuntas interior: pletina de 6 mm sobre la cara acabada, desde el marco hasta 25 mm por encima de la junta
-  const tj0 = v0 - hf * 0.45, tj1 = Math.max(vP, 0) + 25;
+  const tj0 = v0 - 30, tj1 = Math.max(vP, 0) + 25;
   s += `<g opacity=".8" pointer-events="none"><title>Tapajuntas interior</title>${R(xi - 6, tj1, 6, tj1 - tj0, `rx="1" fill="url(#gPvc)" stroke="#7d868e" stroke-width="${f(0.25 * k)}"`)}</g>`;
   s += `<text x="${f(xi - 8)}" y="${f(Y((tj0 + tj1) / 2))}" transform="rotate(-90 ${f(xi - 8)} ${f(Y((tj0 + tj1) / 2))})" text-anchor="middle" style="font:600 ${f(2.4 * k)}px Arial,sans-serif" fill="#666">tapajuntas</text>`;
-  // distanciador: eje bajo el premarco (en su pared), dentro del marco
-  // a un lado del tornillo de la llave (en obra van en otra posición de la barra; aquí se separan para verlos los dos)
+  // distanciador: eje bajo una pared de acero del premarco, a un lado del tornillo de la llave (en obra van en otra
+  // posición de la barra; aquí se separan para verlos los dos)
   const uL = sec.ranura ? sec.ranura.centro : -99, po = sec.perfil;
-  const dentro = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi1, yi1] = r[i], [xj, yj] = r[j]; if ((yi1 > y) !== (yj > y) && x < (xj - xi1) * (y - yi1) / (yj - yi1) + xi1) c = !c; } return c; };
-  const acero = u => dentro(po.exterior, u, 0.6) && !po.huecos.some(h => dentro(h, u, 0.6));   // pared del premarco en la cara de la carpintería
-  const cand = [0.78, 0.85, 0.7, 0.22, 0.15, 0.3, 0.5].map(a => sec.D * a).filter(u => u > uf0 + 12 && u < uf1 - 12 && acero(u) && acero(u - 3) && acero(u + 3));
-  const ua = cand.find(u => Math.abs(u - uL) >= 9) ?? cand[0] ?? sec.D / 2;
-  const pT = 7.5, pW = 15.4, tD = 21.8, tL = 19.5, hD = 16.3, hL = 22;
-  const reg = g - pT;                                           // el husillo sale hasta tocar el premarco
-  let d = `<g pointer-events="none"><title>Distanciador Aislantech (PETG-CF): casquillo con placa en el marco y husillo regulado ${String(reg).replace('.', ',')} mm hasta el premarco</title>`;
-  d += R(ua - tD / 2, v0, tD, tL - pT, `fill="url(#gPetg)" stroke="#111" stroke-width="${f(0.15 * k)}"`);        // casquillo dentro del marco
-  d += R(ua - pW / 2, v0 + pT, pW, pT, `rx=".6" fill="url(#gPetg)" stroke="#111" stroke-width="${f(0.15 * k)}"`);   // placa (vista de canto, 40 mm)
-  d += R(ua - hD / 2, 0, hD, hL, `fill="#4a5057" stroke="#111" stroke-width="${f(0.15 * k)}"`);                                // husillo
-  d += `<path d="${[...Array(Math.floor(hL / 2))].map((_, i) => `M${f(ua - hD / 2)},${f(Y(-i * 2 - 1))}L${f(ua + hD / 2)},${f(Y(-i * 2 - 2))}`).join('')}" stroke="#8d969e" stroke-width="${f(0.12 * k)}"/>`;  // rosca
-  d += R(ua - 5, -hL + 5, 10, 5, `fill="#2a2e33"`);                                                                           // hexágono de la llave (5 mm)
-  d += R(ua - 6, -hL, 12, hf + g - hL, `fill="#fafafa" stroke="#9aa3ab" stroke-dasharray="1 .7" stroke-width="${f(0.12 * k)}" opacity=".7"`);   // acceso de la llave
+  const dentro = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xa, ya] = r[i], [xb, yb] = r[j]; if ((ya > y) !== (yb > y) && x < (xb - xa) * (y - ya) / (yb - ya) + xa) c = !c; } return c; };
+  const acero = u => dentro(po.exterior, u, 0.5) && !po.huecos.some(h => dentro(h, u, 0.5));
+  // el casquillo (Ø21,8) tiene que caber en un tubo del marco: semiperfil interior (0–30) o exterior (46–70)
+  const enTubo = u => { const a = u - uf0; return (a >= 11.5 && a <= 18.5) || (a >= 57.5 && a <= 58.5); };
+  const cand = []; for (let u = 1; u <= sec.D - 1; u += 0.5) if (enTubo(u) && acero(u) && acero(u - 2.5) && acero(u + 2.5)) cand.push(u);
+  cand.sort((a, b) => Math.min(Math.abs(b - uL), 14) - Math.min(Math.abs(a - uL), 14) || Math.abs(a - sec.D / 2) - Math.abs(b - sec.D / 2));
+  const ua = cand[0] ?? Math.min(Math.max(uf0 + 15, 1), sec.D - 1);
+  const pT = 7.5, pW = 15.4, tD = 21.8, tL = 19.5, hD = 16.3, reg = g - pT;   // el husillo sale hasta tocar el premarco
+  const hTop = v0 + pT + reg, hBot = v0 - hT + 0.5, hL = hTop - hBot, aD = 14.5;
+  let d = `<g pointer-events="none"><title>Distanciador Aislantech (PETG-CF): placa en la cara del marco, casquillo y husillo de ${Math.round(hL)} mm regulado ${String(reg).replace('.', ',')} mm hasta el premarco</title>`;
+  d += R(ua - aD / 2, v0 - hT + e, aD, e, `fill="#fff" stroke="#9aa3ab" stroke-dasharray="1 .7" stroke-width="${f(0.12 * k)}"`);              // taladro de acceso en la cara interior
+  d += R(ua - tD / 2, v0 + pT, tD, tL, `fill="url(#gPetg)" stroke="#111" stroke-width="${f(0.15 * k)}"`);                          // casquillo (con la placa)
+  d += R(ua - pW / 2, v0 + pT, pW, pT, `fill="none" stroke="#8d969e" stroke-dasharray=".8 .5" stroke-width="${f(0.12 * k)}"`);    // placa (40 mm a lo largo de la barra)
+  d += R(ua - hD / 2, hTop, hD, hL, `fill="#4a5057" stroke="#111" stroke-width="${f(0.15 * k)}"`);                                 // husillo
+  d += `<path d="${[...Array(Math.floor(hL / 2))].map((_, i) => `M${f(ua - hD / 2)},${f(Y(hTop - i * 2 - 1))}L${f(ua + hD / 2)},${f(Y(hTop - i * 2 - 2))}`).join('')}" stroke="#8d969e" stroke-width="${f(0.12 * k)}"/>`;
+  d += R(ua - 5, hBot + 5, 10, 5, `fill="#2a2e33"`);                                                                                // hexágono de la llave (5 mm)
+  d += `<path d="${[...Array(6)].map((_, i) => `M${f(ua - tD / 2 + i * 4)},${f(Y(v0 + pT))}l${f(-4)},${f(4)}`).join('')}" stroke="#fff" stroke-width=".25" opacity=".35"/>`;
   d += '</g>';
-  // tornillo a obra Ø5,5 (avellanado en el fondo del hexágono) hasta 8 mm dentro del premarco
-  const vh = -hL + 5, tip = Math.min((sec.H || 18) - 2, 10), L = tip - vh;
-  d += tornillo([ua, Y(vh)], [0, -1], L, 5.5, 9.5, hL - 5, 3, { rA: 5, hA: 2 }, k, `Tornillo a obra Ø5,5 × ${Math.round(L / 5) * 5} mm a través del husillo`);
+  // tornillo a obra Ø5,5: cabeza avellanada en el fondo del hexágono, atraviesa el husillo y entra 6 mm en el premarco
+  const vh = hBot + 5, tip = Math.min((sec.H || 18) - 2, 6), L = tip - vh;
+  d += tornillo([ua, Y(vh)], [0, -1], L, 5.5, 10, hTop - vh, 3, { rA: 5, hA: 2.2 }, k, `Tornillo a obra Ø5,5 × ${Math.round(L / 5) * 5} mm a través del husillo`);
   return s + d;
 }
 
@@ -87,7 +104,7 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
   const Ht = S + ac + hObra;
   const m = 14 * k, mx = 30 * k;
   // Carpintería de ejemplo (PVC de 70 mm, semitransparente) a 10 mm del premarco, con tapajuntas interior y un distanciador
-  const CA = carpinteria ? { g: 10, hf: 34, df: 70 } : null;   // hf: parte dibujada del marco (se corta con línea de rotura)
+  const CA = carpinteria ? { g: 10, hf: 64, df: 70 } : null;
   const uf0 = CA ? (muro ? xi : 0) : 0, uf1 = uf0 + (CA ? CA.df : 0);
   const yB = CA ? CA.g + CA.hf + 2 : 0;                // lo que baja el dibujo bajo la cara del premarco (mm)
   const xmin = Math.min(-mx, xi - 18 * k, u0 - 18 * k, CA ? uf0 - 14 * k : 0), xmax = Math.max(W + mx, muro ? Math.min(xe, W + 3 * mx) + 4 * k : 0, CA ? uf1 + 10 * k : 0);
@@ -104,6 +121,7 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
     + '<linearGradient id="gPetg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5057"/><stop offset="1" stop-color="#25292d"/></linearGradient>'
     + '<linearGradient id="gTornillo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8f7a22"/><stop offset=".35" stop-color="#f3dd79"/><stop offset=".6" stop-color="#d8bd4a"/><stop offset="1" stop-color="#7d6a1c"/></linearGradient>'
     + '<linearGradient id="gPvc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfe4e8"/></linearGradient>'
+    + '<linearGradient id="gAlu" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9edf0"/><stop offset="1" stop-color="#b9c1c8"/></linearGradient>'
     + '<linearGradient id="gCarp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfd3d6"/><stop offset="1" stop-color="#9aa0a6"/></linearGradient></defs>';
   // obra y carpintería
   if (muro) {
@@ -180,7 +198,7 @@ export function svgSeccion(sec, { accesorios = null, relleno = true, mini = fals
     const yl = Y(0) + yB + 24 * k, tl = 2.9 * k, items = [['url(#perlasEps)', '#3a3f44', eps], ['url(#gMetal)', '#2b3035', metal],
       ...(ll ? [['url(#gPetg)', '#111', 'Llave PETG-CF'], ['url(#gTornillo)', '#6d5a12', `Tornillo Ø${String(sec.ac.tornilloDiam).replace('.', ',')} × ${sec.ranura.tornillo}`]] : []),
       ...(muro ? [['url(#tramaObra)', '#a38b6d', 'Muro']] : [])];
-    if (CA) items.push(['url(#gPvc)', '#7d868e', 'Carpintería (ejemplo)'], ['url(#gPetg)', '#111', 'Distanciador PETG-CF'], ['url(#gTornillo)', '#6d5a12', 'Tornillo Ø5,5 a obra']);
+    if (CA) items.push(['url(#gAlu)', '#6b757e', 'Carpintería de aluminio (ejemplo)'], ['url(#gPetg)', '#111', 'Distanciador PETG-CF'], ['url(#gTornillo)', '#6d5a12', 'Tornillo Ø5,5 a obra']);
     const porFila = items.length > 5 ? Math.ceil(items.length / 2) : items.length, paso = (xmax - xmin - 8 * k) / porFila;
     items.forEach(([fill, st, txt], j) => {
       const i = j % porFila, yl2 = yl + Math.floor(j / porFila) * 6.5 * k;
