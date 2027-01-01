@@ -35,6 +35,11 @@ export function placa(anilloAB, taladro, t, map) {
 }
 
 // ---------------- Accesorios ----------------
+// Avellanado de la llave: radio en la cara (rA) y profundidad del cono a 90° hasta el taladro (hA)
+export function avellanado(ac) {
+  const rt = ac.taladro / 2, rA = Math.max(rt + 0.2, Math.min((ac.avellanadoDiam || 8.8) / 2, ac.llaveAncho / 2 - 0.6));
+  return { rA, hA: Math.min(rA - rt, ac.llave - 1) };
+}
 // Coordenadas locales de una llave: a = a través de la ranura (centrada), b = a lo largo de la pieza, c = profundidad
 // desde la cara de la funda hacia el acero. local → sección (u, v): según la cara de la ranura.
 function aSeccion(sec, a, c) {
@@ -49,11 +54,18 @@ function llave(sec, ac, L, bs, mitre, map, cola = true) {
   const sl = sec.ranura.cara === 'exterior' ? -1 : 1;
   const w2 = ac.llaveAncho / 2, t = ac.llave, rt = ac.taladro / 2;
   const f2 = cola ? Math.max(ac.colaFondo || ac.llaveAncho, ac.llaveAncho) / 2 : w2;
+  // avellanado a 90° para la cabeza del tornillo (queda enrasada): Ø en la cara = avellanadoDiam, baja hasta el taladro
+  const { rA, hA } = avellanado(ac);
   const sh = new Shape([new Vector2(-w2, 0), new Vector2(w2, 0), new Vector2(w2, L), new Vector2(-w2, L)]);
-  for (const b of bs) { const h = new Path(); h.absarc(0, b, rt, 0, Math.PI * 2, true); sh.holes.push(h); }
+  for (const b of bs) { const h = new Path(); h.absarc(0, b, rA, 0, Math.PI * 2, true); sh.holes.push(h); }
   // la cola de milano se obtiene ensanchando los vértices del borde (|a| = w2) con la profundidad c: de w2 a f2
   const ancho = (a, c) => (Math.abs(Math.abs(a) - w2) < 1e-6 ? Math.sign(a) * (w2 + (f2 - w2) * c / t) : a);
-  const geos = [remapear(new ExtrudeGeometry(sh, { depth: t, bevelEnabled: false, curveSegments: 20 }), map, (a, b, c) => {
+  // extrusión en dos tramos: z 0 → 0,5 es el cono del avellanado (c de 0 a hA) y z 0,5 → 1 el taladro (c de hA a t)
+  const enTaladro = (a, b) => bs.find(bb => Math.abs(Math.hypot(a, b - bb) - rA) < 1e-3);
+  const geos = [remapear(new ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, steps: 2, curveSegments: 20 }), map, (a, b, z) => {
+    const c = z < 0.25 ? 0 : z < 0.75 ? hA : t;
+    const bb = z > 0.25 ? enTaladro(a, b) : undefined;
+    if (bb !== undefined) { const s = rt / rA; a *= s; b = bb + (b - bb) * s; }
     const [u, v] = aSeccion(sec, ancho(a, c), c);
     return [u, v, mitre && b < 1e-6 ? -v : b];
   }, sl)];
