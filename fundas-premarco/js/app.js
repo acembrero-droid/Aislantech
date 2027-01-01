@@ -10,6 +10,7 @@ const CLAVE = 'aislantech-fundas-premarco';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = (v) => v.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+const porMetro = (f) => Math.round(f.precios.barra / 2 * 100) / 100;   // barra de 2 m
 const entero = (v, def = 0) => { const n = Number(v); return Number.isInteger(n) ? n : def; };
 
 let catalogo = [], entregaPrecios = null;
@@ -33,7 +34,7 @@ function tarjeta(f) {
       <h2>${esc(f.nombre)}</h2>
       ${f.descripcion ? `<p class="desc">${esc(f.descripcion)}</p>` : ''}
       <table class="datos">${(f.datos || []).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>
-      <div class="precios"><span class="precio-barra">${eur(f.precios.barra)}</span><span class="muted">barra de 2 m + IVA</span></div>
+      <div class="precios"><span class="precio-barra">${eur(porMetro(f))}/m</span><span class="muted">+ IVA · se sirve en barras de 2 m: ${eur(f.precios.barra)} la barra</span></div>
       <div class="muted">Escuadra impresa en 3D (${String(f.precios.gramosEscuadra).replace('.', ',')} g) ${eur(f.precios.escuadra)} · fijación (${String(f.precios.gramosFijacion).replace('.', ',')} g) ${eur(f.precios.fijacion)} (tornillos incluidos) · manipulación por referencia ${eur(f.precios.manipulacion)} · + IVA</div>
       <div class="cant">
         <div><label class="l" for="b_${esc(f.ref)}">Barras de 2 m</label><input id="b_${esc(f.ref)}" data-c="barras" type="number" min="1" step="1" value="10"></div>
@@ -55,7 +56,8 @@ function miniatura(f) {
     <span class="ref">${esc(f.ref)}</span>
     <span class="mnom">${esc(f.nombre)}</span>
     ${f.materialPremarco ? `<span class="metal metal-${esc(f.materialPremarco)}">${f.materialPremarco === 'aluminio' ? 'Aluminio' : 'Acero al carbono'}</span>` : ''}
-    <span class="mprecio"><b>${eur(f.precios.barra)}</b> <span class="muted">barra 2 m + IVA</span></span>
+    <span class="mprecio"><b>${eur(porMetro(f))}/m</b> <span class="muted">+ IVA</span></span>
+    <span class="muted">Barra de 2 m: ${eur(f.precios.barra)}</span>
   </button>`;
 }
 function cantidades(art) {
