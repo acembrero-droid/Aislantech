@@ -36,7 +36,7 @@ const CLAVES = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'personalizada', 'grand
 const BOOL = ['personalizada', 'grande', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo', 'premarco', 'marco', 'inerciaMat', 'cartelas', 'salida'];
 const defecto = () => ({ alto: 1200, lamina: 0, premarco: '', recSup: 0, recInt: 0, recExt: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', marco: 'alu60', inercia: 0, inerciaMat: 'aluminio', revoco: 15, cartelas: 'auto', salida: 'ext', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
 const LAMINA = TAR.laminaAcustica = { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, precio_m2: {}, ...(TAR.laminaAcustica || {}) };
-// El catálogo de 250 y 270 pasó de 230 mm de alto a la altura de su profundidad: pone al día enlaces, líneas guardadas y archivos anteriores
+// El catálogo pasó de 230 mm de alto a la altura de su profundidad: pone al día enlaces, líneas guardadas y archivos anteriores
 const alDiaCfg = c => (c && !c.personalizada && !c.grande && Number.isFinite(c.P) ? { ...c, H: alturaCatalogo(c.P) } : c);
 let nAlDia = 0;
 const alDia = l => { const c = alDiaCfg(l.cfg); if (!c || c.H === (l.cfg.H ?? c.H)) return l; nAlDia++; return { ...l, cfg: c, termico: null, flecha: null }; };

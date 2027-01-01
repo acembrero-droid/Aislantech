@@ -34,7 +34,7 @@ import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON,
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2027-01-01a';
+const VERSION_WORKER = '2027-01-01b';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -1097,7 +1097,7 @@ function openApi(api) {
   const p = (name, description, type = 'number', extra = {}) => ({ name, in: 'query', required: name === 'ancho', description, schema: { type, ...extra } });
   const paramsCajon = [
     p('ancho', 'Ancho del hueco (mm). Obligatorio.'), p('alto', 'Alto del hueco (mm), opcional'), p('apoyoIzq', 'Apoyo izquierdo (mm), por defecto 80'), p('apoyoDer', 'Apoyo derecho (mm), por defecto 80'),
-    p('P', 'Profundidad (mm): catálogo 210, 250, 270'), p('L', 'Pared interior mínima (mm): catálogo 25, 35, 45'), p('H', 'Altura (mm): catálogo 230 con P 210, 250 con P 250 y 270 con P 270; a medida, si no se indica, igual a la profundidad'),
+    p('P', 'Profundidad (mm): catálogo 210, 250, 270'), p('L', 'Pared interior mínima (mm): catálogo 25, 35, 45'), p('H', 'Altura (mm): en catálogo, igual a la profundidad; a medida, también si no se indica'),
     p('personalizada', '1 = medidas fuera de catálogo', 'integer', { enum: [0, 1] }), p('grande', '1 = gran formato', 'integer', { enum: [0, 1] }),
     p('testero', 'Testero OSB (mm)', 'integer', { enum: [15, 9] }), p('material', 'Id del material (ver /cajon/opciones)', 'string'), p('lamina', 'Lámina acústica (mm)', 'integer', { enum: [0, 3, 4, 5] }),
     p('pyl', '1 = placa de yeso de obra en la cara interior', 'integer', { enum: [0, 1] }), p('pylCapas', 'Capas de placa', 'integer', { enum: [1, 2] }), p('pylEspesor', 'Espesor de placa (mm)', 'number', { enum: [12.5, 15] }),

@@ -8,8 +8,8 @@
 //   Caras interiores de las paredes: x = L + 9 (interior) y x = P − 24 (exterior),
 //   simétricas respecto al eje del rollo.
 
-export const H0 = 230;                      // altura mínima del cajón de catálogo
-export const alturaCatalogo = P => (P > H0 ? P : H0);   // sube con la profundidad para que los apoyos de madera no limiten el rollo
+export const H0 = 230;                      // altura del boceto; solo si falta la profundidad
+export const alturaCatalogo = P => (Number.isFinite(P) ? P : H0);   // igual a la profundidad, para que los apoyos de madera no limiten el rollo
 export const OPCIONES = {
   P: [210, 250, 270],                        // PROFUNDIDAD_SISTEMA (_210, _240 -> 250, _270)
   L: [25, 35, 45],                           // List_5Ycac (_50, _60, _80): pared interior mínima

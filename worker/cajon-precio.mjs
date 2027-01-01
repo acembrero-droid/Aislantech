@@ -2048,7 +2048,7 @@ function centro(r3) {
 
 // ../../presupuestador-cajon/fuente/src/geometria.js
 var H0 = 230;
-var alturaCatalogo = (P) => P > H0 ? P : H0;
+var alturaCatalogo = (P) => Number.isFinite(P) ? P : H0;
 var OPCIONES = {
   P: [210, 250, 270],
   // PROFUNDIDAD_SISTEMA (_210, _240 -> 250, _270)
