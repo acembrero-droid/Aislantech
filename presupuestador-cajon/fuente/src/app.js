@@ -9,10 +9,12 @@ import { placaDe, PLACAS_POR_DEFECTO, PLACA_ESPESORES, PLACA_CAPAS } from './pla
 import { presupuesto, totalPresupuesto, validar, material, materialRecrecido, aplicarPreciosPanel, totalesPedido, ENTREGAS_CAJON, minimoEnvioBarcelona, problemaEntrega, esCPBarcelona } from './precio.js';
 import { svgSeccion } from './svg.js';
 import { Visor3D } from './vista3d.js';
+import { VisorCartela } from './detalle3d.js';
+import { guiaMontaje } from './montaje.js';
 import { VENTANA_POR_DEFECTO, enrollado } from './ventana.js';
 import { APOYO, SALIDAS, salidaDe, apoyo, rolloMaximo, limitaApoyo } from './apoyos.js';
 import { datosViento, comprobarPersiana, VIENTO_POR_DEFECTO, ENTORNOS, LIMITES_PERSIANA, altoValido } from './viento.js';
-import { MATERIALES_MARCO, inerciaValida, rigidezMarco, opcionesFlecha, motivoNoCalculada, datosFlecha, calcularFlecha, textoMotivos, textoCartelas, LIMITES_FLECHA, CARTELA, CINTAS, SEPARACION_CINTA, numCintas } from './flecha.js';
+import { MATERIALES_MARCO, inerciaValida, rigidezMarco, opcionesFlecha, resistenciaPlaca, motivoNoCalculada, datosFlecha, calcularFlecha, textoMotivos, textoCartelas, LIMITES_FLECHA, CARTELA, PIEZA, CINTAS, SEPARACION_CINTA, numCintas } from './flecha.js';
 import { linea, graficoLinea, graficoUso, graficoSeccion, RAMPA_CSS } from './graficos.js';
 import { conCartelasTermico } from './cartelaTermica.js';
 import { modeloTermico, parametrosSolver, calcular, resumen, pintarCampo, proyectoAislantherm, CAMARA, VERSION_NUCLEO } from './termico.js';
@@ -118,7 +120,7 @@ $('camara').innerHTML = Object.entries(CAMARA).map(([k, v]) => `<option value="$
 // Texto de límites según la serie: estándar a medida (hasta 280 mm) o gran formato (280–380 mm, pared exterior × 1,8 y tapa × 1,5)
 function textoLimites(grande) {
   const LIM = grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA, F = formatoDe(grande), n1 = v => num(v, Number.isInteger(v) ? 0 : 1);
-  return `Profundidad ${LIM.P[0]}–${LIM.P[1]} mm · pared interior ${LIM.L[0]}–${LIM.L[1]} mm · altura automática, igual a la profundidad${grande ? '' : ` (mínimo ${LIM.H[0]} mm)`}, para aprovechar todo el rollo. Cámara del rollo Ø = profundidad − pared interior − ${n1(F.ext)} mm (mínimo 100 mm).`
+  return `Profundidad ${LIM.P[0]}–${LIM.P[1]} mm · pared interior ${LIM.L[0]}–${LIM.L[1]} mm · altura ${LIM.H[0]}–${LIM.H[1]} mm. Cámara del rollo Ø = profundidad − pared interior − ${n1(F.ext)} mm (mínimo 100 mm).`
     + (grande ? ` Gran formato: tapa de ${F.tapa} mm (${F.sup} mm como mínimo sobre el rollo) y pared exterior de ${n1(F.ext)} mm como mínimo frente al rollo, 1,5 veces las del estándar.` : ' Para más medida, usa los recrecidos o el gran formato.');
 }
 const textoSerie = c => c.grande ? 'Gran formato' : 'Personalizada';
@@ -143,12 +145,12 @@ function volcarFormulario() {
   opcionesPremarco(); $('premarco').value = cfg.premarco || '';
   for (const k of RECRECIDO.claves) $(k).value = cfg[k] > 0 ? cfg[k] : '';
   document.querySelector(`input[name="tipoSec"][value="${cfg.grande ? 'gran' : cfg.personalizada ? 'per' : 'cat'}"]`).checked = true;
-  $('Pp').value = cfg.P; $('Lp').value = cfg.L; $('Hp').value = cfg.H;
+  $('Pp').value = cfg.P; $('Lp').value = cfg.L; $('Hp').value = cfg.H; alturaPropia = !!cfg.personalizada && cfg.H !== alturaMedida(cfg.P, cfg.L, !!cfg.grande);
   for (const n of ['P', 'L', 'testero']) document.querySelectorAll(`input[name="${n}"]`).forEach(r => { r.checked = Number(r.value) === cfg[n]; });
   document.querySelector(`input[name="salida"][value="${salidaDe(cfg)}"]`).checked = true;
   mostrarTipo();
 }
-function mostrarTipo() {
+function mostrarTipo() { ponerAltura();
   const t = document.querySelector('input[name="tipoSec"]:checked').value, per = t !== 'cat';
   $('secCatalogo').hidden = per; $('secPersonal').hidden = !per;
   $('limitesPer').textContent = textoLimites(t === 'gran');
@@ -237,6 +239,13 @@ function pintarTermico() {
 
 // =========================== RENDER ===========================
 const visor = new Visor3D($('visor'), $('tip'));
+// Detalle de la cartela en «Fijación a la obra»: solo se rehace si cambia la sección o la vista
+const visorCartela = new VisorCartela($('visorCartela'), $('tip')); let claveDetalle = '';
+function pintarDetalle(sec) {
+  const cabe = sec.L - CARTELA.tapa >= CARTELA.fondoMin, despiece = document.querySelector('input[name=vistaCartela]:checked').value === 'despiece', k = [sec.P, sec.L, sec.H, sec.rec && sec.rec.sup, sec.grande, despiece].join();
+  $('detalleCartela').hidden = !cabe; $('detalleNo').hidden = cabe; if (!cabe || k === claveDetalle) return;
+  claveDetalle = k; visorCartela.detalle(sec, { despiece });
+}
 
 function actualizar({ reencuadrar = false } = {}) {
   leerFormulario();
@@ -273,6 +282,7 @@ function actualizar({ reencuadrar = false } = {}) {
   if (clave !== actualizar.clave) { reencuadrar = true; actualizar.clave = clave; }
   visor.construir(sec, cfg, { placa: placa(cfg), muro: $('muro').checked, tapa: $('tapaReg').checked, fijaciones: fijacionesDe(cfg), obra, ventana: ventanaDe(cfg), reencuadrar, corte: $('corte').checked, posCorte: $('posCorte').value / 100 });
   pintarSimulacion();
+  pintarDetalle(sec);
   if (reencuadrar && $('corte').checked) visor.encuadrarCorte();
   pintarPersiana(sec);
   pintarAcustica(sec);
@@ -347,14 +357,14 @@ function avisoPedidoFlecha(calc) {
   const rev = lineas.map((l, i) => { const g = flechaGuardada(l.cfg); return g && !g.cumple ? i + 1 : 0; }).filter(Boolean);
   return [sinPrecio && `El importe no incluye ${textoCartelas(sinPrecio)} al forjado: te enviamos su precio aparte.`, rev.length && `Pendiente de revisión técnica por flecha: línea${rev.length > 1 ? 's' : ''} ${rev.join(', ')}.`].filter(Boolean).join(' ');
 }
-const notaFlecha = () => `Flecha del cajón: estimación por cálculo, sin contrastar con ensayo; no es una garantía. Viento sobre el cajón con C<sub>p</sub> ${num(OPF.cp, 2)}, ${num(OPF.parteExt)} % en la pared exterior y ${num(100 - OPF.parteExt)} % en la interior. Es distinto del C<sub>p</sub> ${num(DV.CP_PERSIANA, 2)} de la persiana, que sirve para elegir su clase según UNE-EN 13659. Admisible: ancho / ${num(OPF.limiteViento)} por viento y ancho / ${num(OPF.limite)} hacia abajo. Supone el revoco sin fisurar y adherido, la rigidez del marco estimada, o la que resulta de la inercia que indiques, y forjado de hormigón macizo. Hacia abajo cuenta con todas las cintas de las dos T fijadas al forjado y tensas. Con cartelas, cuenta con el hueco superior relleno de espuma y las escuadras calzadas. Hay que confirmarlo antes de ejecutar la obra.`;
+const notaFlecha = () => `Flecha del cajón: estimación por cálculo, sin contrastar con ensayo; no es una garantía. Viento sobre el cajón con C<sub>p</sub> ${num(OPF.cp, 2)}, ${num(OPF.parteExt)} % en la pared exterior y ${num(100 - OPF.parteExt)} % en la interior. Es distinto del C<sub>p</sub> ${num(DV.CP_PERSIANA, 2)} de la persiana, que sirve para elegir su clase según UNE-EN 13659. Admisible: ancho / ${num(OPF.limiteViento)} por viento y ancho / ${num(OPF.limite)} hacia abajo. La placa de yeso interior, si la hay, cuenta con su peso, su tipo y su grosor total, pegada en toda la cara del cajón y sin juntas abiertas; si va con pelladas sueltas o sobre perfiles propios, desmárcala. Supone el revoco sin fisurar y adherido, la rigidez del marco estimada, o la que resulta de la inercia que indiques, y forjado de hormigón macizo. Hacia abajo cuenta con todas las cintas de las dos T fijadas al forjado y tensas. Con cartelas, cuenta con el hueco superior relleno de espuma y las escuadras calzadas. Hay que confirmarlo antes de ejecutar la obra.`;
 const textoCintas = n => `${n} cinta${n > 1 ? 's' : ''}`;
 const montajeCintas = n => `<div class="note mt-s"><b>Fija las ${textoCintas(n)} al forjado</b>, tensas, antes de la espuma y del revoco. Van atornilladas a las dos T, ${n / 2} en la interior y ${n / 2} en la exterior, cada ${num(CINTAS.paso)} mm. Si en la interior coinciden con una cartela, desplázalas ${num(SEPARACION_CINTA)} mm. Una cinta floja no sujeta: la flecha crece lo que mida la holgura.</div>`;
 const montajeCartelas = c => `<div class="note mt-s"><b>Montaje obligatorio de las cartelas</b><ol>
   <li>Calza el extremo de cada escuadra de OSB contra el forjado con un taco rígido.</li>
   <li>Rellena de espuma de poliuretano rígida (compresión de 20 kPa o más) todo el hueco entre el cajón y el forjado, sin zonas vacías. Deja libre solo el sitio de la cartela.</li>
   <li>Sube la cartela por los colisos hasta pegarla al forjado, fija los dos M10, separados 70 mm y con 100 mm de empotramiento, y aprieta los tornillos a las escuadras.</li>
-  <li>Si el pliegue inferior no toca la carpintería, pon un suplemento rígido antes de atornillar. La espuma no sirve ahí.</li>
+  <li>Afloja los dos M8 de la pieza de plástico, bájala hasta que apoye entera en la carpintería (regula ${PIEZA.regula} mm), aprieta los M8 y atorníllala a la carpintería con sus dos tornillos. La espuma no sustituye a esta pieza.</li>
   <li>Pega al final el taco en T de EPS grafitado. Su cabeza de 5 mm debe tapar todo el acero y el OSB, a ras de la pared, sin huecos; después va la placa de yeso.</li>${c.recSup ? '\n  <li>Recrecido superior: déjale un paso de 140 mm en cada cartela. La cartela y las escuadras suben por él hasta el forjado.</li>' : ''}${c.recInt ? '\n  <li>Recrecido interior: deja sin pegar un tramo de 140 mm delante de cada cartela y colócalo al final. Fija también antes las cintas interiores.</li>' : ''}${c.recExt ? '\n  <li>Recrecido exterior: fija las cintas exteriores antes de pegarlo.</li>' : ''}${c.lamina ? '\n  <li>Lámina acústica: se interrumpe 140 mm en cada cartela. Sella las juntas con masilla acústica.</li>' : ''}</ol></div>`;
 const textoInercia = c => inerciaValida(c) ? `marco con inercia de ${num(c.inercia, 1)} cm⁴ (${(MATERIALES_MARCO[c.inerciaMat] || MATERIALES_MARCO.madera).nombre.toLowerCase()})` : 'marco sin inercia válida: no se cuenta';
 function pintarMarco(c) {
@@ -375,7 +385,7 @@ function pintarFlecha() {
   caja.innerHTML = `<div class="kpis">${k('Hacia la vivienda, por viento', `${num(r.dentro, 1)} <small>mm</small>`, adm(r.limViento), r.dentro <= r.limViento ? 'ok' : 'bad')}${k('Hacia abajo, a largo plazo', `${num(r.abajo, 1)} <small>mm</small>`, adm(r.lim), r.abajo <= r.lim ? 'ok' : 'bad')}${k('Cartelas al forjado', r.N, r.N ? `${CARTELA.espesor} mm, dos M10 cada una` : 'ninguna', '')}${k('Cintas al forjado', numCintas(r), r.cintas.length ? `${r.cintas.length} en cada T, tiro hasta ${num(r.tiroCinta)} N` : 'no hacen falta', '')}</div>
     <div class="per-res mt-s ${r.cumple ? '' : 'ko'}"><b>${r.cumple ? `Cumple ${r.N ? 'con ' : ''}${textoCartelas(r.N)}${r.N ? ' al forjado' : ''}` : 'Pendiente de revisión técnica'}</b>${r.cumple ? '' : `<br>${esc(mot.charAt(0).toUpperCase() + mot.slice(1))}.`}</div>${r.cintas.length ? montajeCintas(numCintas(r)) : ''}${r.N ? montajeCartelas(ultimo.cfg) : ''}`;
   $('flechaDatos').innerHTML = [['Rigidez del marco de la ventana', rigidezMarco(ultimo.cfg, OPF.marcos) ? `${num(rigidezMarco(ultimo.cfg, OPF.marcos), 1)} kN·m²${ultimo.cfg.marco === 'propio' ? ', con la inercia indicada' : ', estimada'}` : 'no se cuenta'], ['Presión de viento sobre el cajón', `${num(r.presion)} Pa`], ['Si todo el viento fuera a la pared exterior', `${num(r.exterior, 1)} mm`], ['Si todo el viento fuera a la pared interior', `${num(r.interior, 1)} mm`],
-    ['Hacia abajo, inicial', `${num(r.inicial, 2)} mm`], ['Hacia abajo, si no se fijan las cintas', `${num(r.abajoSin, 1)} mm`], ...(ultimo.cfg.revoco > 0 ? [['Tracción en el revoco', `${num(r.revoco, 2)} de ${num(OPF.revocoResistencia, 1)} MPa`]] : []),
+    ['Hacia abajo, inicial', `${num(r.inicial, 2)} mm`], ['Hacia abajo, si no se fijan las cintas', `${num(r.abajoSin, 1)} mm`], ...(ultimo.cfg.revoco > 0 ? [['Tracción en el revoco', `${num(r.revoco, 2)} de ${num(OPF.revocoResistencia, 1)} MPa`]] : []), ...(placa(ultimo.cfg) ? [['Placa de yeso', `${num(placa(ultimo.cfg).espesorTotal, 1)} mm, colabora pegada`], ['Tracción en la placa de yeso', `${num(r.placa, 2)} de ${num(resistenciaPlaca(placa(ultimo.cfg), OPF), 2)} MPa`]] : []),
     ...(r.N ? [['Cartela', `${CARTELA.ancho} × ${num(r.fondo, 1)} × ${num(r.alto)} mm, acero S235`], ['Empuje por cartela', `${num(r.empuje)} de ${num(r.empujeMax)} N`], ['Tracción por anclaje M10', `${num(r.traccion, 1)} de ${num(r.Nrd, 1)} kN`]] : [])].map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
   const m = flechas.get(claveFlecha(ultimo.cfg));
   $('mecanica').hidden = !m; if (m) pintarMecanica(m.dibujo, r);
@@ -387,6 +397,7 @@ function pintarMecanica(d, r) {
   graficoLinea($('gPeso'), { titulo: 'Hacia abajo, a largo plazo', con: linea(f, 'peso', 1), sin: cintas.length ? linea(f, 'pesoSin', 1) : null, nombreCon: cintas.length ? 'Con cintas' : 'Sin cintas', nombreSin: 'Sin cintas', lim: r.lim, luz: f.luz, marcas: cintas, leyenda: ley(cintas.length, 'cinta', 'm-cin'), tip: $('tip') });
   graficoUso($('gUso'), [{ nombre: 'Flecha por viento', valor: r.dentro, max: r.limViento, unidad: 'mm', d: 1 }, { nombre: 'Flecha hacia abajo', valor: r.abajo, max: r.lim, unidad: 'mm', d: 1 },
     ...(ultimo.cfg.revoco > 0 ? [{ nombre: 'Tracción en el revoco', valor: r.revoco, max: OPF.revocoResistencia, unidad: 'MPa', d: 2 }] : []),
+    ...(placa(ultimo.cfg) ? [{ nombre: 'Tracción en la placa', valor: r.placa, max: resistenciaPlaca(placa(ultimo.cfg), OPF), unidad: 'MPa', d: 2 }] : []),
     ...(r.N ? [{ nombre: 'Empuje en la cartela', valor: r.empuje, max: r.empujeMax, unidad: 'N', d: 0 }, { nombre: 'Tiro del anclaje M10', valor: r.traccion, max: r.Nrd, unidad: 'kN', d: 1 }] : [])]);
   graficoSeccion($('secViento'), d, d.u, 'Viento'); graficoSeccion($('secPeso'), d, d.uPeso, 'Peso, a largo plazo');
 }
@@ -762,12 +773,21 @@ function importar(fich) {
 function aviso(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(aviso._t); aviso._t = setTimeout(() => el.classList.remove('on'), 2800); }
 
 // =========================== EVENTOS ===========================
-// La altura a medida sigue a la profundidad y a la pared interior
-function ponerAltura() { const h = alturaMedida(Number($('Pp').value) || NaN, Number($('Lp').value) || NaN, document.querySelector('input[name="tipoSec"]:checked').value === 'gran'); $('Hp').value = Number.isFinite(h) ? h : ''; }
-$('Pp').addEventListener('input', ponerAltura); $('Lp').addEventListener('input', ponerAltura);
+// Apartado de montaje (src/montaje.js) y accesos a los documentos de la línea
+$('guiaMontaje').innerHTML = guiaMontaje();
+$('btnMontaje').addEventListener('click', () => imprimir(`${cabecera('Guía de montaje · cajón túnel a medida')}${guiaMontaje()}`, 'guia'));
+$('montaje').addEventListener('click', e => { const b = e.target.closest('[data-pulsa]'); if (!b) return; const d = $(b.dataset.pulsa); if (d.disabled) aviso('Calcula primero el comportamiento térmico'); else d.click(); });
+// La altura a medida sigue a la profundidad y a la pared interior hasta que el cliente escribe otra; «Usar la recomendada» o vaciarla la devuelve a automática
+let alturaPropia = false;
+function ponerAltura() { const h = alturaMedida(Number($('Pp').value) || NaN, Number($('Lp').value) || NaN, document.querySelector('input[name="tipoSec"]:checked').value === 'gran'); if (!alturaPropia) $('Hp').value = Number.isFinite(h) ? h : ''; $('alturaAuto').innerHTML = !Number.isFinite(h) ? '' : alturaPropia ? `Altura elegida por ti. Para aprovechar todo el rollo se recomiendan ${num(h)} mm. <button type="button" class="enlace" id="btnAlturaAuto">Usar la recomendada</button>` : `Altura recomendada: ${num(h)} mm, para aprovechar todo el rollo. Puedes escribir otra.`; }
+for (const k of ['Pp', 'Lp']) $(k).addEventListener('input', ponerAltura);
+$('Hp').addEventListener('input', () => { alturaPropia = true; ponerAltura(); });
+$('Hp').addEventListener('change', () => { if ($('Hp').value === '') { alturaPropia = false; ponerAltura(); } });
+$('alturaAuto').addEventListener('click', e => { if (e.target.id === 'btnAlturaAuto') { alturaPropia = false; ponerAltura(); actualizar(); } });
 $('form').addEventListener('input', e => { if (e.target.name !== 'tipoSec') actualizar(); });
 $('form').addEventListener('change', e => {
   if (e.target.name === 'tipoSec') {       // al pasar a personalizada se parte de la sección actual
+    alturaPropia = false;
     if (e.target.value === 'per') { $('Pp').value = cfg.P; $('Lp').value = cfg.L; ponerAltura(); }
     else if (e.target.value === 'gran') {    // gran formato: se parte de la sección actual llevada al rango 280–380
       const G = LIMITES_GRANDE, enG = (v, k, d) => (v >= G[k][0] && v <= G[k][1] ? v : d);
@@ -806,6 +826,7 @@ $('tapaReg').addEventListener('change', () => actualizar());
 $('simRampa').style.background = RAMPA_CSS;
 document.querySelectorAll('input[name=sim]').forEach(i => i.addEventListener('change', () => { if (i.value && $('corte').checked) $('corte').click(); pintarSimulacion(); }));
 $('simSin').addEventListener('change', pintarSimulacion);
+document.querySelectorAll('input[name=vistaCartela]').forEach(i => i.addEventListener('change', e => { e.stopPropagation(); if (ultimo) pintarDetalle(ultimo.sec); }));
 $('btnEncuadrar').addEventListener('click', () => ($('corte').checked ? visor.encuadrarCorte() : visor.encuadrar()));
 $('btnReiniciar').addEventListener('click', () => { salirEdicion(); cfg = defecto(); volcarFormulario(); actualizar({ reencuadrar: true }); });
 $('btnEnlace').addEventListener('click', async () => {
@@ -976,4 +997,4 @@ const listo = (async () => {
   pintarLineas();
   if (nAlDia) { guardar(); aviso(`${nAlDia === 1 ? '1 línea de catálogo cambia' : `${nAlDia} líneas de catálogo cambian`} de altura (ahora igual a la profundidad): revisa su precio`); }
 })();
-window.PRESUPUESTADOR = { estado: () => ultimo, lineas: () => lineas, persiana: () => persiana, actualizar, termica, cache, listo, tarifa: TAR, visor };
+window.PRESUPUESTADOR = { estado: () => ultimo, lineas: () => lineas, persiana: () => persiana, actualizar, termica, cache, listo, tarifa: TAR, visor, visorCartela, seccion, ventanaDe };

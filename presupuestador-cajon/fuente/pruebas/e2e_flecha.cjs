@@ -19,7 +19,13 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   { const e = await p.evaluate(() => PRESUPUESTADOR.estado().pre); ok(/× 1 \+ 2 cartelas × 34,50/.test(await p.innerText('#precioLinea')) && Math.abs(e.base - e.unidad - 69) < 0.01, `2 cartelas a 34,50 €: ${e.unidad} + 69,00 = ${e.base}`); }
   ok((await p.$$eval('#marco option', o => o.map(x => x.value).join())) === 'alu60,alu70,alu85,pvc,nd,propio', 'el cliente elige el marco');
   await p.screenshot({ path: out + '/flecha.png', fullPage: true });
-  ok(/Fija las 6 cintas al forjado/.test(t) && await p.isVisible('#gPeso svg') && await p.isVisible('#gViento svg') && (await p.$$('#gUso .uso')).length === 5, 'cintas y gráficos a la vista');
+  ok(/Fija las 6 cintas al forjado/.test(t) && await p.isVisible('#gPeso svg') && await p.isVisible('#gViento svg') && (await p.$$('#gUso .uso')).length === 6, 'cintas y gráficos a la vista');
+  { await p.locator('#detalleCartela').scrollIntoViewIfNeeded(); const d = () => p.evaluate(() => { const g = PRESUPUESTADOR.visorCartela.grupo.children.filter(m => m.isMesh), de = re => g.filter(m => re.test(m.userData.info)).length; return [de(/^Anclaje M10/), de(/regulable/), de(/M8/), de(/^Escuadra/), de(/^Forjado/), de(/^Carpinter/)].join(); });
+    const a = await d(); await p.check('input[name=vistaCartela][value=despiece]'); await p.waitForTimeout(300); const b = await d(); await p.screenshot({ path: out + '/detalle.png' }); await p.check('input[name=vistaCartela][value=montada]');
+    ok(a === '6,7,8,2,1,1' && b === a && await p.isVisible('#visorCartela canvas'), 'detalle 3D de la cartela, montada y despiezada: ' + a);
+    const m = await p.evaluate(() => PRESUPUESTADOR.visor.grupo.children.filter(m => m.isMesh && /regulable/.test(m.userData.info)).length); ok(m === 14 && !/pliegue inferior/.test(t), 'el modelo general lleva la pieza regulable en las 2 cartelas');
+    await p.locator('#montaje').scrollIntoViewIfNeeded(); await p.evaluate(() => document.querySelectorAll('#guiaMontaje img').forEach(i => { i.loading = 'eager'; })); await p.waitForFunction(() => [...document.querySelectorAll('#guiaMontaje img')].every(i => i.complete)); const im = await p.$$eval('#guiaMontaje img', x => x.filter(i => i.naturalWidth === 900).length);
+    await p.locator('#montaje').screenshot({ path: out + '/montaje.png' }); ok(im === 8, 'guía de montaje: 8 pasos con ilustración'); }
   for (const c of ['viento', 'peso']) {
     await p.click(`.sim label:has(input[value=${c}])`); const con = await p.innerText('#simMax'); await p.check('#simSin'); const sin = await p.innerText('#simMax'); await p.uncheck('#simSin');
     ok(parseFloat(sin.replace(',', '.')) > 3 * parseFloat(con.replace(',', '.')), `simulación ${c}: ${con}, sin fijaciones ${sin}`);

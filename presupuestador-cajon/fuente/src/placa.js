@@ -1,5 +1,5 @@
 // Placa de yeso laminado de la cara interior (obra). NUNCA se suministra ni se cobra: solo entra en el cálculo
-// térmico, en la estimación acústica y en el dibujo. Valores de catálogo ORIENTATIVOS (se pueden sustituir en
+// térmico, en la flecha (peso y rigidez, src/flecha.js), en la estimación acústica y en el dibujo. Valores de catálogo ORIENTATIVOS (se pueden sustituir en
 // config/tarifas.js → placasYeso):
 //  · Estándar tipo A (EN 520): λ 0,25 (Pladur N «≤ 0,25»; EN ISO 10456). Masa 12,5 mm ≈ 8,6 kg/m² (fichas: 8,1–8,9);
 //    15 mm ≈ 10,5 kg/m² (fichas: 9,8–11,5).
