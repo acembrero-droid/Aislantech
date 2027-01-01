@@ -35,7 +35,7 @@ const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2
 const funda = {
   ref: 'FP-1710-56', nombre: 'Funda COR-1710 · P 56 · e 20', descripcion: 'Funda de prueba', perfil: 'COR-1710', material: 'EPS grafitado EPS200',
   medidas: { volPieza: 0.0028, volRetal: 0.0018, corte: 0.32, areaSeccion: 1400, ancho: 56, alto: 38.4 },
-  accesorios: { escuadraCm3: 9.1, fijacionCm3: 2.77 }, datos: [['Ψ con funda', '0,036 W/(m·K)']], fijacionesPorBarra: 4,
+  accesorios: { escuadraCm3: 9.1, fijacionCm3: 2.77 }, datos: [['Ψ con funda', '0,036 W/(m·K)']], fijacionesPorBarra: 4, config: { cfg: { perfil: 'cor1710', P: 56, e: 20, ladoCarp: 'T' }, muro: { muro: 'eq015', pylCapas: 1 }, perfil: null },
   termico: { ti: 20, te: 0, fRsiMin: 0.7, con: { psi: 0.051, fRsi: 0.726, tsiMin: 14.5, L2D: 0.235 }, sin: { psi: 0.133, fRsi: 0.425, tsiMin: 8.5, L2D: 0.318 }, reduccion: 0.62, Umuro: 0.544, muro: 'muro de 250 mm', metodo: 'Aislantherm v2', extra: '<script>' },
   co2: { perfil: 'COR-1710', aceroKgM: 1.2, epsKgM: 0.043, escuadraG: 10, fijacionG: 3.4, fijacionesPorM: 2 },
 };
@@ -56,7 +56,12 @@ let j = await r.json();
 ok(r.status === 200 && j.ok && j.nueva && r.headers.get('access-control-allow-origin') === 'https://aislantech.es', 'publicada');
 ok(j.funda.co2 && j.funda.co2.aceroKgM === 1.2 && j.funda.co2.perfil === 'COR-1710', 'datos para la calculadora de CO₂');
 ok(j.funda.termico && j.funda.termico.con.psi === 0.051 && !('extra' in j.funda.termico), 'resultados térmicos para la ficha técnica, solo los campos conocidos');
-ok(j.funda.imagenes.length === 2 && !('medidas' in j.funda) && !('accesorios' in j.funda) && !('dxf' in j.funda), 'el público no ve costes ni medidas internas');
+ok(j.funda.imagenes.length === 2 && !('medidas' in j.funda) && !('accesorios' in j.funda) && !('dxf' in j.funda) && !('config' in j.funda), 'el público no ve costes ni medidas internas');
+{ const cf = (pw) => call('/api/admin/fundas/config', { method: 'POST', body: JSON.stringify({ password: pw, ref: 'fp-1710-56' }), headers: { 'Content-Type': 'application/json' } });
+  const rc = await cf(env.ADMIN_PASSWORD), jc = await rc.json();
+  ok(rc.status === 200 && jc.config && jc.config.cfg.P === 56 && jc.config.cfg.ladoCarp === 'T' && jc.config.muro.pylCapas === 1, 'configuración guardada para volver a editar (con contraseña)');
+  ok((await cf('mala')).status === 403, 'configuración sin contraseña → 403');
+  ok(!JSON.stringify(await (await call('/api/fundas')).json()).includes('ladoCarp'), 'la configuración no sale en el catálogo público'); }
 const f = (await (await call('/api/precios')).json());
 const k = 1 / f.divisor, r2c = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 const q = await (await call('/api/precios-fundas')).json();

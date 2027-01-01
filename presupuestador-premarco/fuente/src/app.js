@@ -42,7 +42,7 @@ let muroCfg = { ...(TAR.muroPorDefecto || { muro: MUROS[0].id, retranqueo: 0 }),
 let cfg = leerHash() || defecto();
 // Las líneas guardadas antes de la venta por barras no tienen «barras»: toman el valor por defecto.
 let lineas = (ls.leer(CLAVE_LS, {}).lineas || []).map(l => ({ ...l, cfg: { ...defecto(), ...l.cfg } }));
-let editando = null, ultimo = null, dibujo = null;   // dibujo: lo que hay en la sección (válido o boceto con errores)
+let editando = null, ultimo = null, dibujo = null, publicadas = [];   // publicadas: fundas a la venta (lista del panel)   // dibujo: lo que hay en la sección (válido o boceto con errores)
 const cache = new Map();                              // clave térmica → { r, modelo, resumen }
 const guardar = () => ls.escribir(CLAVE_LS, { lineas, entrega: entrega() });
 // Entrega (como en el presupuestador de EPS grafitado): portes una vez por pedido
@@ -689,6 +689,8 @@ async function datosVenta(c, g, t) {
     accesorios: { escuadraCm3: cm3Accesorios(sec).escuadra, fijacionCm3: cm3Accesorios(sec).fijacion },
     datos, fijacionesPorBarra: fpb,
     co2: datosCO2(g, c),
+    // Configuración para volver a editarla desde «Fundas a la venta» (solo la ve el panel)
+    config: { cfg: Object.fromEntries(CLAVES.map(k => [k, c[k]])), muro: { ...muroCfg }, perfil: g.perfil.origen === 'catalogo' ? null : g.perfil },
     // Resultados del cálculo térmico, para la ficha técnica de la tienda
     termico: {
       ti: TERM.ti, te: TERM.te, fRsiMin: s.con.fRsiMin,
@@ -744,12 +746,57 @@ async function listaVenta() {
   if (!URL_WORKER) return;
   try {
     const r = await fetch(URL_WORKER + '/api/fundas', { cache: 'no-store' });
-    const j = await r.json();
-    $('ventaLista').innerHTML = j.fundas.length ? `<table class="t mt-s"><tr><th>Referencia</th><th>Nombre</th><th class="r">Barra 2 m</th><th></th></tr>${j.fundas.map(f => `<tr><td>${esc(f.ref)}</td><td>${esc(f.nombre)}</td><td class="r">${eur(f.precios.barra)}</td><td class="r"><button class="btn btn-out btn-sm" type="button" data-retirar="${esc(f.ref)}">Retirar</button></td></tr>`).join('')}</table>` : '<p class="note">No hay fundas a la venta.</p>';
+    const j = await r.json(); publicadas = j.fundas || [];
+    $('ventaLista').innerHTML = j.fundas.length ? `<table class="t mt-s"><tr><th>Referencia</th><th>Nombre</th><th class="r">Barra 2 m</th><th></th></tr>${j.fundas.map(f => `<tr><td>${esc(f.ref)}</td><td>${esc(f.nombre)}</td><td class="r">${eur(f.precios.barra)}</td><td class="r"><button class="btn btn-sm" type="button" data-editar="${esc(f.ref)}">Editar</button> <button class="btn btn-out btn-sm" type="button" data-retirar="${esc(f.ref)}">Retirar</button></td></tr>`).join('')}</table>` : '<p class="note">No hay fundas a la venta.</p>';
   } catch { $('ventaLista').innerHTML = '<p class="note">No se ha podido leer el catálogo de la tienda.</p>'; }
 }
 $('btnVender').addEventListener('click', ponerALaVenta);
+// --- Editar una funda publicada: carga su configuración en el formulario y su referencia, nombre y descripción ---
+const datoFicha = (f, k) => ((f.datos || []).find(([a]) => a === k) || [])[1] || '';
+const numFicha = t => { const m = String(t).match(/-?\d+(?:,\d+)?/); return m ? Number(m[0].replace(',', '.')) : NaN; };
+// Fundas publicadas antes de guardar la configuración: se reconstruye lo que dice la ficha; el resto, por defecto.
+function configDesdeFicha(f) {
+  const base = defecto(), avisos = [];
+  const nombrePerfil = String(f.perfil || '').split(' · ')[0].trim();
+  const p = CATALOGO.find(x => x.nombre.split(' · ')[0] === nombrePerfil) || Object.values(perfiles).find(x => x.nombre === f.perfil || x.nombre.split(' · ')[0] === nombrePerfil);
+  if (p) { base.perfil = p.id; if (p.orientacion) { base.ladoInt = p.orientacion.ladoInt; base.ladoCarp = p.orientacion.ladoCarp; } }
+  else avisos.push(`el perfil «${f.perfil}» no está en este navegador: súbelo (DXF) y elígelo`);
+  const P = numFicha(datoFicha(f, 'Profundidad de la funda (P)')), e = numFicha(datoFicha(f, 'Grosor en la cara de obra (e)'));
+  if (Number.isFinite(P)) base.P = P; if (Number.isFinite(e)) base.e = e;
+  const mat = (TAR.materiales || []).find(m => String(f.material || '').startsWith(m.nombre) || datoFicha(f, 'Material').startsWith(m.nombre));
+  if (mat) base.material = mat.id;
+  if (f.materialPremarco && MAT_PREMARCO[f.materialPremarco]) base.matPremarco = f.materialPremarco;
+  if (/cara exterior/.test(datoFicha(f, 'Encaje'))) base.caraRanura = 'exterior'; else if (/cara de obra/.test(datoFicha(f, 'Encaje'))) base.caraRanura = 'obra';
+  const muro = { ...(TAR.muroPorDefecto || {}) }, ct = datoFicha(f, 'Cálculo térmico'), pl = ct.match(/placa (\d+) × (\d+(?:,\d+)?)/);
+  if (pl) { muro.pylCapas = Number(pl[1]); muro.pylEspesor = Number(pl[2].replace(',', '.')); }
+  const mu = MUROS.find(m => ct.includes(`${m.espesor} mm`) && ct.includes(`λ ${num(m.lambda, 2)}`)); if (mu) muro.muro = mu.id;
+  return { cfg: base, muro, perfil: null, avisos };
+}
+async function editarPublicada(ref) {
+  const f = publicadas.find(x => x.ref === ref), est = $('ventaEstado'); if (!f) return;
+  let conf = null;
+  const clave = $('ventaClave').value;
+  if (clave) try {
+    const r = await fetch(URL_WORKER + '/api/admin/fundas/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: clave, ref }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `error ${r.status}`);
+    conf = j.config;
+  } catch (e) { est.innerHTML = `<span class="ko">No se ha podido leer la configuración guardada: ${esc(e.message)}</span>`; return; }
+  const guardada = !!(conf && conf.cfg);
+  if (!guardada) conf = configDesdeFicha(f);
+  if (conf.perfil && conf.perfil.id && conf.perfil.loops && !perfiles[conf.perfil.id] && !perfilCatalogo(conf.perfil.id)) { perfiles[conf.perfil.id] = conf.perfil; guardarPerfiles(); }
+  salirEdicion();
+  cfg = { ...defecto(), ...conf.cfg };
+  if (conf.muro) { muroCfg = { ...muroCfg, ...conf.muro }; ls.escribir(CLAVE_MURO, muroCfg); }
+  volcarFormulario(); actualizar({ reencuadrar: true });
+  $('ventaRef').value = f.ref; $('ventaNombre').value = f.nombre; $('ventaDesc').value = f.descripcion || '';
+  est.innerHTML = guardada
+    ? `<span class="ok">✔ ${esc(ref)} cargada con la configuración con la que se publicó.</span> Cámbiala y pulsa «Poner a la venta» para actualizarla (misma referencia).`
+    : `<span class="ko">${esc(ref)} se publicó antes de guardar la configuración: se ha reconstruido desde su ficha (perfil, P, e, material, encaje, muro y placa).</span> Revisa la orientación, la holgura, la posición de la ranura y de la placa y el retranqueo antes de volver a ponerla a la venta${conf.avisos && conf.avisos.length ? ` · ${esc(conf.avisos.join(' · '))}` : ''}.${clave ? '' : ' (Con la contraseña escrita se usa la configuración guardada, si la hay.)'}`;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 $('ventaLista').addEventListener('click', async ev => {
+  const be = ev.target.closest('[data-editar]'); if (be) { editarPublicada(be.dataset.editar); return; }
   const b = ev.target.closest('[data-retirar]'); if (!b) return;
   const ref = b.dataset.retirar, clave = $('ventaClave').value;
   if (!clave) { $('ventaEstado').innerHTML = '<span class="ko">Escribe la contraseña del panel para retirar una referencia.</span>'; return; }
