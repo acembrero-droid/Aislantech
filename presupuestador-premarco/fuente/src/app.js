@@ -713,7 +713,7 @@ async function ponerALaVenta() {
     const t = await termica(c, p => { est.textContent = progresoTxt(p); });
     est.textContent = 'Preparando imágenes y datos…';
     const funda = await datosVenta(c, g, t);
-    const imgs = [await svgAPng(svgSeccion(g.sec, { accesorios: g.sec.ac, muro: muroActual(), editable: false, eps: c.material === 'eps_g' ? 'EPS grafitado' : 'EPS', metal: 'Premarco de ' + metalDe(c).nombre.split(' ')[0].toLowerCase() }))];
+    const imgs = [await svgAPng(svgSeccion(g.sec, { accesorios: g.sec.ac, muro: muroActual(), editable: false, mejora: { sin: t.sin.resumen.psi, con: t.con.resumen.psi }, eps: c.material === 'eps_g' ? 'EPS grafitado' : 'EPS', metal: 'Premarco de ' + metalDe(c).nombre.split(' ')[0].toLowerCase() }))];
     // Vista 3D para la tienda: esquina del cerco, sin muro, con los accesorios, encuadrada; luego se deja como estaba
     visor.construir(g.sec, { ...c, ...CERCO_3D }, { vista: 'esquina', ac: g.sec.ac, muro: muroActual(), verMuro: false, transparente: false, grafitado: c.material === 'eps_g', accesorios: true, reencuadrar: true });
     await new Promise(r => requestAnimationFrame(r));
