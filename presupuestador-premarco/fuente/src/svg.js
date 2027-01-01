@@ -91,7 +91,7 @@ function carpinteriaEjemplo({ CA, uf0, uf1, xi, vP, Y, k, sec }) {
 // muro: { espesor, retranqueo, pylCapas, pylEspesor }: dibuja el muro en su posición y la placa de yeso delante.
 // editable: añade tiradores (data-drag) para mover el premarco, la placa, las caras de la funda y la cola de milano.
 // El SVG está en mm: x = u, y = Ht − v (ver Y). app.js convierte el arrastre con getScreenCTM().
-export function svgSeccion(sec, { accesorios = null, relleno = true, mini = false, muro = null, editable = false, leyenda = !editable && !mini, eps = 'EPS grafitado', metal = 'Premarco metálico', carpinteria = !editable && !mini, mejora = null } = {}) {
+export function svgSeccion(sec, { accesorios = null, relleno = true, mini = false, muro = null, editable = false, leyenda = !editable && !mini, eps = 'EPS grafitado', metal = 'Premarco metálico', carpinteria = false, mejora = null } = {}) {   // carpinteria: detalle de ejemplo (desactivado)
   const { P, S, D, H, e } = sec, po = sec.perfil;
   const ac = 0;
   const off = muro ? Number(muro.retranqueo) || 0 : 0, tp = muro ? (Number(muro.pylCapas) || 0) * (Number(muro.pylEspesor) || 0) : 0;

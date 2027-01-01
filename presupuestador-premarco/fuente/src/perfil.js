@@ -7,9 +7,8 @@
 export const CATALOGO = [
   {
     id: 'cor1710', nombre: 'COR-1710 · 35,7 × 18,4 mm', origen: 'catalogo', insunits: 4, materialPremarco: 'acero',
-    // Orientación de montaje: cara interior a la izquierda del boceto (pestaña de la aleta) y carpintería arriba, en la cara
-    // de la aleta; la funda envuelve el tubo por la cara de obra (abajo del boceto).
-    orientacion: { ladoInt: 'L', ladoCarp: 'T' },
+    // Orientación de montaje: cara interior a la izquierda del boceto (pestaña de la aleta) y carpintería abajo.
+    orientacion: { ladoInt: 'L', ladoCarp: 'B' },
     loops: [
       { pts: [[34.7, 1, 0], [34.7, 17.4, 0], [10.4, 17.4, 0], [10.4, 1, 0]], closed: true },
       { pts: [[9.4, 9.6536, 0], [9.4, 0.5, 0.414214], [9.9, 0, 0], [35.2, 0, 0.414214], [35.7, 0.5, 0], [35.7, 17.9, 0.414214], [35.2, 18.4, 0],
