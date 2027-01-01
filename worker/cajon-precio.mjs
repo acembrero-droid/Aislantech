@@ -75,7 +75,7 @@ window.AISLANTECH_TARIFAS = {
     personalizada: false,
     P: 250,
     L: 45,
-    H: 230,
+    H: 250,
     testero: 15,
     material: "eps_g",
     camara: "cav_vent",
@@ -2048,7 +2048,7 @@ function centro(r3) {
 
 // ../../presupuestador-cajon/fuente/src/geometria.js
 var H0 = 230;
-var alturaCatalogo = (P) => P === 270 ? 270 : H0;
+var alturaCatalogo = (P) => P > H0 ? P : H0;
 var OPCIONES = {
   P: [210, 250, 270],
   // PROFUNDIDAD_SISTEMA (_210, _240 -> 250, _270)
@@ -2166,9 +2166,9 @@ function esCatalogo({ P, L, H = alturaCatalogo(P) }) {
 }
 var LIMITES_PERSONALIZADA = { P: [180, 280], L: [20, 100], H: [200, 280] };
 var LIMITES_GRANDE = { P: [280, 380], L: [20, 100], H: [280, 380] };
-var alturaMedida = (P, grande = false) => {
-  const [a2, b] = (grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA).H;
-  return Number.isFinite(P) ? Math.min(b, Math.max(a2, P)) : NaN;
+var alturaMedida = (P, L, grande = false) => {
+  const [a2, b] = (grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA).H, F = formatoDe(grande), libre = Number.isFinite(L) ? P - L - F.ext + F.sup + APOYO.e : 0;
+  return Number.isFinite(P) ? Math.min(b, Math.max(a2, P, libre)) : NaN;
 };
 var EPS_MIN_PIE_LAMINA = 2;
 function validarGeometria({ P, L, H = alturaCatalogo(P), lamina = 0, grande = false }) {
@@ -3138,7 +3138,7 @@ function cfgDeConsulta(params, tar) {
   }
   if (c2.grande) c2.personalizada = true;
   if (c2.personalizada && !(params.has("H") && String(params.get("H")).trim())) {
-    const h = alturaMedida(Number(c2.P), !!c2.grande);
+    const h = alturaMedida(Number(c2.P), Number(c2.L), !!c2.grande);
     if (Number.isFinite(h)) c2.H = h;
   }
   delete c2.muro;

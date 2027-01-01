@@ -26,7 +26,7 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   await p.selectOption('#lamina', '0'); await p.waitForTimeout(200);
   // Atenuación acústica de referencia (con aviso)
   const ac = (await p.textContent('#acustica')).replace(/\s+/g, ' ');
-  ok(/≈ 38 dB/.test(ac) && /Solo como referencia/.test(ac) && /no sustituye/.test(ac), 'acústica: ' + ac.slice(0, 60));
+  ok(/≈ 37 dB/.test(ac) && /Solo como referencia/.test(ac) && /no sustituye/.test(ac), 'acústica: ' + ac.slice(0, 60));
   await p.uncheck('#pyl'); await p.waitForTimeout(200);
   ok(/no estimable/.test(await p.textContent('#acustica')), 'acústica sin placa ni lámina: no estimable');
   await p.check('#pyl'); await p.waitForTimeout(200);
@@ -133,7 +133,7 @@ const ok = (c, t) => { console.log((c ? 'OK  ' : 'FALLO ') + t); if (!c) process
   await p.fill('#alto', '2400'); await p.waitForTimeout(300);
 ok(await p.evaluate(() => PRESUPUESTADOR.estado().sec.H) === 270 && /máximo Ø 230,0 mm/.test(await p.textContent('#persianaRes')) && /cabe/.test(await p.textContent('#persianaRes')), 'catálogo de 270: 270 mm de alto y rollo de hasta 230');
   await p.check('input[name=P][value="250"]', { force: true }); await p.fill('#alto', '3000'); await p.waitForTimeout(300);
-  ok(/El rollo no cabe/.test(await p.textContent('#persianaRes')) && /máximo Ø 176,0 mm/.test(await p.textContent('#persianaRes')) && /altura sube a 250 mm y admite un rollo de Ø 210,0 mm/.test(await p.textContent('#salidaNota')), 'P250/L25 con alto 3000: el apoyo de madera no deja sitio y se propone la altura');
+  ok(await p.evaluate(() => PRESUPUESTADOR.estado().sec.H) === 250 && /máximo Ø 210,0 mm/.test(await p.textContent('#persianaRes')) && !/saliente limita/.test(await p.textContent('#salidaNota')), 'P250/L25: 250 mm de alto y rollo de hasta 210, sin límite del apoyo');
   await p.check('input[name=P][value="270"]', { force: true }); await p.fill('#alto', '2400');
   await p.check('input[name=L][value="45"]', { force: true }); await p.waitForTimeout(300);
   ok(/Consultar/.test(await p.textContent('#persianaRes')) && /fuera de la tabla/.test(await p.textContent('#persianaRes')), 'alto 2400 > 2250 ensayado: consultar al fabricante');
@@ -203,7 +203,7 @@ ok(await p.evaluate(() => PRESUPUESTADOR.estado().sec.H) === 270 && /máximo Ø 
   await p.screenshot({ path: out + '/final.png', fullPage: true });
 
   // Recrecidos (superior; después interior y exterior) y límite de 280 mm
-  ok(/Profundidad 180–280 mm/.test(await p.textContent('#limitesPer')) && /altura igual a la profundidad \(mínimo 200 mm\)/.test(await p.textContent('#limitesPer')), 'límites personalizados: profundidad hasta 280 mm y altura igual a la profundidad');
+  ok(/Profundidad 180–280 mm/.test(await p.textContent('#limitesPer')) && /altura automática, igual a la profundidad \(mínimo 200 mm\)/.test(await p.textContent('#limitesPer')), 'límites personalizados: profundidad hasta 280 mm y altura igual a la profundidad');
   await p.fill('#recSup', '60'); await p.fill('#recInt', '40'); await p.fill('#recExt', '30'); await p.waitForTimeout(400);
   const er = await p.evaluate(() => { const e = PRESUPUESTADOR.estado(); return { env: e.sec.envolvente, P: e.sec.P, H: e.sec.H, rec: e.pre.lineas.filter(l => /ecrecido/.test(l.concepto)).map(l => [l.concepto, +l.cant.toFixed(5)]), n: e.sec.piezas.filter(x => x.recrecido).length }; });
   ok(er.n === 3 && er.env.ancho === er.P + 70 && er.env.alto === er.H + 60 && er.rec.length === 2, 'recrecidos 60/40/30: 3 piezas, sección total ' + er.env.ancho + ' × ' + er.env.alto + ' · ' + JSON.stringify(er.rec));

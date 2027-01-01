@@ -36,7 +36,7 @@ const CLAVES = ['ancho', 'alto', 'apoyoIzq', 'apoyoDer', 'personalizada', 'grand
 const BOOL = ['personalizada', 'grande', 'pyl'], TEXTO = ['referencia', 'material', 'camara', 'pylTipo', 'premarco', 'marco', 'inerciaMat', 'cartelas', 'salida'];
 const defecto = () => ({ alto: 1200, lamina: 0, premarco: '', recSup: 0, recInt: 0, recExt: 0, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', marco: 'alu60', inercia: 0, inerciaMat: 'aluminio', revoco: 15, cartelas: 'auto', salida: 'ext', ...TAR.porDefecto, H: TAR.porDefecto.H || H0, referencia: '' });
 const LAMINA = TAR.laminaAcustica = { nombre: 'Lámina acústica de alta densidad', lambda: 0.25, precio_m2: {}, ...(TAR.laminaAcustica || {}) };
-// El catálogo de 270 pasó de 230 a 270 mm de alto: pone al día enlaces, líneas guardadas y archivos anteriores
+// El catálogo de 250 y 270 pasó de 230 mm de alto a la altura de su profundidad: pone al día enlaces, líneas guardadas y archivos anteriores
 const alDiaCfg = c => (c && !c.personalizada && !c.grande && Number.isFinite(c.P) ? { ...c, H: alturaCatalogo(c.P) } : c);
 let nAlDia = 0;
 const alDia = l => { const c = alDiaCfg(l.cfg); if (!c || c.H === (l.cfg.H ?? c.H)) return l; nAlDia++; return { ...l, cfg: c, termico: null, flecha: null }; };
@@ -118,7 +118,7 @@ $('camara').innerHTML = Object.entries(CAMARA).map(([k, v]) => `<option value="$
 // Texto de límites según la serie: estándar a medida (hasta 280 mm) o gran formato (280–380 mm, pared exterior × 1,8 y tapa × 1,5)
 function textoLimites(grande) {
   const LIM = grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA, F = formatoDe(grande), n1 = v => num(v, Number.isInteger(v) ? 0 : 1);
-  return `Profundidad ${LIM.P[0]}–${LIM.P[1]} mm · pared interior ${LIM.L[0]}–${LIM.L[1]} mm · altura igual a la profundidad${grande ? '' : ` (mínimo ${LIM.H[0]} mm)`}. Cámara del rollo Ø = profundidad − pared interior − ${n1(F.ext)} mm (mínimo 100 mm).`
+  return `Profundidad ${LIM.P[0]}–${LIM.P[1]} mm · pared interior ${LIM.L[0]}–${LIM.L[1]} mm · altura automática, igual a la profundidad${grande ? '' : ` (mínimo ${LIM.H[0]} mm)`}, para aprovechar todo el rollo. Cámara del rollo Ø = profundidad − pared interior − ${n1(F.ext)} mm (mínimo 100 mm).`
     + (grande ? ` Gran formato: tapa de ${F.tapa} mm (${F.sup} mm como mínimo sobre el rollo) y pared exterior de ${n1(F.ext)} mm como mínimo frente al rollo, 1,5 veces las del estándar.` : ' Para más medida, usa los recrecidos o el gran formato.');
 }
 const textoSerie = c => c.grande ? 'Gran formato' : 'Personalizada';
@@ -523,10 +523,10 @@ function textoApoyo(sec, c) {
   const a = apoyo(sec, 0);
   return `2 × OSB ${APOYO.e} mm, ${num(a.ancho, 1)} mm de ancho y ${[...new Set([c.apoyoIzq, c.apoyoDer])].map(v => num(v + a.largo)).join(' / ')} mm de largo · ${a.cabe ? `saliente central de ${num(a.centro, 1)} × ${APOYO.saliente} mm y dos rebajes de ${APOYO.rebaje} mm para la persiana` : '<b class="ko">sin saliente: la abertura es demasiado estrecha para los dos rebajes</b>'}`;
 }
-// En catálogo, rollo máximo con la misma sección a medida, cuya altura es igual a la profundidad
+// Líneas a medida guardadas con menos altura: rollo máximo con la altura que corresponde ahora
 function mejoraMedida(sec) {
-  const H = alturaMedida(sec.P, sec.grande); if (!(H > sec.H)) return '';
-  try { const m = rolloMaximo(seccion({ ...cfg, H })); return ` Con medidas personalizadas la altura sube a ${num(H)} mm y admite un rollo de Ø ${num(m, 1)} mm.`; } catch { return ''; }
+  const H = alturaMedida(sec.P, sec.L, sec.grande); if (!(H > sec.H)) return '';
+  try { const m = rolloMaximo(seccion({ ...cfg, H })); return ` Con ${num(H)} mm de alto admite un rollo de Ø ${num(m, 1)} mm.`; } catch { return ''; }
 }
 function notaSalida(sec) {
   const a = apoyo(sec, 0);
@@ -762,9 +762,9 @@ function importar(fich) {
 function aviso(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(aviso._t); aviso._t = setTimeout(() => el.classList.remove('on'), 2800); }
 
 // =========================== EVENTOS ===========================
-// La altura a medida sigue a la profundidad
-function ponerAltura() { const h = alturaMedida(Number($('Pp').value) || NaN, document.querySelector('input[name="tipoSec"]:checked').value === 'gran'); $('Hp').value = Number.isFinite(h) ? h : ''; }
-$('Pp').addEventListener('input', ponerAltura);
+// La altura a medida sigue a la profundidad y a la pared interior
+function ponerAltura() { const h = alturaMedida(Number($('Pp').value) || NaN, Number($('Lp').value) || NaN, document.querySelector('input[name="tipoSec"]:checked').value === 'gran'); $('Hp').value = Number.isFinite(h) ? h : ''; }
+$('Pp').addEventListener('input', ponerAltura); $('Lp').addEventListener('input', ponerAltura);
 $('form').addEventListener('input', e => { if (e.target.name !== 'tipoSec') actualizar(); });
 $('form').addEventListener('change', e => {
   if (e.target.name === 'tipoSec') {       // al pasar a personalizada se parte de la sección actual
@@ -974,6 +974,6 @@ const listo = (async () => {
   volcarPersiana();
   actualizar({ reencuadrar: true });
   pintarLineas();
-  if (nAlDia) { guardar(); aviso(`${nAlDia === 1 ? '1 línea de catálogo de 270 pasa' : `${nAlDia} líneas de catálogo de 270 pasan`} a 270 mm de alto: revisa su precio`); }
+  if (nAlDia) { guardar(); aviso(`${nAlDia === 1 ? '1 línea de catálogo cambia' : `${nAlDia} líneas de catálogo cambian`} de altura (ahora igual a la profundidad): revisa su precio`); }
 })();
 window.PRESUPUESTADOR = { estado: () => ultimo, lineas: () => lineas, persiana: () => persiana, actualizar, termica, cache, listo, tarifa: TAR, visor };

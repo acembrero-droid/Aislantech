@@ -34,7 +34,7 @@ import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON,
 // ---------------------------------------------------------------------------
 //  Configuración comercial
 // ---------------------------------------------------------------------------
-const VERSION_WORKER = '2026-12-31g';
+const VERSION_WORKER = '2027-01-01a';
 const IVA = 0.21;
 const MAX_ARCHIVOS = 20;
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MB por DXF (igual que la web)
@@ -696,10 +696,10 @@ const CONJUNTOS = {
     secreto: 'ADMIN_PASSWORD_CAJON', panel: '/admin/cajon', api: '/api/precios-cajon', apiGuardar: '/api/admin/precios-cajon', apiHistorial: '/api/admin/historial-cajon',
     titulo: 'Precios del cajón túnel', sub: 'Presupuestador de cajón túnel a medida (aislantech.es/presupuestador-cajon). Los cambios se ven en la web al recargarla. Precios sin IVA.',
     // Ejemplo: cajón P250 / L45, hueco 1000 + apoyos 80/80 (1,16 m), EPS grafitado, testeros OSB 15 mm.
-    // Mediciones de src/precio.js → medir(): EPS 0,0241173 m³, inserto 1,16 m, perfiles T 2,29 m, ángulo 1,62 m, testeros 0,0998058 m² y apoyos 0,03784 m².
-    ejemplo: `const coste = 0.0241173 * f.eps_g_m3 + 1.16 * f.osbInserto_ml + 2.29 * f.perfilT_ml + 1.62 * f.angulo_ml + 0.1376458 * f.testero15_m2 + 1.16 * f.manoObra_ml + f.fijoUnidad;
+    // Mediciones de src/precio.js → medir(): EPS 0,0256975 m³, inserto 1,16 m, perfiles T 2,29 m, ángulo 1,66 m, testeros 0,1090178 m² y apoyos 0,03784 m².
+    ejemplo: `const coste = 0.0256975 * f.eps_g_m3 + 1.16 * f.osbInserto_ml + 2.29 * f.perfilT_ml + 1.66 * f.angulo_ml + 0.1468578 * f.testero15_m2 + 1.16 * f.manoObra_ml + f.fijoUnidad;
   const pvp = coste * f.coeficienteVenta;
-  return isFinite(pvp) ? 'Ejemplo: cajón 250 × 230 de 1,16 m (hueco 1000 + apoyos 80/80), EPS grafitado, testeros y apoyos de 15 mm → coste ' + fmt(coste.toFixed(2)) + ' €, PVP ' + fmt(pvp.toFixed(2)) + ' € por cajón (sin IVA; ' + fmt((pvp * (1 + f.recargoPersonalizada)).toFixed(2)) + ' € si es de medidas personalizadas).' : '';`,
+  return isFinite(pvp) ? 'Ejemplo: cajón 250 × 250 de 1,16 m (hueco 1000 + apoyos 80/80), EPS grafitado, testeros y apoyos de 15 mm → coste ' + fmt(coste.toFixed(2)) + ' €, PVP ' + fmt(pvp.toFixed(2)) + ' € por cajón (sin IVA; ' + fmt((pvp * (1 + f.recargoPersonalizada)).toFixed(2)) + ' € si es de medidas personalizadas).' : '';`,
   },
   fundas: {
     clave: 'config:precios-fundas', historial: 'config:precios-fundas:historial', campos: CAMPOS_PRECIOS_FUNDAS, defecto: PRECIOS_FUNDAS_POR_DEFECTO,
@@ -1097,7 +1097,7 @@ function openApi(api) {
   const p = (name, description, type = 'number', extra = {}) => ({ name, in: 'query', required: name === 'ancho', description, schema: { type, ...extra } });
   const paramsCajon = [
     p('ancho', 'Ancho del hueco (mm). Obligatorio.'), p('alto', 'Alto del hueco (mm), opcional'), p('apoyoIzq', 'Apoyo izquierdo (mm), por defecto 80'), p('apoyoDer', 'Apoyo derecho (mm), por defecto 80'),
-    p('P', 'Profundidad (mm): catálogo 210, 250, 270'), p('L', 'Pared interior mínima (mm): catálogo 25, 35, 45'), p('H', 'Altura (mm): catálogo 230, o 270 con profundidad 270; a medida, si no se indica, igual a la profundidad'),
+    p('P', 'Profundidad (mm): catálogo 210, 250, 270'), p('L', 'Pared interior mínima (mm): catálogo 25, 35, 45'), p('H', 'Altura (mm): catálogo 230 con P 210, 250 con P 250 y 270 con P 270; a medida, si no se indica, igual a la profundidad'),
     p('personalizada', '1 = medidas fuera de catálogo', 'integer', { enum: [0, 1] }), p('grande', '1 = gran formato', 'integer', { enum: [0, 1] }),
     p('testero', 'Testero OSB (mm)', 'integer', { enum: [15, 9] }), p('material', 'Id del material (ver /cajon/opciones)', 'string'), p('lamina', 'Lámina acústica (mm)', 'integer', { enum: [0, 3, 4, 5] }),
     p('pyl', '1 = placa de yeso de obra en la cara interior', 'integer', { enum: [0, 1] }), p('pylCapas', 'Capas de placa', 'integer', { enum: [1, 2] }), p('pylEspesor', 'Espesor de placa (mm)', 'number', { enum: [12.5, 15] }),

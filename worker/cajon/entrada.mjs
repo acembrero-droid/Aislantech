@@ -80,7 +80,7 @@ export function cfgDeConsulta(params, tar) {
     c[k] = BOOLS.includes(k) ? SI(v) : v;
   }
   if (c.grande) c.personalizada = true;
-  if (c.personalizada && !(params.has('H') && String(params.get('H')).trim())) { const h = alturaMedida(Number(c.P), !!c.grande); if (Number.isFinite(h)) c.H = h; }   // a medida: altura = profundidad
+  if (c.personalizada && !(params.has('H') && String(params.get('H')).trim())) { const h = alturaMedida(Number(c.P), Number(c.L), !!c.grande); if (Number.isFinite(h)) c.H = h; }   // a medida: altura según la profundidad y la pared
   delete c.muro; delete c.camara;
   return { cfg: c, desconocidos };
 }

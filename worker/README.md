@@ -46,7 +46,7 @@
 - Si se añade un campo nuevo, una tarifa guardada antes sigue valiendo: los campos que le falten toman el valor por defecto hasta que se guarde de nuevo en el panel.
 - Mientras no se guarde nada en el panel, la web usa los precios de `config/tarifas.js` y muestra el aviso «Tarifa de ejemplo». En cuanto se guarda, el aviso desaparece y el pie del presupuesto dice «Tarifa vigente (actualizada el …)».
 - Si el Worker no responde (caído o sin desplegar), la web usa `config/tarifas.js`. No hace falta desplegar en un orden concreto.
-- El ejemplo del panel (cajón 250 × 230 de 1,16 m) usa las mediciones de `presupuestador-cajon/fuente/src/precio.js` y da el mismo PVP que la web. Si cambia la fórmula o la geometría, hay que actualizar las mediciones del ejemplo en `CONJUNTOS.cajon.ejemplo`.
+- El ejemplo del panel (cajón 250 × 250 de 1,16 m) usa las mediciones de `presupuestador-cajon/fuente/src/precio.js` y da el mismo PVP que la web. Si cambia la fórmula o la geometría, hay que actualizar las mediciones del ejemplo en `CONJUNTOS.cajon.ejemplo`.
 - **Entrega** (sin portes en ningún caso): `barcelona`, envío gratuito a la provincia de Barcelona (CP 08xxx) en pedidos de
   cajones desde el **mínimo del panel** (campo «Envío gratuito a la provincia de Barcelona: pedido mínimo», 2.000 € sin IVA por
   defecto); `taller`, recogida en taller; `consultar`, otras provincias o pedidos por debajo del mínimo: **no se paga online**,

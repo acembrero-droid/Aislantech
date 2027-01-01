@@ -8,8 +8,8 @@
 //   Caras interiores de las paredes: x = L + 9 (interior) y x = P − 24 (exterior),
 //   simétricas respecto al eje del rollo.
 
-export const H0 = 230;                      // altura del cajón de catálogo, salvo en 270 mm de profundidad
-export const alturaCatalogo = P => (P === 270 ? 270 : H0);   // con 230, los apoyos de madera limitaban demasiado el rollo del 270
+export const H0 = 230;                      // altura mínima del cajón de catálogo
+export const alturaCatalogo = P => (P > H0 ? P : H0);   // sube con la profundidad para que los apoyos de madera no limiten el rollo
 export const OPCIONES = {
   P: [210, 250, 270],                        // PROFUNDIDAD_SISTEMA (_210, _240 -> 250, _270)
   L: [25, 35, 45],                           // List_5Ycac (_50, _60, _80): pared interior mínima
@@ -120,9 +120,13 @@ export function esCatalogo({ P, L, H = alturaCatalogo(P) }) { return OPCIONES.P.
 // Máximo 280 mm de profundidad y de altura: para más, recrecidos de EPS grafitado (ver RECRECIDO).
 export const LIMITES_PERSONALIZADA = { P: [180, 280], L: [20, 100], H: [200, 280] };
 export const LIMITES_GRANDE = { P: [280, 380], L: [20, 100], H: [280, 380] };
-// En los cajones a medida y de gran formato la altura es igual a la profundidad (con el mínimo de fabricación de la serie).
+// A medida y en gran formato la altura es igual a la profundidad, o algo mayor si con la pared interior pedida el rollo tocaría
+// el saliente de los apoyos de madera (15 mm): H ≥ Ø cámara + sup + 15. Siempre dentro de los límites de fabricación de la serie.
 // Las líneas guardadas antes con otra altura siguen siendo válidas.
-export const alturaMedida = (P, grande = false) => { const [a, b] = (grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA).H; return Number.isFinite(P) ? Math.min(b, Math.max(a, P)) : NaN; };
+export const alturaMedida = (P, L, grande = false) => {
+  const [a, b] = (grande ? LIMITES_GRANDE : LIMITES_PERSONALIZADA).H, F = formatoDe(grande), libre = Number.isFinite(L) ? P - L - F.ext + F.sup + APOYO.e : 0;
+  return Number.isFinite(P) ? Math.min(b, Math.max(a, P, libre)) : NaN;
+};
 // Junto al pie del perfil T (x = 24) debe quedar EPS entre el perfil y la lámina.
 export const EPS_MIN_PIE_LAMINA = 2;
 export function validarGeometria({ P, L, H = alturaCatalogo(P), lamina = 0, grande = false }) {

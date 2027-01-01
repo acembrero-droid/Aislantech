@@ -76,7 +76,7 @@ window.AISLANTECH_TARIFAS = {
   termico: { ti: 20, te: 0, fRsiMin: 0.70, resolucion: 600 },
 
   // Valores con los que se abre la página
-  porDefecto: { ancho: 1000, apoyoIzq: 80, apoyoDer: 80, personalizada: false, P: 250, L: 45, H: 230, testero: 15,
+  porDefecto: { ancho: 1000, apoyoIzq: 80, apoyoDer: 80, personalizada: false, P: 250, L: 45, H: 250, testero: 15,
     material: 'eps_g', camara: 'cav_vent', cantidad: 1, pyl: true, pylCapas: 1, pylEspesor: 12.5, pylTipo: 'estandar', lamina: 0, recSup: 0, recInt: 0, recExt: 0, marco: 'alu60', revoco: 15, cartelas: 'auto', muro: true },
 
   // Flecha del cajón y cartelas al forjado (src/flecha.js). ESTIMACIÓN sin ensayo; hipótesis a confirmar por un técnico:
