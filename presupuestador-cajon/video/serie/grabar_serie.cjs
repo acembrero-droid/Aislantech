@@ -20,9 +20,10 @@ const VIDEOS = {
   8: { titulo: 'Presupuesto por líneas', sig: 9, cfg: BASE },
   9: { titulo: 'Montaje, DXF, BIM y CO₂', sig: 10, cfg: { ...BASE, lamina: 5 } },
   10: { titulo: 'Pedido online', sig: null, cfg: { ...BASE, cantidad: 18, lamina: 5 } },
+  11: { titulo: 'Flecha, inercia y viento', solo: true, cfg: { ...BASE, ancho: 1200, alto: 2200, marco: 'alu60', revoco: 15, cartelas: 0 } },
 };
-const TOTAL = Object.keys(VIDEOS).length, V = VIDEOS[N];
-if (!V) throw new Error('N = 1…' + TOTAL);
+const TOTAL = 10, V = VIDEOS[N], PASO = V && V.solo ? 'Nota técnica' : `${N}/${TOTAL}`;
+if (!V) throw new Error('N = 1…' + Object.keys(VIDEOS).length);
 
 (async () => {
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1080, height: 1350 }, deviceScaleFactor: 1.5, acceptDownloads: true });
@@ -64,7 +65,7 @@ if (!V) throw new Error('N = 1…' + TOTAL);
   const resaltar = (sels, on) => fr.evaluate(([sels, on]) => sels.forEach(s => document.querySelectorAll(s).forEach(e => e.classList.toggle('resalta', on))), [sels, on]);
   const destaca = async (sels, ms) => { await resaltar(sels, true); await sleep(ms); await resaltar(sels, false); };
   const rotulo = async (t, sub) => { await p.evaluate(([paso, t, sub]) => { const ids = ['paso', 'titulo', 'sub']; ids.forEach(i => document.getElementById(i).style.opacity = 0);
-    setTimeout(() => { document.getElementById('paso').textContent = paso; document.getElementById('titulo').textContent = t; document.getElementById('sub').textContent = sub; ids.forEach(i => document.getElementById(i).style.opacity = 1); }, 350); }, [`${N}/${TOTAL}`, t, sub]); await sleep(700); };
+    setTimeout(() => { document.getElementById('paso').textContent = paso; document.getElementById('titulo').textContent = t; document.getElementById('sub').textContent = sub; ids.forEach(i => document.getElementById(i).style.opacity = 1); }, 350); }, [PASO, t, sub]); await sleep(700); };
   const subtitulo = async sub => { await p.evaluate(sub => { const e = document.getElementById('sub'); e.style.opacity = 0; setTimeout(() => { e.textContent = sub; e.style.opacity = 1; }, 350); }, sub); await sleep(600); };
   const esperaFlecha = async () => { await sleep(300); const t0 = Date.now(); await marca('corte_ini');
     await fr.waitForFunction(() => !/Calculando la flecha/.test(document.getElementById('flecha').closest('section').innerText), null, { timeout: 120000 });
@@ -78,6 +79,7 @@ if (!V) throw new Error('N = 1…' + TOTAL);
   // ---- preparación sin grabar (estado de partida de cada vídeo) ----
   if (N === 8 || N === 9 || N === 10) { /* la línea en edición ya tiene la configuración del enlace */ }
   if (N === 10) { await fr.evaluate(() => { const r = document.getElementById('referencia'); r.value = 'Vivienda 2A'; r.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('btnAnadir').click(); }); await sleep(800); }
+  if (N === 11) await fr.waitForFunction(() => document.querySelector('#flecha .kpis') && !/Calculando la flecha/.test(document.getElementById('flecha').closest('section').innerText), null, { timeout: 120000 });
   // nada de lo anterior debe dejar desplazado el escenario (el iframe va dentro de un contenedor con overflow hidden)
   await p.evaluate(() => { scrollTo(0, 0); document.querySelectorAll('*').forEach(e => { if (e.scrollTop || e.scrollLeft) { e.scrollTop = 0; e.scrollLeft = 0; } }); });
   await fr.evaluate(() => scrollTo(0, 0)); await camara(0, 0, 1280, 0);
@@ -89,8 +91,8 @@ if (!V) throw new Error('N = 1…' + TOTAL);
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: 1080, maxHeight: 1350, everyNthFrame: 1 });
   const marca = async tipo => { await sleep(50); cortes.push([tipo, Date.now() / 1000]); };
 
-  await p.evaluate(([paso, t]) => { document.getElementById('paso').textContent = paso; document.getElementById('titulo').textContent = t; document.getElementById('sub').textContent = ''; }, [`${N}/${TOTAL}`, V.titulo]);
-  await tarjeta(`<span class="logo">AISLAN<b>TECH</b></span><div class="serie">Presupuestador de cajón túnel</div><span class="num">${N}/${TOTAL}</span><h1>${V.titulo}</h1><div class="raya"></div>`, true);
+  await p.evaluate(([paso, t]) => { document.getElementById('paso').textContent = paso; document.getElementById('titulo').textContent = t; document.getElementById('sub').textContent = ''; }, [PASO, V.titulo]);
+  await tarjeta(`<span class="logo">AISLAN<b>TECH</b></span><div class="serie">Presupuestador de cajón túnel</div><span class="num">${PASO}</span><h1>${V.titulo}</h1><div class="raya"></div>`, true);
   await sleep(2300); await tarjeta(null, false); await sleep(500); await marca('medio_ini');
 
   if (N === 1) {
@@ -194,6 +196,33 @@ if (!V) throw new Error('N = 1…' + TOTAL);
     await foco('#resultadosCalculo', 900, { arriba: 120, padY: 40, padX: 20 }); await sleep(400); await marca('corte_fin'); await sleep(3400);
   }
 
+  if (N === 11) {
+    const kpis = async (ms) => { await foco('#flecha', 830, { arriba: 120, padY: 50, padX: 14 }); await destaca(['#flecha .kpi:first-child'], ms); };
+    await rotulo('1 · La luz manda', 'Hueco de 1,2 m, sin cartelas: flecha por viento hacia la vivienda');
+    await kpis(1700);
+    await foco('#ancho', 560, { arriba: 120, padY: 60 }); await escribir('#ancho', 2400); await esperaFlecha();
+    await subtitulo('2,4 m: el doble de hueco, 16 veces más flecha; el admisible (L/200) solo se dobla');
+    await kpis(2600);
+    await rotulo('2 · La ventana trabaja con el cajón', 'Sin contar la rigidez del marco, la flecha se dispara');
+    await foco('#marco', 600, { arriba: 160, padY: 70 }); await elegir('#marco', 'nd'); await esperaFlecha(); await kpis(1800);
+    await subtitulo('Con un marco más rígido (aluminio de serie 85), de 24,1 a 15,1 mm');
+    await foco('#marco', 600, { arriba: 160, padY: 70 }); await elegir('#marco', 'alu85'); await esperaFlecha(); await kpis(1800);
+    await foco('#marco', 600, { arriba: 160, padY: 70 }); await elegir('#marco', 'alu60'); await esperaFlecha();
+    await rotulo('3 · Zona, entorno y altura', 'La presión del CTE: la flecha crece en proporción');
+    await foco('#vientoZona', 600, { arriba: 200, padY: 90 }); await elegir('#vientoEntorno', 'I'); await escribir('#vientoAltura', 30); await esperaFlecha();
+    await foco('#flecha', 830, { arriba: 120, padY: 50, padX: 14 }); await destaca(['#flecha .kpi:first-child'], 1300);
+    await subtitulo('Frente al mar y a 30 m, la presión sobre el cajón se dobla');
+    await foco('#flechaDatos', 700, { arriba: 160, padY: 40, padX: 20 }); await destaca(['#flechaDatos tr:nth-child(2)'], 2000);
+    await foco('#vientoZona', 600, { arriba: 200, padY: 90 }); await elegir('#vientoEntorno', 'IV'); await escribir('#vientoAltura', 10); await esperaFlecha();
+    await rotulo('4 · Cartelas al forjado', 'De vuelta a zona urbana: las cartelas son apoyos intermedios');
+    await foco('#cartelas', 600, { arriba: 160, padY: 70 }); await elegir('#cartelas', 'auto'); await esperaFlecha();
+    await kpis(1800);
+    await subtitulo('Y se comprueba cada cartela: empuje y anclaje M10 al forjado');
+    await foco('#flechaDatos', 700, { arriba: 160, padY: 40, padX: 20 }); await destaca(['#flechaDatos tr:nth-last-child(-n+3)'], 2200);
+    await rotulo('5 · La deformada, a escala', 'Viento sobre el cajón, con y sin cartelas');
+    await foco('#visor', 830, { arriba: 160, padY: 110, padX: 14 }); await clic('input[name="sim"][value="viento"]'); await sleep(2000);
+    await clic('#simSin', .04, .5); await sleep(2200); await clic('#simSin', .04, .5); await sleep(1500);
+  }
   if (N === 10) {
     await rotulo('Pedido online', 'Envío gratis a la provincia de Barcelona desde 2.000 € sin IVA');
     await foco('#pedido', 880, { arriba: 80, padY: 20, padX: 20 }); await sleep(300);
@@ -207,7 +236,7 @@ if (!V) throw new Error('N = 1…' + TOTAL);
 
   await marca('medio_fin');
   const sig = V.sig ? VIDEOS[V.sig] : null;
-  await tarjeta(`<span class="logo">AISLAN<b>TECH</b></span><h1>${V.titulo}</h1><div class="raya"></div>${sig ? `<p class="sig">Siguiente: <b>${V.sig}/${TOTAL} · ${sig.titulo}</b></p>` : '<p class="sig">Cajón túnel a medida para obra de alta eficiencia</p>'}<span class="url">aislantech.es/presupuestador-cajon</span>`, true);
+  await tarjeta(`<span class="logo">AISLAN<b>TECH</b></span><h1>${V.titulo}</h1><div class="raya"></div>${sig ? `<p class="sig">Siguiente: <b>${V.sig}/${TOTAL} · ${sig.titulo}</b></p>` : V.solo ? '<p class="sig">Estimación por cálculo, sin ensayo.<br>Confírmala con la dirección técnica.</p>' : '<p class="sig">Cajón túnel a medida para obra de alta eficiencia</p>'}<span class="url">aislantech.es/presupuestador-cajon</span>`, true);
   await sleep(2800);
   await cdp.send('Page.stopScreencast'); await sleep(300);
   fs.writeFileSync(path.join(DIR, 'tiempos.json'), JSON.stringify({ frames, cortes }));

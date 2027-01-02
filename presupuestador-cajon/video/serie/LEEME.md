@@ -15,6 +15,8 @@ Un vídeo por apartado, grabado sobre la web publicada (aislantech.es/presupuest
 | 9 | Montaje, DXF, BIM y CO₂ | guía de montaje de 8 pasos (imprimible), documentos DXF e IFC4, huella A1-A3 en la Calculadora de CO₂ |
 | 10 | Pedido online | entrega (envío gratis prov. Barcelona ≥ 2.000 €, taller, consultar), datos, condiciones; **no se paga** |
 
+Aparte de la serie, el vídeo 11 («Nota técnica · Flecha, inercia y viento», ~60 s) ilustra un post técnico: luz, marco de la ventana, presión de viento, cartelas y deformada 3D. Se monta con `python3 serie/montar_serie.py fotogramas/v11 v11.mp4 60`.
+
 ## Cómo se generan
 
 ```bash
