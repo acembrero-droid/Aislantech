@@ -5,7 +5,7 @@ import { abrirCalculadoraCO2 } from './co2.js?v=20261226b';
 import { leerLista, estimar } from './estimacion.js?v=20261231a';
 
 const WORKER = 'https://aislantech-payment.a-cembrero.workers.dev';
-const CONDICIONES_VERSION = '2026-12d'; // mismo valor que en presupuesto-eps-grafitado.html
+const CONDICIONES_VERSION = '2027-01a'; // mismo valor que en presupuesto-eps-grafitado.html
 const CLAVE = 'aislantech-fundas-premarco';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
