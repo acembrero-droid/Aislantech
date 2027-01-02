@@ -746,7 +746,7 @@ function imprimirPresupuesto() {
     <tr class="subt"><td colspan="7">Base imponible</td><td class="r">${eur(T.base)}</td></tr><tr class="subt"><td colspan="7">IVA ${num(TAR.iva * 100)} %</td><td class="r">${eur(T.iva)}</td></tr>
     <tr class="total"><td colspan="7">TOTAL</td><td class="r">${eur(T.total)}</td></tr></table>
     ${notaCO2(co2Total, co2Completo)}
-    <p class="note">${TAR.ejemplo ? '<b>TARIFA DE EJEMPLO, sin validez comercial.</b> ' : ''}Precio orientativo sujeto a revisión técnica. U y fRsi: cajón aislado, cálculo Aislantherm v2 (Rsi 0,13 / 0,25; θi ${TERM.ti} °C, θe ${TERM.te} °C). Las líneas personalizadas requieren revisión técnica antes de fabricar.</p><p class="note">${notaFlecha()}</p>${notaPersiana()}`, 'presupuesto');
+    <p class="note">${TAR.ejemplo ? '<b>TARIFA DE EJEMPLO, sin validez comercial.</b>' : `${esc(TAR.origenPrecios || 'Tarifa vigente.')} Son los precios que se cobran al hacer el pedido en la web.`} U y fRsi: cajón aislado, cálculo Aislantherm v2 (Rsi 0,13 / 0,25; θi ${TERM.ti} °C, θe ${TERM.te} °C). Las secciones personalizadas y de gran formato se revisan técnicamente antes de fabricar.</p><p class="note">${notaFlecha()}</p>${notaPersiana()}`, 'presupuesto');
 }
 
 // =========================== GUARDAR / ABRIR ===========================

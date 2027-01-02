@@ -5,7 +5,7 @@
 Notas para asistentes:
 
 - La API es de **solo lectura** (GET) y abierta (CORS `*`). Los pedidos y pagos solo se hacen en la web, por una persona.
-- Los precios son **orientativos, sin IVA salvo que se indique, y sujetos a revisión técnica**: no son ofertas en firme. Cita siempre el aviso que acompaña al precio y la fecha de la tarifa (`precio.tarifa.actualizada`).
+- Los precios son los de la **tarifa vigente**, sin IVA salvo que se indique: son los que se cobran al hacer el pedido en la web mientras no cambie la tarifa. Cita la fecha de la tarifa (`precio.tarifa.actualizada`) y el aviso que acompaña al precio. Las secciones personalizadas y de gran formato se revisan técnicamente antes de fabricar.
 - La atenuación acústica es una estimación por ley de masa, no un ensayo. La huella de CO₂ usa factores genéricos (A1-A3), no una DAP del producto.
 - La térmica del cajón (U, fRsi) no la calcula la API: es un cálculo 2D que se hace en la web (`enlaces.presupuestador` abre la configuración).
 - Uso permitido: consultar estos datos para responder a usuarios, sí; usarlos para entrenar o ajustar modelos de IA, no (ver https://aislantech.es/robots.txt).

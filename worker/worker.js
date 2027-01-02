@@ -965,7 +965,7 @@ export default {
 };
 
 // ============================================================================
-//  API PÚBLICA DE CONSULTA v1 (solo lectura): precios orientativos, datos técnicos y DXF
+//  API PÚBLICA DE CONSULTA v1 (solo lectura): precios de tarifa, datos técnicos y DXF
 //  Mismo código que las webs (cajón: worker/cajon-precio.mjs). Sin pedidos ni pagos: eso solo desde la web.
 // ============================================================================
 // robots.txt de este dominio (pagos.aislantech.es): las mismas condiciones de uso por IA que aislantech.es/robots.txt
@@ -1081,7 +1081,7 @@ function paginaCatalogoFundas(c) {
 function indiceApi(api) {
   return {
     nombre: 'API de consulta de Aislantech', version: 'v1',
-    descripcion: 'Solo lectura. Precios orientativos sin compromiso, datos técnicos, huella de CO₂ y DXF calculados con el mismo código que las herramientas de aislantech.es. Los pedidos y pagos se hacen solo en la web.',
+    descripcion: 'Solo lectura. Precios de la tarifa vigente (los que se cobran al pedir en la web), datos técnicos, huella de CO₂ y DXF calculados con el mismo código que las herramientas de aislantech.es. Los pedidos y pagos se hacen solo en la web.',
     recursos: {
       [`${api}/api/v1/cajon/opciones`]: 'Cajón túnel: parámetros admitidos, límites y valores por defecto',
       [`${api}/api/v1/cajon/cotizar?ancho=1400&P=270&L=35&lamina=5&cantidad=18`]: 'Cajón túnel: precio (sin y con IVA), plazo y entrega, acústica estimada, huella de CO₂ y enlaces (web configurada y DXF)',
@@ -1109,11 +1109,11 @@ function openApi(api) {
   const json = (d) => ({ description: d, content: { 'application/json': { schema: { type: 'object' } } } });
   return {
     openapi: '3.1.0',
-    info: { title: 'Aislantech · API de consulta', version: '1', description: 'Solo lectura. Precios orientativos sujetos a revisión técnica; no son ofertas en firme. Pedidos y pagos solo en https://aislantech.es.', contact: { email: 'info@aislantech.es' } },
+    info: { title: 'Aislantech · API de consulta', version: '1', description: 'Solo lectura. Precios de la tarifa vigente: son los que se cobran al hacer el pedido en https://aislantech.es mientras no cambie la tarifa. Pedidos y pagos solo en la web.', contact: { email: 'info@aislantech.es' } },
     servers: [{ url: api }],
     paths: {
       '/api/v1/cajon/opciones': { get: { operationId: 'opcionesCajon', summary: 'Parámetros admitidos del cajón túnel', responses: { 200: json('Parámetros, límites y valores por defecto') } } },
-      '/api/v1/cajon/cotizar': { get: { operationId: 'cotizarCajon', summary: 'Precio, acústica, CO₂ y enlaces de un cajón túnel', parameters: paramsCajon, responses: { 200: json('Cotización orientativa'), 400: json('Configuración no válida: «detalles» dice por qué') } } },
+      '/api/v1/cajon/cotizar': { get: { operationId: 'cotizarCajon', summary: 'Precio, acústica, CO₂ y enlaces de un cajón túnel', parameters: paramsCajon, responses: { 200: json('Cotización con la tarifa vigente'), 400: json('Configuración no válida: «detalles» dice por qué') } } },
       '/api/v1/cajon/dxf': { get: { operationId: 'dxfCajon', summary: 'DXF de la sección del cajón túnel', parameters: paramsCajon, responses: { 200: { description: 'Archivo DXF', content: { 'application/dxf': { schema: { type: 'string', format: 'binary' } } } }, 400: json('Configuración no válida') } } },
       '/api/v1/fundas': { get: { operationId: 'catalogoFundas', summary: 'Catálogo de fundas de EPS para premarco', responses: { 200: json('Fundas con precios sin IVA y datos técnicos') } } },
     },

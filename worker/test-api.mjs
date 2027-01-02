@@ -26,7 +26,7 @@ ok(j.configuracion.seccion_mm.H === 270 && Math.abs(j.co2.kg_co2e_total - j.co2.
 const j230 = await (await call('/api/v1/cajon/cotizar?' + q + '&personalizada=1&H=230')).json();   // referencia contrastada a 230 mm de alto
 ok(j230.acustica.Dn_e_A_dB === 40 && j230.co2.kg_co2e_por_unidad === 12.73, `acústica ${j230.acustica.Dn_e_A_dB} dB y CO₂ ${j230.co2.kg_co2e_por_unidad} kg (los de la web)`);
 ok(j230.co2.kg_co2e_total === Math.round(12.73 * 18 * 100) / 100 || Math.abs(j230.co2.kg_co2e_total - 229.16) < 0.05, 'CO₂ total = unidad × cantidad');
-ok(/orientativo/.test(j.precio.aviso) && j.entrega.plazo.includes('2 semanas'), 'aviso de precio orientativo y plazo');
+ok(/tarifa vigente/.test(j.precio.aviso) && !/orientativ/.test(JSON.stringify(j.precio)) && j.entrega.plazo.includes('2 semanas'), 'precio de tarifa vigente y plazo');
 ok(j.enlaces.presupuestador.startsWith('https://aislantech.es/presupuestador-cajon/#') && j.enlaces.presupuestador.includes('ancho=1400'), 'enlace a la web configurada');
 ok(j.enlaces.dxf.startsWith('https://pagos.aislantech.es/api/v1/cajon/dxf?') && j.enlaces.dxf.includes('lamina=5'), 'enlace al DXF');
 ok(r.headers.get('Cache-Control') === 'public, max-age=300', 'cacheable 5 min');
