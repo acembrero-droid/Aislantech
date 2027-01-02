@@ -3039,6 +3039,46 @@ function fichaCajon(sec, c2, tar) {
   return { acustica, co2 };
 }
 
+// presupuestador-cajon/fuente/src/enlace.js
+var MAX_LINEAS_ENLACE = 50;
+var VIENTO_ENLACE = ["zona", "entorno", "altura"];
+var dec = (s2) => {
+  try {
+    return decodeURIComponent(s2.replace(/\+/g, " "));
+  } catch {
+    return s2;
+  }
+};
+function valorCrudo(texto, clave = "lineas") {
+  const t2 = String(texto || "").replace(/^[#?]/, "");
+  for (const par of t2.split("&")) {
+    const i2 = par.indexOf("=");
+    if (i2 > 0 && par.slice(0, i2) === clave) return par.slice(i2 + 1);
+  }
+  return null;
+}
+function lineasDeEnlace(crudo) {
+  if (crudo == null) return [];
+  let v2 = String(crudo).trim();
+  if (!v2.includes(":") && /%3A/i.test(v2)) v2 = dec(v2);
+  return v2.split(";").map((l2) => l2.trim()).filter(Boolean).slice(0, MAX_LINEAS_ENLACE + 1).map((l2) => {
+    const q = new URLSearchParams();
+    for (const campo of l2.split(",")) {
+      const i2 = campo.indexOf(":");
+      if (i2 > 0) q.set(dec(campo.slice(0, i2)).trim(), dec(campo.slice(i2 + 1)).trim());
+    }
+    return q;
+  });
+}
+function textoLineas(lineas, claves) {
+  const val = (v2) => typeof v2 === "boolean" ? v2 ? "1" : "0" : String(v2);
+  return lineas.map((c2) => claves.filter((k) => c2[k] !== void 0 && c2[k] !== null && c2[k] !== "").map((k) => `${k}:${encodeURIComponent(val(c2[k]))}`).join(",")).join(";");
+}
+function enlaceLineas(lineas, claves, viento = {}, base = "https://aislantech.es/presupuestador-cajon/") {
+  const extra = VIENTO_ENLACE.filter((k) => viento[k] !== void 0 && viento[k] !== null && viento[k] !== "").map((k) => `&${k}=${encodeURIComponent(viento[k])}`).join("");
+  return `${base}#lineas=${textoLineas(lineas, claves)}${extra}`;
+}
+
 // worker/cajon/entrada.mjs
 var BASE = JSON.parse(JSON.stringify(globalThis.window.AISLANTECH_TARIFAS));
 if (globalThis.window && !globalThis.window.document) delete globalThis.window;
@@ -3216,7 +3256,97 @@ function cotizarCajon(params, tar, info = {}) {
       aviso: "Factores gen\xE9ricos (no son DAP del producto). No incluye placa de yeso, cola, tornillos, embalaje ni transporte. Detalle y fuentes: https://aislantech.es/Calculadora%20de%20CO2.html"
     } : null,
     termico: { calculado: false, nota: "U y fRsi (Aislantherm v2, c\xE1lculo 2D) se calculan en la web: abre \xABenlaces.presupuestador\xBB." },
-    enlaces: { presupuestador: enlaceWeb(cfg), dxf: `${info.api || ""}/api/v1/cajon/dxf?${consulta.toString()}`, condiciones: "https://aislantech.es/condiciones-contratacion.html", opciones: `${info.api || ""}/api/v1/cajon/opciones` },
+    enlaces: { presupuestador: enlaceWeb(cfg), anadir_al_presupuesto: enlaceLineas([cfgEnlace(cfg)], CLAVES_ENLACE), dxf: `${info.api || ""}/api/v1/cajon/dxf?${consulta.toString()}`, condiciones: "https://aislantech.es/condiciones-contratacion.html", opciones: `${info.api || ""}/api/v1/cajon/opciones` },
+    avisos
+  } };
+}
+var PARAMETROS_FLECHA = ["marco", "inercia", "inerciaMat", "revoco", "cartelas", "salida"];
+var CLAVES_ENLACE = [...PARAMETROS_CAJON, ...PARAMETROS_FLECHA];
+var cfgEnlace = (c2) => {
+  const o2 = {};
+  for (const k of CLAVES_ENLACE) if (c2[k] !== void 0 && c2[k] !== "" && c2[k] !== null && !(k === "premarco" && !c2[k])) o2[k] = c2[k];
+  return o2;
+};
+function presupuestoCajon(busqueda, tar, info = {}) {
+  const params = new URLSearchParams(busqueda);
+  return presupuestoDeLineas(lineasDeEnlace(valorCrudo(busqueda)), params, tar, info);
+}
+function presupuestoDeObjetos(objetos, viento, tar, info = {}) {
+  const qs = (Array.isArray(objetos) ? objetos : []).map((o2) => {
+    const q = new URLSearchParams();
+    for (const [k, v2] of Object.entries(o2 || {})) if (v2 !== void 0 && v2 !== null) q.set(k, typeof v2 === "boolean" ? v2 ? "1" : "0" : String(v2));
+    return q;
+  });
+  const p2 = new URLSearchParams();
+  for (const k of VIENTO_ENLACE) if (viento && viento[k] !== void 0 && viento[k] !== null) p2.set(k, String(viento[k]));
+  return presupuestoDeLineas(qs, p2, tar, info);
+}
+function presupuestoDeLineas(qs, params, tar, info) {
+  const ayuda = `${info.api || ""}/api/v1/cajon/opciones`;
+  if (!qs.length) return { status: 400, cuerpo: { error: "Falta el par\xE1metro \xABlineas\xBB: l\xEDneas separadas por \xAB;\xBB, campos por \xAB,\xBB y clave:valor (ejemplo: lineas=ancho:1400,P:270,L:35,cantidad:4;ancho:1800,cantidad:2).", ayuda } };
+  if (qs.length > MAX_LINEAS_ENLACE) return { status: 400, cuerpo: { error: `Como m\xE1ximo ${MAX_LINEAS_ENLACE} l\xEDneas por presupuesto.`, ayuda } };
+  const lineas = [], errores = [], bases = [], paraEnlace = [], avisos = [];
+  const desconocidosGlobales = [...params.keys()].filter((k) => k !== "lineas" && !VIENTO_ENLACE.includes(k));
+  if (desconocidosGlobales.length) avisos.push(`Par\xE1metros desconocidos (no se han usado): ${desconocidosGlobales.join(", ")}`);
+  qs.forEach((q, i2) => {
+    const flecha = {};
+    for (const k of PARAMETROS_FLECHA) if (q.has(k)) {
+      flecha[k] = q.get(k);
+      q.delete(k);
+    }
+    if (!q.has("ancho") || !String(q.get("ancho")).trim()) {
+      errores.push({ linea: i2 + 1, detalles: ["Falta \xABancho\xBB (ancho del hueco en mm)"] });
+      return;
+    }
+    const { cfg: entrada, desconocidos } = cfgDeConsulta(q, tar);
+    if (desconocidos.length) avisos.push(`L\xEDnea ${i2 + 1}: par\xE1metros desconocidos (no se han usado): ${desconocidos.join(", ")}`);
+    const r3 = calcular(entrada, tar, {}, { dxf: false });
+    if (r3.error) {
+      errores.push({ linea: i2 + 1, detalles: r3.errores });
+      return;
+    }
+    const { cfg, sec, pre } = r3;
+    bases.push(pre.base);
+    paraEnlace.push({ ...cfgEnlace(cfg), ...flecha });
+    lineas.push({
+      linea: i2 + 1,
+      referencia: cfg.referencia || "",
+      serie: serieDe(cfg),
+      seccion_mm: { P: sec.P, H: sec.H, L: sec.L },
+      ancho_hueco_mm: cfg.ancho,
+      longitud_mm: pre.medidas.longitud,
+      cantidad: pre.cantidad,
+      unidad_sin_iva: pre.unidad,
+      importe_sin_iva: pre.base,
+      revision_tecnica: !!(cfg.personalizada || cfg.grande)
+    });
+  });
+  if (errores.length) return { status: 400, cuerpo: { error: "Hay l\xEDneas no v\xE1lidas: corr\xEDgelas y vuelve a pedir el presupuesto.", errores, ayuda, avisos } };
+  const T = totalPresupuesto(bases, tar), minimo = minimoEnvioBarcelona(tar), viento = {};
+  for (const k of VIENTO_ENLACE) if (params.has(k) && String(params.get(k)).trim()) viento[k] = String(params.get(k)).trim();
+  return { status: 200, cuerpo: {
+    producto: "Caj\xF3n t\xFAnel para persiana enrollable, a medida",
+    fabricante: "Aislantech",
+    lineas,
+    totales: {
+      moneda: tar.moneda || "EUR",
+      base_sin_iva: T.base,
+      iva_porcentaje: r2((tar.iva || 0) * 100),
+      iva: T.iva,
+      total_con_iva: T.total,
+      unidades: lineas.reduce((a2, l2) => a2 + l2.cantidad, 0),
+      incluye: "Cajones fabricados. Sin transporte (ver \xABentrega\xBB) ni cartelas al forjado: la web calcula la flecha y a\xF1ade las cartelas que hagan falta, con su precio.",
+      tarifa: { origen: info.origen || null, actualizada: info.actualizado || null },
+      aviso: info.origen === "tarifa por defecto" ? AVISO_PRECIO_DEFECTO : AVISO_PRECIO
+    },
+    entrega: {
+      plazo: "2 semanas desde la confirmaci\xF3n del pago",
+      envio_gratis_barcelona_desde_sin_iva: minimo,
+      envio_gratis_barcelona_posible: T.base >= minimo,
+      nota: T.base >= minimo ? "Con este importe, el env\xEDo a la provincia de Barcelona (CP 08xxx) es gratuito. Fuera de ella: recogida en taller o transporte a consultar." : `Por debajo de ${minimo} \u20AC sin IVA: recogida en taller o transporte a consultar (info@aislantech.es).`
+    },
+    enlaces: { presupuesto_web: enlaceLineas(paraEnlace, CLAVES_ENLACE, viento), condiciones: "https://aislantech.es/condiciones-contratacion.html", opciones: ayuda },
+    como_pedir: "Abre \xABenlaces.presupuesto_web\xBB: la web carga todas las l\xEDneas en el presupuesto, calcula la t\xE9rmica, la flecha y las cartelas, y all\xED la persona revisa, acepta las condiciones y paga. Esta API no hace pedidos.",
     avisos
   } };
 }
@@ -3228,10 +3358,45 @@ function dxfCajon(params, tar, info = {}) {
   const { sec, pre } = r3;
   return { status: 200, bytes: r3.dxf, nombre: `cajon_tunel_${sec.grande ? "GF_" : ""}P${sec.P}_L${sec.L}_H${sec.H}_${pre.medidas.longitud}mm.dxf` };
 }
+var ANCHOS_CATALOGO = [800, 1200, 1600, 2e3, 2400, 3e3];
+function catalogoCajon(tar, info = {}) {
+  const series = [];
+  for (const P of OPCIONES.P) for (const L of OPCIONES.L) {
+    if (NO_VALIDAS.some((n2) => n2.P === P && n2.L === L)) continue;
+    const precios = ANCHOS_CATALOGO.map((ancho) => {
+      const r3 = calcular({ ...defectoCajon(tar), ancho, P, L, personalizada: false, grande: false, cantidad: 1 }, tar, {}, { dxf: false });
+      return r3.error ? null : { ancho, longitud: r3.pre.medidas.longitud, unidad_sin_iva: r3.pre.unidad };
+    }).filter(Boolean);
+    const sec = seccion({ ...defectoCajon(tar), P, L, H: alturaCatalogo(P) });
+    series.push({
+      sku: `CT-P${P}-L${L}`,
+      P,
+      L,
+      H: alturaCatalogo(P),
+      camara_rollo_mm: sec && sec.rollo ? r1(sec.rollo.D) : null,
+      envolvente_mm: sec && sec.envolvente ? { ancho: r1(sec.envolvente.ancho), alto: r1(sec.envolvente.alto) } : null,
+      precios,
+      cotizar: `${info.api || ""}/api/v1/cajon/cotizar?ancho=1400&P=${P}&L=${L}`,
+      web: enlaceWeb({ ancho: 1400, P, L })
+    });
+  }
+  return {
+    series,
+    anchos: ANCHOS_CATALOGO,
+    moneda: tar.moneda || "EUR",
+    iva_porcentaje: r2((tar.iva || 0) * 100),
+    minimo_envio_barcelona: minimoEnvioBarcelona(tar),
+    tarifa: { origen: info.origen || null, actualizada: info.actualizado || null },
+    aviso: info.origen === "tarifa por defecto" ? AVISO_PRECIO_DEFECTO : AVISO_PRECIO
+  };
+}
 function opcionesCajon(tar) {
   const lim = tar.limites || {};
   return {
     producto: "Caj\xF3n t\xFAnel para persiana enrollable, a medida",
+    presupuesto_varias_lineas: "GET /api/v1/cajon/presupuesto?lineas=ancho:1400,P:270,L:35,cantidad:4;ancho:1800,P:270,L:35,cantidad:2&zona=C&entorno=IV&altura=10 \xB7 l\xEDneas separadas por \xAB;\xBB, campos por \xAB,\xBB, clave:valor con los mismos nombres que aqu\xED (valores con encodeURIComponent). Devuelve el precio de cada l\xEDnea, los totales y \xABenlaces.presupuesto_web\xBB, que abre la web con todas las l\xEDneas cargadas para que la persona revise y pida.",
+    parametros_flecha: { marco: "Marco de la ventana: alu60, alu70, alu85, pvc, nd (sin contar) o propio", inercia: "Inercia del perfil (cm\u2074), con marco=propio", inerciaMat: "aluminio, acero o madera, con marco=propio", revoco: "Revoco exterior con malla (mm), 0\u201340", cartelas: "auto o 0\u20136", salida: "ext o int (salida de la persiana)", nota: "Solo en el presupuesto de varias l\xEDneas: viajan en el enlace para que la web calcule la flecha y las cartelas al forjado. La API no los calcula ni los cobra." },
+    viento_obra: { zona: "A, B o C (CTE DB-SE-AE)", entorno: "I a V", altura: "Altura del hueco m\xE1s alto (m)", nota: "Solo en el presupuesto de varias l\xEDneas, para el c\xE1lculo de la flecha en la web." },
     parametros: {
       ancho: `Ancho del hueco (mm), obligatorio: ${lim.anchoMin}\u2013${lim.anchoMax}`,
       alto: "Alto del hueco (mm), opcional: solo para comprobar la persiana en la web",
@@ -3264,9 +3429,12 @@ function opcionesCajon(tar) {
   };
 }
 export {
+  ANCHOS_CATALOGO,
   ENTREGAS_CAJON,
   ENTREGAS_PAGO_ONLINE,
   PARAMETROS_CAJON,
+  PARAMETROS_FLECHA,
+  catalogoCajon,
   cfgDeConsulta,
   cotizarCajon,
   defectoCajon,
@@ -3275,6 +3443,8 @@ export {
   limpiarCfg,
   lineaCajon,
   opcionesCajon,
+  presupuestoCajon,
+  presupuestoDeObjetos,
   problemaEntrega,
   tarifaCajon,
   totalesPedido

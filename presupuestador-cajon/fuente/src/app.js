@@ -8,6 +8,7 @@ import { atenuacion, AVISO_ACUSTICA } from './acustica.js';
 import { placaDe, PLACAS_POR_DEFECTO, PLACA_ESPESORES, PLACA_CAPAS } from './placa.js';
 import { presupuesto, totalPresupuesto, validar, material, materialRecrecido, aplicarPreciosPanel, totalesPedido, ENTREGAS_CAJON, minimoEnvioBarcelona, problemaEntrega, esCPBarcelona } from './precio.js';
 import { svgSeccion } from './svg.js';
+import { valorCrudo, lineasDeEnlace, MAX_LINEAS_ENLACE } from './enlace.js';
 import { Visor3D } from './vista3d.js';
 import { VisorCartela } from './detalle3d.js';
 import { guiaMontaje } from './montaje.js';
@@ -77,11 +78,40 @@ const guardarPersiana = () => { try { localStorage.setItem(CLAVE_PERSIANA, JSON.
 const perDe = (c, sec) => comprobarPersiana({ ancho: c.ancho, alto: c.alto }, rolloMaximo(sec), persiana, DV);
 const ventanaDe = c => ({ ...ventana, alto: altoValido(c.alto) ? c.alto : ventana.alto, sistema: persiana.sistema, eje: persiana.eje });
 
-function leerHash() {
-  if (!location.hash.slice(1)) return null;
-  const q = new URLSearchParams(location.hash.slice(1)), c = defecto();
-  for (const k of CLAVES) if (q.has(k)) c[k] = BOOL.includes(k) ? q.get(k) === '1' : TEXTO.includes(k) ? q.get(k) : Number(q.get(k));
+// Configuración a partir de parámetros con los nombres de la API (enlace de una configuración o línea de un enlace de presupuesto)
+function cfgDeParams(q) {
+  const c = defecto();
+  for (const k of CLAVES) if (q.has(k)) c[k] = BOOL.includes(k) ? ['1', 'true', 'si', 'sí'].includes(q.get(k).trim().toLowerCase()) : TEXTO.includes(k) ? q.get(k) : Number(q.get(k));
+  if (c.grande) c.personalizada = true;
+  if (c.personalizada && !q.has('H')) { const h = alturaMedida(Number(c.P), Number(c.L), !!c.grande); if (Number.isFinite(h)) c.H = h; }
   return alDiaCfg(c);
+}
+function leerHash() {
+  if (!location.hash.slice(1) || valorCrudo(location.hash) !== null) return null;   // «#lineas=…»: presupuesto completo, se carga al arrancar
+  return cfgDeParams(new URLSearchParams(location.hash.slice(1)));
+}
+// Enlace de presupuesto con varias líneas (src/enlace.js): lo preparan la API o un asistente; aquí una persona lo revisa y pide
+function cargarLineasDeEnlace() {
+  const crudo = valorCrudo(location.hash);
+  if (crudo === null) return;
+  const h = new URLSearchParams(location.hash.slice(1)), qs = lineasDeEnlace(crudo);
+  history.replaceState(null, '', location.pathname + location.search);          // al recargar no se vuelven a cargar
+  const nuevas = [], malas = [];
+  qs.slice(0, MAX_LINEAS_ENLACE).forEach((q, i) => {
+    const c = cfgDeParams(q), err = q.has('ancho') ? validar(c, TAR.limites) : ['falta el ancho del hueco'];
+    if (err.length) malas.push(`línea ${i + 1}: ${err[0]}`);
+    else nuevas.push({ id: Date.now().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 5), cfg: c, termico: null, flecha: null });
+  });
+  if (qs.length > MAX_LINEAS_ENLACE) malas.push(`solo se cargan las ${MAX_LINEAS_ENLACE} primeras líneas`);
+  if (!nuevas.length) { aviso(`El enlace no trae ninguna línea válida${malas.length ? ` (${malas[0]})` : ''}`, 8000); return; }
+  if (lineas.length && !confirm(`Este enlace trae un presupuesto de ${nuevas.length} línea${nuevas.length > 1 ? 's' : ''}. ¿Sustituye a las ${lineas.length} que ya tienes?`)) return;
+  if (['zona', 'entorno', 'altura'].some(k => h.has(k))) {
+    persiana = sanearPersiana({ ...persiana, ...(h.has('zona') && { zona: h.get('zona').toUpperCase() }), ...(h.has('entorno') && { entorno: h.get('entorno').toUpperCase() }), ...(h.has('altura') && { altura: h.get('altura') }) });
+    guardarPersiana(); volcarPersiana();
+  }
+  lineas = nuevas; cfg = { ...nuevas[0].cfg }; volcarFormulario();
+  salirEdicion(); guardar();
+  aviso(`${nuevas.length} línea${nuevas.length > 1 ? 's' : ''} cargada${nuevas.length > 1 ? 's' : ''} desde el enlace: revísalas antes de hacer el pedido.${malas.length ? ` No se han cargado: ${malas.join('; ')}.` : ''}`, malas.length ? 10000 : 6000);
 }
 function escribirHash() {
   const q = new URLSearchParams();
@@ -770,7 +800,7 @@ function importar(fich) {
   rd.readAsText(fich);
 }
 
-function aviso(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(aviso._t); aviso._t = setTimeout(() => el.classList.remove('on'), 2800); }
+function aviso(t, ms = 2800) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(aviso._t); aviso._t = setTimeout(() => el.classList.remove('on'), ms); }
 
 // =========================== EVENTOS ===========================
 // Apartado de montaje (src/montaje.js) y accesos a los documentos de la línea
@@ -993,8 +1023,11 @@ const listo = (async () => {
   $('origenPrecios').textContent = TAR.origenPrecios || '';
   volcarFormulario();
   volcarPersiana();
+  cargarLineasDeEnlace();
   actualizar({ reencuadrar: true });
   pintarLineas();
   if (nAlDia) { guardar(); aviso(`${nAlDia === 1 ? '1 línea de catálogo cambia' : `${nAlDia} líneas de catálogo cambian`} de altura (ahora igual a la profundidad): revisa su precio`); }
 })();
+// Un enlace de presupuesto pegado con la página ya abierta
+window.addEventListener('hashchange', () => { if (valorCrudo(location.hash) !== null) listo.then(() => { cargarLineasDeEnlace(); actualizar({ reencuadrar: true }); }); });
 window.PRESUPUESTADOR = { estado: () => ultimo, lineas: () => lineas, persiana: () => persiana, actualizar, termica, cache, listo, tarifa: TAR, visor, visorCartela, seccion, ventanaDe };

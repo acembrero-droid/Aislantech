@@ -4,7 +4,9 @@
 
 Notas para asistentes:
 
-- La API es de **solo lectura** (GET) y abierta (CORS `*`). Los pedidos y pagos solo se hacen en la web, por una persona.
+- La API es de **solo lectura** (GET) y abierta (CORS `*`). Los pedidos y pagos solo se hacen en la web, por una persona: ningún recurso ni herramienta hace pedidos.
+- Para un presupuesto de varios cajones usa `/api/v1/cajon/presupuesto` y da al usuario `enlaces.presupuesto_web`: abre la web con todas las líneas cargadas para que las revise y haga el pedido.
+- Servidor MCP (Streamable HTTP, sin autenticación, solo lectura): `https://pagos.aislantech.es/mcp`, con las herramientas opciones_cajon, cotizar_cajon, presupuesto_cajon, catalogo_fundas, opciones_distanciadores y cotizar_distanciador.
 - Los precios son los de la **tarifa vigente**, sin IVA salvo que se indique: son los que se cobran al hacer el pedido en la web mientras no cambie la tarifa. Cita la fecha de la tarifa (`precio.tarifa.actualizada`) y el aviso que acompaña al precio. Las secciones personalizadas y de gran formato se revisan técnicamente antes de fabricar.
 - La atenuación acústica es una estimación por ley de masa, no un ensayo. La huella de CO₂ usa factores genéricos (A1-A3), no una DAP del producto.
 - La térmica del cajón (U, fRsi) no la calcula la API: es un cálculo 2D que se hace en la web (`enlaces.presupuestador` abre la configuración).
@@ -14,9 +16,11 @@ Notas para asistentes:
 ## Cajón túnel a medida
 
 - [Cotizar un cajón (JSON)](https://pagos.aislantech.es/api/v1/cajon/cotizar?ancho=1400&P=270&L=35&lamina=5&cantidad=18): precio por unidad y total (sin y con IVA), plazo, modos de entrega, acústica estimada (Dn,e,A), huella de CO₂ por material, enlace a la web ya configurada y al DXF. `ancho` (ancho del hueco, mm) es obligatorio; el resto toma valores por defecto.
-- [Parámetros admitidos (JSON)](https://pagos.aislantech.es/api/v1/cajon/opciones): series de catálogo (P 210/250/270, L 25/35/45, H 230), medidas personalizadas y gran formato, límites, materiales, lámina acústica, placa de yeso, premarcos y valores por defecto. Consúltalo antes de cotizar.
+- [Parámetros admitidos (JSON)](https://pagos.aislantech.es/api/v1/cajon/opciones): series de catálogo (P 210/250/270, L 25/35/45; altura igual a la profundidad), medidas personalizadas y gran formato, límites, materiales, lámina acústica, placa de yeso, premarcos y valores por defecto. Consúltalo antes de cotizar.
+- [Presupuesto de varias líneas (JSON)](https://pagos.aislantech.es/api/v1/cajon/presupuesto?lineas=ancho:1400,P:270,L:35,cantidad:4;ancho:1800,P:270,L:35,cantidad:2&zona=C&entorno=IV&altura=10): precio de cada línea, totales, envío y `enlaces.presupuesto_web`. Formato de `lineas`: líneas separadas por `;`, campos por `,` y `clave:valor` con los mismos nombres que cotizar (valores con encodeURIComponent; máximo 50 líneas). Admite además `marco`, `inercia`, `inerciaMat`, `revoco`, `cartelas` y `salida` por línea, y `zona`, `entorno` y `altura` de la obra: no cambian el precio de la API, viajan en el enlace para que la web calcule la flecha y las cartelas al forjado.
 - [DXF de la sección](https://pagos.aislantech.es/api/v1/cajon/dxf?ancho=1400&P=270&L=35): mismos parámetros que cotizar.
-- [Presupuestador 3D (web)](https://aislantech.es/presupuestador-cajon/): la misma herramienta para personas; acepta la configuración en el enlace (`#ancho=1400&P=270&L=35&…`, mismos nombres que la API) y calcula además U y fRsi, BIM (IFC) y el pedido con pago.
+- [Catálogo con precios (HTML)](https://pagos.aislantech.es/catalogo/cajon): series de catálogo con precio por ancho de hueco y schema.org Product.
+- [Presupuestador 3D (web)](https://aislantech.es/presupuestador-cajon/): la misma herramienta para personas; acepta una configuración en el enlace (`#ancho=1400&P=270&L=35&…`) o un presupuesto completo (`#lineas=…`, el formato de arriba), y calcula además U y fRsi, flecha y cartelas, BIM (IFC) y el pedido con pago.
 - [Ficha del producto](https://aislantech.es/cajon-tunel.html)
 
 ## Fundas de EPS para premarco
@@ -25,10 +29,15 @@ Notas para asistentes:
 - [Catálogo (HTML)](https://pagos.aislantech.es/catalogo/fundas): lo mismo en una página de texto con schema.org Product.
 - [Tienda](https://aislantech.es/fundas-premarco/)
 
+## Distanciadores regulables (impresos en 3D)
+
+- [Opciones (JSON)](https://pagos.aislantech.es/api/v1/distanciadores/opciones): medidas admitidas, valores por defecto y packs.
+- [Cotizar (JSON)](https://pagos.aislantech.es/api/v1/distanciadores/cotizar?tubeD=21.8&tubeL=19.5&pack=ventana&packs=2): medidas ajustadas, peso y precio por pieza y por línea (envío a España peninsular incluido).
+- [Configurador (web)](https://aislantech.es/configurador-distanciadores/): para pedir hace falta cargar el DXF de la sección del perfil de la carpintería.
+
 ## Otras herramientas (solo web)
 
 - [Calculadora de CO₂](https://aislantech.es/Calculadora%20de%20CO2.html): huella de producción de premarcos y cajones por material; factores y fuentes.
-- [Configurador de distanciadores](https://aislantech.es/configurador-distanciadores/)
 - [Presupuesto de EPS grafitado](https://aislantech.es/presupuesto-eps-grafitado.html)
 - [Aislantherm](https://aislantech.es/Aislantherm.html): cálculo térmico 2D (transmitancia, puentes térmicos).
 
@@ -36,5 +45,6 @@ Notas para asistentes:
 
 - [Índice de la API](https://pagos.aislantech.es/api/v1)
 - [OpenAPI 3.1](https://pagos.aislantech.es/api/v1/openapi.json)
+- Servidor MCP: `https://pagos.aislantech.es/mcp` (POST, JSON-RPC 2.0, Streamable HTTP)
 - [Condiciones de contratación](https://aislantech.es/condiciones-contratacion.html)
 - [Aviso legal](https://aislantech.es/aviso-legal.html)

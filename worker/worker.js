@@ -29,7 +29,7 @@
 
 import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 // Cálculo del cajón túnel: el mismo código que la web, empaquetado (node worker/cajon/empaquetar.mjs)
-import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON, ENTREGAS_PAGO_ONLINE, problemaEntrega, cotizarCajon, dxfCajon, opcionesCajon } from './cajon-precio.mjs';
+import { tarifaCajon, lineaCajon, totalesPedido as totalesCajon, ENTREGAS_CAJON, ENTREGAS_PAGO_ONLINE, problemaEntrega, cotizarCajon, dxfCajon, opcionesCajon, presupuestoCajon, presupuestoDeObjetos, catalogoCajon } from './cajon-precio.mjs';
 
 // ---------------------------------------------------------------------------
 //  Configuración comercial
@@ -916,13 +916,19 @@ export default {
       return new Response(ROBOTS_TXT, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=86400' } });
 
     // API pública de consulta (solo lectura, cualquier origen): para integradores y asistentes de IA
-    if (path === '/api/v1' || path.startsWith('/api/v1/') || path === '/catalogo/fundas') {
+    if (path === '/api/v1' || path.startsWith('/api/v1/') || path === '/catalogo/fundas' || path === '/catalogo/cajon' || path === '/sitemap.xml') {
       // Solo en pagos.aislantech.es, donde se aplica la regla de límite de peticiones de Cloudflare (la dirección
       // *.workers.dev del Worker no pasa por las reglas de la zona). La web sigue usando workers.dev para sus rutas.
       if (url.hostname.endsWith('.workers.dev')) return new Response(null, { status: 301, headers: { ...CORS_PUBLICO, Location: `${HOST_API}${path}${url.search}`, 'Cache-Control': 'public, max-age=86400' } });
       if (request.method === 'OPTIONS') return new Response(null, { headers: CORS_PUBLICO });
       if (request.method !== 'GET' && request.method !== 'HEAD') return jsonPublico({ error: 'Solo GET: esta API es de consulta.' }, 405);
       return handleApiV1(path, url, env);
+    }
+
+    // Servidor MCP (solo lectura) para asistentes de IA: las mismas consultas que /api/v1
+    if (path === '/mcp') {
+      if (url.hostname.endsWith('.workers.dev')) return new Response(null, { status: 308, headers: { ...CORS_MCP, Location: `${HOST_API}/mcp` } });
+      return handleMcp(request, env);
     }
 
     if (request.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
@@ -987,6 +993,7 @@ User-agent: *
 Content-Signal: search=yes, ai-input=yes, ai-train=no
 Allow: /api/v1
 Allow: /catalogo/
+Allow: /mcp
 Disallow: /admin
 Disallow: /api/admin
 Disallow: /descargar/
@@ -999,6 +1006,15 @@ User-agent: Applebot-Extended
 User-agent: meta-externalagent
 User-agent: Bytespider
 Disallow: /
+
+Sitemap: https://pagos.aislantech.es/sitemap.xml
+`;
+const SITEMAP_API = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>https://pagos.aislantech.es/catalogo/cajon</loc><changefreq>weekly</changefreq></url>
+<url><loc>https://pagos.aislantech.es/catalogo/fundas</loc><changefreq>weekly</changefreq></url>
+<url><loc>https://pagos.aislantech.es/api/v1</loc><changefreq>monthly</changefreq></url>
+</urlset>
 `;
 const CORS_PUBLICO = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' };
 const CACHE_PUBLICO = 'public, max-age=300';
@@ -1011,29 +1027,28 @@ async function handleApiV1(path, url, env) {
   try {
     if (path === '/api/v1' || path === '/api/v1/') return jsonPublico(indiceApi(api));
     if (path === '/api/v1/openapi.json') return jsonPublico(openApi(api));
-    if (path.startsWith('/api/v1/cajon/')) {
+    if (path === '/sitemap.xml') return new Response(SITEMAP_API, { headers: { ...CORS_PUBLICO, 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=86400' } });
+    if (path.startsWith('/api/v1/cajon/') || path === '/catalogo/cajon') {
       const panel = await leerPrecios(env, CONJUNTOS.cajon), tar = tarifaCajon(panel);
       const info = { api, origen: panel.origen === 'panel' ? 'tarifa vigente' : 'tarifa por defecto', actualizado: panel.actualizado || null };
+      if (path === '/catalogo/cajon') return paginaCatalogoCajon(catalogoCajon(tar, info));
       if (path === '/api/v1/cajon/opciones') return jsonPublico({ ...opcionesCajon(tar), tarifa: { origen: info.origen, actualizada: info.actualizado } });
       if (path === '/api/v1/cajon/cotizar') { const r = cotizarCajon(url.searchParams, tar, info); return jsonPublico(r.cuerpo, r.status); }
+      if (path === '/api/v1/cajon/presupuesto') { const r = presupuestoCajon(url.search, tar, info); return jsonPublico(r.cuerpo, r.status); }
       if (path === '/api/v1/cajon/dxf') {
         const r = dxfCajon(url.searchParams, tar, info);
         if (r.status !== 200) return jsonPublico(r.cuerpo, r.status);
         return new Response(r.bytes, { headers: { ...CORS_PUBLICO, 'Content-Type': 'application/dxf', 'Content-Disposition': `attachment; filename="${r.nombre}"`, 'Cache-Control': CACHE_PUBLICO, 'X-Content-Type-Options': 'nosniff' } });
       }
     }
+    if (path === '/api/v1/distanciadores/opciones' || path === '/api/v1/distanciadores/cotizar') {
+      const t = await leerPrecios(env, CONJUNTOS.distanciadores);
+      const info = { origen: t.origen === 'panel' ? 'tarifa vigente' : 'tarifa por defecto', actualizada: t.actualizado || null };
+      if (path === '/api/v1/distanciadores/opciones') return jsonPublico(opcionesDist(info));
+      const r = cotizarDist(url.searchParams, t, info); return jsonPublico(r.cuerpo, r.status);
+    }
     if (path === '/api/v1/fundas' || path === '/catalogo/fundas') {
-      const f = await leerPrecios(env), d = await leerPrecios(env, CONJUNTOS.distanciadores), q = await leerPrecios(env, CONJUNTOS.fundas);
-      const fundas = (await leerFundas(env)).map((fu) => fundaApi(fundaPublica(fu, f, d, q), api));
-      const cuerpo = {
-        producto: 'Fundas de EPS grafitado para premarco metálico (barras de 2 m), con escuadras y fijaciones impresas en 3D',
-        moneda: 'EUR', iva_porcentaje: IVA * 100, precios: 'sin IVA',
-        formula: 'Subtotal de cada referencia = barras × precio barra + escuadras × precio escuadra + fijaciones × precio fijación + manipulación. Pedido: + preparación + portes (o recogida en taller sin portes) + IVA.',
-        pedido: { preparacion: f.preparacionPedido, portes_barras_2m: f.portes2m, portes_barras_cortadas_1m: f.portes1m, recogida_en_taller: 0 },
-        tienda: 'https://aislantech.es/fundas-premarco/', condiciones: 'https://aislantech.es/condiciones-contratacion.html',
-        aviso: 'Precios de la tienda en el momento de la consulta; el importe definitivo es el que se muestra al hacer el pedido en la tienda.',
-        actualizado: q.actualizado || f.actualizado || null, fundas,
-      };
+      const cuerpo = await catalogoFundasApi(env, api);
       return path === '/api/v1/fundas' ? jsonPublico(cuerpo) : paginaCatalogoFundas(cuerpo);
     }
     return jsonPublico({ error: 'No existe este recurso.', ayuda: `${api}/api/v1` }, 404);
@@ -1041,6 +1056,21 @@ async function handleApiV1(path, url, env) {
     console.error('API v1:', path, e);
     return jsonPublico({ error: 'Error interno al calcular.' }, 500);
   }
+}
+
+async function catalogoFundasApi(env, api) {
+  const f = await leerPrecios(env), d = await leerPrecios(env, CONJUNTOS.distanciadores), q = await leerPrecios(env, CONJUNTOS.fundas);
+  const fundas = (await leerFundas(env)).map((fu) => fundaApi(fundaPublica(fu, f, d, q), api));
+  const cuerpo = {
+    producto: 'Fundas de EPS grafitado para premarco metálico (barras de 2 m), con escuadras y fijaciones impresas en 3D',
+    moneda: 'EUR', iva_porcentaje: IVA * 100, precios: 'sin IVA',
+    formula: 'Subtotal de cada referencia = barras × precio barra + escuadras × precio escuadra + fijaciones × precio fijación + manipulación. Pedido: + preparación + portes (o recogida en taller sin portes) + IVA.',
+    pedido: { preparacion: f.preparacionPedido, portes_barras_2m: f.portes2m, portes_barras_cortadas_1m: f.portes1m, recogida_en_taller: 0 },
+    tienda: 'https://aislantech.es/fundas-premarco/', condiciones: 'https://aislantech.es/condiciones-contratacion.html',
+    aviso: 'Precios de la tienda en el momento de la consulta; el importe definitivo es el que se muestra al hacer el pedido en la tienda.',
+    actualizado: q.actualizado || f.actualizado || null, fundas,
+  };
+  return cuerpo;
 }
 
 const r3 = (v) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null);
@@ -1078,6 +1108,176 @@ function paginaCatalogoFundas(c) {
   return new Response(html, { headers: { ...CORS_PUBLICO, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': CACHE_PUBLICO, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'" } });
 }
 
+// ---- Distanciadores (configurador-distanciadores): mismo cálculo que la web y los pedidos (BLOQUE DISTANCIADORES) ----
+// Etiquetas y valores por defecto de configurador-distanciadores/js/spacer.js (PARAMS); test-api.mjs comprueba que coinciden.
+const PARAMS_DIST_API = {
+  tubeD: ['Ø casquillo', 21.8], tubeL: ['Altura del casquillo (con placa)', 19.5], plateL: ['Largo de placa (a lo largo de la barra)', 40], plateW: ['Ancho de placa', 15.4],
+  plateT: ['Grosor de placa', 7.5], husD: ['Ø husillo (rosca)', 16.3], husL: ['Largo del husillo (en la web, automático: altura del perfil)', 22], regMax: ['Carrera máxima (en la web, automática)', 18],
+  reg: ['Regulación para ver (no cambia el precio)', 0], screwD: ['Ø tornillo a obra (nominal)', 5.5], csinkD: ['Ø avellanado (cabeza, ≤ llave)', 10], clear: ['Holgura de taladro', 0.5],
+  accessD: ['Ø taladro de acceso (0 = sin)', 14],
+};
+const NOTA_PEDIDO_DIST = 'Para pedir hay que cargar en el configurador el DXF de la sección del perfil de la carpintería: la web coloca el distanciador, calcula el mecanizado y genera el plano. El precio solo depende de las medidas del distanciador y del pack.';
+function opcionesDist(info) {
+  return {
+    producto: 'Distanciador regulable para carpintería, impreso en 3D en PETG con fibra de carbono (casquillo con placa + husillo roscado)',
+    parametros: Object.fromEntries(Object.entries(PARAMS_DIST_API).map(([k, [etiqueta, def]]) => [k, { etiqueta, unidad: 'mm', minimo: RANGOS_DIST[k][0], maximo: RANGOS_DIST[k][1], por_defecto: def }])),
+    automaticos: 'La llave Allen (hexAF) es siempre la mayor que cabe en el husillo. Si las medidas no son coherentes se ajustan (husillo dentro del casquillo, placa que lo cubre…): la cotización devuelve las medidas ajustadas.',
+    packs: Object.fromEntries(Object.entries(PACKS_DIST).map(([k, v]) => [k, { unidades: v.uds, nombre: v.texto }])), packs_maximo: 999,
+    precio: 'Precio unitario = gramos × €/g + manipulación y envío de la línea ÷ piezas (a céntimos). Sin IVA. Envío a España peninsular incluido.',
+    tarifa: info, configurador: 'https://aislantech.es/configurador-distanciadores/', como_pedir: NOTA_PEDIDO_DIST,
+  };
+}
+function cotizarDist(q, t, info) {
+  const params = {}, desconocidos = [];
+  for (const [k, v] of q) { if (k in PARAMS_DIST_API) params[k] = Number(v); else if (k !== 'pack' && k !== 'packs') desconocidos.push(k); }
+  const pedido = { pack: q.get('pack') || 'ventana', packs: q.has('packs') ? Number(q.get('packs')) : 1 };
+  if (!Object.prototype.hasOwnProperty.call(PACKS_DIST, pedido.pack)) return { status: 400, cuerpo: { error: `Pack no válido: ${Object.keys(PACKS_DIST).join(', ')}.` } };
+  const entrada = { ...Object.fromEntries(Object.entries(PARAMS_DIST_API).map(([k, [, d]]) => [k, d])), ...params };
+  const malos = Object.entries(params).filter(([, v]) => !Number.isFinite(v)).map(([k]) => k);
+  if (malos.length) return { status: 400, cuerpo: { error: `Valores no numéricos: ${malos.join(', ')}.` } };
+  const calc = pedidoDist([{ params: entrada, pack: pedido }], t);
+  if (calc.error) return { status: 400, cuerpo: { error: calc.error } };
+  const l = calc.lineas[0], ajustados = Object.keys(PARAMS_DIST_API).filter((k) => Math.abs((l.params[k] ?? 0) - entrada[k]) > 1e-9);
+  const avisos = [];
+  if (desconocidos.length) avisos.push(`Parámetros desconocidos (no se han usado): ${desconocidos.join(', ')}`);
+  if (ajustados.length) avisos.push(`Medidas ajustadas a los rangos o a la coherencia entre piezas: ${ajustados.map((k) => `${k} ${entrada[k]} → ${r3(l.params[k])}`).join(', ')}`);
+  const iva = red2Dist(l.subtotal * IVA);
+  return { status: 200, cuerpo: {
+    producto: 'Distanciador regulable impreso en 3D (PETG-CF)', medidas_mm: Object.fromEntries(Object.entries(l.params).map(([k, v]) => [k, r3(v)])),
+    pack: { tipo: l.pack.pack, nombre: PACKS_DIST[l.pack.pack].texto, packs: l.pack.packs, piezas: l.cantidad },
+    pieza: { volumen_cm3: r3(l.volumen), gramos: r3(l.gramos) },
+    precio: { moneda: 'EUR', unidad_sin_iva: l.precioUnitario, subtotal_sin_iva: l.subtotal, iva_porcentaje: IVA * 100, iva, total_con_iva: red2Dist(l.subtotal + iva),
+      incluye: 'Piezas impresas, manipulación y envío a España peninsular.', tarifa: info,
+      aviso: info.origen === 'tarifa vigente' ? 'Precio de la tarifa vigente: es el que se cobra al hacer el pedido en el configurador mientras no cambie la tarifa.' : 'No se ha podido leer la tarifa vigente: precio con la tarifa de referencia. Confírmalo en el configurador.' },
+    enlaces: { configurador: 'https://aislantech.es/configurador-distanciadores/', condiciones: URL_CONDICIONES_DIST }, como_pedir: NOTA_PEDIDO_DIST, avisos,
+  } };
+}
+
+function paginaCatalogoCajon(c) {
+  const eur = (v) => (Number.isFinite(v) ? v.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) : '—');
+  const web = 'https://aislantech.es/presupuestador-cajon/';
+  const ld = { '@context': 'https://schema.org', '@type': 'ItemList', name: 'Cajón túnel para persiana a medida · series de catálogo · Aislantech', itemListElement: c.series.map((s, i) => ({
+    '@type': 'ListItem', position: i + 1, item: { '@type': 'Product', sku: s.sku, name: `Cajón túnel ${s.P} × ${s.H} mm, pared interior ${s.L} mm`, brand: { '@type': 'Brand', name: 'Aislantech' }, url: s.web,
+      description: `Cajón túnel de EPS grafitado a medida para persiana enrollable: sección ${s.P} × ${s.H} mm, pared interior ${s.L} mm, cámara del rollo Ø ${s.camara_rollo_mm} mm. Perfiles T de acero galvanizado y testeros de OSB. Se fabrica a la longitud del hueco más los apoyos.`,
+      offers: { '@type': 'AggregateOffer', priceCurrency: 'EUR', lowPrice: Math.min(...s.precios.map((p) => p.unidad_sin_iva)), highPrice: Math.max(...s.precios.map((p) => p.unidad_sin_iva)), offerCount: s.precios.length,
+        offers: s.precios.map((p) => ({ '@type': 'Offer', name: `Hueco de ${p.ancho} mm (cajón de ${p.longitud} mm)`, price: p.unidad_sin_iva, priceCurrency: 'EUR', url: s.web.replace('ancho=1400', `ancho=${p.ancho}`),
+          priceSpecification: { '@type': 'UnitPriceSpecification', price: p.unidad_sin_iva, priceCurrency: 'EUR', valueAddedTaxIncluded: false } })) } } })) };
+  const filas = c.series.map((s) => `<tr><td><b>${escHtml(s.sku)}</b></td><td>${s.P} × ${s.H}</td><td>${s.L}</td><td>Ø ${s.camara_rollo_mm}</td>${s.precios.map((p) => `<td>${eur(p.unidad_sin_iva)}</td>`).join('')}<td><a href="${escHtml(s.web)}">abrir</a> · <a href="${escHtml(s.cotizar)}">JSON</a></td></tr>`).join('');
+  const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cajón túnel para persiana a medida · catálogo y precios · Aislantech</title><meta name="description" content="Cajón túnel de EPS grafitado a medida para persiana enrollable: series de catálogo, medidas y precios sin IVA por ancho de hueco.">
+<link rel="canonical" href="https://pagos.aislantech.es/catalogo/cajon"><link rel="alternate" type="application/json" href="/api/v1/cajon/opciones">
+<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>
+<style>body{font:15px/1.45 system-ui,sans-serif;margin:2rem auto;max-width:1100px;padding:0 1rem;color:#222}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:.4rem;text-align:left;vertical-align:top}small{color:#555}</style></head><body>
+<h1>Cajón túnel para persiana a medida · Aislantech</h1>
+<p>Versión en texto del <a href="${web}">presupuestador de cajón túnel</a>, para buscadores y asistentes. Cajón de EPS grafitado con perfiles T de acero galvanizado y testeros de OSB, fabricado a la longitud del hueco más los apoyos (80 + 80 mm por defecto). Series de catálogo (profundidad × altura y pared interior frente al rollo, en mm); además se hacen medidas personalizadas y gran formato, con revisión técnica.</p>
+<p>Precio por unidad en euros <b>sin IVA</b> (IVA ${c.iva_porcentaje} %), con las opciones por defecto: EPS grafitado, testeros de OSB de 15 mm y sin lámina acústica. No incluye las cartelas al forjado, que la web añade si la flecha lo pide. Entrega en 2 semanas; envío gratuito a la provincia de Barcelona en pedidos desde ${eur(c.minimo_envio_barcelona)} sin IVA; si no, recogida en taller o transporte a consultar. ${escHtml(c.aviso)}</p>
+<table><tr><th>Serie</th><th>Sección</th><th>Pared int.</th><th>Cámara</th>${c.anchos.map((a) => `<th>Hueco ${a}</th>`).join('')}<th></th></tr>${filas}</table>
+<p>Para cualquier otra medida, cantidad u opción: <a href="/api/v1/cajon/cotizar?ancho=1400&amp;P=270&amp;L=35">/api/v1/cajon/cotizar</a> (una configuración) o <a href="/api/v1/cajon/presupuesto?lineas=ancho:1400,P:270,L:35,cantidad:4;ancho:1800,P:270,L:35,cantidad:2">/api/v1/cajon/presupuesto</a> (varias líneas y un enlace que las abre en la web). El pedido y el pago se hacen en la web.</p>
+<p><small>Parámetros: <a href="/api/v1/cajon/opciones">/api/v1/cajon/opciones</a> · API: <a href="/api/v1">/api/v1</a> · <a href="https://aislantech.es/condiciones-contratacion.html">Condiciones de contratación</a> · Tarifa: ${escHtml(c.tarifa.origen || '—')}${c.tarifa.actualizada ? `, actualizada el ${escHtml(new Date(c.tarifa.actualizada).toLocaleDateString('es-ES'))}` : ''}</small></p></body></html>`;
+  return new Response(html, { headers: { ...CORS_PUBLICO, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': CACHE_PUBLICO, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" } });
+}
+
+// ============================================================================
+//  SERVIDOR MCP (Model Context Protocol, transporte Streamable HTTP, sin estado y sin sesiones)
+//  Solo herramientas de consulta: no hay ninguna que haga pedidos ni pagos. POST /mcp con JSON-RPC 2.0.
+// ============================================================================
+const CORS_MCP = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, GET, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Accept, Mcp-Protocol-Version, Mcp-Session-Id', 'Access-Control-Max-Age': '86400' };
+const MCP_VERSIONES = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+const MCP_MAX_BYTES = 64 * 1024;
+const MCP_INSTRUCCIONES = 'Aislantech (Caldes d\'Estrac, Barcelona) fabrica cajón túnel para persiana a medida, fundas de EPS para premarco y distanciadores impresos en 3D. '
+  + 'Estas herramientas son de solo lectura: dan precios de la tarifa vigente (sin IVA salvo que se indique), datos técnicos y enlaces. '
+  + 'Ninguna hace pedidos: el pedido y el pago los hace siempre una persona en la web. Para varios cajones usa presupuesto_cajon y da al usuario el enlace «presupuesto_web», que abre la web con todas las líneas cargadas. '
+  + 'Consulta opciones_cajon antes de cotizar si no conoces los parámetros. La acústica es una estimación por ley de masa y la flecha solo la calcula la web; cita los avisos que acompañan a los datos.';
+const propCajon = {
+  ancho: { type: 'number', description: 'Ancho del hueco (mm), 400–4000' }, alto: { type: 'number', description: 'Alto del hueco (mm), opcional' },
+  apoyoIzq: { type: 'number', description: 'Apoyo izquierdo (mm), por defecto 80' }, apoyoDer: { type: 'number', description: 'Apoyo derecho (mm), por defecto 80' },
+  P: { type: 'number', description: 'Profundidad (mm). Catálogo: 210, 250, 270' }, L: { type: 'number', description: 'Pared interior mínima frente al rollo (mm). Catálogo: 25, 35, 45' },
+  H: { type: 'number', description: 'Altura (mm), solo a medida' }, personalizada: { type: 'boolean', description: 'Medidas fuera de catálogo (revisión técnica)' }, grande: { type: 'boolean', description: 'Gran formato (P y H 280–380)' },
+  testero: { type: 'number', enum: [15, 9], description: 'Testero de OSB (mm)' }, material: { type: 'string', enum: ['eps_g', 'eps'], description: 'eps_g = EPS grafitado (por defecto), eps = blanco' },
+  lamina: { type: 'number', enum: [0, 3, 4, 5], description: 'Lámina acústica (mm)' }, pyl: { type: 'boolean', description: 'Placa de yeso de obra en la cara interior (no se suministra)' },
+  pylCapas: { type: 'number', enum: [1, 2] }, pylEspesor: { type: 'number', enum: [12.5, 15] }, pylTipo: { type: 'string', enum: ['estandar', 'acustica'] },
+  premarco: { type: 'string', description: 'Premarco de catálogo sobre el que apoya (ver opciones_cajon)' }, recSup: { type: 'number', description: 'Recrecido superior (mm), 0 o 10–200' },
+  recInt: { type: 'number', description: 'Recrecido interior (mm)' }, recExt: { type: 'number', description: 'Recrecido exterior (mm)' },
+  cantidad: { type: 'integer', description: 'Unidades, 1–200' }, referencia: { type: 'string', description: 'Texto libre, p. ej. la estancia' },
+};
+const propFlecha = {
+  marco: { type: 'string', enum: ['alu60', 'alu70', 'alu85', 'pvc', 'nd', 'propio'], description: 'Marco de la ventana, para la flecha que calcula la web' }, inercia: { type: 'number', description: 'Inercia del perfil (cm⁴), con marco=propio' },
+  inerciaMat: { type: 'string', enum: ['aluminio', 'acero', 'madera'] }, revoco: { type: 'number', description: 'Revoco exterior con malla (mm), 0–40' },
+  cartelas: { type: 'string', description: 'auto o 0–6' }, salida: { type: 'string', enum: ['ext', 'int'], description: 'Salida de la persiana' },
+};
+const propDist = Object.fromEntries(Object.entries(PARAMS_DIST_API).map(([k, [etiqueta, def]]) => [k, { type: 'number', description: `${etiqueta} (mm), ${RANGOS_DIST[k][0]}–${RANGOS_DIST[k][1]}, por defecto ${def}` }]));
+const soloLectura = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const HERRAMIENTAS_MCP = [
+  { name: 'opciones_cajon', title: 'Opciones del cajón túnel', description: 'Parámetros admitidos del cajón túnel a medida, límites, series de catálogo y valores por defecto.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'cotizar_cajon', title: 'Cotizar un cajón túnel', description: 'Precio (sin y con IVA), entrega, acústica estimada, huella de CO₂ y enlaces (web configurada, añadir al presupuesto y DXF) de una configuración de cajón túnel.', inputSchema: { type: 'object', properties: propCajon, required: ['ancho'] } },
+  { name: 'presupuesto_cajon', title: 'Presupuesto de varios cajones', description: 'Presupuesto de una obra con varias líneas de cajón túnel: precio de cada línea, totales, envío y un único enlace que abre la web con todas las líneas cargadas para que la persona revise y haga el pedido.',
+    inputSchema: { type: 'object', properties: { lineas: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'object', properties: { ...propCajon, ...propFlecha }, required: ['ancho'] } },
+      zona: { type: 'string', enum: ['A', 'B', 'C'], description: 'Zona eólica del CTE (para la flecha en la web)' }, entorno: { type: 'string', enum: ['I', 'II', 'III', 'IV', 'V'] }, altura: { type: 'number', description: 'Altura del hueco más alto (m)' } }, required: ['lineas'] } },
+  { name: 'catalogo_fundas', title: 'Catálogo de fundas para premarco', description: 'Fundas de EPS para premarco metálico: referencias, medidas, precios sin IVA, datos técnicos, Ψ y fRsi, y CO₂.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'opciones_distanciadores', title: 'Opciones de los distanciadores', description: 'Medidas admitidas de los distanciadores regulables impresos en 3D, valores por defecto y packs.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'cotizar_distanciador', title: 'Cotizar distanciadores', description: 'Peso y precio de un distanciador por packs (envío a España peninsular incluido). Para pedir hace falta el DXF del perfil en el configurador web.',
+    inputSchema: { type: 'object', properties: { ...propDist, pack: { type: 'string', enum: Object.keys(PACKS_DIST) }, packs: { type: 'integer', minimum: 1, maximum: 999 } } } },
+].map((h) => ({ ...h, annotations: { title: h.title, ...soloLectura } }));
+
+const consulta = (args, claves) => { const q = new URLSearchParams(); for (const [k, v] of Object.entries(args || {})) if ((!claves || claves.includes(k)) && v !== undefined && v !== null) q.set(k, typeof v === 'boolean' ? (v ? '1' : '0') : String(v)); return q; };
+async function llamarHerramientaMcp(nombre, args, env) {
+  const api = HOST_API;
+  if (['opciones_cajon', 'cotizar_cajon', 'presupuesto_cajon'].includes(nombre)) {
+    const panel = await leerPrecios(env, CONJUNTOS.cajon), tar = tarifaCajon(panel);
+    const info = { api, origen: panel.origen === 'panel' ? 'tarifa vigente' : 'tarifa por defecto', actualizado: panel.actualizado || null };
+    if (nombre === 'opciones_cajon') return { status: 200, cuerpo: { ...opcionesCajon(tar), tarifa: { origen: info.origen, actualizada: info.actualizado } } };
+    if (nombre === 'cotizar_cajon') return cotizarCajon(consulta(args, Object.keys(propCajon)), tar, info);
+    return presupuestoDeObjetos(args && args.lineas, { zona: args && args.zona, entorno: args && args.entorno, altura: args && args.altura }, tar, info);
+  }
+  if (nombre === 'catalogo_fundas') return { status: 200, cuerpo: await catalogoFundasApi(env, api) };
+  if (nombre === 'opciones_distanciadores' || nombre === 'cotizar_distanciador') {
+    const t = await leerPrecios(env, CONJUNTOS.distanciadores), info = { origen: t.origen === 'panel' ? 'tarifa vigente' : 'tarifa por defecto', actualizada: t.actualizado || null };
+    return nombre === 'opciones_distanciadores' ? { status: 200, cuerpo: opcionesDist(info) } : cotizarDist(consulta(args), t, info);
+  }
+  return null;
+}
+
+async function respuestaMcp(m, env) {
+  const ok = (result) => ({ jsonrpc: '2.0', id: m.id, result }), mal = (code, message) => ({ jsonrpc: '2.0', id: m.id ?? null, error: { code, message } });
+  if (!m || typeof m !== 'object' || m.jsonrpc !== '2.0' || typeof m.method !== 'string') return mal(-32600, 'Petición JSON-RPC no válida');
+  const notificacion = !('id' in m);
+  if (notificacion) return null;                                   // notifications/initialized, cancelled…: sin respuesta
+  const p = m.params || {};
+  switch (m.method) {
+    case 'initialize': {
+      const v = MCP_VERSIONES.includes(p.protocolVersion) ? p.protocolVersion : MCP_VERSIONES[0];
+      return ok({ protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'aislantech', title: 'Aislantech · consulta de precios y datos técnicos', version: '1.0.0', websiteUrl: 'https://aislantech.es' }, instructions: MCP_INSTRUCCIONES });
+    }
+    case 'ping': return ok({});
+    case 'tools/list': return ok({ tools: HERRAMIENTAS_MCP });
+    case 'tools/call': {
+      if (!HERRAMIENTAS_MCP.some((h) => h.name === p.name)) return mal(-32602, `Herramienta desconocida: ${p.name}`);
+      try {
+        const r = await llamarHerramientaMcp(p.name, p.arguments || {}, env);
+        return ok({ content: [{ type: 'text', text: JSON.stringify(r.cuerpo) }], structuredContent: r.cuerpo, isError: r.status !== 200 });
+      } catch (e) { console.error('MCP', p.name, e); return ok({ content: [{ type: 'text', text: 'Error interno al calcular.' }], isError: true }); }
+    }
+    case 'resources/list': return ok({ resources: [] });
+    case 'prompts/list': return ok({ prompts: [] });
+    default: return mal(-32601, `Método no disponible: ${m.method}`);
+  }
+}
+
+async function handleMcp(request, env) {
+  const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS_MCP, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_MCP });
+  if (request.method !== 'POST') return new Response(request.method === 'GET' ? 'Servidor MCP de Aislantech (Streamable HTTP, solo lectura): envía JSON-RPC por POST. Documentación: https://aislantech.es/llms.txt' : null,
+    { status: 405, headers: { ...CORS_MCP, Allow: 'POST, OPTIONS', 'Content-Type': 'text/plain; charset=utf-8' } });
+  const texto = await request.text();
+  if (texto.length > MCP_MAX_BYTES) return json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Petición demasiado grande' } }, 413);
+  let cuerpo;
+  try { cuerpo = JSON.parse(texto); } catch { return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON no válido' } }, 400); }
+  const lote = Array.isArray(cuerpo), mensajes = lote ? cuerpo.slice(0, 20) : [cuerpo];
+  const respuestas = (await Promise.all(mensajes.map((m) => respuestaMcp(m, env)))).filter(Boolean);
+  if (!respuestas.length) return new Response(null, { status: 202, headers: CORS_MCP });
+  return json(lote ? respuestas : respuestas[0]);
+}
+
 function indiceApi(api) {
   return {
     nombre: 'API de consulta de Aislantech', version: 'v1',
@@ -1085,7 +1285,12 @@ function indiceApi(api) {
     recursos: {
       [`${api}/api/v1/cajon/opciones`]: 'Cajón túnel: parámetros admitidos, límites y valores por defecto',
       [`${api}/api/v1/cajon/cotizar?ancho=1400&P=270&L=35&lamina=5&cantidad=18`]: 'Cajón túnel: precio (sin y con IVA), plazo y entrega, acústica estimada, huella de CO₂ y enlaces (web configurada y DXF)',
+      [`${api}/api/v1/cajon/presupuesto?lineas=ancho:1400,P:270,L:35,cantidad:4;ancho:1800,P:270,L:35,cantidad:2`]: 'Cajón túnel: presupuesto de varias líneas (precio de cada una y totales) y un único enlace que abre la web con todas cargadas para revisar y pedir',
       [`${api}/api/v1/cajon/dxf?ancho=1400&P=270&L=35`]: 'Cajón túnel: DXF de la sección (mismos parámetros que cotizar)',
+      [`${api}/catalogo/cajon`]: 'Cajón túnel: series de catálogo con precios de referencia en HTML (schema.org Product)',
+      [`${api}/api/v1/distanciadores/opciones`]: 'Distanciadores: medidas admitidas, valores por defecto y packs',
+      [`${api}/api/v1/distanciadores/cotizar?tubeD=21.8&tubeL=19.5&pack=ventana&packs=2`]: 'Distanciadores: peso y precio de una configuración por packs',
+      [`${api}/mcp`]: 'Servidor MCP (Streamable HTTP, solo lectura) con las mismas consultas, para conectarlo a un asistente de IA',
       [`${api}/api/v1/fundas`]: 'Fundas de EPS para premarco: catálogo con precios sin IVA, datos técnicos, térmica y CO₂',
       [`${api}/catalogo/fundas`]: 'El mismo catálogo de fundas en HTML (schema.org Product)',
       [`${api}/api/v1/openapi.json`]: 'Descripción OpenAPI 3.1',
@@ -1115,6 +1320,14 @@ function openApi(api) {
       '/api/v1/cajon/opciones': { get: { operationId: 'opcionesCajon', summary: 'Parámetros admitidos del cajón túnel', responses: { 200: json('Parámetros, límites y valores por defecto') } } },
       '/api/v1/cajon/cotizar': { get: { operationId: 'cotizarCajon', summary: 'Precio, acústica, CO₂ y enlaces de un cajón túnel', parameters: paramsCajon, responses: { 200: json('Cotización con la tarifa vigente'), 400: json('Configuración no válida: «detalles» dice por qué') } } },
       '/api/v1/cajon/dxf': { get: { operationId: 'dxfCajon', summary: 'DXF de la sección del cajón túnel', parameters: paramsCajon, responses: { 200: { description: 'Archivo DXF', content: { 'application/dxf': { schema: { type: 'string', format: 'binary' } } } }, 400: json('Configuración no válida') } } },
+      '/api/v1/cajon/presupuesto': { get: { operationId: 'presupuestoCajon', summary: 'Presupuesto de varias líneas de cajón túnel y enlace que las abre en la web',
+        parameters: [{ name: 'lineas', in: 'query', required: true, description: 'Líneas separadas por «;», campos por «,» y clave:valor (mismos nombres que cotizar, más marco, inercia, inerciaMat, revoco, cartelas y salida para la flecha que calcula la web). Valores con encodeURIComponent. Máximo 50 líneas. Ejemplo: ancho:1400,P:270,L:35,cantidad:4;ancho:1800,P:270,L:35,cantidad:2', schema: { type: 'string' } },
+          p('zona', 'Zona eólica del CTE (A, B, C), para la flecha en la web', 'string', { enum: ['A', 'B', 'C'] }), p('entorno', 'Entorno (I–V)', 'string', { enum: ['I', 'II', 'III', 'IV', 'V'] }), p('altura', 'Altura del hueco más alto (m)')],
+        responses: { 200: json('Precio de cada línea, totales, entrega y enlaces.presupuesto_web'), 400: json('Líneas no válidas: «errores» dice cuáles y por qué') } } },
+      '/api/v1/distanciadores/opciones': { get: { operationId: 'opcionesDistanciadores', summary: 'Medidas admitidas, valores por defecto y packs de los distanciadores', responses: { 200: json('Parámetros y packs') } } },
+      '/api/v1/distanciadores/cotizar': { get: { operationId: 'cotizarDistanciador', summary: 'Peso y precio de un distanciador por packs',
+        parameters: [...Object.entries(PARAMS_DIST_API).map(([k, [e, d]]) => p(k, `${e} (mm), por defecto ${d}`)), p('pack', 'Pack', 'string', { enum: Object.keys(PACKS_DIST) }), p('packs', 'Número de packs (1–999)', 'integer')],
+        responses: { 200: json('Medidas ajustadas, peso y precio'), 400: json('Parámetros no válidos') } } },
       '/api/v1/fundas': { get: { operationId: 'catalogoFundas', summary: 'Catálogo de fundas de EPS para premarco', responses: { 200: json('Fundas con precios sin IVA y datos técnicos') } } },
     },
   };
